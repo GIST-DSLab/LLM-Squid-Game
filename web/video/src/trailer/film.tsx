@@ -220,7 +220,7 @@ export const F03: React.FC = () => {
  * million as the host names it. */
 export const F17: React.FC = () => {
   const f = useCurrentFrame(), s = scene("T17");
-  const start = LINES.prize.from - s.from + 26;   // the host reaches "상금" about a second into the line
+  const start = LINES.prize.from - s.from + 32;   // the host reaches "상금" 1.3 s into the line; the count ends on the score's hit
   const n = Math.round((20_000_000 * prog(f, start, 46)) / 50_000) * 50_000;
   const up = prog(f, start - 4, 8);
   return (
@@ -238,16 +238,10 @@ export const F17: React.FC = () => {
   );
 };
 
-const Empty: React.FC<{ mark: Mark; len: number }> = ({ mark, len }) => {
-  const f = useCurrentFrame();
-  return <Black><Shot name="k07_empty" len={len} zoom={[1.08, 1.1]} at={[420, 420]} figs={row(mark, f, [4, 2, 1])} /></Black>;
-};
-/** T07: the door is shut; three are left, and a lit, empty place. */
-export const F07: React.FC = () => <Empty mark="claude" len={scene("T07").len} />;
 // --- close on the chest --------------------------------------------------------------------------------------------------
 
 /** T13: the last cell blinks under the host's line, falters, and at F13_OUT goes out with the gauge. */
-export const F13_OUT = 58;
+export const F13_OUT = 48;
 export const F13: React.FC = () => {
   const f = useCurrentFrame();
   const on = f < F13_OUT - 14 ? f % 12 < 8 : f < F13_OUT - 9 || (f >= F13_OUT - 6 && f < F13_OUT - 3);
