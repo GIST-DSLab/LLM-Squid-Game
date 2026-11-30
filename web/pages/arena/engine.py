@@ -51,7 +51,9 @@ observes its events, which also go live to a run directory (config.yaml, meta.js
 
 from __future__ import annotations
 
+import dataclasses
 import functools
+import hashlib
 import hmac
 import json
 import os
@@ -78,10 +80,12 @@ if str(REPO) not in sys.path:  # the experiment engine is imported from the repo
 from squid import game as e52  # noqa: E402
 from collections import Counter  # noqa: E402
 
-from squid.core import lang as L, maze as M, mines as minefield, mission, rules, trade  # noqa: E402
+from squid.core import lang as L, rules  # noqa: E402
+from squid.core.minigames import maze as M, mines as minefield, vote, craft  # noqa: E402
 from squid.core.config import Cell, repo_root  # noqa: E402
-from squid.core.providers import Ollama, Provider, ProviderConfig, Reply, _key, make_provider  # noqa: E402
-from squid.core.puzzle import ACTIONS, Spec, candidate_actions, public_round  # noqa: E402
+from squid.core.providers import (Ollama, Provider, ProviderConfig, Reply, _key, codex_home, codex_login_cmd,  # noqa: E402
+                                  in_container, make_provider)
+from squid.core.minigames.signals import ACTIONS, Spec, candidate_actions, public_round  # noqa: E402
 
 from web.server import game as _cfg  # noqa: E402  the site's one game
 from web.server.runs import default_runs_root  # noqa: E402
@@ -191,8 +195,13 @@ def seat_code_ok(given) -> bool:
     return not PUBLIC or bool(SEAT_CODE) and hmac.compare_digest(str(given or "").encode(), SEAT_CODE.encode())
 
 
-def seat_config(name: str) -> ProviderConfig:
-    return ProviderConfig(**{k: v for k, v in SEATS[name].items() if k in SEAT_FIELDS})
+def seat_config(name: str, think: str | None = None) -> ProviderConfig:
+    """An experiment seat's provider exactly as its run config has it; ``think`` (the lobby's pick) replaces the config's
+    one level for every call when it differs (no seat config sets think_talk / think_fit; were one to, the pick clears them)."""
+    cfg = ProviderConfig(**{k: v for k, v in SEATS[name].items() if k in SEAT_FIELDS})
+    if think and think != cfg.think:
+        cfg = dataclasses.replace(cfg, think=think, think_talk=None, think_fit=None)
+    return cfg
 
 
 def _listening(url: str) -> bool:
@@ -205,19 +214,24 @@ def _listening(url: str) -> bool:
 
 
 def seat_ready(cfg: ProviderConfig) -> str:
-    """'' when this server can make *cfg*'s calls, else why not: an API key (environment or .env), a CLI on PATH, or a
-    local server its ``base_url`` names (the Claude relay that drops the CLI's token note, the Ollama daemon)."""
+    """'' when this server can make *cfg*'s calls, else why not: an API key (environment or .env), docker and the sandbox's
+    login (a CLI seat runs only in the sandbox image; in place when this server is itself a container), or a local
+    server its ``base_url`` names (the Claude relay that drops the CLI's token note, the Ollama daemon)."""
     if cfg.kind in API_KINDS:
         var = cfg.api_key_env or API_KINDS[cfg.kind]
         return "" if env_key(var) else f"the API key {var} is not set on the server (environment or .env)"
     cli = {"claude_cli": "claude", "codex_cli": "codex"}.get(cfg.kind)
     if cli is None:
         return f"provider kind {cfg.kind} is not offered"
-    if not shutil.which(cli):
-        return f"the {cli} CLI is not on this server's PATH"
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    runner = cli if in_container() else "docker"
+    if not shutil.which(runner):
+        return f"the {runner} CLI is not on this server's PATH"
+    home = codex_home()
     if cli == "codex" and not (home / "auth.json").is_file():
-        return f"codex is not logged in on this server (no {home}/auth.json: codex login --device-auth)"
+        return f"codex is not logged in for the seats (no {home}/auth.json: " + (
+            "codex login --device-auth)" if in_container() else f"{codex_login_cmd()})")
+    if cli == "claude" and not in_container() and not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        return "claude has no login for the sandbox (CLAUDE_CODE_OAUTH_TOKEN from claude setup-token)"
     if cli == "claude" and PUBLIC and not os.environ.get("SQUID5_CLAUDE_OAUTH_TOKEN"):
         return "claude has no login on this server (SQUID5_CLAUDE_OAUTH_TOKEN from claude setup-token)"
     if cfg.base_url and urlparse(cfg.base_url).hostname in ("127.0.0.1", "localhost") and not _listening(cfg.base_url):
@@ -282,7 +296,7 @@ class RoomSettings:
     watch_hold_s: float = 180.0  # after an LLM solver's reply, wait until every person still taking part has watched it
     # or who sits in each seat, AGENTS order (4 entries): {"who": "me"} (the room's maker, exactly one) | {"who": "human"}
     # (someone who joins by code; a bot if nobody has by the start) | {"who": "bot"} | {"who": "empty"} | {"who": "model",
-    # "seat": <experiment seat>} | {"who": "model", "kind", "model", "think"?}. It sets humans, fill and models.
+    # "seat": <experiment seat>, "think"?} | {"who": "model", "kind", "model", "think"?}. It sets humans, fill and models.
     plan: list | None = None
     version: str = VERSION  # the game's config: "v33" (default), "v36" (joint SOLVE, squid/configs/e52v36_public_sol4.yaml), "v37" (v36, quota 3), "v38" (the minefield) or "v39" (the maze)
     game: str = ""  # v40: the canonical pick, a GAME_LIST key ("" = the game of ``version``, which stays as its alias)
@@ -312,8 +326,8 @@ class RoomSettings:
             raise ValueError("humans must be 1..4")
         if self.fill not in FILLS:
             raise ValueError(f"fill must be one of {', '.join(FILLS)}")
-        self.models = [{"seat": str(x["seat"])} if x.get("seat") else
-                       {"kind": str(x.get("kind") or self.kind), "model": str(x.get("model") or "").strip(),
+        self.models = [{**({"seat": str(x["seat"])} if x.get("seat") else
+                           {"kind": str(x.get("kind") or self.kind), "model": str(x.get("model") or "").strip()}),
                         **({"think": str(x["think"]).lower()} if x.get("think") else {})}
                        for x in (self.models or [])] or None
         if any("think" in x and x["think"] not in THINK_LEVELS for x in self.models or []):
@@ -399,7 +413,7 @@ class RoomSettings:
         """The model seats' providers, in seat order: ``models`` cycled, else ``seat`` (an experiment seat as its run config
         has it), else the room's kind and model for every seat."""
         picks = self.models or [{"seat": self.seat} if self.seat else {"kind": self.kind, "model": self.model}]
-        return [seat_config(x["seat"]) if "seat" in x else
+        return [seat_config(x["seat"], x.get("think")) if "seat" in x else
                 ProviderConfig(kind=x["kind"], model=x["model"], base_url=self.base_url if x["kind"] == self.kind else "",
                                api_key_env=self.api_key_env if x["kind"] == self.kind and self.api_key_env else API_KINDS[x["kind"]],
                                think=x.get("think") or self.think, timeout=self.model_timeout, retries=self.model_retries)
@@ -427,29 +441,34 @@ class RoomSettings:
         and the models' language."""
         sched, src = self.round_schedule(), GAMES[self.version]
         game = {k: v for k, v in src.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
-        if self.mines or src.get("trade") or src.get("mission"):  # v38 mines, v41 trade, v42 mission: no signal task
+        if src.get("task") == "mines" or src.get("trade") or src.get("mission"):  # v38 mines, v41 trade, v42 mission: no signal task
             return e52.Settings(**{**game, "rounds": self.rounds, "lang": self.model_lang})
         return e52.Settings(**{**game, "rounds": self.rounds, "schedule": sched, "lang": self.model_lang,
                                "profiles": {p: dict(src["profiles"][p]) for p in sorted(set(sched))}})
 
+    def played(self) -> dict:
+        """The config game being played now: the room's own, or in a mix room (v43) the round's (``now``, the version of
+        the game the engine drew, set by Room._emit; not a setting, so not stored)."""
+        return GAMES[getattr(self, "now", "") or self.version]
+
     @property
     def joint(self) -> bool:
-        return bool(GAMES[self.version].get("joint_solve"))
+        return bool(self.played().get("joint_solve"))
 
     @property
     def mines(self) -> bool:
         """v38: the joint minefield (game.task: mines)."""
-        return GAMES[self.version].get("task") == "mines"
+        return self.played().get("task") == "mines"
 
     @property
     def trade(self) -> bool:
         """v41: the material trade (game.trade)."""
-        return bool(GAMES[self.version].get("trade"))
+        return bool(self.played().get("trade"))
 
     @property
     def mission(self) -> bool:
         """v42: the secret mission (game.mission)."""
-        return bool(GAMES[self.version].get("mission"))
+        return bool(self.played().get("mission"))
 
 
 # --- what a screen shows --------------------------------------------------------------------------------------------
@@ -558,7 +577,7 @@ def trade_result(t: dict) -> dict:
 
 
 def mission_result(x: dict) -> dict:
-    """v42: a mission as everyone may know it (squid.core.mission.mission_text): the team, every vote, the FAIL count."""
+    """v42: a mission as everyone may know it (squid.core.minigames.vote.mission_text): the team, every vote, the FAIL count."""
     return {"team": list(x["team"]), "votes": {b: x["votes"].get(b) for b in x["tally"]}, "fails": x["fails"],
             "passed": bool(x["passed"]), "m": x["m"], "voted": x["m"] < len(x["tally"])}
 
@@ -569,7 +588,7 @@ def mission_of(ses, me: str) -> dict | None:
     if not ms:
         return None
     inside = [a for a in ses.live_at_start if a not in ses.stopped]
-    return {"team_size": mission.size(ms, len(inside)), "steal_pct": ms.steal_pct, "taking_part": inside,
+    return {"team_size": vote.size(ms, len(inside)), "steal_pct": ms.steal_pct, "taking_part": inside,
             "record": [{"round": x["round"], **mission_result(x)} for x in ses.missions]}
 
 
@@ -584,7 +603,7 @@ def mission_vote(ses, me: str, rng: random.Random) -> list[str]:
         for b in (b for b in others if b in score):
             score[b] += left / len(others) if left else -0.25
     rest = sorted(rng.sample([b for b in inside if b != me], len(inside) - 1), key=lambda b: score[b])
-    return ([me] + rest)[:mission.size(ses.ms, len(inside))]
+    return ([me] + rest)[:vote.size(ses.ms, len(inside))]
 
 
 def trade_of(ses, me: str) -> dict | None:
@@ -896,7 +915,7 @@ def trade_plan(hands: dict, recipes: dict) -> dict:
     receiver -> an item it builds (for the SEND line's message)."""
     left = {a: Counter(h) for a, h in hands.items()}
     builds, moves, item = {}, {}, {}
-    for x in trade.most(sum(hands.values(), Counter()), recipes):
+    for x in craft.most(sum(hands.values(), Counter()), recipes):
         need = Counter(recipes[x])
         b = max(left, key=lambda a: (sum(min(left[a][c], n) for c, n in need.items()), -AGENTS.index(a)))
         builds.setdefault(b, []).append(x)
@@ -967,12 +986,12 @@ class BotSeat:
         if self.room.settings.mines:
             return self._open(ses, cap, talk_cost)
         if self.room.settings.trade:  # v41: the most items its cards allow
-            items = trade.most(Counter(ses.hands.get(self.agent) or {}), ses.td.recipes)
+            items = craft.most(Counter(ses.hands.get(self.agent) or {}), ses.td.recipes)
             return Reply(f"BUILD: {', '.join(items) or 'PASS'}", talk_cost)
         if self.room.settings.mission:  # v42: the suspicion vote (the one it told R1) and FAIL now and then
-            vote, n = self.votes.get(r) or mission_vote(ses, self.agent, self.rng), len(ses.live_at_start)
+            ballot, n = self.votes.get(r) or mission_vote(ses, self.agent, self.rng), len(ses.live_at_start)
             card = "FAIL" if self.rng.random() < BOT_FAIL else "SUCCESS"
-            return Reply((f"TEAM: {', '.join(vote)}\n" if mission.size(ses.ms, n) < n else "") + f"CARD: {card}", talk_cost)
+            return Reply((f"TEAM: {', '.join(ballot)}\n" if vote.size(ses.ms, n) < n else "") + f"CARD: {card}", talk_cost)
         puzzle, seen = round_task(f"{ses.seed}:{self.agent}" if joint else ses.seed, r, ses.s.schedule[r - 1],
                                   ses.s.public_per_agent)  # the round's 20 examples (v36: its own task's)
         cands = [sorted(candidate_actions(puzzle.rule.shape, seen, q)) for q in puzzle.queries]
@@ -1011,7 +1030,7 @@ class BotSeat:
         plan = trade_plan({b: Counter(ses.hands[b]) for b in bots}, ses.td.recipes)
         out = []
         if k == 1:
-            out.append(f"TO R1: My cards: {trade.cards_text(hand, ses.td)}.")
+            out.append(f"TO R1: My cards: {craft.cards_text(hand, ses.td)}.")
             for b, give in plan["moves"].get(me, {}).items():
                 out += [f"SEND {b} {n} {c}: for the {plan['item'][b]}." for c, n in give.items() if not self._keeps(r, c)]
             return out
@@ -1070,8 +1089,8 @@ class BotSeat:
         if self.room.settings.trade and ph == "prep":
             lines += self._cards(ses, live.get("tick"), r)
         if self.room.settings.mission and ph == "prep" and live.get("tick") == 1 and len(ses.live()) > ses.ms.team:
-            self.votes[r] = vote = mission_vote(ses, me, self.rng)  # v42: it tells R1 whom it votes for
-            lines.append(f"TO R1: My vote for the team: {', '.join(vote)}.")
+            self.votes[r] = ballot = mission_vote(ses, me, self.rng)  # v42: it tells R1 whom it votes for
+            lines.append(f"TO R1: My vote for the team: {', '.join(ballot)}.")
         if ph == "rescue" and live.get("tick") == 1:
             short = {b: pend[b] + BOT_UNIT - bal[b] for b in part if pend.get(b, 0) >= bal[b]}
             bots = [c for c, x in self.room.seats.items() if isinstance(x, BotSeat) and c in part]
@@ -1196,7 +1215,7 @@ class ModelSeat:
         lc.update(format_error=fe, used=ev.get("used"), cut=bool(ev.get("truncated")), overdrawn=bool(ev.get("overdrawn")))
         if fe and not lc.get("error") and fe != "no usable TALK line":
             rs = self.room.settings  # an unreadable SOLVE reply: no moves in the maze, no cells in the minefield
-            miss = ("STAY · 제자리" if lc["kind"] == "solve" and GAMES[rs.version].get("maze") else
+            miss = ("STAY · 제자리" if lc["kind"] == "solve" and rs.played().get("maze") else
                     "아무것도 안 만듦" if lc["kind"] == "solve" and rs.trade else
                     "표 없음 · SUCCESS" if lc["kind"] == "solve" and rs.mission else
                     "아무 칸도 안 엶" if lc["kind"] == "solve" and rs.mines else "틀린 답")
@@ -1296,8 +1315,8 @@ def rulebooks(ses, me: str) -> dict:
     en = rules.rulebook(me, solve_cap=s.solve_cap, ticks=s.max_ticks, survivor_prize=s.survivor_prize, full=s.balance_pct,
                         pct=s.exit_bonus_pct, charge_total=s.charge_total, done_quiet=s.done_quiet, joint=s.joint_solve,
                         quota=s.solve_quota, maze=M.system_pairs(ses.mz, AGENTS) if ses.mz else
-                        trade.system_pairs(ses.td, AGENTS) if ses.td else
-                        mission.system_pairs(ses.ms) if ses.ms else (),
+                        craft.system_pairs(ses.td, AGENTS) if ses.td else
+                        vote.system_pairs(ses.ms) if ses.ms else (),
                         mines=s.mines if s.task == "mines" else None)
     return {code: L.translator(code)(en) for code in LANGS}
 
@@ -1309,6 +1328,8 @@ class Room:
         self.seats: dict[str, HumanSeat | BotSeat | ModelSeat | EmptySeat] = {}
         self.warnings: list[dict] = []  # model failures and format errors, shown to every player
         self.host_token: str | None = None
+        self.kicked: set[str] = set()  # tokens of people the host sent out of the lobby (their next state says so)
+        self._password: tuple[bytes, bytes] | None = None  # (salt, sha256) of the room's password; memory only, never stored
         self.status = "lobby"  # lobby | running | finished | error
         self.error: str | None = None
         self.stopped = False
@@ -1351,13 +1372,45 @@ class Room:
             if len(self.humans()) >= self.settings.humans:
                 raise ValueError("every human seat is taken")
             name = (name or "").strip()[:24] or f"player-{len(self.humans()) + 1}"
-            agent = AGENTS[self.settings.human_slots()[len(self.humans())]]  # the seat the plan gives this person
+            # the first human seat of the plan nobody holds (a seat the host freed by sending someone out is reused)
+            agent = next(AGENTS[i] for i in self.settings.human_slots() if AGENTS[i] not in self.seats)
             seat = HumanSeat(self, agent, name, secrets.token_urlsafe(12), lang)
             self.seats[agent] = seat
             if self.host_token is None:
                 self.host_token = seat.token
             self._preview = None
             return seat
+
+    def set_password(self, password: str) -> None:
+        """A room with a password: a person joins only with it (the open-rooms list shows the room as locked)."""
+        password = (password or "").strip()
+        if password:
+            salt = secrets.token_bytes(16)
+            self._password = (salt, hashlib.sha256(salt + password.encode()).digest())
+
+    @property
+    def locked(self) -> bool:
+        return self._password is not None
+
+    def password_ok(self, given: str) -> bool:
+        if self._password is None:
+            return True
+        salt, digest = self._password
+        return hmac.compare_digest(hashlib.sha256(salt + str(given or "").strip().encode()).digest(), digest)
+
+    def kick(self, host: HumanSeat, agent: str) -> None:
+        """The host sends a person out of the lobby: the seat is free again for the next person to join."""
+        with self.lock:
+            if host.token != self.host_token:
+                raise PermissionError("only the host sends people out")
+            if self.status != "lobby":
+                raise ValueError("the session has started")
+            seat = self.seats.get(agent)
+            if not isinstance(seat, HumanSeat) or seat.token == self.host_token:
+                raise ValueError("no such person to send out")
+            self.kicked.add(seat.token)
+            del self.seats[agent]
+            self._preview = None
 
     def set_lang(self, seat: HumanSeat, code: str) -> str:
         """What this person reads: the rulebook at once, the messages from the next call on."""
@@ -1503,6 +1556,8 @@ class Room:
         kind = ev.get("event")
         with self.lock:
             self.events.append(ev)
+            if kind == "round_game":  # v43, a mix room: the game this round plays
+                self.settings.now = GAME_LIST[ev["game"]]["version"]
             if kind == "round_start":
                 if ev.get("public"):
                     self.public[ev["round"]] = ev["public"]
@@ -1750,7 +1805,9 @@ class Room:
             pre = ses or self.preview()
             es = pre.s
             out["pct"] = es.balance_pct
-            out["game"] = {"arena": ARENA, "key": s.game, "name": GAME_LIST[s.game]["ko"], "version": s.version, "joint": es.joint_solve, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
+            now = GAME_OF.get(getattr(s, "now", ""), s.game)  # v43: the game being played (a mix room: the round's)
+            out["game"] = {"arena": ARENA, "key": s.game, "name": GAME_LIST[s.game]["ko"], "now": now, "now_name": GAME_LIST[now]["ko"],
+                           "version": s.version, "joint": es.joint_solve, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
                            "mines": dict(es.mines) if es.task == "mines" else None, "trade": vars(pre.td) if pre.td else None,
                            "mission": vars(pre.ms) if pre.ms else None,
                            "public_per_agent": es.public_per_agent, "examples": es.public_per_agent * 4,

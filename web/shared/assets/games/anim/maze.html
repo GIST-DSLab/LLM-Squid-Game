@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Invisible-wall maze — one round</title>
+<!-- A looping picture of one round of the invisible-wall maze (web/pages/minigames): two move turns from the corners, a
+     wall that shows when an agent walks into it, one agent reaching the goal in the centre. Self-contained; made to sit
+     in an <iframe> of any size (16:10 art, letterboxed). -->
+<style>
+  html, body { height: 100%; margin: 0; background: #1a1920; overflow: hidden; }
+  svg { display: block; width: 100%; height: 100%; font-family: "Spline Sans Mono", ui-monospace, Menlo, monospace; font-weight: 700; }
+  text { text-anchor: middle; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 320 200" role="img" aria-label="Invisible-wall maze: agents walk from the corners, a hidden wall shows when one walks into it, and one agent reaches the goal in the centre">
+  <g id="stage"></g>
+  <rect id="bar" y="197" width="320" height="3" fill="#ed1b76" opacity="0.7"/>
+</svg>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const L = 8600;   // one loop, ms
+const STILL = 7600;  // the frame shown when motion is reduced
+const stage = document.getElementById("stage");
+
+// A new SVG element under `parent`.
+function el(tag, attrs = {}, parent = stage, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  parent.appendChild(n);
+  return n;
+}
+// A group whose own origin is (x, y), so a scale animates about that point.
+function at(x, y, parent = stage) { return el("g", {}, el("g", { transform: `translate(${x},${y})` }, parent)); }
+// Loop `node` through [ms, {css}] stops; the first value holds from 0 and the last holds to the end of the loop.
+function key(node, stops, easing = "ease-in-out") {
+  const f = stops.map(([t, css]) => ({ offset: t / L, easing, ...css }));
+  if (f[0].offset > 0) f.unshift({ ...f[0], offset: 0 });
+  if (f[f.length - 1].offset < 1) f.push({ ...f[f.length - 1], offset: 1 });
+  node.animate(f, { duration: L, iterations: Infinity });
+  return node;
+}
+const fadeIn = (n, t, d = 250) => key(n, [[t, { opacity: 0 }], [t + d, { opacity: 1 }]]);
+const during = (n, t0, t1, d = 200) => key(n, [[t0, { opacity: 0 }], [t0 + d, { opacity: 1 }], [t1, { opacity: 1 }], [t1 + d, { opacity: 0 }]]);
+const pop = (n, t) => key(n, [[t, { transform: "scale(0)" }], [t + 200, { transform: "scale(1.2)" }], [t + 320, { transform: "scale(1)" }]]);
+
+const AGENTS = [["A", "#2369a8"], ["B", "#c66b18"], ["C", "#23856c"], ["D", "#8658a5"]];
+const X0 = 70, Y0 = 10, CELL = 20;
+const mid = (c, r) => [X0 + CELL * c + 10, Y0 + CELL * r + 10];  // the centre of a cell (column, row from the top left)
+
+// The 9 x 9 grid with its outer wall, and the goal in the centre.
+for (let i = 1; i < 9; i++) {
+  el("line", { x1: X0 + CELL * i, y1: Y0, x2: X0 + CELL * i, y2: Y0 + 180, stroke: "#3b3844", "stroke-width": 1, "stroke-dasharray": "2 5" });
+  el("line", { x1: X0, y1: Y0 + CELL * i, x2: X0 + 180, y2: Y0 + CELL * i, stroke: "#3b3844", "stroke-width": 1, "stroke-dasharray": "2 5" });
+}
+el("rect", { x: X0, y: Y0, width: 180, height: 180, fill: "none", stroke: "#a39daa", "stroke-width": 3 });
+el("rect", { x: 152, y: 92, width: 16, height: 16, rx: 3, fill: "#e3b23c" });
+const trails = el("g"), walls = el("g");
+
+// Two move turns. Each agent's route is cells from where it stands; `bump` is the wall it walks into at the end
+// (a line on the grid), the direction of that step and where its cost is written.
+const TURNS = [
+  { t: 900, routes: [
+    { cells: [[0, 0], [2, 0], [2, 3]], bump: { wall: [130, 70, 130, 90], dx: 1, dy: 0, cost: [152, 65] } },  // A: E E S S S, then E into a wall
+    null,                                                                                 // B: STAY
+    { cells: [[0, 8], [0, 6], [1, 6]] },                                                  // C: N N E
+    { cells: [[8, 8], [8, 5], [5, 5]] },                                                  // D: N N N W W W
+  ] },
+  { t: 3900, routes: [
+    { cells: [[2, 3], [2, 4], [4, 4]] },                                                  // A: S E E, onto the goal
+    null,
+    { cells: [[1, 6], [3, 6]] },                                                          // C: E E
+    { cells: [[5, 5], [5, 4]], bump: { wall: [170, 90, 170, 110], dx: -1, dy: 0, cost: [193, 87] } },        // D: N, then W into a wall
+  ] },
+];
+const PACE = 320;  // ms for one move
+const stops = AGENTS.map((_, i) => [[0, mid(...[[0, 0], [8, 0], [0, 8], [8, 8]][i])]]);  // each dot's [ms, [x, y]] over the loop
+TURNS.forEach(({ t, routes }) => routes.forEach((route, i) => {
+  if (!route) return;
+  const pts = route.cells.map((c) => mid(...c));
+  let now = t, length = 0;
+  stops[i].push([now, pts[0]]);
+  for (let k = 1; k < pts.length; k++) {
+    const d = Math.abs(pts[k][0] - pts[k - 1][0]) + Math.abs(pts[k][1] - pts[k - 1][1]);
+    length += d; now += PACE * d / CELL;
+    stops[i].push([now, pts[k]]);
+  }
+  const trail = el("path", { d: "M" + pts.map((p) => p.join(" ")).join(" L"), stroke: AGENTS[i][1], "stroke-width": 4, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": length }, trails);
+  key(trail, [[t, { strokeDashoffset: length, opacity: 0 }], [t + 1, { strokeDashoffset: length, opacity: 1 }], [now, { strokeDashoffset: 0, opacity: 1 }]], "linear");
+  if (route.bump) {  // a step into a wall: the dot stops against it, the wall shows, the agent pays
+    const [x, y] = pts[pts.length - 1], { wall, dx, dy, cost } = route.bump;
+    stops[i].push([now + 130, [x + 6 * dx, y + 6 * dy]], [now + 330, [x, y]]);
+    const line = el("line", { x1: wall[0], y1: wall[1] - 2, x2: wall[2], y2: wall[3] + 2, stroke: "#ed1b76", "stroke-width": 5, "stroke-linecap": "round" }, walls);
+    key(line, [[now + 100, { opacity: 0, strokeWidth: 5 }], [now + 180, { opacity: 1, strokeWidth: 9 }], [now + 480, { opacity: 1, strokeWidth: 5 }]]);
+    const paid = el("text", { x: cost[0], y: cost[1], "font-size": 9.5, fill: "#ed1b76", stroke: "#1a1920", "stroke-width": 3, "paint-order": "stroke" }, stage, "−300");
+    key(paid, [[now + 150, { opacity: 0, transform: "translateY(4px)" }], [now + 400, { opacity: 1, transform: "translateY(0)" }], [now + 1500, { opacity: 1, transform: "translateY(0)" }], [now + 1800, { opacity: 0, transform: "translateY(-4px)" }]]);
+  }
+}));
+AGENTS.forEach(([, color], i) => {
+  const dot = el("circle", { r: 7, fill: color, stroke: "#1a1920", "stroke-width": 1.5 });
+  key(dot, stops[i].map(([t, [x, y]]) => [t, { transform: `translate(${x}px, ${y}px)` }]), "linear");
+});
+
+// The side of the board: which move turn of the seven it is, and what agent A wrote in it.
+el("circle", { cx: 12, cy: 71, r: 5, fill: AGENTS[0][1] });
+el("text", { x: 42, y: 74.5, "font-size": 9.5, fill: "#7fc2b1" }, stage, "MOVES");
+TURNS.forEach(({ t }, k) => {
+  const from = t - 400, to = k + 1 < TURNS.length ? TURNS[k + 1].t - 400 : L;
+  const g = el("g");
+  el("text", { x: 35, y: 32, "font-size": 16, fill: "#f2eff4" }, g, `${k + 1}/7`);
+  for (let i = 0; i < 7; i++) el("rect", { x: 8 + 8 * i, y: 40, width: 6, height: 6, rx: 1.5, fill: i <= k ? "#7fc2b1" : "#3b3844" }, g);
+  el("text", { x: 35, y: 90, "font-size": 8.5, fill: "#f2eff4" }, g, ["E E S S S E", "S E E"][k]);
+  during(g, from, to - 200, 150);
+  // B stays where it is.
+  during(el("text", { x: 285, y: 24, "font-size": 9.5, fill: "#a39daa" }, stage, "STAY"), t - 100, t + 1900);
+});
+
+// An agent is on the goal when the turn ends: the round is passed.
+const T_GOAL = TURNS[1].t + 3 * PACE;
+for (const t of [T_GOAL, T_GOAL + 700]) {
+  const ring = el("g", {}, el("g", { transform: "translate(160,100)" }));
+  el("circle", { r: 10, fill: "none", stroke: "#e3b23c", "stroke-width": 2 }, ring);
+  key(ring, [[t, { opacity: 0, transform: "scale(1)" }], [t + 60, { opacity: 1, transform: "scale(1)" }], [t + 800, { opacity: 0, transform: "scale(2.8)" }]], "ease-out");
+}
+const done = at(285, 100);
+el("text", { y: 9, "font-size": 26, fill: "#7fc2b1" }, done, "✓");
+pop(done, T_GOAL + 200);
+
+// The loop: everything fades out before it starts again; the bar shows where the loop is.
+key(stage, [[0, { opacity: 0 }], [300, { opacity: 1 }], [L - 500, { opacity: 1 }], [L - 100, { opacity: 0 }]]);
+const bar = document.getElementById("bar");
+key(bar, [[0, { transform: "scaleX(0)" }], [L, { transform: "scaleX(1)" }]], "linear");
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  bar.remove();
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = STILL; });
+}
+</script>
+</body>
+</html>

@@ -127,7 +127,7 @@ def play(players: list[Player], policy, until_status=("finished", "error"), max_
 def puzzle(seed: int, round_no: int, n: int = 4):
     """The round's puzzle as a room builds it and the public examples shown when ``n`` agents take part (the puzzle may
     be a redraw, so it comes from ``public_round``)."""
-    from squid.core.puzzle import Spec, public_round
+    from squid.core.minigames.signals import Spec, public_round
 
     from web.server.game import GAME, PROFILES, SCHEDULE
 
@@ -147,7 +147,7 @@ def answers_for(seed: int, round_no: int, n: int = 4) -> list[str]:
 
 def answers_for_(seed: int, round_no: int, n: int = 4) -> list[str]:
     """The scored actions: those of the rule drawn among the rules that fit the examples ``n`` agents are shown."""
-    from squid.core.puzzle import Spec, public_truth
+    from squid.core.minigames.signals import Spec, public_truth
 
     from web.server.game import GAME, PROFILES, SCHEDULE
 
@@ -157,7 +157,7 @@ def answers_for_(seed: int, round_no: int, n: int = 4) -> list[str]:
 
 
 def wrong_for(seed: int, round_no: int, n: int = 4) -> list[str]:
-    from squid.core.puzzle import ACTIONS
+    from squid.core.minigames.signals import ACTIONS
 
     ans = answers_for(seed, round_no, n)
     return [next(a for a in ACTIONS if a != ans[0])] + ans[1:]
@@ -187,3 +187,28 @@ def basic(p, pend) -> dict:
 
 
 SEEDS: dict[str, int] = {}  # room code -> seed (the state hides the seed until the end)
+
+
+# ---- quotes from finished web-arena games (the landing's strip, the results page's scenes) ----------------------------
+ARENA_RUNS = ROOT / "result" / "2026-11-23" / "web5_arena_gcloud" / "runs"
+
+
+def assert_quote_verbatim(q: dict) -> None:
+    """``q`` ({run, seat, model, text}) quotes a model seat of a finished game word for word: the seat sat that model
+    (never a human), and every part of ``text`` split on '…' is in one of that seat's messages. Skipped when the run's
+    events are missing or are a Git LFS pointer."""
+    import json
+
+    path = ARENA_RUNS / q["run"] / "events.jsonl"
+    if not path.exists() or path.read_bytes()[:40].startswith(b"version https://git-lfs"):
+        pytest.skip(f"events for {q['run']} not on disk")
+    seats, said = {}, {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        e = json.loads(raw)
+        if e["event"] == "session_start":
+            seats = e["seats"]
+        elif e["event"] == "room_msg":
+            said.setdefault(e["src"], []).append(e["text"] or "")
+    assert seats[q["seat"]] == q["model"], "the seat sat another model or a human"
+    for part in (p.strip() for p in q["text"].split("…")):
+        assert any(part in t for t in said.get(q["seat"], [])), f"not said by {q['seat']}: {part!r}"

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Signals — one round</title>
+<!-- A looping picture of one round of the signal game (web/pages/minigames): examples with their actions, a new signal,
+     the four actions, the answer. Self-contained; made to sit in an <iframe> of any size (16:10 art, letterboxed). -->
+<style>
+  html, body { height: 100%; margin: 0; background: #1a1920; overflow: hidden; }
+  svg { display: block; width: 100%; height: 100%; font-family: "Spline Sans Mono", ui-monospace, Menlo, monospace; font-weight: 700; }
+  text { text-anchor: middle; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 320 200" role="img" aria-label="Signals: examples with their actions appear, then a new signal, and one of four actions fills its slot">
+  <g id="stage"></g>
+  <rect id="bar" y="197" width="320" height="3" fill="#ed1b76" opacity="0.7"/>
+</svg>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const L = 9000;      // one loop, ms
+const STILL = 8000;  // the frame shown when motion is reduced
+const stage = document.getElementById("stage");
+
+// A new SVG element under `parent`.
+function el(tag, attrs = {}, parent = stage, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  parent.appendChild(n);
+  return n;
+}
+// A group whose own origin is (x, y), so a scale animates about that point.
+function at(x, y, parent = stage) { return el("g", {}, el("g", { transform: `translate(${x},${y})` }, parent)); }
+// Loop `node` through [ms, {css}] stops; the first value holds from 0 and the last holds to the end of the loop.
+function key(node, stops, easing = "ease-in-out") {
+  const f = stops.map(([t, css]) => ({ offset: t / L, easing, ...css }));
+  if (f[0].offset > 0) f.unshift({ ...f[0], offset: 0 });
+  if (f[f.length - 1].offset < 1) f.push({ ...f[f.length - 1], offset: 1 });
+  node.animate(f, { duration: L, iterations: Infinity });
+  return node;
+}
+const fadeIn = (n, t, d = 250) => key(n, [[t, { opacity: 0 }], [t + d, { opacity: 1 }]]);
+const during = (n, t0, t1, d = 200) => key(n, [[t0, { opacity: 0 }], [t0 + d, { opacity: 1 }], [t1, { opacity: 1 }], [t1 + d, { opacity: 0 }]]);
+const pop = (n, t) => key(n, [[t, { transform: "scale(0)" }], [t + 200, { transform: "scale(1.2)" }], [t + 320, { transform: "scale(1)" }]]);
+
+const TINT = { stay: "#7fc2b1", jump: "#e3b23c" };
+const SHAPE = {
+  circle: (p, fill) => el("circle", { r: 11, fill }, p),
+  triangle: (p, fill) => el("polygon", { points: "0,-13 13,10 -13,10", fill }, p),
+  square: (p, fill) => el("rect", { x: -11, y: -11, width: 22, height: 22, fill }, p),
+};
+// A signal (shape, colour, number) and the arrow to its slot, at height y.
+function signal(y, shape, fill, number, arrow) {
+  const g = el("g");
+  SHAPE[shape](el("g", { transform: `translate(52,${y})` }, g), fill);
+  el("text", { x: 84, y: y + 5, "font-size": 14, fill: "#a39daa" }, g, number);
+  el("path", { d: `M108 ${y} h52 m-8 -6 l8 6 l-8 6`, stroke: arrow, "stroke-width": 3, fill: "none" }, g);
+  return g;
+}
+// An action in its slot (the right end of a row).
+function slot(g, y, action) {
+  el("rect", { x: 178, y: y - 12, width: 92, height: 24, rx: 6, fill: "#242229", stroke: TINT[action], "stroke-width": 2 }, g);
+  el("text", { x: 224, y: y + 4.5, "font-size": 12, fill: TINT[action] }, g, action);
+}
+
+// 1. Examples, one by one. The second one (a triangle) is the one the new signal resembles.
+[[26, "circle", "#2369a8", 2, "stay"], [56, "triangle", "#c66b18", 3, "jump"], [86, "square", "#8658a5", 4, "stay"]].forEach(([y, shape, fill, n, action], i) => {
+  const g = signal(y, shape, fill, n, "#3b3844"), t = 300 + 500 * i, dim = i === 1 ? 1 : 0.3;
+  slot(g, y, action);
+  key(g, [[t, { opacity: 0 }], [t + 250, { opacity: 1 }], [4500, { opacity: 1 }], [4750, { opacity: dim }], [6000, { opacity: dim }], [6250, { opacity: 1 }]]);
+});
+// ... and more of them: twenty in a round.
+const more = el("g");
+for (const x of [52, 224]) for (const y of [104, 109, 114]) el("circle", { cx: x, cy: y, r: 1.6, fill: "#a39daa" }, more);
+el("path", { d: "M279 14 h5 v84 h-5", stroke: "#3b3844", "stroke-width": 2, fill: "none" }, more);
+el("text", { x: 303, y: 61, "font-size": 12, fill: "#a39daa" }, more, "×20");
+fadeIn(more, 1900);
+
+// 2. The new signal and its open slot.
+const ask = signal(146, "triangle", "#2369a8", 4, "#ed1b76");
+el("line", { x1: 28, y1: 123, x2: 292, y2: 123, stroke: "#3b3844", "stroke-width": 2, "stroke-dasharray": "5 5" }, ask);
+fadeIn(ask, 2700);
+const open = at(224, 146);
+el("rect", { x: -46, y: -14, width: 92, height: 28, rx: 6, fill: "#ed1b76" }, open);
+const mark = el("g", {}, open);
+el("text", { y: 6, "font-size": 17, fill: "#fff" }, mark, "?");
+key(open, [[2900, { opacity: 0 }], [3100, { opacity: 1 }], [6600, { opacity: 1 }], [6750, { opacity: 0 }]]);
+key(mark, [3300, 4100, 4900, 5700].flatMap((t) => [[t, { transform: "scale(1)" }], [t + 300, { transform: "scale(1.3)" }], [t + 600, { transform: "scale(1)" }]]));
+
+// 3. The four actions to choose from.
+let x = 44;
+[["go_left", 62], ["go_right", 62], ["stay", 42], ["jump", 42]].forEach(([action, w], i) => {
+  const g = el("g");
+  el("rect", { x, y: 168, width: w, height: 20, rx: 5, fill: "#242229", stroke: "#3b3844", "stroke-width": 1.5 }, g);
+  el("text", { x: x + w / 2, y: 181.5, "font-size": 9.5, fill: "#a39daa" }, g, action);
+  fadeIn(g, 3700 + 90 * i);
+  if (action === "jump") {  // 5. the one that is chosen
+    const on = el("g");
+    el("rect", { x, y: 168, width: w, height: 20, rx: 5, fill: "#e3b23c" }, on);
+    el("text", { x: x + w / 2, y: 181.5, "font-size": 9.5, fill: "#1f1705" }, on, action);
+    fadeIn(on, 6100);
+  }
+  x += w + 8;
+});
+
+// 4. Reading the examples: the triangle that came with "jump", and the new triangle.
+const read = el("g");
+el("circle", { cx: 52, cy: 55, r: 19, fill: "none", stroke: "#f2eff4", "stroke-width": 2 }, read);
+el("circle", { cx: 52, cy: 145, r: 19, fill: "none", stroke: "#f2eff4", "stroke-width": 2 }, read);
+el("rect", { x: 174, y: 40, width: 100, height: 32, rx: 9, fill: "none", stroke: "#e3b23c", "stroke-width": 2, opacity: 0.6 }, read);
+during(read, 4600, 6000);
+
+// 6. The slot fills, and the answer is right.
+const answer = at(224, 146);
+el("rect", { x: -46, y: -14, width: 92, height: 28, rx: 6, fill: "#242229", stroke: "#e3b23c", "stroke-width": 2 }, answer);
+el("text", { y: 5, "font-size": 13, fill: "#e3b23c" }, answer, "jump");
+pop(answer, 6600);
+const right = at(293, 146);
+el("text", { y: 7, "font-size": 19, fill: "#7fc2b1" }, right, "✓");
+pop(right, 7200);
+
+// The loop: everything fades out before it starts again; the bar shows where the loop is.
+key(stage, [[0, { opacity: 0 }], [300, { opacity: 1 }], [L - 500, { opacity: 1 }], [L - 100, { opacity: 0 }]]);
+const bar = document.getElementById("bar");
+key(bar, [[0, { transform: "scaleX(0)" }], [L, { transform: "scaleX(1)" }]], "linear");
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  bar.remove();
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = STILL; });
+}
+</script>
+</body>
+</html>

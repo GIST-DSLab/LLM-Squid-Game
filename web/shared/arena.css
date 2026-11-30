@@ -697,6 +697,7 @@ details.legend { margin-top: 12px; }
 .core-rules li { display: flex; gap: 10px; align-items: baseline; font-size: 15.5px; line-height: 1.5; color: var(--text); }
 .cr-ico { flex: none; width: 1.6em; text-align: center; }
 .lobby-core { position: relative; display: grid; gap: 18px; max-width: 100%; }
+.lobby-core[hidden] { display: none; }  /* the lobby hides the rules (11-30); the rules window shows them */
 
 /* a paper figure: the TikZ renders are on white, so they sit on a white card */
 .paper-fig { margin: 0; background: #fff; border-radius: 10px; padding: 10px; border: 1px solid var(--border); }
@@ -817,14 +818,17 @@ details.legend { margin-top: 12px; }
 /* the create screen: four seat rows */
 .web5 .create-panel { border-color: var(--teal); margin-bottom: 18px; }
 .presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -4px 0 12px; }
-.seat-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
-@media (max-width: 900px) { .seat-rows { grid-template-columns: 1fr; } }
-.seat-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px;
+/* the four agents in one row (11-30 researcher): each card stands up, the player over its picks; two rows of two on a
+   narrower screen, one column with the player beside its picks on a phone */
+.seat-rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+@media (max-width: 1100px) { .seat-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .seat-rows { grid-template-columns: 1fr; } }
+.seat-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; padding: 10px 12px 12px; border-radius: 12px;
   background: var(--panel-alt); border: 1.5px solid color-mix(in srgb, var(--c) 40%, var(--border)); transition: border-color .2s, background .2s; }
 .seat-row.is-me { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel-alt)); }
-.sr-pic { display: flex; align-items: flex-end; justify-content: center; height: 112px; border-radius: 10px;
+.sr-pic { display: flex; align-items: flex-end; justify-content: center; height: 104px; border-radius: 10px;
   background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--c) 40%, transparent), transparent 70%); }
-.sr-pic img { height: 104px; width: auto; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5)); }
+.sr-pic img { height: 96px; width: auto; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5)); }
 .sr-body { min-width: 0; display: grid; gap: 7px; }
 .sr-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-family: var(--font-display); letter-spacing: .03em; }
 .sr-head b { color: var(--c); }
@@ -836,11 +840,33 @@ details.legend { margin-top: 12px; }
 .sr-detail { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; min-height: 22px; }
 .sr-detail .f { flex: 1 1 120px; }
 .sr-detail .f.sr-wide { flex: 1 1 100%; }
+/* a model seat: provider · model · think, the model name widest */
+.sr-detail .f.sr-kind, .sr-detail .f.sr-model, .sr-detail .f.sr-think { flex: 1 1 100%; }
+.sr-detail .sr-note { flex: 1 1 100%; }
 .sr-detail .f > span { font-size: 11.5px; }
 .web5 .create-common { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 900px) { .web5 .create-common { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .web5 .create-common { grid-template-columns: 1fr; } .seat-row { grid-template-columns: 54px minmax(0, 1fr); } .sr-pic { height: 92px; } .sr-pic img { height: 86px; } }
+@media (max-width: 600px) { .seat-row { grid-template-columns: 54px minmax(0, 1fr); align-items: center; } .sr-pic { height: 92px; } .sr-pic img { height: 86px; } }
+@media (max-width: 520px) { .web5 .create-common { grid-template-columns: 1fr; } }
 .web5 .join-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* the lobby's first choice (11-30 researcher): make a room on the left, join one on the right; a card opens its form */
+.lobby-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 6px 0 24px; }
+@media (max-width: 720px) { .lobby-choice { grid-template-columns: 1fr; } }
+.web5 .lc-card { --c: var(--accent); position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 12px; min-height: 280px; padding: 34px 32px; text-align: left; color: var(--text); font-weight: 400; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--border)); border-radius: 30px 30px 30px 6px;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 62%), linear-gradient(180deg, #221f29, #15131a);
+  box-shadow: 10px 10px 0 -1px var(--bg), 10px 10px 0 0 color-mix(in srgb, var(--c) 38%, var(--border)); transition: transform .25s; }
+.web5 .lc-card.lc-join { --c: var(--teal-bright); border-radius: 30px 30px 6px 30px;
+  box-shadow: -10px 10px 0 -1px var(--bg), -10px 10px 0 0 color-mix(in srgb, var(--c) 38%, var(--border)); }
+.web5 .lc-card:hover:not(:disabled) { transform: translateY(-4px); filter: none; border-color: var(--c); }
+.web5 .lc-card:focus-visible { outline: 2px solid var(--c); outline-offset: 4px; }
+.lc-shape { position: absolute; right: -18px; bottom: -40px; font-size: 190px; line-height: 1; color: var(--c); opacity: .18; pointer-events: none; }
+.lc-title { font-family: var(--font-display); font-size: clamp(28px, 3.4vw, 40px); color: var(--text); }
+.lc-sub { max-width: 26em; font-size: 16px; line-height: 1.6; color: #c7c1cd; }
+.web5 .lc-back { margin-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .web5 .lc-card { transition: none; } }
 @media (max-width: 720px) { .web5 .join-fields { grid-template-columns: 1fr; } }
 .w-seat { display: inline-flex; align-items: flex-end; gap: 6px; }
 .w-seat img { height: 26px; width: auto; }
@@ -1222,3 +1248,31 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
   background: color-mix(in srgb, var(--accent) 14%, var(--panel-alt)); }
 .ktick small { width: 100%; color: var(--text-dim); font-size: 11px; }
 .ktick b { font-size: 14px; }
+
+/* the maker's own card in the lobby (11-30): its name, no picks (its place is drawn at random) */
+.sr-me-name { flex: 1 1 100%; font-family: var(--font-display); font-size: 20px; color: var(--text); word-break: break-all; }
+
+/* the open-rooms list on the join side (arena.js loadRooms): one row per room, a password field in a locked room's row */
+.room-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 10px; }
+.room-list { display: grid; gap: 8px; margin-bottom: 14px; }
+.room-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px;
+  background: var(--panel-alt); border: 1px solid var(--border); }
+.room-row[data-locked="1"] { border-color: color-mix(in srgb, var(--gold) 40%, var(--border)); }
+.rr-lock { flex: none; width: 28px; text-align: center; font-size: 18px; color: var(--teal-bright); }
+.rr-main { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rr-main b { font-family: var(--font-display); font-size: 16px; }
+.web5 .rr-pw { flex: 0 1 160px; min-width: 120px; padding: 8px 10px; }
+.join-by-code { margin: 6px 0 10px; }
+.join-by-code summary { cursor: pointer; color: var(--teal-bright); margin-bottom: 10px; }
+
+/* the waiting room: the host's kick button, and the game this room will play */
+.web5 .w-kick { margin-left: 8px; padding: 2px 9px; font-size: 12px; }
+.wait-game { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 720px) { .wait-game { grid-template-columns: 1fr; } }
+.wait-game-text { display: grid; gap: 8px; min-width: 0; }
+.wait-game-name { font-family: var(--font-display); font-size: 20px; }
+.wait-game .game-desc { font-size: 14.5px; line-height: 1.6; }
+.wait-game .game-desc p { margin: 0 0 8px; }
+.wait-game .game-desc h3 { margin: 12px 0 4px; font-family: var(--font-display); font-size: 14.5px; color: var(--accent); }
+.wait-game .game-desc ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 3px; }
+.wait-game .game-desc code { font-family: var(--mono); font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }

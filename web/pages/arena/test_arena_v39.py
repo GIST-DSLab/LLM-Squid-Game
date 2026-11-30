@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 from web.testing import done, make_room, play, start
 
-from squid.core import maze
+from squid.core.minigames import maze
 from squid.core.rules import TEAM_AGENTS
 from web.pages.arena.engine import RoomSettings
 

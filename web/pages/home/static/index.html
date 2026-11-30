@@ -11,6 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css?v=20261127c" />
   <link rel="stylesheet" href="web5.css" />
+  <link rel="stylesheet" href="highlights.css?v=20261129" />
+  <script defer src="highlights.js?v=20261129"></script>
   <script src="config.js"></script>
   <!-- app.js must load (and register its alpine:init listeners) before the
        Alpine CDN bundle, because Alpine.start() runs synchronously the
@@ -32,6 +34,7 @@
       <a href="minigames.html">Mini games <span class="nav-ko">미니 게임</span></a>
       <a href="monitor/">Game logs <span class="nav-ko">게임 기록</span></a>
       <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
+      <a href="results.html">Results <span class="nav-ko">결과</span></a>
     </nav>
   </header>
 
@@ -68,6 +71,17 @@
           </picture>
         </figure>
         </div>
+      </div>
+
+      <!-- one-liners from finished arena games, scrolling (highlights.json; highlights.js fills it once the data loads);
+           as wide as the hero. The scenes themselves are on results.html -->
+      <div class="band hl-band" id="home-moments">
+        <section id="highlights" class="hl" aria-label="Moments from real games" hidden>
+          <div class="hl-strip">
+            <span class="hl-tag">&#9675; <span class="lang-ko">실제 판에서</span><span class="lang-en">FROM REAL GAMES</span></span>
+            <div class="hl-viewport"><div class="hl-strip-track"></div></div>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -256,7 +270,7 @@
       <button type="button" class="trailer-x" id="trailer-x" aria-label="Close the trailer">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
       </button>
-      <video id="trailer-video" src="assets/trailer/trailer.mp4?v=20261127d" poster="assets/trailer/poster.jpg?v=20261127d"
+      <video id="trailer-video" src="assets/trailer/trailer.mp4?v=20261127e" poster="assets/trailer/poster.jpg?v=20261127e"
         playsinline muted controls preload="metadata"></video>
       <button type="button" class="trailer-sound" id="trailer-sound">
         <span class="lang-ko">소리 켜기</span><span class="lang-en">Sound on</span>

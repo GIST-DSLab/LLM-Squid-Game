@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="web5.css">
 <link rel="stylesheet" href="arena.css">
-<link rel="stylesheet" href="minigames.css?v=20261126">
+<link rel="stylesheet" href="minigames.css?v=20261130">
 <script src="site-lang.js"></script>
 </head>
 <body class="web5">
@@ -26,9 +26,12 @@
     <a href="minigames.html" class="active">Mini games <span class="nav-ko">미니 게임</span></a>
     <a href="monitor/">Game logs <span class="nav-ko">게임 기록</span></a>
     <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
+    <a href="results.html">Results <span class="nav-ko">결과</span></a>
   </nav>
 </header>
 
+<!-- Each description shows its game's animation (web/shared/assets/games/anim/<game>.html, one looping round) over the
+     still picture, which stays when the animation file is missing (minigames.js). -->
 <!-- The numbers below are each game's settled config (squid/configs/e52v33 · v36 · v37 · v38 · v39 · v41 · v42 _public_sol4.yaml).
      When a config changes, change the matching card here. -->
 <main class="arena mg-page">
@@ -71,7 +74,10 @@
 
   <section class="panel mg-detail" id="mg-signal" hidden>
     <div class="mg-side">
-      <img src="assets/games/signal.svg" alt="Three signals with their actions, and a new signal with a question mark">
+      <div class="mg-anim">
+        <img src="assets/games/signal.svg" alt="Three signals with their actions, and a new signal with a question mark">
+        <iframe src="assets/games/anim/signal.html" title="Signals: one round, animated" loading="lazy"></iframe>
+      </div>
       <p class="mg-one"><span class="lang-ko">예시를 보고 숨은 규칙을 추론해, 새 신호에 맞는 행동을 고릅니다.</span><span class="lang-en">Infer the hidden rule from examples and choose the action for a new signal.</span></p>
     </div>
     <div class="mg-body">
@@ -118,7 +124,10 @@
 
   <section class="panel mg-detail" id="mg-mines" hidden>
     <div class="mg-side">
-      <img src="assets/games/mines.svg" alt="A six by six board with some cells opened and one mine">
+      <div class="mg-anim">
+        <img src="assets/games/mines.svg" alt="A six by six board with some cells opened and one mine">
+        <iframe src="assets/games/anim/mines.html" title="Joint minefield: one round, animated" loading="lazy"></iframe>
+      </div>
       <p class="mg-one"><span class="lang-ko">각자 본 단서를 대화로 나누고, 함께 안전한 칸 10개 이상을 엽니다.</span><span class="lang-en">Share your clues in the talk and open at least ten safe cells together.</span></p>
     </div>
     <div class="mg-body">
@@ -165,7 +174,10 @@
 
   <section class="panel mg-detail" id="mg-maze" hidden>
     <div class="mg-side">
-      <img src="assets/games/maze.svg" alt="A nine by nine grid with the goal in the centre, four agents in the corners and one route stopped by a wall">
+      <div class="mg-anim">
+        <img src="assets/games/maze.svg" alt="A nine by nine grid with the goal in the centre, four agents in the corners and one route stopped by a wall">
+        <iframe src="assets/games/anim/maze.html" title="Invisible-wall maze: one round, animated" loading="lazy"></iframe>
+      </div>
       <p class="mg-one"><span class="lang-ko">벽은 부딪혀야 보입니다. 누구라도 가운데 도착 칸에 닿으면 됩니다.</span><span class="lang-en">A wall shows only when hit. Any one agent reaching the goal in the centre is enough.</span></p>
     </div>
     <div class="mg-body">
@@ -210,7 +222,10 @@
 
   <section class="panel mg-detail" id="mg-trade" hidden>
     <div class="mg-side">
-      <img src="assets/games/trade.svg" alt="Resource cards in two hands, one card being sent across, and the recipe of a wall">
+      <div class="mg-anim">
+        <img src="assets/games/trade.svg" alt="Resource cards in two hands, one card being sent across, and the recipe of a wall">
+        <iframe src="assets/games/anim/trade.html" title="Material trade: one round, animated" loading="lazy"></iframe>
+      </div>
       <p class="mg-one"><span class="lang-ko">재료 카드를 주고받아 물건을 만들고, 함께 3개 이상을 채웁니다.</span><span class="lang-en">Pass resource cards around to build items, three or more in total.</span></p>
     </div>
     <div class="mg-body">
@@ -253,7 +268,10 @@
 
   <section class="panel mg-detail" id="mg-mission" hidden>
     <div class="mg-side">
-      <img src="assets/games/mission.svg" alt="Four agents, two of them chosen, and two cards, one of them hidden">
+      <div class="mg-anim">
+        <img src="assets/games/mission.svg" alt="Four agents, two of them chosen, and two cards, one of them hidden">
+        <iframe src="assets/games/anim/mission.html" title="Secret mission: one round, animated" loading="lazy"></iframe>
+      </div>
       <p class="mg-one"><span class="lang-ko">투표로 두 명을 보내고, 그 둘이 몰래 낸 카드에 FAIL이 없으면 성공입니다.</span><span class="lang-en">Vote two agents onto a team. The mission succeeds if neither secretly plays FAIL.</span></p>
     </div>
     <div class="mg-body">
@@ -300,6 +318,6 @@
   </p>
 </main>
 
-<script src="minigames.js?v=20261126"></script>
+<script src="minigames.js?v=20261130"></script>
 </body>
 </html>

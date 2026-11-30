@@ -937,8 +937,9 @@ def _engine():
     """squid5's puzzle code, imported on first use so the rest of the monitor runs without the repo on the path."""
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
-    from squid.core import puzzle, rules
-    return puzzle, rules
+    from squid.core import rules
+    from squid.core.minigames import signals
+    return signals, rules
 
 
 def read_game(run_dir: Path) -> dict:

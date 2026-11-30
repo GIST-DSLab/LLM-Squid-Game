@@ -5,10 +5,11 @@
 
 | 폴더 | 페이지 | 주소 | 비고 |
 |---|---|---|---|
-| `home/` | 랜딩 | `/`, `/index.html`, `/about.html`(옛 주소) | |
+| `home/` | 랜딩 | `/`, `/index.html`, `/about.html`(옛 주소) | 첫 화면 아래 흐르는 띠의 문장은 `static/highlights.json`을 손으로 고쳐 바꾼다 |
 | `arena/` | 멀티플레이 아레나 | `/arena.html`, `/api/models`, `/api/rooms...` | 방 엔진 `engine.py` |
 | `minigames/` | 미니 게임 소개 | `/minigames.html` | 카드 다섯 장(그림 + 이름), 누르면 설명. 플레이와 API는 없음. 숫자는 `squid/configs`의 각 설정을 따름 |
 | `leaderboard/` | 리더보드 | `/leaderboard.html`, `/api/leaderboard*` | 사람 탭은 아레나 방의 run dir을 읽는다 |
+| `results/` | 결과 | `/results.html` | 끝난 아레나 판에서 모델이 한 말 그대로 고른 장면(`static/scenes.json`, 손으로 고침). API 없음. 띠와 장면의 인용은 `web.testing.assert_quote_verbatim`이 판 원문과 대조한다 |
 | `monitor/` | 게임 기록 | `/monitor/...` | 화면 파일은 `tools/monitor`의 것(`static/` 없음) |
 | `probe/` | 5.1 생존 동기 설문 | `/probe.html`, `/api/probe` | 짝 실험 `experiments/refill/`. 11-26부터 쓰지 않음: 모든 페이지에서 링크를 뺌(주소로만 열림) |
 

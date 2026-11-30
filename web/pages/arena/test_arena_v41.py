@@ -12,7 +12,7 @@ from pathlib import Path
 import yaml
 from web.testing import done, make_room, play, start
 
-from squid.core import trade
+from squid.core.minigames import craft
 from squid.core.rules import TEAM_AGENTS
 from web.pages.arena.engine import RoomSettings, public_events, solve_text, trade_plan
 
@@ -24,7 +24,7 @@ def test_v41_settings_the_build_reply_and_the_bots_plan():
     assert e.joint_solve and e.trade["target"] == 3 and e.trade["hand"] == 4 and not e.schedule
     assert solve_text({"builds": ["Wall", "pot"]}, trade=True) == "BUILD: wall, pot" and solve_text({}, trade=True) == "BUILD: PASS"
     assert solve_text({"pass": True}, trade=True) == "BUILD: PASS"
-    p = trade_plan({A11: Counter("stone stone iron iron".split()), A17: Counter("clay clay fiber fiber".split())}, trade.RECIPES)
+    p = trade_plan({A11: Counter("stone stone iron iron".split()), A17: Counter("clay clay fiber fiber".split())}, craft.RECIPES)
     assert sum(map(len, p["builds"].values())) == 2 and p["moves"]  # wall and tool need A17's clay; pot stays with A17
     ev = [{"event": "round_start", "round": 1, "trade": {"seed": "1:1", "hands": {A6: {"wood": 4}}}, "taking_part": [A6]},
           {"event": "send", "round": 1, "src": A6, "dst": A11, "card": "wood", "n": 1}]
@@ -45,7 +45,7 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
             t = v["trade"]
             seen["solve"].append(t)
             assert "BUILD: PASS" in pend["text"] and set(t["recipes"]) == {"wall", "raft", "pot", "tool"}
-            items = trade.most(Counter(t["hand"]), t["recipes"])
+            items = craft.most(Counter(t["hand"]), t["recipes"])
             return {"builds": items} if items and pend["round"] == 1 else {"pass": True}
         if pend["phase"] == "prep":
             t = v["trade"]
@@ -70,7 +70,7 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     assert any(x["src"] == A6 and x["dst"] == A11 and x["n"] == 1 for x in r1["trade"]["sends"])
     assert r1["solved"] == (r1["trade"]["total"] >= 3) and {x["agent"] for x in r1["rows"]} == set(TEAM_AGENTS)
     me = next(x for x in r1["rows"] if x["agent"] == A6)
-    assert me["built"] == trade.most(Counter(seen["solve"][0]["hand"]), trade.RECIPES)
+    assert me["built"] == craft.most(Counter(seen["solve"][0]["hand"]), craft.RECIPES)
     assert s["rounds"][1]["outcomes"][A6] == "passed"
     evs = client.get(f"/api/rooms/{ps[0].code}/events").json()
     says = [e for e in evs if e["event"] == "room_msg" and e["src"] != A6 and "My cards:" in e["text"]]

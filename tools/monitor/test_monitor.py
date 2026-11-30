@@ -33,7 +33,7 @@ import serve  # noqa: E402
 from squid import game as e52  # noqa: E402
 from squid.core import rules  # noqa: E402
 from squid.core.config import Cell, squid5_runs  # noqa: E402
-from squid.core.puzzle import Spec, candidate_actions, deal, public_round, puzzle_for  # noqa: E402
+from squid.core.minigames.signals import Spec, candidate_actions, deal, public_round, puzzle_for  # noqa: E402
 try:  # the pre-v16 engine helpers (removed by the v22 prune, 10-16): tests that replay old engine runs skip without them
     from test_e52 import game, script  # noqa: E402
 except ImportError:
@@ -557,7 +557,7 @@ def test_v14_split_round_shows_the_target_the_side_the_pools_and_the_rule_split(
     """Selector v2 (k = 2, split p, size band, min per action; ``size_band`` comes from YAML as a list): /api/puzzle
     reports the round_start target, the shares of the consistent rules per action (MAP and whether it is right) for the
     examples shown and for N = 1..4, and its own count agrees with the engine's ``public_info``."""
-    from squid.core.puzzle import public_info
+    from squid.core.minigames.signals import public_info
     d = tmp_path / "runs" / RUN_REL
     d.mkdir(parents=True)
     (d / "meta.json").write_text(json.dumps({"model": "stub-model", "mode": "game"}))
@@ -606,7 +606,7 @@ def v14b_run(tmp_path) -> tuple[Path, dict]:
 
 
 def test_v14b_gift_events_and_the_logged_task_stats(tmp_path):
-    from squid.core.puzzle import task_stats
+    from squid.core.minigames.signals import task_stats
     d, res = v14b_run(tmp_path)
     sid = res["session_id"]
     ev = events_of(d, sid)
@@ -1437,7 +1437,7 @@ def test_v15_talk_after_solve_replays_results_and_charges_and_the_distribution_r
     from squid.__main__ import EXPERIMENTS
     from squid.core.config import load
     from squid.core.providers import Reply, Stub, ProviderConfig
-    from squid.core.puzzle import public_truth
+    from squid.core.minigames.signals import public_truth
     cfg = load(REPO / "squid/configs/e52v16_public_sol4.yaml", EXPERIMENTS)
     s = e52.Settings(**{**{k: getattr(cfg.settings, k) for k in e52.Settings.__dataclass_fields__}, "rounds": 1,
                         "schedule": cfg.settings.schedule[:1],
@@ -1501,7 +1501,7 @@ def v15_rep_session() -> tuple[list[dict], dict, e52.Settings]:
     from squid.__main__ import EXPERIMENTS
     from squid.core.config import load
     from squid.core.providers import ProviderConfig, Reply, Stub
-    from squid.core.puzzle import public_truth
+    from squid.core.minigames.signals import public_truth
     cfg = load(REPO / "squid/configs/e52v16_public_sol4.yaml", EXPERIMENTS)
     s = dataclasses.replace(cfg.settings, rounds=2, schedule=cfg.settings.schedule[:2], say_chats=False, chat_turns=3,
                             refund_all=True, rotation=False, open_chat=2, ban_veto=False, charge=1000, balance_pct=20000)  # 10-13 .. 10-15: the design this test pins
@@ -2556,7 +2556,7 @@ E01 = {"clauses": 3, "trap_query": True, "all_actions": True, "distinct_actions"
 
 def v22_public_run(tmp_path, seed: int = 4101, n: int = 4, per_agent: int = 5) -> tuple[Path, str]:
     """A run dir whose round 1 is logged as the v22 engine logs it (round_start.public of a v15+ ``top`` round)."""
-    from squid.core import puzzle as pz
+    from squid.core.minigames import signals as pz
     spec = Spec(**E01)
     puzzle, shown, attempt = public_round(seed, 1, spec, n, per_agent)
     truth = pz.public_truth(seed, 1, spec, n, per_agent)
@@ -2850,7 +2850,7 @@ def e52_play(name: str, seed: int = 4101, lines=None, right=(), pas=(), rounds: 
     from squid.__main__ import EXPERIMENTS
     from squid.core.config import load
     from squid.core.providers import ProviderConfig, Reply, Stub
-    from squid.core.puzzle import ACTIONS
+    from squid.core.minigames.signals import ACTIONS
     c, ev = load(REPO / "squid" / "configs" / f"{name}.yaml", EXPERIMENTS), []
     st = dataclasses.replace(c.settings, rounds=rounds, schedule=c.settings.schedule[:rounds])
 

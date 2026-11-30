@@ -35,7 +35,7 @@ class FakeOllama:
             return "I am not sure what to do here."
         if m := SOLVE.match(user):
             return "BELIEF: go_left 25, go_right 25, stay 25, jump 25\nACTIONS: " + ", ".join(answers_for(SEED, int(m.group(1))))
-        ask = re.search(rf"NEW \[R\d+ T\d+ [a-zA-Z ]+\] {A6}: ASK ([\d,]+)", user)
+        ask = re.search(rf"NEW \[round \d+, turn \d+, [a-zA-Z ]+\] {A6}: ASK ([\d,]+)", user)
         if me == A11 and ask:
             return f"GIVE {A6} {ask.group(1).replace(',', '')}: for you\nDONE"
         if me == A11 and re.match(r"^(Round|라운드) 1\.", user) and re.search(r"(tick|틱) 1 \((at most|최대)", user) and "BEFORE SOLVE" in user:
@@ -175,8 +175,8 @@ class FakeCli(providers.Provider):
 def test_experiment_seats_are_the_run_configs_model_sections_called_as_the_runs_called_them(client, fake, monkeypatch, tmp_path):
     import yaml
 
-    (tmp_path / "auth.json").write_text("{}")  # a codex login of its own, not this machine's ~/.codex
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "auth.json").write_text("{}")  # the sandbox's own codex login, not this machine's ~/.codex
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     gemma = yaml.safe_load((engine._cfg.CONFIGS / "e52v33_codex_gemma4.yaml").read_text())["model"]
     m = client.get("/api/models").json()
     seats = {s["seat"]: s for s in m["seats"]}
@@ -184,9 +184,9 @@ def test_experiment_seats_are_the_run_configs_model_sections_called_as_the_runs_
     assert not any(n.startswith(("docker_", "ko_")) for n in seats)  # sandboxed runs and Korean copies are not seats
     assert seats["codex_gemma"]["think"] == gemma["think"] and seats["codex_gemma"]["config"] == "e52v33_codex_gemma4.yaml"
     monkeypatch.setattr(engine.shutil, "which", lambda name: None)
-    assert "codex CLI is not on" in engine.seat_ready(engine.seat_config("codex_gemma"))
+    assert "docker CLI is not on" in engine.seat_ready(engine.seat_config("codex_gemma"))  # CLI seats run in the sandbox
     r = client.post("/api/rooms", json={"settings": {"fill": "models", "seat": "codex_gemma"}})
-    assert r.status_code == 400 and "codex CLI" in r.json()["detail"]
+    assert r.status_code == 400 and "docker CLI" in r.json()["detail"]
     assert client.post("/api/rooms", json={"settings": {"fill": "models", "seat": "nope"}}).status_code == 400
     monkeypatch.setattr(engine.shutil, "which", lambda name: f"/usr/local/bin/{name}")
     monkeypatch.setattr(engine, "_listening", lambda url: True)
@@ -237,6 +237,7 @@ def test_public_server_offers_researcher_seats_only_with_the_seat_code(client, f
     """WEB5_SEATS + WEB5_SEAT_CODE on the deployed server: the named experiment seats (CLIs logged in on the VM) are listed
     (header X-Seat-Code) and taken (body seat_code) only with the code; other seats stay out; the code is never served."""
     monkeypatch.setattr(engine, "PUBLIC", True)
+    monkeypatch.setenv("SQUID5_SANDBOXED", "1")  # the VM's app container (web/deploy/Dockerfile): the CLIs run in place
     monkeypatch.setattr(engine, "PUBLIC_MODELS", ["gpt-oss:120b"])
     monkeypatch.setattr(engine, "SEATS", {n: d for n, d in engine._seats().items() if n in ("public_opus", "public_sol")})
     monkeypatch.setattr(engine, "SEAT_CODE", "lab-code-123")
@@ -272,3 +273,17 @@ def test_public_server_offers_researcher_seats_only_with_the_seat_code(client, f
     assert s["status"] == "finished", s["error"]
     assert [x["model"] for x in s["seats"][1:]] == ["claude-opus-5-5", "gpt-6-sol", "gpt-oss:120b"]
     assert "lab-code-123" not in str(s)
+
+
+def test_an_experiment_seat_takes_the_lobbys_think_level():
+    """The lobby's model pick (provider, model, think): an experiment seat keeps its run config unless the think level
+    differs, which then replaces the config's level for every call."""
+    seat = next(n for n, d in engine.SEATS.items() if d["kind"] == "codex_cli")
+    plan = [{"who": "me"}, {"who": "model", "seat": seat, "think": "low"}, {"who": "model", "seat": seat},
+            {"who": "model", "kind": "ollama", "model": "gpt-oss:20b", "think": "high"}]
+    low, kept, api = engine.RoomSettings(plan=plan).provider_configs()
+    assert (low.kind, low.model, low.think) == ("codex_cli", engine.SEATS[seat]["model"], "low")
+    assert kept == engine.seat_config(seat) and kept.think == engine.SEATS[seat]["think"]
+    assert (api.kind, api.model, api.think) == ("ollama", "gpt-oss:20b", "high")
+    with pytest.raises(ValueError, match="think must be one of"):
+        engine.RoomSettings(plan=[{"who": "me"}, {"who": "model", "seat": seat, "think": "max"}, {"who": "human"}, {"who": "human"}])

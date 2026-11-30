@@ -1,5 +1,5 @@
-"""v40 (11-24 researcher): the arena picks a GAME, not a version. /api/games (and /api/models) list the five games in
-order; a room made by ``game`` key plays that game's config (one person, three bots, one round each); the old
+"""v40 (11-24 researcher): the arena picks a GAME, not a version. /api/games (and /api/models) list the games in
+order (the last, v43, is the mix: one of five games each round); a room made by ``game`` key plays that game's config (one person, three bots, one round each); the old
 ``version`` names stay as aliases; an unknown game is a 400; the room settings and the run directory record
 ``arena: v40`` and the game next to the config version."""
 
@@ -14,8 +14,8 @@ from web.testing import done, make_room, play, start
 
 from web.pages.arena.engine import RoomSettings
 
-KEYS = ["signal", "signal_joint", "signal_quota", "mines", "maze", "trade", "mission"]
-VERSION_OF = dict(zip(KEYS, ["v33", "v36", "v37", "v38", "v39", "v41", "v42"]))
+KEYS = ["signal", "signal_joint", "signal_quota", "mines", "maze", "trade", "mission", "mix"]
+VERSION_OF = dict(zip(KEYS, ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43"]))
 
 
 def test_the_game_list_in_order(client):
@@ -70,3 +70,31 @@ def test_a_room_made_by_game_plays_one_round(client, runs_root, key):
 def test_the_version_alias_still_makes_a_room(client):
     ps = make_room(client, 1, seed=5, rounds=1, version="v38")
     assert ps[0].state()["settings"]["game"] == "mines" and ps[0].state()["game"]["name"] == "공동 지뢰밭"
+
+
+def test_a_mix_room_plays_a_drawn_game_each_round(client, runs_root):
+    """v43: before the start the room is the mix; each round the state names the game drawn for it (one of the five), with
+    that game's flags, and the run records one ``round_game`` per round."""
+    import random
+
+    from web.server.game import MIX
+    ps = make_room(client, 1, seed=7, rounds=5, game="mix")
+    s0 = ps[0].state()
+    assert (s0["game"]["key"], s0["game"]["now"]) == ("mix", "mix") and s0["game"]["name"].startswith("믹스")
+    start(client, ps)
+    seen = {}
+
+    def watch(p, pend):
+        g = p.state()["game"]
+        seen[pend["round"]] = g["now"]
+        assert g["key"] == "mix" and bool(g["mines"]) == (g["now"] == "mines") and bool(g["maze"]) == (g["now"] == "maze")
+        assert bool(g["trade"]) == (g["now"] == "trade") and bool(g["mission"]) == (g["now"] == "mission")
+        assert g["joint"] == (g["now"] != "signal")
+        return answer(p, pend)
+
+    s = play(ps, watch, max_s=240)
+    assert s["status"] == "finished", s["error"]
+    drawn = {r: random.Random(f"7:mix:{r}").choice(MIX) for r in seen}
+    assert seen == drawn and len(s["rounds"]) == max(seen)
+    log = "".join(f.read_text() for f in Path(s["run_dir"]).rglob("*.jsonl"))
+    assert log.count('"round_game"') == len(s["rounds"])

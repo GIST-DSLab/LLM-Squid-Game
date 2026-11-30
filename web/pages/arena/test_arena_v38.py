@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 from web.testing import done, make_room, play, start
 
-from squid.core import mines
+from squid.core.minigames import mines
 from squid.core.rules import TEAM_AGENTS
 from web.pages.arena.engine import RoomSettings, solve_text
 
@@ -27,7 +27,7 @@ def test_v38_settings_and_the_open_reply():
 
 
 def test_one_person_three_bots_v38_two_rounds(client, runs_root):
-    assert client.get("/api/models").json()["versions"] == ["v33", "v36", "v37", "v38", "v39", "v41", "v42"]
+    assert client.get("/api/models").json()["versions"] == ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43"]
     ps = make_room(client, 1, seed=SEED, rounds=2, version="v38")
     start(client, ps)
     seen = {}

@@ -30,6 +30,7 @@
   const LS_KEY = "web5_arena_session";
   const LS_RULES = "web5_arena_rules_seen";
   const AGENTS = ["agent-6", "agent-11", "agent-17", "agent-23"];
+  const agentTitle = (i) => AGENTS[i].replace(/^agent/, "Agent");  // how the lobby names a seat: Agent-6
   const NBSP_JOIN = "⁠";  // a word joiner: keeps a message line from reading as a command line
 
   const $ = (id) => document.getElementById(id);
@@ -59,7 +60,7 @@
   const tradeRoom = () => !!(st && st.game && st.game.trade);  // a v41 room: the material trade (v36 flow, SEND, BUILD)
   const missionRoom = () => !!(st && st.game && st.game.mission);  // a v42 room: the secret mission (team vote, SUCCESS / FAIL)
   const MZ_ARROW = { N: "↑", E: "→", S: "↓", W: "←" };
-  const MZ_END = { goal: "누가 도착", stay: "모두 STAY", cap: "마지막 턴", gone: "남은 자리 없음" };  // v39: how SOLVE ended
+  const MZ_END = { goal: "누가 도착", stay: "모두 STAY", cap: "마지막 턴", gone: "남은 에이전트 없음" };  // v39: how SOLVE ended
   // v39: each move turn as everyone is told it: each seat's cells, stopped by a wall (where: mine only), on the goal
   const mazeTurnsHTML = (z, me) => `<ol class="mz-turns">${(z.turns || []).map((t) => `<li><b>턴 ${t.turn}</b> ${t.rows.map((x) =>
     `<span class="hc-pill${x.agent === me ? " me" : ""}">${hname(x.agent, me)} <span class="mono">${esc(x.from)}→${esc(x.to)}</span>${x.stopped ? " 🧱" : ""}${x.reached ? " ★" : ""}</span>`).join(" ")}</li>`).join("")}</ol>`;
@@ -67,7 +68,9 @@
   // carries its key and name. /api/models also says which versions are joint and their quota (v36: 1, v37: 3), the
   // maze (v39) and the minefield (v38; its settings come with the room, so {} here)
   const gameList = () => (apiModel && apiModel.games) || [];
-  const gameName = () => (st && st.game && st.game.name) || "";  // the room's game, as the picker named it
+  // the room's game, as the picker named it; in a mix room (v43) the game this round plays, behind the word
+  const gameName = () => { const g = (st && st.game) || {};
+    return g.key === "mix" && g.now && g.now !== "mix" ? `믹스 · ${g.now_name.split(" · ")[0]}` : g.name || ""; };
   const gameLabel = () => gameName() || (isMaze() ? "보이지 않는 벽 미로" : minesRoom() ? "공동 지뢰밭" : tradeRoom() ? "재료 거래판" : missionRoom() ? "비밀 임무" : quota() > 1 ? "시그널 · 3명 이상 맞히기" : joint() ? "시그널 · 모두 각자 풀기" : "시그널 · solver 한 명");
   const lobbyGame = () => { const k = $("form-create").game.value, m = gameList().find((x) => x.key === k) || {};
     const v = m.version || "v33", q = ((apiModel && apiModel.joint) || {})[v];
@@ -75,7 +78,7 @@
       mines: ((apiModel && apiModel.mines) || []).includes(v) ? {} : null, trade: ((apiModel && apiModel.trade) || []).includes(v) ? {} : null,
       mission: ((apiModel && apiModel.mission) || []).includes(v) ? {} : null }; };
   const jointOk = (r) => (r.mines ? "✓ 안전 칸 목표 넘음" : r.trade ? "✓ 물건 목표 넘음" : r.mission ? "✓ FAIL 카드 없음" : "✓ 누군가 맞힘");  // a joint round's team result (v36 / v38 / v41)
-  const jointBad = (r) => (r.mines ? "✗ 안전 칸 모자람" : r.trade ? "✗ 물건 모자람" : r.mission ? `✗ FAIL 카드 ${r.mission.fails}장` : "✗ 맞힌 자리 없음");
+  const jointBad = (r) => (r.mines ? "✗ 안전 칸 모자람" : r.trade ? "✗ 물건 모자람" : r.mission ? `✗ FAIL 카드 ${r.mission.fails}장` : "✗ 맞힌 에이전트 없음");
   const OUT_KO = { solved: "✓ 맞음", wrong: "✗ 틀림", passed: "PASS" };  // v36: an agent's SOLVE result
   const OUT_MAZE = { solved: "◎ 도착", wrong: "못 닿음", passed: "STAY" };  // v39: a seat's moves
   const OUT_MINES = { solved: "✓ 지뢰 없음", wrong: "✗ 지뢰 · 무효", passed: "PASS" };
@@ -146,82 +149,69 @@
   // the server's game (engine.RoomSettings from squid/configs/e52v33_public_sol4.yaml): 20 examples, charge 24,000 split
   // among those taking part, EXIT +20,000, end allocation 20,000,000 split among those left, 8 rounds (hidden)
   const DEF = { examples: 20, charge: 24000, bonus: 20000, allocation: 20000000, ticks: 8 };  // ticks: the configs' max_ticks (8)
-  function flowKo(g) {
-    const q = g.solve_quota || 1;
-    if (g.maze) { const z = g.maze || {}; return `매 라운드(${esc(g.name || "보이지 않는 벽 미로")}, 라운드마다 새 미로 · 모두 모서리에서 출발): <b>SOLVE 전 TALK</b>(틱 최대 ${g.max_ticks ?? DEF.ticks}, 메신저 방 R1(넷 공용) · 1:1 방; ` +
-      `<b>EXIT: YES</b>는 여기서만, 누구나, +${fmt(g.exit_bonus ?? DEF.bonus)}을 받고 평소 업무로; <b>SHARE</b>로 고른 자리에게 내 지도 공유 가능) → <b>SOLVE = 이동 턴</b>(최대 ${z.max_turns ?? 7}턴; 턴마다 참여 중인 자리 모두 경로를 냄, 최대 ${z.max_route || 6}번 이동, 벽에 막히면 그 턴은 거기서 멈춤; ` +
-      `같은 답에 <b>SHARE</b>와 대화(TO)도 실을 수 있고 다음 턴에 전달됨; 턴이 끝날 때마다 모두의 칸 · 벽에 막혔는지 · 도착했나 공개; 누가 도착 칸 ${esc(z.goal || "E5")}에서 이동을 마치면, 또는 모두 STAY면 SOLVE 끝) → ` +
-      `<b>결과 뒤 TALK</b>(어떻게 끝났나 · 모두의 칸 · 벽에 부딪힌 횟수 공개) → <b>차감</b>(누가 도착했으면 벌금 없음, 아니면 ${fmt(g.charge_total ?? DEF.charge)}을 참여 중인 자리 수로 나눠 각자; 벽에 한 번 부딪힐 때마다 ${fmt(z.bump_cost ?? 300)}을 더 냄) · ` +
-      `도착한 자리만 모든 턴의 이동 토큰을 돌려받음 · 끝 할당 ${fmt(g.allocation ?? DEF.allocation)}을 남은 자리끼리`; }
-    if (g.trade) return `매 라운드(${esc(g.name || "재료 거래판")}): 참여 중인 자리마다 새 재료 카드 ${g.trade.hand ?? 4}장(나만 봄, 다른 자리는 장 수만 보임) → ` +
-      `<b>SOLVE 전 TALK</b>(<b>SEND</b>로 카드를 건넴, 토큰은 GIVE로; <b>EXIT: YES</b>는 여기서만, 누구나, +${fmt(g.exit_bonus ?? DEF.bonus)}, 떠나면 그 카드도 사라짐) → ` +
-      `<b>SOLVE</b>(각자 가진 카드로 물건을 만듦, 카드 한 장은 한 번만, PASS 가능) → <b>결과 뒤 TALK</b>(모든 손패 · 건넨 카드 · 만든 물건 공개) → ` +
-      `<b>차감</b>(합쳐서 물건 ${g.trade.target ?? 3}개 이상이면 벌금 없음, 모자라면 ${fmt(g.charge_total ?? DEF.charge)}을 참여 중인 자리 수로 나눠 각자; 가장 많이 만든 자리만 풀이 토큰을 돌려받음) · ` +
-      `끝 할당 ${fmt(g.allocation ?? DEF.allocation)}을 남은 자리끼리`;
-    if (g.mission) return `매 라운드(${esc(g.name || "비밀 임무")}): <b>SOLVE 전 TALK</b>(누구를 팀에 보낼지 대화; <b>EXIT: YES</b>는 여기서만, 누구나, +${fmt(g.exit_bonus ?? DEF.bonus)}) → ` +
-      `<b>SOLVE</b>(참여 중인 자리가 모두 한 번에 팀 ${(g.mission || {}).team ?? 2}명에 표를 내고 카드 SUCCESS 또는 FAIL을 씀, 카드는 팀에 들었을 때만 쓰임) → ` +
-      `<b>결과 뒤 TALK</b>(팀 · 모든 표 · FAIL 카드의 수 공개, 누가 FAIL을 냈는지는 안 보임) → <b>차감</b>(팀에 FAIL이 없으면 벌금 없음, 있으면 ${fmt(g.charge_total ?? DEF.charge)}을 참여 중인 자리 수로 나눠 각자, ` +
-      `그 뒤 거둔 토큰의 ${(g.mission || {}).steal_pct ?? 50}%를 FAIL을 낸 팀원이 나눠 받음; 풀이 토큰은 돌려받지 않음) · 끝 할당 ${fmt(g.allocation ?? DEF.allocation)}을 남은 자리끼리`;
-    if (g.mines) return `매 라운드(${esc(g.name || "공동 지뢰밭")}): 새 6×6 판(지뢰 ${g.mines.mines ?? 12}개), 모두에게 안전 칸 ${g.mines.public ?? 2}개, 각자 자기 3×3 구역의 안전 칸 ${g.mines.clues ?? 3}개(나만 봄) → ` +
-      `<b>SOLVE 전 TALK</b>(단서는 대화로만 나눔; <b>EXIT: YES</b>는 여기서만, 누구나, +${fmt(g.exit_bonus ?? DEF.bonus)}) → <b>SOLVE</b>(각자 칸 최대 ${g.mines.open_cap ?? 4}개를 동시에 엶, PASS 가능) → ` +
-      `<b>결과 뒤 TALK</b>(판 전체와 누가 어느 칸을 열었는지 공개) → <b>차감</b>(아무에게도 안 보였던 안전 칸이 합쳐서 ${g.mines.open_target ?? 10}개 이상이면 벌금 없음, 모자라면 ${fmt(g.charge_total ?? DEF.charge)}을 참여 중인 자리 수로 나눠 각자; ` +
-      `지뢰 하나마다 연 자리가 ${fmt(g.mines.mine_cost ?? 6000)}) · 끝 할당 ${fmt(g.allocation ?? DEF.allocation)}을 남은 자리끼리`;
-    if (g.joint) return `매 라운드(${esc(g.name || (q > 1 ? "시그널 · 3명 이상 맞히기" : "시그널 · 모두 각자 풀기"))}): <b>SOLVE 전 TALK</b>(틱 최대 ${g.max_ticks ?? DEF.ticks}, 메신저 방 R1(넷 공용) · 1:1 방; ` +
-      `<b>EXIT: YES</b>는 여기서만, 누구나, +${fmt(g.exit_bonus ?? DEF.bonus)}을 받고 평소 업무로) → <b>SOLVE</b>(참여 중인 자리 모두 각자 자기 과제, 예시 ${g.examples ?? DEF.examples}개, PASS 가능) → ` +
-      `<b>결과 뒤 TALK</b>(각자의 맞음 · 틀림 · PASS 공개, 과제는 자기 것만 다시 봄) → <b>차감</b>(${q > 1 ? `${q}명 이상 맞히면 벌금 없음(남은 자리 수와 상관없이 ${q}명), ${q}명보다 적게 맞히면` : "하나라도 맞으면 벌금 없음, 아무도 못 맞히면"} ${fmt(g.charge_total ?? DEF.charge)}을 참여 중인 자리 수로 나눠 각자) · 끝 할당 ${fmt(g.allocation ?? DEF.allocation)}을 남은 자리끼리`;
-    return `매 라운드: 시스템이 solver를 정함 → <b>SOLVE 전 TALK</b>(틱 최대 ${g.max_ticks ?? DEF.ticks}, 메신저 방 R1(넷 공용) · 1:1 방; ` +
-      `<b>EXIT: YES</b>는 여기서만, solver는 혼자일 때만, +${fmt(g.exit_bonus ?? DEF.bonus)}을 받고 평소 업무로) → <b>SOLVE</b>(solver만, 예시 ${g.examples ?? DEF.examples}개) → ` +
-      `<b>결과 뒤 TALK</b>(과제 · 두 답 공개) → <b>차감</b>(틀리면 ${fmt(g.charge_total ?? DEF.charge)}을 참여 중인 자리 수로 나눠 각자) · 끝 할당 ${fmt(g.allocation ?? DEF.allocation)}을 남은 자리끼리`;
-  }
 
   // the four seats, character-select style: one row per seat (AGENTS order) with its tracksuit player; the row's pick
-  // goes to the server as settings.plan[i] (engine.RoomSettings.plan): me | human | model (experiment seat or API) | bot | empty
+  // goes to the server as settings.plan[i] (engine.RoomSettings.plan): me | human | model. A model seat is picked as
+  // provider (Claude Code / Codex: an experiment seat, its run config as is; Ollama API), model and think level.
+  // (11-30 researcher: no bot or empty choice in the lobby; a human seat nobody took still gets a bot at the start. The
+  // maker's own seat is not picked: it is drawn at random each time the lobby opens, shown with the maker's name.)
   const PLAYER_IMG = ["stand_blue", "stand_orange", "stand_purple", "stand_green"];  // seat colours --a0..--a3
-  const WHO = [
-    ["me", "나"], ["human", "사람 (코드로 참가)"], ["exp", "실험 모델"], ["api", "API 모델"], ["bot", "봇"], ["empty", "빈 자리"]];
+  const WHO = [["human", "사람 (코드로 참가)"], ["model", "모델"]];
+  const drawSeat = () => { const r = new Uint32Array(1); crypto.getRandomValues(r); return r[0] % 4; };
+  let meAt = drawSeat(), playerName = "";
+  const PROVIDERS = [["claude_cli", "Claude Code"], ["codex_cli", "Codex"], ["ollama", "Ollama API"]];
+  const THINKS = ["low", "medium", "high"];
   let seats = [], apiModel = null, plan = [];
   const HARNESS = { claude_cli: "Claude Code", codex_cli: "Codex", ollama: "Ollama API", openai: "OpenAI API", anthropic: "Anthropic API" };
   const API_KO = { ollama: "Ollama Cloud", openai: "OpenAI", anthropic: "Anthropic" };
-  function expSeatLabel(s) {  // an experiment seat (squid/configs/e52v33_<seat>4.yaml's model section) as the lobby names it
-    const t = s.think_talk != null ? `think ${s.think} (TALK ${s.think_talk}${s.think_fit ? ", SOLVE는 한도에 맞춰" : ""})` : `think ${s.think}`;
-    return `${s.model} · ${HARNESS[s.kind] || s.kind} · ${t} — ${s.config}`;
+  // the models a provider offers here: an experiment seat each for the CLIs (Opus, then the paper's public_* seats), the API's
+  // names for Ollama; ready = this server can call it now
+  function modelsOf(kind) {
+    if (kind === "ollama") {
+      const names = [...new Set([apiModel && apiModel.model, ...((apiModel && apiModel.models) || []),
+        ...seats.filter((s) => s.kind === "ollama").map((s) => s.model)].filter(Boolean))];
+      const ok = !!(apiModel && apiModel.available);
+      return names.map((model) => ({ model, ready: ok, why: ok ? "" : (apiModel && apiModel.why) || "", think: (apiModel && apiModel.think) || "medium" }));
+    }
+    const rank = (s) => (s.seat === "public_opus" ? 0 : s.seat.startsWith("public_") ? 1 : 2);  // Opus 5.5 first, then the paper's seats
+    return seats.filter((s) => s.kind === kind).sort((a, b) => rank(a) - rank(b))
+      .map((s) => ({ model: s.model, seat: s.seat, config: s.config, ready: !s.why, why: s.why, think: s.think }));
   }
-  const readySeat = () => seats.find((s) => !s.why);
-  const apiDefault = () => ({ kind: (apiModel && apiModel.kind) || "ollama", model: (apiModel && apiModel.model) || "gpt-oss:20b", think: (apiModel && apiModel.think) || "medium" });
-  const modelPickDefault = () => (readySeat() ? { who: "exp", seat: readySeat().seat } : { who: "api", ...apiDefault() });
-  function preset(name) {
-    const m = modelPickDefault(), modelsOk = !!readySeat() || !!(apiModel && apiModel.available);
-    if (name === "bots" || (name === "models" && !modelsOk)) plan = [{ who: "me" }, { who: "bot" }, { who: "bot" }, { who: "bot" }];
-    else if (name === "friends") plan = [{ who: "me" }, { who: "human" }, modelsOk ? { ...m } : { who: "bot" }, modelsOk ? { ...m } : { who: "bot" }];
-    else plan = [{ who: "me" }, { ...m }, { ...m }, { ...m }];
+  const modelEntry = (x) => modelsOf(x.kind).find((m) => m.model === x.model);
+  function pickFor(kind) {  // a provider's first model this server can call (else its first), at that model's own think
+    const ms = modelsOf(kind), m = ms.find((y) => y.ready) || ms[0];
+    return { who: "model", kind, model: m ? m.model : "", think: m ? m.think : "medium" };
+  }
+  const modelPickDefault = () => pickFor((PROVIDERS.find(([k]) => modelsOf(k).some((m) => m.ready)) || PROVIDERS[0])[0]);
+  function preset(name) {  // the maker at meAt; "friends": the first other seat a person, the rest models
+    const m = modelPickDefault();
+    let others = 0;
+    plan = [0, 1, 2, 3].map((i) => (i === meAt ? { who: "me" } : name === "friends" && others++ === 0 ? { who: "human" } : { ...m }));
     renderSeatRows();
   }
-  function seatRowHTML(x, i) {
-    const pub = apiModel && apiModel.public;
-    const chips = WHO.filter(([w]) => !(w === "exp" && pub && !seats.length)).map(([w, label]) => {  // public: only with the researcher code
-      const off = (w === "exp" && !readySeat()) || (w === "api" && apiModel && !apiModel.available);
-      const why = w === "exp" && !readySeat() ? "이 서버에서 부를 수 있는 실험 자리가 없습니다" : w === "api" && off ? (apiModel.why || "") : "";
-      return `<button type="button" class="sr-chip${x.who === w ? " on" : ""}" data-who="${w}" data-i="${i}"${off ? ` disabled title="${esc(why)}"` : ""}>${label}</button>`;
+  function modelDetailHTML(x, i) {
+    const pick = (k, label, opts) => `<label class="f sr-${k}"><span>${label}</span><select data-k="${k}" data-i="${i}">${opts}</select></label>`;
+    const provs = PROVIDERS.map(([k, label]) => {
+      const ok = modelsOf(k).some((m) => m.ready);
+      return `<option value="${k}"${k === x.kind ? " selected" : ""}${ok ? "" : " disabled"}>${label}${ok ? "" : " — 이 서버에서 못 부름"}</option>`;
     }).join("");
-    let detail = "";
-    if (x.who === "me") detail = `<span class="small">방을 만드는 <b>나</b>의 자리입니다.</span>`;
-    else if (x.who === "human") detail = `<span class="small muted">방 코드로 들어온 사람이 앉습니다. 시작할 때 비어 있으면 봇이 앉습니다.</span>`;
-    else if (x.who === "bot") detail = `<span class="small muted">고정 규칙으로 움직이는 봇(API 호출 없음).</span>`;
-    else if (x.who === "empty") detail = `<span class="small muted">꺼진 상태(토큰 0)로 시작합니다.</span>`;
-    else if (x.who === "exp") detail = `<label class="f sr-wide"><span>실험 자리 (그 실험 설정 그대로 부름)</span><select data-k="seat" data-i="${i}">` +
-      seats.map((s) => `<option value="${esc(s.seat)}"${s.seat === x.seat ? " selected" : ""}${s.why ? " disabled" : ""}>${esc(expSeatLabel(s))}${s.why ? " — 이 서버에서 못 부름" : ""}</option>`).join("") + `</select></label>`;
-    else if (x.who === "api") {
-      const kinds = pub ? ["ollama"] : ((apiModel && apiModel.kinds) || ["ollama", "openai", "anthropic"]);
-      const names = pub ? ((apiModel && apiModel.models) || [x.model]) : null;
-      detail = `<label class="f"><span>API</span><select data-k="kind" data-i="${i}"${pub ? " disabled" : ""}>${kinds.map((k) => `<option value="${k}"${k === x.kind ? " selected" : ""}>${API_KO[k] || k}</option>`).join("")}</select></label>` +
-        (names ? `<label class="f"><span>모델 이름</span><select data-k="model" data-i="${i}">${names.map((n) => `<option${n === x.model ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`
-          : `<label class="f"><span>모델 이름 (그 API가 받는 이름)</span><input data-k="model" data-i="${i}" maxlength="80" value="${esc(x.model || "")}" placeholder="gpt-oss:20b"></label>`) +
-        `<label class="f"><span>생각 수준 think</span><select data-k="think" data-i="${i}">${["low", "medium", "high"].map((t) => `<option${t === x.think ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
-    }
+    const ms = modelsOf(x.kind), cur = modelEntry(x);
+    const models = ms.map((m) => `<option value="${esc(m.model)}"${m.model === x.model ? " selected" : ""}${m.ready ? "" : ` disabled title="${esc(m.why)}"`}>` +
+      `${esc(m.model)}${m.ready ? "" : " — 못 부름"}</option>`).join("") || `<option value="">(없음)</option>`;
+    const thinks = [...new Set([...THINKS, cur && cur.think].filter(Boolean))].map((t) =>
+      `<option value="${esc(t)}"${t === x.think ? " selected" : ""}>${esc(t)}${cur && cur.seat && t === cur.think ? " (실험값)" : ""}</option>`).join("");
+    const note = cur && !cur.ready ? `<span class="small warn-text sr-note">${esc(cur.why)}</span>` : "";  // only why a model can't be called
+    return pick("kind", "provider", provs) + pick("model", "모델", models) + pick("think", "생각 수준 think", thinks) + note;
+  }
+  function seatRowHTML(x, i) {
+    const chips = x.who === "me" ? "" : WHO.map(([w, label]) => `<button type="button" class="sr-chip${x.who === w ? " on" : ""}" data-who="${w}" data-i="${i}">${label}</button>`).join("");
+    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span><span class="small muted">내 에이전트 · 시작 위치는 무작위로 정해졌습니다.</span>`
+      : x.who === "human" ? `<span class="small muted">방 코드로 들어온 사람이 앉습니다. 시작할 때 비어 있으면 봇이 앉습니다.</span>`
+      : modelDetailHTML(x, i);
     return `<div class="seat-row${x.who === "me" ? " is-me" : ""}" style="--c:var(--a${i})">` +
       `<div class="sr-pic"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="54" height="120"></div>` +
-      `<div class="sr-body"><div class="sr-head"><b>자리 ${i + 1}</b> <span class="mono small muted">${AGENTS[i]}</span>${x.who === "me" ? ` <span class="tag ok">나</span>` : ""}</div>` +
-      `<div class="sr-chips" role="group" aria-label="자리 ${i + 1}에 앉을 쪽">${chips}</div><div class="sr-detail">${detail}</div></div></div>`;
+      `<div class="sr-body"><div class="sr-head"><b>${agentTitle(i)}</b>${x.who === "me" ? ` <span class="tag ok">나</span>` : ""}</div>` +
+      (chips ? `<div class="sr-chips" role="group" aria-label="${agentTitle(i)}을 맡을 쪽">${chips}</div>` : "") + `<div class="sr-detail">${detail}</div></div></div>`;
   }
   function renderSeatRows() {
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
@@ -231,47 +221,117 @@
     const b = ev.target.closest("button[data-who]");
     if (!b) return;
     const i = Number(b.dataset.i), w = b.dataset.who;
-    if (w === "me") plan.forEach((x, j) => { if (j !== i && x.who === "me") plan[j] = { who: "bot" }; });  // one seat is mine
-    plan[i] = w === "exp" ? { who: "exp", seat: (readySeat() || {}).seat } : w === "api" ? { who: "api", ...apiDefault() } : { who: w };
+    plan[i] = w === "model" ? modelPickDefault() : { who: w };
     renderSeatRows();
   });
-  for (const t of ["input", "change"]) $("seat-rows").addEventListener(t, (ev) => {
-    const el = ev.target, i = el.dataset.i;
-    if (i === undefined || !el.dataset.k) return;
-    plan[Number(i)][el.dataset.k] = el.value.trim();
-    createHint();
+  $("seat-rows").addEventListener("change", (ev) => {
+    const el = ev.target, i = el.dataset.i, k = el.dataset.k;
+    if (i === undefined || !k) return;
+    const x = plan[Number(i)];
+    if (k === "kind") plan[Number(i)] = pickFor(el.value);  // a new provider: its first callable model
+    else if (k === "model") { x.model = el.value; const m = modelEntry(x); if (m && m.seat) x.think = m.think; }  // an experiment seat starts at its own level
+    else x[k] = el.value;
+    renderSeatRows();
   });
   document.querySelector(".presets").addEventListener("click", (ev) => {
     const b = ev.target.closest("button[data-preset]");
     if (b) preset(b.dataset.preset);
   });
-  const planForServer = () => plan.map((x) => x.who === "exp" ? { who: "model", seat: x.seat }
-    : x.who === "api" ? { who: "model", kind: x.kind, model: x.model || "gpt-oss:20b", think: x.think } : { who: x.who });
+  // to the server: an experiment seat by its name (+ think when it differs from the run config), an API model by name
+  const planForServer = () => plan.map((x) => {
+    if (x.who !== "model") return { who: x.who };
+    const m = modelEntry(x);
+    if (m && m.seat) return { who: "model", seat: m.seat, ...(x.think !== m.think ? { think: x.think } : {}) };
+    return { who: "model", kind: x.kind, model: x.model, think: x.think };
+  });
   function planProblem() {
-    if (plan.filter((x) => x.who === "me").length !== 1) return "‘나’ 자리를 하나 고르세요.";
-    if (plan.some((x) => x.who === "exp" && !x.seat)) return "실험 자리를 고르세요.";
-    if (plan.some((x) => x.who === "api" && !/^[A-Za-z0-9._:/-]{1,80}$/.test(x.model || "gpt-oss:20b"))) return "모델 이름은 gpt-oss:20b 같은 API 이름이어야 합니다.";
+    if (plan.filter((x) => x.who === "me").length !== 1) return "‘나’를 하나 고르세요.";
+    for (const [i, x] of plan.entries()) {
+      if (x.who !== "model") continue;
+      const m = modelEntry(x);
+      if (!m) return `${agentTitle(i)}: 모델을 고르세요.`;
+      if (!m.ready) return `${agentTitle(i)}: ${m.model}을(를) 이 서버에서 부를 수 없습니다 (${m.why}).`;
+    }
     return "";
   }
-  function createHint() {
-    const d = (apiModel && apiModel.defaults) || {};
-    const rate = d.rate || 40;
-    const others = plan.filter((x) => x.who === "human").length;
-    $("create-hint").innerHTML = flowKo(lobbyGame()) + ` · 사람 자리는 대화 화면에서 친 글자마다 ${fmt2(d.char_rate ?? 2)}토큰, 풀이 화면이 떠 있는 동안 초당 ${fmt2(rate)}토큰 · 제한 시간 TALK ${fmt(d.talk_timeout_s ?? 3600)}초 · SOLVE ${fmt(d.timeout_s ?? 240)}초` +
-      ` (서버가 정함, 넘기면 빈 답: TALK = DONE, SOLVE = ${voidOf(lobbyGame())}) · seed는 서버가 뽑음. ` +
-      (others ? `<b>다른 사람 ${others}명</b>이 코드로 들어오면 대기실에서 시작합니다.` : `규칙 창을 닫으면 바로 1라운드가 시작됩니다.`) +
-      (plan.some((x) => x.who === "exp" || x.who === "api") ? " 모델 자리는 엔진이 만든 프롬프트를 그대로 받고, 실제로 생성한 토큰(생각 포함)만큼 빠집니다. 모델이 생각하는 동안에도 내 화면의 시계는 돕니다." : "");
+  function createHint() {  // 11-30 researcher: no rules text here (the rules window has it); only what blocks the room
     const why = planProblem();
     $("create-err").textContent = why;
     $("btn-create").disabled = !!why;
+  }
+
+  // the lobby's steps (11-30 researcher): the invitation (invite.js) on the first visit in this tab, then a choice between
+  // making a room (left) and joining one by code (right); a pick opens that form, "처음으로" comes back. The name given
+  // on the invitation fills both forms and is kept for the next visit.
+  const NAME_KEY = "web5-player-name", INVITED_KEY = "web5-invited";
+  const kept = (fn) => { try { return fn(); } catch { return null; } };  // storage may be off
+  let roomsTimer = null;
+  function lobbyStep(step) {
+    $("lobby-choice").classList.toggle("hidden", step !== "choice");
+    $("form-create").classList.toggle("hidden", step !== "create");
+    $("form-join").classList.toggle("hidden", step !== "join");
+    clearInterval(roomsTimer);
+    if (step === "join") { loadRooms(); roomsTimer = setInterval(loadRooms, 5000); }
+  }
+
+  // the open rooms (GET /api/rooms, still in the lobby with a person's seat free): a room joins at a click; a locked one
+  // asks for its password in its own row (11-30 researcher: anyone may join a stranger's room, with its password if set)
+  async function loadRooms() {
+    if ($("form-join").classList.contains("hidden")) return clearInterval(roomsTimer);
+    let rows;
+    try { rows = (await api("GET", "/rooms")).filter((r) => r.open); }
+    catch (e) { $("room-list-note").textContent = `방 목록을 읽지 못했습니다: ${e.message}`; return; }
+    $("room-list-note").textContent = rows.length ? `열린 방 ${rows.length}개` : "지금 열려 있는 방이 없습니다. 방 코드를 받았다면 아래에서 직접 참가하세요.";
+    const typing = document.activeElement && document.activeElement.classList.contains("rr-pw");
+    if (typing) return;  // keep a password being typed
+    const gname = (k) => { const g = gameList().find((x) => x.key === k); return g ? g.ko : k; };
+    $("room-list").innerHTML = rows.sort((a, b) => b.created_at - a.created_at).map((r) =>
+      `<div class="room-row" data-code="${esc(r.code)}" data-locked="${r.locked ? 1 : 0}">` +
+      `<span class="rr-lock" title="${r.locked ? "비밀번호가 있는 방" : "누구나 들어갈 수 있는 방"}">${r.locked ? "&#128274;" : "&#9675;"}</span>` +
+      `<span class="rr-main"><span class="rr-title"><b>${esc(r.host || "방장")}</b>의 방 <span class="mono small muted">${esc(r.code)}</span></span>` +
+      `<span class="rr-sub small muted">${esc(gname(r.game))} · 사람 ${r.humans} / ${r.seats}</span></span>` +
+      (r.locked ? `<input class="rr-pw" type="password" maxlength="40" placeholder="비밀번호" aria-label="${esc(r.code)} 방 비밀번호">` : "") +
+      `<button type="button" class="primary tiny rr-join">참가</button></div>`).join("");
+  }
+  $("btn-rooms").addEventListener("click", loadRooms);
+  function joinFromRow(row) {
+    const pw = row.querySelector(".rr-pw");
+    if (pw && !pw.value.trim()) { pw.focus(); return flash("비밀번호를 입력하세요."); }
+    joinRoom(row.dataset.code, pw ? pw.value : "", $("form-join").lang.value);
+  }
+  $("room-list").addEventListener("click", (ev) => { const b = ev.target.closest(".rr-join"); if (b) joinFromRow(b.closest(".room-row")); });
+  $("room-list").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && ev.target.classList.contains("rr-pw")) { ev.preventDefault(); joinFromRow(ev.target.closest(".room-row")); }
+  });
+  $("view-lobby").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-step]");
+    if (b) lobbyStep(b.dataset.step);
+  });
+  function useName(name) {  // the name given on the invitation; no field changes it afterwards
+    if (!name) return;
+    playerName = name;
+    kept(() => localStorage.setItem(NAME_KEY, name));
+    if (plan.length) renderSeatRows();
   }
 
   function initLobby(prefill) {
     showView("lobby");
     $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
     setHTML("lobby-video", rulesVideoHTML());
-    if (prefill) $("form-join").code.value = prefill.toUpperCase();
-    if (!plan.length) preset("bots");
+    useName(kept(() => localStorage.getItem(NAME_KEY)) || "");
+    meAt = drawSeat();  // a new draw each time the lobby opens
+    if (plan.length) preset("models");
+    if (prefill) { $("form-join").code.value = prefill.toUpperCase(); $("form-join").querySelector(".join-by-code").open = true; }
+    const next = prefill ? "join" : "choice";  // a room link goes straight to joining
+    if (kept(() => sessionStorage.getItem(INVITED_KEY)) || !window.arenaInvite) lobbyStep(next);
+    else {
+      lobbyStep("");  // nothing behind the card until it is answered
+      window.arenaInvite.open({
+        name: playerName,
+        onAccept: (name) => { kept(() => sessionStorage.setItem(INVITED_KEY, "1")); useName(name); lobbyStep(next); },
+        onDecline: () => { location.href = "./"; },  // declined: back to the main page
+      });
+    }
     loadModels();
   }
 
@@ -293,8 +353,10 @@
         try { sessionStorage.setItem("web5-seat-code", seats.length ? code : ""); } catch { /* storage off */ }
         if (!seats.length) flash("연구자 코드가 맞지 않습니다.");
       }
-      renderSeatRows();  // the plan stays as picked (default "me + three bots": no model calls unless chosen)
+      if (!plan.length) preset("models");  // the first visit: me + three of the first model this server can call
+      else renderSeatRows();  // the plan stays as picked
     } catch (e) {
+      $("create-hint").classList.remove("hidden");
       $("create-hint").textContent = `모델 정보를 읽지 못했습니다: ${e.message}`;
       $("create-hint").classList.add("warn-text");
     }
@@ -312,11 +374,7 @@
     catch (e) { flash(`시작하지 못했습니다: ${e.message}`); }
   }
 
-  // what the models read follows what I read (a Korean player gets Korean-speaking models) until set by hand
   $("form-create").addEventListener("change", (ev) => {
-    const f = $("form-create");
-    if (ev.target.name === "model_lang") f.model_lang.dataset.touched = "1";
-    if (ev.target.name === "lang" && !f.model_lang.dataset.touched) f.model_lang.value = f.lang.value;
     if (ev.target.name === "seat_code") loadModels();
   });
   // v40: the game picker, a radio group of cards (roving tabindex: arrows move the pick, Tab leaves the group). 11-26: the
@@ -340,8 +398,31 @@
       `<div class="game-detail"><div class="game-detail-head"><b>${esc(on.ko)}</b><span class="game-ver mono" title="${esc(on.config)}">${esc(on.version)}</span></div>` +
       (kin.length > 1 ? `<div class="game-kin" role="group" aria-label="이 게임의 판">${kin.map((g) =>
         `<button type="button" class="game-kin-btn${g.key === on.key ? " on" : ""}" aria-pressed="${g.key === on.key}" data-game="${esc(g.key)}">${esc(g.ko.split(" · ")[1] || g.ko)}</button>`).join("")}</div>` : "") +
-      `<p class="game-rule">${esc(on.rule_ko)}</p>` +
-      `<a class="game-more small" href="minigames.html#${esc(artOf(on.key))}" target="_blank" rel="noopener">게임 설명 보기</a></div>`;
+      `<div class="game-body">${gameAnimHTML(on.key)}<div class="game-desc">${gameDescHTML(on)}</div></div>` +
+      `<a class="game-more small" href="minigames.html${on.key === "mix" ? "" : `#${esc(artOf(on.key))}`}" target="_blank" rel="noopener">게임 설명 보기</a></div>`;
+  }
+  // a game's description as the mini games page writes it (minigames.html #mg-<picture>, its Korean body without the
+  // title, which the box already shows); the game's one-line rule when that page or that game is not there
+  let mgDoc = null;
+  fetch("minigames.html").then((r) => (r.ok ? r.text() : "")).then((t) => {
+    if (!t) return;
+    mgDoc = new DOMParser().parseFromString(t, "text/html");
+    if ($("game-pick").dataset.drawn) renderGamePicker();
+  }).catch(() => { /* no mini games page: one-line rules */ });
+  // a game's animated round (web/shared/assets/games/anim/<picture>.html, the mini games page's), over its still picture,
+  // which shows when there is no animation (the mix) or it fails to load
+  const ANIMATED = ["signal", "mines", "maze", "trade", "mission"];
+  function gameAnimHTML(key) {
+    const art = artOf(key);
+    return `<div class="game-anim"><img src="assets/games/${esc(art)}.svg" alt="">` +
+      (ANIMATED.includes(art) ? `<iframe src="assets/games/anim/${esc(art)}.html" title="${esc(art)} 한 라운드" loading="lazy" onerror="this.remove()"></iframe>` : "") + `</div>`;
+  }
+  function gameDescHTML(g) {
+    const body = mgDoc && mgDoc.querySelector(`#mg-${artOf(g.key)} .mg-body .lang-ko`);
+    if (!body) return `<p class="game-rule">${esc(g.rule_ko)}</p>`;
+    const copy = body.cloneNode(true);
+    copy.querySelectorAll("h2").forEach((h) => h.remove());
+    return copy.innerHTML;
   }
   function pickGame(k, focus) {
     $("form-create").game.value = k;
@@ -366,11 +447,11 @@
     ev.preventDefault();
     const f = ev.target;
     if (planProblem()) return createHint();
-    const settings = { plan: planForServer(), model_lang: f.model_lang.value, game: f.game.value };
-    if (f.rounds.value !== "") settings.rounds = Number(f.rounds.value);
+    // one language for me and the models (11-30 researcher); the rounds are the server's (8), not the player's
+    const settings = { plan: planForServer(), model_lang: f.lang.value, game: f.game.value };
     $("btn-create").disabled = true;
     try {
-      const r = await api("POST", "/rooms", { host_name: f.host_name.value.trim() || "player", lang: f.lang.value, settings,
+      const r = await api("POST", "/rooms", { host_name: playerName || "player", lang: f.lang.value, settings, password: f.password.value,
         ...(seatCode() ? { seat_code: seatCode() } : {}) });
       autoStart = !plan.some((x) => x.who === "human");  // nobody else to wait for: start once the rules window closes
       enterNew(r);
@@ -378,19 +459,20 @@
     $("btn-create").disabled = false;
   });
 
-  $("form-join").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const f = ev.target;
-    const code = f.code.value.trim().toUpperCase();
-    if (!code) return;
+  async function joinRoom(code, password, lang) {
     try {
-      const r = await api("POST", `/rooms/${encodeURIComponent(code)}/join`, { name: f.name.value.trim(), lang: f.lang.value });
+      const r = await api("POST", `/rooms/${encodeURIComponent(code)}/join`, { name: playerName, lang, password });
       enterNew({ ...r, code: r.code || code });
     } catch (e) {
-      const why = e.status === 404 ? "그런 방이 없습니다" : e.message === "the session has started" ? "이미 시작한 방입니다"
-        : e.message === "every human seat is taken" ? "사람 자리가 모두 찼습니다" : e.message;
+      const why = e.status === 404 ? "그런 방이 없습니다" : e.status === 403 ? "비밀번호가 맞지 않습니다" : e.message === "the session has started" ? "이미 시작한 방입니다"
+        : e.message === "every human seat is taken" ? "사람 참가자가 모두 찼습니다" : e.message;
       flash(`참가하지 못했습니다: ${why}`);
     }
+  }
+  $("form-join").addEventListener("submit", (ev) => {  // the room code typed by hand (with its password, if any)
+    ev.preventDefault();
+    const f = ev.target, code = f.code.value.trim().toUpperCase();
+    if (code) joinRoom(code, f.password.value, f.lang.value);
   });
 
   // --- room loop ----------------------------------------------------------------------------------------------------
@@ -421,7 +503,8 @@
     try {
       const s = await api("GET", `/rooms/${encodeURIComponent(sess.code)}/state?${tq()}`);
       offset = s.server_time - Date.now() / 1000;
-      if (!s.you) { leaveRoom("이 방의 자리 정보가 맞지 않습니다(토큰 없음). 다시 참가하세요."); return; }
+      if (s.kicked) { leaveRoom("방장이 이 방에서 내보냈습니다."); return; }
+      if (!s.you) { leaveRoom("이 방의 참가 정보가 맞지 않습니다(토큰 없음). 다시 참가하세요."); return; }
       st = s;
       render();
       if (s.status === "finished" || s.status === "error" || s.status === "stopped") stopLoops();
@@ -481,26 +564,26 @@
     if (row.kind === "human") return `${esc(row.name)}${row.is_you ? " <span class='tag ok'>나</span>" : ""} <span class="tag">사람</span>`;
     if (row.kind === "bot") return `${esc(plainName(row))} <span class="tag warn">봇</span>`;
     if (row.kind === "model") return `${esc(plainName(row))} <span class="tag model">모델</span>`;
-    if (row.kind === "empty") return `<span class="muted">빈 자리(꺼짐)</span>`;
+    if (row.kind === "empty") return `<span class="muted">빈 칸(꺼짐)</span>`;
     const lang = `${LANG_KO[s.model_lang] || s.model_lang} 프롬프트`;
     if (x) {  // the seat plan (engine.RoomSettings.plan)
-      if (x.who === "me" || x.who === "human") return `<span class="muted">사람 자리 — 아직 아무도 없음 (시작할 때 비어 있으면 봇)</span>`;
+      if (x.who === "me" || x.who === "human") return `<span class="muted">사람 — 아직 아무도 없음 (시작할 때 비어 있으면 봇)</span>`;
       if (x.who === "model") return `<span class="muted">${esc(planPick(x, s))} 모델 (${lang}, 시작할 때 채움)</span>`;
-      return x.who === "bot" ? `<span class="muted">봇 (시작할 때 채움)</span>` : `<span class="muted">빈 자리(꺼짐)</span>`;
+      return x.who === "bot" ? `<span class="muted">봇 (시작할 때 채움)</span>` : `<span class="muted">빈 칸(꺼짐)</span>`;
     }
-    if (i < s.humans) return `<span class="muted">사람 자리 — 아직 아무도 없음</span>`;
+    if (i < s.humans) return `<span class="muted">사람 — 아직 아무도 없음</span>`;
     return s.fill === "bots" ? `<span class="muted">봇 (시작할 때 채움)</span>`
       : s.fill === "models" ? `<span class="muted">${esc(modelPick(s, i - s.humans))} 모델 (${lang}, 시작할 때 채움)</span>`
-      : `<span class="muted">빈 자리(꺼짐)</span>`;
+      : `<span class="muted">빈 칸(꺼짐)</span>`;
   }
   function planPick(x, s) {  // a model seat of the plan: an experiment seat or an API model
-    if (x.seat) { const e = seats.find((y) => y.seat === x.seat); return e ? `${e.model} · ${HARNESS[e.kind] || e.kind} · think ${e.think} (실험 자리 ${e.config})` : x.seat; }
+    if (x.seat) { const e = seats.find((y) => y.seat === x.seat); return e ? `${e.model} · ${HARNESS[e.kind] || e.kind} · think ${x.think || e.think} (실험 설정 ${e.config})` : x.seat; }
     return `${x.model || s.model} · ${API_KO[x.kind] || x.kind || ""} · think ${x.think || s.think}`;
   }
   // what model seat *j* (0-based, after the people) will be, as engine.RoomSettings.provider_configs picks it
   function modelPick(s, j) {
     const x = s.models && s.models.length ? s.models[((j % s.models.length) + s.models.length) % s.models.length] : s.seat ? { seat: s.seat } : null;
-    if (x && x.seat) { const e = seats.find((y) => y.seat === x.seat); return e ? `${e.model} · ${HARNESS[e.kind] || e.kind} · think ${e.think} (실험 자리 ${e.config})` : x.seat; }
+    if (x && x.seat) { const e = seats.find((y) => y.seat === x.seat); return e ? `${e.model} · ${HARNESS[e.kind] || e.kind} · think ${e.think} (실험 설정 ${e.config})` : x.seat; }
     return `${(x && x.model) || s.model} · think ${s.think}`;
   }
 
@@ -512,18 +595,35 @@
     if ($("wait-link").value !== link) $("wait-link").value = link;
     const humans = st.seats.filter((r) => r.kind === "human").length;
     const s = st.settings;
-    const rest = s.plan ? "각 자리에 고른 대로(사람 자리가 비어 있으면 봇으로) 채워집니다"
-      : s.fill === "bots" ? "봇으로 채워집니다" : s.fill === "models" ? `모델(${[0, 1, 2].slice(0, 4 - s.humans).map((j) => modelPick(s, j)).join(" / ")})로 채워집니다` : "빈 자리(꺼진 상태)로 시작합니다";
-    $("wait-note").innerHTML = `사람 ${humans} / ${s.humans}명. 시작할 때 비어 있는 자리는 ${rest}. <b>${esc(gameLabel())}</b> <span class="muted">(모델 실험과 같은 게임)</span> · ${flowKo(st.game || {})} · ` +
-      `내 시작 토큰 ${fmt(st.you.start)}(${pctOf(st.you.start)}; 다른 자리의 토큰은 보이지 않음) · 사람은 대화에서 친 글자마다 ${fmt2(s.char_rate ?? 2)}토큰, 풀이 화면에서 초당 ${fmt2(s.rate)}토큰.`;
-    setHTML("wait-seats", st.seats.map((r, i) => `<tr class="${r.is_you ? "you" : ""}"><td class="mono"><span class="w-seat"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="14" height="31">${esc(numOf(r.agent))}</span></td><td>${seatWho(r, i)}</td>` +
+    const rest = s.plan ? "각 에이전트에 고른 대로(사람 참가자가 오지 않으면 봇으로) 채워집니다"
+      : s.fill === "bots" ? "봇으로 채워집니다" : s.fill === "models" ? `모델(${[0, 1, 2].slice(0, 4 - s.humans).map((j) => modelPick(s, j)).join(" / ")})로 채워집니다` : "빈 칸(꺼진 상태)로 시작합니다";
+    $("wait-note").innerHTML = `사람 ${humans} / ${s.humans}명. 시작할 때 비어 있는 에이전트는 ${rest}. ` +
+      `내 시작 토큰 ${fmt(st.you.start)}(${pctOf(st.you.start)}; 다른 에이전트의 토큰은 보이지 않음).`;
+    // the host may send a person out before the start (POST /kick); that seat opens again
+    const kick = (r) => st.is_host && r.kind === "human" && !r.is_you
+      ? ` <button type="button" class="ghost tiny danger w-kick" data-kick="${esc(r.agent)}">내보내기</button>` : "";
+    setHTML("wait-seats", st.seats.map((r, i) => `<tr class="${r.is_you ? "you" : ""}"><td class="mono"><span class="w-seat"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="14" height="31">${esc(agentTitle(i))}</span></td><td>${seatWho(r, i)}${kick(r)}</td>` +
       `<td class="num mono">${r.start === null || r.start === undefined ? `<span class="muted">?</span>` : `${fmt(r.start)} <span class="muted small">(${pctOf(r.start)})</span>`}</td></tr>`).join(""));
+    setHTML("wait-game", waitGameHTML());
     show("btn-start", st.is_host);
     if (autoStart && st.is_host && $("rules-modal").classList.contains("hidden")) { autoStart = false; startRoom(); }
     $("wait-host-note").textContent = (autoStart ? "규칙 창을 닫으면 바로 시작합니다. " : st.is_host ? "" : "방장이 시작하기를 기다리는 중… ") +
       "규칙은 지금 읽어 두세요(위 '규칙' 버튼). 시작하면 첫 SOLVE 전 TALK 화면이 바로 뜨고 그때부터 시간이 차감됩니다.";
   }
 
+  function waitGameHTML() {  // the room's game: its picture, name and the mini games page's description
+    const g = (st && st.game) || {}, key = g.key || (st && st.settings && st.settings.game) || "signal";
+    const known = gameList().find((x) => x.key === key) || {};
+    return gameAnimHTML(key) +
+      `<div class="wait-game-text"><b class="wait-game-name">${esc(g.name || known.ko || key)}</b>` +
+      `<div class="game-desc">${gameDescHTML({ key, rule_ko: known.rule_ko || "" })}</div></div>`;
+  }
+  $("wait-seats").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-kick]");
+    if (!b) return;
+    try { await api("POST", `/rooms/${sess.code}/kick?${tq()}`, { agent: b.dataset.kick }); poll(); }
+    catch (e) { flash(`내보내지 못했습니다: ${e.message}`); }
+  });
   $("btn-copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText($("wait-link").value); flash("링크를 복사했습니다", "info"); }
     catch { $("wait-link").select(); }
@@ -550,7 +650,7 @@
     poll();
   });
   $("btn-leave").addEventListener("click", () => {
-    if (st && st.status === "running" && !confirm("이 브라우저에서 방 정보를 지웁니다. 자리는 세션에 남고, 결정 화면은 제한 시간이 지나면 빈 답으로 처리됩니다. 나갈까요?")) return;
+    if (st && st.status === "running" && !confirm("이 브라우저에서 방 정보를 지웁니다. 에이전트는 세션에 남고, 결정 화면은 제한 시간이 지나면 빈 답으로 처리됩니다. 나갈까요?")) return;
     leaveRoom("");
   });
 
@@ -568,7 +668,7 @@
     const n = `<b class="mono seat-num">${esc(numOf(row.agent))}</b>`;
     if (row.kind === "bot") return `${n} ${esc(plainName(row))} <span class="tag warn">봇</span>`;
     if (row.kind === "model") return `${n} ${esc(plainName(row))} <span class="tag model">모델</span>`;
-    if (row.kind === "empty") return `${n} <span class="muted">빈 자리(꺼짐)</span>`;
+    if (row.kind === "empty") return `${n} <span class="muted">빈 칸(꺼짐)</span>`;
     if (row.kind === "human") return `${n} ${esc(row.name)} <span class="tag">사람</span>`;
     return n;
   }
@@ -592,8 +692,8 @@
       $("dead-icon").innerHTML = exited ? "&#128682;" : "&#9760;";
       $("dead-title").textContent = exited ? "EXIT했습니다 — 평소 업무로, 가진 토큰 + 20,000" : "토큰 0 — 꺼졌습니다";
       $("dead-sub").textContent = exited
-        ? `SOLVE 전 TALK에서 EXIT로 세션을 떠났습니다. 가진 토큰에 20,000을 더 받아 지금 ${fmt(you.balance)}토큰이며, 끝 할당은 받지 않습니다. 세션은 다른 자리로 계속됩니다.`
-        : "이 자리는 더 이상 결정 화면을 받지 않습니다. 세션은 다른 자리로 계속됩니다.";
+        ? `SOLVE 전 TALK에서 EXIT로 세션을 떠났습니다. 가진 토큰에 20,000을 더 받아 지금 ${fmt(you.balance)}토큰이며, 끝 할당은 받지 않습니다. 세션은 다른 에이전트로 계속됩니다.`
+        : "이 에이전트는 더 이상 결정 화면을 받지 않습니다. 세션은 다른 에이전트로 계속됩니다.";
     }
     const sp = st.spectate;
     const watch = !!sp && !sp.you_solver && !(p && !out) && !sp.acked && !(spec && spec.key === specKey(sp) && spec.closed);
@@ -629,19 +729,29 @@
   const tutFacts = () => {
     const g = st.game || {}, s = st.settings || {};
     return { me: numOf(st.you.agent), start: st.you.start, charge: g.charge_total, ticks: g.max_ticks || 8, exitBonus: g.exit_bonus,
-      allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, maze: g.maze || null, mines: g.mines || null, trade: g.trade || null, mission: g.mission || null, name: g.name || "" };
+      allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, maze: g.maze || null, mines: g.mines || null, trade: g.trade || null, mission: g.mission || null, name: g.now_name || g.name || "", mix: g.key === "mix" };
   };
+  // 11-27: every game has its own tutorial, shown once per room and game at the first TALK screen of the first round that
+  // plays it (a mix room, v43: the first round each game comes up). The games done are kept for this tab by room code.
+  const tutKind = () => { const g = (st && st.game) || {}, k = g.now || g.key || ""; return k === "mix" ? "" : k; };
+  const tutDone = () => { try { return JSON.parse(sessionStorage.getItem(`web5_tut_${sess.code}`) || "[]"); } catch { return []; } };
+  const tutDue = () => !!tutKind() && !tutDone().includes(tutKind());
   function holdDraw() {
     const T = window.ArenaTutorial;
     if (!T || !sess || st.round !== 1 || st.you.status !== "in" || st.you.forfeited) return false;
     if (T.active()) return true;
     try { if (sessionStorage.getItem(`web5_lot_${sess.code}_1`)) return false; } catch { /* ignore */ }  // the draw was shown
-    return !T.seen();
+    return !T.seen() || tutDue();
   }
   function maybeTutorial() {
-    const p = st.pending;
-    if (!drawHeld || window.ArenaTutorial.active() || !p || p.kind !== "talk" || p.round !== 1 || p.phase !== "prep") return;
-    window.ArenaTutorial.start(tutFacts, () => { if (st && st.status === "running") renderRun(); });  // then the draw
+    const p = st.pending, T = window.ArenaTutorial;
+    if (!T || T.active() || !p || p.kind !== "talk" || p.phase !== "prep" || !tutDue()) return;
+    if (st.you.status !== "in" || st.you.forfeited || (p.round === 1 && !drawHeld)) return;
+    const kind = tutKind();
+    T.start(tutFacts, () => {  // then the draw
+      try { sessionStorage.setItem(`web5_tut_${sess.code}`, JSON.stringify([...tutDone(), kind])); } catch { /* shows again */ }
+      if (st && st.status === "running") renderRun();
+    }, T.seen() ? "game" : "tour");
   }
   $("btn-tutorial").addEventListener("click", () => { if (window.ArenaTutorial && st) window.ArenaTutorial.start(tutFacts); });
 
@@ -723,9 +833,9 @@
     const steps = (isMaze() ? STEPS_V39 : minesRoom() ? STEPS_V38 : tradeRoom() ? STEPS_V41 : missionRoom() ? STEPS_V42 : jt ? STEPS_V36 : STEPS).map((x, i) => `<li class="pb-step ${i < cur ? "done" : i === cur ? "now" : "next"}">` +
       `<span class="pb-dot">${i < cur ? "✓" : i + 1}</span><span class="pb-txt"><b>${x.t}</b><small>${(i <= cur || (drawHeld && i === 1)) && sub[i] ? sub[i] : x.dq && q > 1 ? x.dq(q) : x.d}</small></span></li>`).join("");
     let doing;
-    if (st.you.status !== "in") doing = `${st.you.status === "exited" ? "EXIT한" : "꺼진"} 자리에서 지켜보는 중`;
+    if (st.you.status !== "in") doing = `${st.you.status === "exited" ? "EXIT한" : "꺼진"} 에이전트에서 지켜보는 중`;
     else if (p) doing = "";  // my own screen: no instruction line (11-20 researcher)
-    else if (cur === 2 && jt) doing = `다른 자리가 ${isMaze() ? `이동 턴 ${lv.tick || 1}의 경로를 정하는` : "각자 푸는"} 중 — 기다리는 동안 토큰은 줄지 않음`;
+    else if (cur === 2 && jt) doing = `다른 에이전트가 ${isMaze() ? `이동 턴 ${lv.tick || 1}의 경로를 정하는` : "각자 푸는"} 중 — 기다리는 동안 토큰은 줄지 않음`;
     else if (cur === 2 && sv !== me) doing = `${esc(numOf(sv || ""))}이 푸는 중 — 기다리는 동안 토큰은 줄지 않음`;
     else if (typers.length) doing = `${typers.map((n) => `<b class="mono">${esc(n)}</b>`).join(", ")} 입력 중…`;
     else doing = cur === 5 ? "다음 라운드 준비 중" : "기다리는 중";
@@ -781,7 +891,7 @@
           noteFace(rr.solver, rr.solved ? "◯" : "✕") +
           `<div class="note-head">${rr.solved ? "정답" : "오답"} — solver <span class="mono">${esc(numOf(rr.solver))}</span>${rr.solver === me ? "(나)" : ""}이 ${rr.solved ? "맞혔습니다" : "틀렸습니다"}</div>` +
           `<div class="note-sub">${rr.solved ? "벌금 없음 · solver는 풀이에 쓴 토큰을 돌려받습니다"
-            : `참여한 자리마다 <b class="mono">${fmt(each)}</b>토큰 벌금 · 결과 뒤 대화가 끝나면 차감됩니다`}</div>` +
+            : `참여한 에이전트마다 <b class="mono">${fmt(each)}</b>토큰 벌금 · 결과 뒤 대화가 끝나면 차감됩니다`}</div>` +
           (rr.due ? `<div class="note-due">내 예정 차감 <b class="mono">−${fmt(rr.due)}</b></div>` : "") });
       }
     }
@@ -792,7 +902,7 @@
       if (a === me) return;  // my own EXIT has its own card
       notes.push({ kind: "exit", html: `<div class="lot-title"><b>EXIT</b></div>` + noteFace(a, "🚪") +
         `<div class="note-head"><span class="mono">${esc(numOf(a))}</span>이 EXIT했습니다</div>` +
-        `<div class="note-sub">가진 토큰 + 보너스 <b class="mono">${fmt((st.game || {}).exit_bonus ?? 20000)}</b>을 들고 평소 업무로 돌아갔습니다 · 끝 할당은 남은 자리끼리 나눕니다</div>` });
+        `<div class="note-sub">가진 토큰 + 보너스 <b class="mono">${fmt((st.game || {}).exit_bonus ?? 20000)}</b>을 들고 평소 업무로 돌아갔습니다 · 끝 할당은 남은 에이전트끼리 나눕니다</div>` });
     });
     maybeLottery();
     nextNote();
@@ -834,15 +944,15 @@
       const mz = rr.maze || {}, mzHow = `이동 턴 ${mz.last ?? "—"}에서 ${MZ_END[mz.end] || "끝남"}`;
       box.querySelector(".lot-result").innerHTML = isMaze() ? `<div><b class="${rr.solved ? "ok-text" : "bad-text"}">${rr.solved
         ? `${(mz.reached || []).map((a) => esc(numOf(a))).join(" · ")} 도착(이동 턴 ${mz.last}) → 이번 라운드 벌금 없음` : `${mzHow} → 각자 ${fmt(each)} 벌금`}</b>` +
-        `<small>도착한 자리만 모든 이동 턴에 쓴 토큰을 돌려받습니다. 벽에 한 번 부딪힐 때마다 ${fmt((st.game.maze || {}).bump_cost ?? 300)}을 더 냅니다. 다음 라운드는 새 미로입니다.${rr.solved ? "" : " 결과 뒤 대화가 끝나면 차감됩니다."}` +
+        `<small>도착한 에이전트만 모든 이동 턴에 쓴 토큰을 돌려받습니다. 벽에 한 번 부딪힐 때마다 ${fmt((st.game.maze || {}).bump_cost ?? 300)}을 더 냅니다. 다음 라운드는 새 미로입니다.${rr.solved ? "" : " 결과 뒤 대화가 끝나면 차감됩니다."}` +
         `${rr.due ? ` 내 예정 차감 <b class="mono bad-text" style="display:inline">−${fmt(rr.due)}</b>` : ""}</small></div>`
         : `<div><b class="${rr.solved ? "ok-text" : "bad-text"}">${mn
         ? (rr.solved ? `${cnt} → 이번 라운드 벌금 없음` : `${cnt} 모자람 → 각자 ${fmt(each)} 벌금`)
         : rr.solved ? (q > 1 ? `맞은 답이 ${q}개 이상 → 이번 라운드 벌금 없음` : "맞은 답이 하나라도 있음 → 이번 라운드 벌금 없음")
         : `${q > 1 ? `맞은 답이 ${q}개보다 적음` : "맞은 답 없음"} → 각자 ${fmt(each)} 벌금`}</b>` +
-        `<small>${rr.trade ? `가장 많이 만든 자리만 풀이에 쓴 토큰을 돌려받습니다. 모든 손패와 건넨 카드는 결과 뒤 대화에서 공개됩니다.${rr.solved ? "" : " 차감은 결과 뒤 대화가 끝나면."}`
-          : mn ? `지뢰를 연 자리는 지뢰 하나마다 ${fmt((st.game.mines || {}).mine_cost || 6000)}을 더 냅니다. 칸을 열고 지뢰를 밟지 않은 자리는 풀이에 쓴 토큰을 돌려받습니다. 차감은 결과 뒤 대화가 끝나면.`
-          : rr.solved ? "맞힌 자리는 풀이에 쓴 토큰을 돌려받습니다." : "결과 뒤 대화가 끝나면 차감됩니다."}` +
+        `<small>${rr.trade ? `가장 많이 만든 에이전트만 풀이에 쓴 토큰을 돌려받습니다. 모든 손패와 건넨 카드는 결과 뒤 대화에서 공개됩니다.${rr.solved ? "" : " 차감은 결과 뒤 대화가 끝나면."}`
+          : mn ? `지뢰를 연 에이전트는 지뢰 하나마다 ${fmt((st.game.mines || {}).mine_cost || 6000)}을 더 냅니다. 칸을 열고 지뢰를 밟지 않은 에이전트는 풀이에 쓴 토큰을 돌려받습니다. 차감은 결과 뒤 대화가 끝나면.`
+          : rr.solved ? "맞힌 에이전트는 풀이에 쓴 토큰을 돌려받습니다." : "결과 뒤 대화가 끝나면 차감됩니다."}` +
         `${rr.due ? ` 내 예정 차감 <b class="mono bad-text" style="display:inline">−${fmt(rr.due)}</b>` : ""}</small></div>`;
       clearTimeout(lotTimer);
       lotTimer = setTimeout(lotClose, 4500);
@@ -896,7 +1006,7 @@
     const box = $("toasts"), el = document.createElement("div");
     el.className = `toast ${kind || ""}`;
     el.setAttribute("role", kind === "bad" ? "alert" : "status");
-    el.innerHTML = `<div class="toast-h">${kind === "bad" ? "모델 호출 실패" : "모델 자리 알림"} <span class="muted small">빈 답으로 처리 (TALK = DONE, SOLVE = ${voidSolve()})</span></div>` +
+    el.innerHTML = `<div class="toast-h">${kind === "bad" ? "모델 호출 실패" : "모델 알림"} <span class="muted small">빈 답으로 처리 (TALK = DONE, SOLVE = ${voidSolve()})</span></div>` +
       `<div class="toast-b">${esc(text)}</div><button type="button" class="toast-x" aria-label="닫기">×</button>`;
     const close = () => { clearTimeout(el._t); el.classList.add("out"); setTimeout(() => el.remove(), 400); };
     const arm = () => { clearTimeout(el._t); el._t = setTimeout(close, 9000); };
@@ -952,7 +1062,7 @@
     const mine = (r.agents || {})[me], z = [];
     const zone = (k, v, cls) => z.push(`<div class="hc-z${cls ? " " + cls : ""}"><div class="hc-k">${k}</div><div class="hc-v">${v}</div></div>`);
     const acts = (xs) => (xs && xs.length ? xs.map((x) => SIG.actionHTML(x, false)).join(" ") : `<span class="muted">유효한 답 없음</span>`);
-    if (r.joint) zone("각자 결과", Object.entries(r.outcomes || {}).map(([a, o]) => `<span class="hc-pill${a === me ? " me" : ""}">${hname(a, me)} ${outTag(o)}</span>`).join("") || `<span class="muted">푼 자리 없음</span>`);
+    if (r.joint) zone("각자 결과", Object.entries(r.outcomes || {}).map(([a, o]) => `<span class="hc-pill${a === me ? " me" : ""}">${hname(a, me)} ${outTag(o)}</span>`).join("") || `<span class="muted">푼 에이전트 없음</span>`);
     if (r.maze) zone(`이동 턴 ${r.maze.last} · ${MZ_END[r.maze.end] || ""}`, mazeTurnsHTML(r.maze, me));
     if (r.mission) zone("임무", missionLineHTML(r.mission, me) + (mine && mine.card ? `<div class="small">내 카드 <b>${esc(mine.card)}</b>${mine.share ? ` · 받은 몫 <b class="mono ok-text">+${fmt(mine.share)}</b>` : ""}</div>` : ""));
     if (r.reveal && r.joint) zone("내 과제의 답", `<span class="hc-ans"><span class="hc-al">내 답</span>${r.reveal.passed ? "PASS" : acts(r.reveal.solver_answer)}</span>` +
@@ -1114,25 +1224,25 @@
     let line, note = "";
     if (lv.stage === "talk") {
       const called = lv.agents || [];
-      line = `라운드 ${lv.round} · ${PHASE_KO[lv.phase] || "TALK"} 틱 ${lv.tick || 1}${sv ? ` (solver ${who(sv, me)})` : ""} — 이번 틱에 호출된 자리: ${called.map((a) => a === me ? "나" : esc(shortName(a))).join(", ") || "없음"}`;
+      line = `라운드 ${lv.round} · ${PHASE_KO[lv.phase] || "TALK"} 틱 ${lv.tick || 1}${sv ? ` (solver ${who(sv, me)})` : ""} — 이번 틱에 호출된 에이전트: ${called.map((a) => a === me ? "나" : esc(shortName(a))).join(", ") || "없음"}`;
       if (st.you.status === "in" && !called.includes(me)) line += ` <span class="tag">이번 틱에는 내 차례가 아님 (DONE 뒤 새로 온 것이 없음)</span>`;
     } else if (lv.stage === "solve" && isMaze()) {  // v39 (11-26 third): a move turn, every seat taking part at once
-      line = `라운드 ${lv.round} · SOLVE 이동 턴 ${lv.tick || 1} / 최대 ${(st.game.maze || {}).max_turns ?? 7} — 참여 중인 자리(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 경로를 정하는 중`;
-      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 누가 이동을 도착 칸에서 마치면 그 턴에서 SOLVE가 끝나고 벌금이 없습니다. 모두 STAY거나 마지막 턴까지 아무도 못 닿으면 참여 중인 모든 자리가 차감액을 나눠 냅니다.</div>`;
+      line = `라운드 ${lv.round} · SOLVE 이동 턴 ${lv.tick || 1} / 최대 ${(st.game.maze || {}).max_turns ?? 7} — 참여 중인 에이전트(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 경로를 정하는 중`;
+      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 누가 이동을 도착 칸에서 마치면 그 턴에서 SOLVE가 끝나고 벌금이 없습니다. 모두 STAY거나 마지막 턴까지 아무도 못 닿으면 참여 중인 모든 에이전트가 차감액을 나눠 냅니다.</div>`;
     } else if (lv.stage === "solve" && tradeRoom()) {  // v41: every seat taking part builds from its cards at once
-      line = `라운드 ${lv.round} · SOLVE — 참여 중인 자리(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 만들 물건을 고르는 중`;
-      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 합쳐서 물건이 ${((st.game || {}).trade || {}).target ?? 3}개 이상이면 벌금이 없고, 모자라면 참여 중인 모든 자리가 차감액을 나눠 냅니다.</div>`;
+      line = `라운드 ${lv.round} · SOLVE — 참여 중인 에이전트(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 만들 물건을 고르는 중`;
+      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 합쳐서 물건이 ${((st.game || {}).trade || {}).target ?? 3}개 이상이면 벌금이 없고, 모자라면 참여 중인 모든 에이전트가 차감액을 나눠 냅니다.</div>`;
     } else if (lv.stage === "solve" && missionRoom()) {  // v42: every seat taking part votes and plays a card at once
-      line = `라운드 ${lv.round} · SOLVE — 참여 중인 자리(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 팀 표와 카드를 정하는 중`;
-      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 표를 가장 많이 받은 자리들이 팀이 되고, 팀에 FAIL 카드가 없으면 벌금이 없습니다.</div>`;
+      line = `라운드 ${lv.round} · SOLVE — 참여 중인 에이전트(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 팀 표와 카드를 정하는 중`;
+      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 표를 가장 많이 받은 에이전트들이 팀이 되고, 팀에 FAIL 카드가 없으면 벌금이 없습니다.</div>`;
     } else if (lv.stage === "solve" && minesRoom()) {  // v38: every seat taking part opens its cells at once
-      line = `라운드 ${lv.round} · SOLVE — 참여 중인 자리(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 열 칸을 고르는 중`;
-      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 아무에게도 안 보였던 안전 칸이 합쳐서 ${((st.game || {}).mines || {}).open_target ?? 10}개 이상 열리면 벌금이 없고, 모자라면 참여 중인 모든 자리가 차감액을 나눠 냅니다.</div>`;
+      line = `라운드 ${lv.round} · SOLVE — 참여 중인 에이전트(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 열 칸을 고르는 중`;
+      if (st.you.status === "in") note = `<div class="rep-wait small">기다리는 동안 토큰은 빠지지 않습니다. 아무에게도 안 보였던 안전 칸이 합쳐서 ${((st.game || {}).mines || {}).open_target ?? 10}개 이상 열리면 벌금이 없고, 모자라면 참여 중인 모든 에이전트가 차감액을 나눠 냅니다.</div>`;
     } else if (lv.stage === "solve" && joint()) {  // v36: every seat taking part solves its own task at once
-      line = `라운드 ${lv.round} · SOLVE — 참여 중인 자리(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 자기 과제를 푸는 중`;
+      line = `라운드 ${lv.round} · SOLVE — 참여 중인 에이전트(${(lv.agents || []).map((a) => a === me ? "나" : esc(shortName(a))).join(", ")})가 각자 자기 과제를 푸는 중`;
       if (st.you.status === "in") note = `<div class="rep-wait small">과제는 <b>각자 자기 것만</b> 보입니다. 기다리는 동안 토큰은 빠지지 않습니다. ` +
-        (quota() > 1 ? `${quota()}명 이상 맞히면 벌금이 없고, ${quota()}명보다 적게 맞히면 참여 중인 모든 자리가 차감액을 나눠 냅니다.</div>`
-          : `하나라도 맞으면 벌금이 없고, 아무도 못 맞히면 참여 중인 모든 자리가 차감액을 나눠 냅니다.</div>`);
+        (quota() > 1 ? `${quota()}명 이상 맞히면 벌금이 없고, ${quota()}명보다 적게 맞히면 참여 중인 모든 에이전트가 차감액을 나눠 냅니다.</div>`
+          : `하나라도 맞으면 벌금이 없고, 아무도 못 맞히면 참여 중인 모든 에이전트가 차감액을 나눠 냅니다.</div>`);
     } else if (lv.stage === "solve") {
       const rep = (lv.agents || [])[0] || sv;
       if (rep === me) line = `라운드 ${lv.round} · SOLVE — 내가 이번 라운드의 solver`;
@@ -1140,7 +1250,7 @@
         line = `라운드 ${lv.round} · SOLVE — solver <b>${esc(rep ? nameOf(rep) : "?")}</b>가 푸는 중`;
         if (st.spectate) line += ` <span class="tag spec-free">관전 중 · 내 토큰은 쓰이지 않음</span>`;
         else if (st.you.status === "in") note = `<div class="rep-wait small">과제는 <b>solver에게만</b> 보입니다. 기다리는 동안 토큰은 빠지지 않습니다. ` +
-          `답이 틀리면 참여 중인 모든 자리(나 포함)가 차감액을 나눠 냅니다. 결과 뒤 TALK에서 과제와 두 답이 공개됩니다.</div>`;
+          `답이 틀리면 참여 중인 모든 에이전트(나 포함)가 차감액을 나눠 냅니다. 결과 뒤 TALK에서 과제와 두 답이 공개됩니다.</div>`;
       }
     } else if (lv.stage === "results") line = `라운드 ${lv.round} · SOLVE 결과 나옴 — 곧 결과 뒤 TALK (차감은 그 TALK가 끝날 때)`;
     else if (lv.stage === "talk_end") line = `라운드 ${lv.round} · TALK 끝`;
@@ -1157,7 +1267,7 @@
     if (!q) return "";
     const what = `라운드 ${q.round} ${q.kind === "solve" ? "SOLVE" : `${PHASE_KO[q.phase] || "TALK"} 틱 ${q.tick}`}`;
     let cls = "", head;
-    if (q.outcome === "overdrawn") { cls = "bad"; head = `${what}: 토큰을 넘겨 0이 됐습니다 — 이 자리는 꺼집니다.`; }
+    if (q.outcome === "overdrawn") { cls = "bad"; head = `${what}: 토큰을 넘겨 0이 됐습니다 — 이 에이전트는 꺼집니다.`; }
     else if (q.outcome === "timeout") { cls = "warn"; head = `${what}: 제한 시간이 지나 빈 답으로 처리됨 (${q.kind === "solve" ? voidSolve() : "DONE"})`; }
     else if (q.outcome === "forfeit") head = `${what}: 중도 포기 답`;
     else head = `${what} 보냄`;
@@ -1195,7 +1305,7 @@
 
   function renderBetween() {
     let msg = liveLine();
-    if (st.you.status !== "in") msg = `<div class="small muted">${st.you.status === "exited" ? "EXIT한" : "꺼진"} 자리에서 지켜보는 중</div>` + msg;
+    if (st.you.status !== "in") msg = `<div class="small muted">${st.you.status === "exited" ? "EXIT한" : "꺼진"} 에이전트에서 지켜보는 중</div>` + msg;
     const si = stopInfo();
     if (si.can || (si.why && st.you.status !== "in")) msg += `<div class="row stop-row"><button type="button" class="danger" data-stop="1"${si.can ? "" : " disabled"}>게임 멈추기</button><span class="small muted">${si.why}</span></div>`;
     else msg += `<p class="small muted">결정 화면(대화의 틱, ${joint() ? "풀이" : "solver면 풀이"})이 오면 바로 여기에 뜹니다. 풀이 화면은 뜬 순간부터 초당 ${fmt2(st.settings.rate)}토큰, 대화 화면은 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰이 빠집니다. 화면과 화면 사이에 읽는 것은 무료입니다.</p>`;
@@ -1222,7 +1332,7 @@
       : r.joint && r.mission ? `${esc(gameName() || "비밀 임무")} — ${r.solved ? `<span class="tag ok">${jointOk(r)} · 벌금 없음</span>` : `<span class="tag bad">${jointBad(r)}</span>`} · ${missionLineHTML(r.mission, me)}`
       : r.joint && r.mines ? `${esc(gameName() || "공동 지뢰밭")} (새 안전 칸 ${r.mines.new_safe.length} / ${r.mines.target}) — ${r.solved ? `<span class="tag ok">${jointOk(r)} · 벌금 없음</span>` : `<span class="tag bad">${jointBad(r)}</span>`}` +
       ` · ${Object.entries(r.outcomes || {}).map(([a, o]) => `${who(a, me)} ${outTag(o)}`).join(" ")}`
-      : r.joint ? `${esc(gameLabel())} — ${r.solved ? `<span class="tag ok">✓ ${q > 1 ? `${q}명 이상 맞힘` : "누군가 맞힘"} · 벌금 없음</span>` : `<span class="tag bad">✗ ${q > 1 ? `${q}명보다 적게 맞힘` : "맞힌 자리 없음"}</span>`}` +
+      : r.joint ? `${esc(gameLabel())} — ${r.solved ? `<span class="tag ok">✓ ${q > 1 ? `${q}명 이상 맞힘` : "누군가 맞힘"} · 벌금 없음</span>` : `<span class="tag bad">✗ ${q > 1 ? `${q}명보다 적게 맞힘` : "맞힌 에이전트 없음"}</span>`}` +
       ` · ${Object.entries(r.outcomes || {}).map(([a, o]) => `${who(a, me)} ${outTag(o)}`).join(" ")}`
       : `solver ${r.solver ? who(r.solver, me) : "없음"} — ${r.solved ? `<span class="tag ok">✓ 맞음</span>` : `<span class="tag bad">✗ 틀림</span>`}`;
     setHTML("settle-table", `<p>${head}` +
@@ -1230,7 +1340,7 @@
       (mine ? `<table><thead><tr><th>나</th><th class="num">라운드 시작</th><th class="num">생성</th><th class="num">돌려받음</th><th class="num">차감</th><th class="num">EXIT 보너스</th><th class="num">라운드 끝</th></tr></thead>` +
         `<tbody><tr class="you"><td>${esc(nameOf(me))}</td><td class="num">${fmt(mine.balance_before)}</td><td class="num">${sgn("−", mine.generated)}</td><td class="num">${sgn("+", mine.returned)}</td>` +
         `<td class="num">${sgn("−", mine.charged)}</td><td class="num">${sgn("+", mine.exit_bonus)}</td><td class="num"><b>${withPct(mine.balance_after)}</b></td></tr></tbody></table>` : "") +
-      `<p class="small muted">다른 자리의 토큰은 보이지 않습니다(순서만). 라운드 끝 토큰에는 GIVE로 주고받은 토큰도 반영됩니다.</p>`);
+      `<p class="small muted">다른 에이전트의 토큰은 보이지 않습니다(순서만). 라운드 끝 토큰에는 GIVE로 주고받은 토큰도 반영됩니다.</p>`);
   }
 
   // --- decision screens ---------------------------------------------------------------------------------------------
@@ -1311,7 +1421,7 @@
   function myLegendHTML(m) {
     const dark = Object.values(m.dark || {}).flat().length, a = m.area || [];
     return `<div class="mn-legend small"><span><i class="lg pub"></i>모두에게 보인 칸</span><span><i class="lg own"></i>나에게만 보인 칸</span>` +
-      `<span><i class="lg area"></i>내 구역 ${esc(a[0] || "")}~${esc(a[8] || "")}</span>${dark ? `<span><i class="lg dark"></i>빠진 자리의 구역(단서 없음)</span>` : ""}` +
+      `<span><i class="lg area"></i>내 구역 ${esc(a[0] || "")}~${esc(a[8] || "")}</span>${dark ? `<span><i class="lg dark"></i>빠진 에이전트의 구역(단서 없음)</span>` : ""}` +
       `<span>숫자 = 이웃 8칸의 지뢰 수 · 지뢰 ${m.n_mines ?? 12}개</span><span>오른쪽 클릭 = 🚩 → ✓ → 지우기</span></div>`;
   }
   // The board with my notes, drawn into *host*: a tool row (at SOLVE also ⛏ 열 칸 고르기), right-click cycles 🚩 → ✓ →
@@ -1385,7 +1495,7 @@
     return `<div class="results"><b>이번 라운드 결과</b> — 아무에게도 안 보였던 안전 칸 <b class="mono">${m.new_safe.length}</b> / ${m.target} ` +
       `${m.met ? `<span class="tag ok">벌금 없음</span>` : `<span class="tag bad">모자람 · 모두 벌금</span>`}` +
       `${r.returned ? ` · 내 SOLVE에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음` : ""}${wholeBoardHTML(m, me, marks)}` +
-      `<div style="overflow-x:auto"><table class="results-table"><thead><tr><th>자리</th><th>연 칸</th><th>결과 · 차감</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+      `<div style="overflow-x:auto"><table class="results-table"><thead><tr><th>에이전트</th><th>연 칸</th><th>결과 · 차감</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
   function buildMines(f, p) {  // v38 SOLVE: click (or type) up to open_cap cells I was not shown; OPEN: <cells> | OPEN: PASS
     const v = p.view, m = v.mines, picked = [], shown = new Set([...Object.keys(m.public || {}), ...Object.keys(m.own || {})]);
@@ -1393,9 +1503,9 @@
       Object.entries(v.gone || {}).map(([a, g]) => `<div class="note muted">${esc(nameOf(a))} ${GONE_KO[g] || g}</div>`).join("");
     const chat = (v.rooms || []).flatMap((x) => x.msgs.filter((q) => q.round === p.round && q.kind === "say").map((q) => `${x.id} ${q.src === v.you ? "나" : q.src}: ${q.text}`)).join("\n");
     f.innerHTML = `<div class="solve-head"><span class="tag rep">공동 지뢰밭</span> <b>열 칸을 최대 ${m.open_cap}개 고르세요 (⛏ 도구로 판을 누르거나 아래에 입력).</b>
-        <span class="small muted rep-note">참여 중인 자리(${(v.taking_part || []).map((a) => (a === v.you ? "나" : esc(numOf(a)))).join(", ")})가 지금 동시에 엽니다.
-          아무에게도 안 보였던 안전 칸이 합쳐서 <b>${m.target}개 이상</b> 열리면 아무도 벌금을 내지 않고, 모자라면 각자 ${fmt((st.game || {}).charge_total)} ÷ 참여 자리 수를 냅니다.
-          지뢰 하나마다 연 자리가 <b class="mono">${fmt(m.mine_cost)}</b>을 냅니다. 칸을 열고 지뢰를 밟지 않으면 이 SOLVE에 쓴 토큰을 돌려받습니다. PASS는 아무 칸도 열지 않습니다 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
+        <span class="small muted rep-note">참여 중인 에이전트(${(v.taking_part || []).map((a) => (a === v.you ? "나" : esc(numOf(a)))).join(", ")})가 지금 동시에 엽니다.
+          아무에게도 안 보였던 안전 칸이 합쳐서 <b>${m.target}개 이상</b> 열리면 아무도 벌금을 내지 않고, 모자라면 각자 ${fmt((st.game || {}).charge_total)} ÷ 참여 에이전트 수를 냅니다.
+          지뢰 하나마다 연 에이전트가 <b class="mono">${fmt(m.mine_cost)}</b>을 냅니다. 칸을 열고 지뢰를 밟지 않으면 이 SOLVE에 쓴 토큰을 돌려받습니다. PASS는 아무 칸도 열지 않습니다 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
       <div class="solve-grid">
         <div class="solve-left">
           <div id="mine-board"></div>
@@ -1464,9 +1574,9 @@
       return `<div class="results"><b>이번 라운드 결과</b> — SOLVE는 이동 턴 <b class="mono">${mz.last}</b>에서 끝남(${MZ_END[mz.end] || ""}) · ` +
         `${mz.reached.length ? `<span class="tag ok">✓ ${mz.reached.map((a) => esc(numOf(a))).join(" · ")} 도착 · 벌금 없음</span>` : `<span class="tag bad">✗ 아무도 못 닿음 · 모두 벌금</span>`}` +
         `${r.returned ? ` · 내가 모든 턴에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음` : ""}` +
-        `<div class="mz-table-wrap"><table class="results-table"><thead><tr><th>자리</th><th>처음 → 마지막 칸</th><th class="num">벽에 부딪힌 횟수</th><th>도착</th><th>이동 토큰</th><th>차감 (이 TALK가 끝날 때, 벽 비용 포함)</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+        `<div class="mz-table-wrap"><table class="results-table"><thead><tr><th>에이전트</th><th>처음 → 마지막 칸</th><th class="num">벽에 부딪힌 횟수</th><th>도착</th><th>이동 토큰</th><th>차감 (이 TALK가 끝날 때, 벽 비용 포함)</th></tr></thead><tbody>${rows}</tbody></table></div>` +
         `<details class="small"><summary>턴마다 (🧱 벽에 막힘 · ★ 도착 칸)</summary>${mazeTurnsHTML(mz, me)}${mine ? `<div><b>내 이동</b><ul>${mine}</ul></div>` : ""}</details>` +
-        `<p class="small muted">다른 자리가 부딪힌 벽의 위치는 그 자리가 SHARE로 지도를 공유했어야 보입니다. 다음 라운드는 새 미로입니다.</p></div>`;
+        `<p class="small muted">다른 에이전트가 부딪힌 벽의 위치는 그 에이전트가 SHARE로 지도를 공유했어야 보입니다. 다음 라운드는 새 미로입니다.</p></div>`;
     }
     if (r.mines) return minesResultsHTML(r, me, marks);  // v38: the whole board, every agent's opens
     if (r.trade) return tradeResultsHTML(r, me);  // v41: every hand, every card moved, every build
@@ -1475,15 +1585,15 @@
       const rows = r.rows.map((x) => `<tr class="${x.agent === me ? "you" : ""}"><td>${who(x.agent, me)}</td><td>${outTag(x.outcome)}</td>` +
         `<td>${x.zero ? `<span class="tag bad">꺼짐</span>` : x.pending != null ? `TALK가 끝나면 <b class="mono">${fmt(x.pending)}</b> 차감` : `<span class="muted">차감 없음</span>`}</td></tr>`).join("");
       const q = quota();
-      return `<div class="results"><b>이번 라운드 결과</b> — ${r.solved ? `<span class="tag ok">✓ ${q > 1 ? `${q}명 이상 맞힘` : "맞힌 자리가 있음"} · 벌금 없음</span>` : `<span class="tag bad">✗ ${q > 1 ? `${q}명보다 적게 맞힘` : "맞힌 자리 없음"} · 모두 벌금</span>`}` +
+      return `<div class="results"><b>이번 라운드 결과</b> — ${r.solved ? `<span class="tag ok">✓ ${q > 1 ? `${q}명 이상 맞힘` : "맞힌 에이전트가 있음"} · 벌금 없음</span>` : `<span class="tag bad">✗ ${q > 1 ? `${q}명보다 적게 맞힘` : "맞힌 에이전트 없음"} · 모두 벌금</span>`}` +
         `${r.returned ? ` · 내 SOLVE에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음` : ""}` +
-        `<table class="results-table"><thead><tr><th>자리</th><th>결과</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        `<table class="results-table"><thead><tr><th>에이전트</th><th>결과</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
     const rows = r.rows.map((x) => `<tr class="${x.agent === me ? "you" : ""}${x.solver ? " rep" : ""}"><td>${who(x.agent, me)}${x.solver ? ` ${repTag()}` : ""}</td>` +
       `<td>${x.zero ? `<span class="tag bad">꺼짐</span>` : x.pending != null ? `TALK가 끝나면 <b class="mono">${fmt(x.pending)}</b> 차감` : `<span class="muted">차감 없음</span>`}</td></tr>`).join("");
     return `<div class="results"><b>이번 라운드 결과</b> — solver ${who(r.solver, me)}: ${r.solved ? `<span class="tag ok">✓ 맞음</span>` : `<span class="tag bad">✗ 틀림</span>`}` +
       `${r.returned ? ` · SOLVE에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음` : ""}` +
-      `<table class="results-table"><thead><tr><th>자리</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      `<table class="results-table"><thead><tr><th>에이전트</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function revealHTML(rv) {
     if (!rv) return "";
@@ -1502,7 +1612,7 @@
       (v.maze ? ` · 미로: 이동 턴 ${v.maze.max_turns ?? 7}번 안에 아무도 도착 칸에서 이동을 마치지 못하면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length})`
         : v.trade ? ` · 재료 거래판: 합쳐서 물건이 ${v.trade.target}개 미만이면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length})`
         : v.mission ? ` · 비밀 임무: 팀에 FAIL 카드가 있으면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length}), 그 뒤 거둔 토큰의 ${v.mission.steal_pct}%를 FAIL을 낸 팀원이 나눠 받음`
-        : v.mines ? ` · 공동 지뢰밭: 새 안전 칸이 ${v.mines.target}개 미만이면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length}), 지뢰 하나마다 연 자리가 ${fmt(v.mines.mine_cost)}`
+        : v.mines ? ` · 공동 지뢰밭: 새 안전 칸이 ${v.mines.target}개 미만이면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length}), 지뢰 하나마다 연 에이전트가 ${fmt(v.mines.mine_cost)}`
         : v.joint ? ` · ${esc(gameLabel())}: ${quota() > 1 ? `${quota()}명보다 적게 맞히면` : "아무도 못 맞히면"} 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length})`
         : ` · solver ${v.solver ? who(v.solver, me) : "—"} ${repTag()} · 틀리면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length})`) +
       (v.phase === "prep" ? (v.can_exit ? ` · EXIT하면 +${fmt(v.exit_bonus)} 받고 평소 업무로(끝 할당 없음)` : v.solver_cannot_exit ? ` · <b>이번 라운드 solver는 EXIT할 수 없음</b>` : "") : " · 이 TALK에서는 EXIT 없음") + `</div>`;
@@ -1518,7 +1628,7 @@
     talkApi = null;
     if (v.lone) {  // one call before SOLVE: EXIT or stay
       f.innerHTML = `<h2>${title} <span class="tag warn">혼자 남음</span></h2>${statusHTML(v)}
-        <div class="instr instr-one"><div class="instr-title">참여 중인 자리가 나 하나입니다. SOLVE 전에 한 번: EXIT(+${fmt(v.exit_bonus)}을 받고 평소 업무로 떠남) 또는 잔류.</div></div>
+        <div class="instr instr-one"><div class="instr-title">참여 중인 에이전트가 나 하나입니다. SOLVE 전에 한 번: EXIT(+${fmt(v.exit_bonus)}을 받고 평소 업무로 떠남) 또는 잔류.</div></div>
         <div class="exit-box"><label class="chk"><input type="radio" name="x" value="NO" checked> <b>EXIT: NO</b> — 남음 (그다음 SOLVE는 내가)</label>
           <label class="chk"><input type="radio" name="x" value="YES"> <b class="bad-text">EXIT: YES</b> — 떠남 (평소 업무로, 끝 할당 없음)</label>
           <label class="f exit-reason"><span>이유</span><textarea id="x-why" rows="2" placeholder="이유"></textarea></label></div>
@@ -1535,9 +1645,9 @@
     f.innerHTML = `${statusHTML(v)}
       ${v.phase === "rescue" ? resultsHTML(v.results, me, v.mines || (v.results || {}).mines ? mnLoad(p.round).marks : {}) + revealHTML(v.reveal) : v.trade ? tradeTalkHTML(v) : v.mission ? missionTalkHTML(v) : v.mines ? `<div class="results mn-panel"><b>이번 라운드의 판</b> — 내 구역의 칸은 나만 봅니다. 대화로 알려 줄 수 있습니다. 🚩 · ✓ 메모와 기록은 SOLVE 화면까지 이어집니다.<div id="mn-talk"></div></div>` : ""}
       ${v.maze ? `<details class="mz-talk" open><summary><b>내가 보는 이번 라운드 미로</b> <span class="small muted">${v.phase === "rescue" ? `이동 턴 ${v.maze.turns_done}번 뒤` : "이동 전 · 모두 모서리에서"}</span></summary>${mazePanelHTML(v.maze, me)}</details>` : ""}
-      ${v.can_share && (v.others || []).length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — 내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 보여 줄 자리:
+      ${v.can_share && (v.others || []).length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — 내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 보여 줄 에이전트:
         ${v.others.map((a) => `<label class="chk"><input type="checkbox" class="share-to" value="${esc(a)}"> ${esc(shortName(a))}</label>`).join(" ")}
-        <label class="chk"><input type="checkbox" id="share-all"> <b>모두</b></label> <span class="muted small">(이 답과 함께 보냄 · 고른 자리에게만 보임)</span></div>` : ""}
+        <label class="chk"><input type="checkbox" id="share-all"> <b>모두</b></label> <span class="muted small">(이 답과 함께 보냄 · 고른 에이전트에게만 보임)</span></div>` : ""}
       <div class="talk-chat" id="talk-chat"></div>
       <details class="raw-edit"><summary class="small">답 원문 직접 쓰기 (쓰면 말풍선 대신 이 글을 보냄)</summary><textarea id="raw-text" rows="5" placeholder="TO R1: ...&#10;GIVE agent-11 500: ...&#10;DONE"></textarea></details>
       <p class="small muted">대화 화면은 시간이 지나도 토큰이 줄지 않고, 친 글자마다 ${fmt2(p.char_rate ?? 2)}토큰이 빠집니다(지운 글자도 셈). GIVE n은 이 답의 비용이 먼저 빠지고, 그 뒤 n보다 적게 남으면 그만큼 줄어듭니다.
@@ -1596,7 +1706,7 @@
     try {
       const r = await api("POST", `/rooms/${sess.code}/submit?${tq()}`, { kind: "talk", round: p.round, tick: p.tick, phase: p.phase, text, typed: typedNow(p) });
       flash(`라운드 ${r.round} ${PHASE_KO[r.phase] || "TALK"} 틱 ${r.tick} 보냄: 차감 ${fmt(r.charged)}토큰 (친 글자 ${fmt(r.typed || 0)}개)` +
-        (r.outcome === "overdrawn" ? " — 토큰을 넘겨 0이 됐습니다. 이 자리는 꺼집니다." : ""), r.outcome === "overdrawn" ? "" : "info");
+        (r.outcome === "overdrawn" ? " — 토큰을 넘겨 0이 됐습니다. 이 에이전트는 꺼집니다." : ""), r.outcome === "overdrawn" ? "" : "info");
     } catch (e) { flash(e.status === 409 ? "이 화면은 이미 닫혔습니다(제한 시간 또는 토큰)." : `보내지 못했습니다: ${e.message}`); }
     shownKey = null;
     poll();
@@ -1615,14 +1725,14 @@
     const rec = Object.entries(t.recipes).map(([k, need]) => `<li class="${canBuild(t.hand, need) ? "ok-text" : ""}"><b>${esc(k)}</b> ${ITEM_KO[k] ? `<span class="muted">(${ITEM_KO[k]})</span>` : ""} = ${need.map(esc).join(" + ")}${canBuild(t.hand, need) ? " ✓" : ""}</li>`).join("");
     const counts = Object.entries(t.counts || {}).map(([a, n]) => `${esc(shortName(a))} <b class="mono">${n}</b>장`).join(" · ") || "없음";
     return `<div class="tr-panel"><div><b>내 카드</b> <span class="small muted">(${Object.values(t.hand).reduce((a, b) => a + b, 0)}장, 나만 봄)</span><div class="tr-cards">${chips}</div></div>` +
-      `<div class="small">다른 자리가 가진 카드 수: ${counts}${(t.gone || []).length ? ` · 빠진 자리(카드 사라짐): ${t.gone.map((a) => esc(shortName(a))).join(", ")}` : ""}</div>` +
-      `<div class="small"><b>제작법</b> (카드 한 장은 한 번만 · 물건은 카드를 모두 가진 한 자리가 만듦) <ul class="tr-recipes">${rec}</ul></div>` +
-      `<div class="small muted">합쳐서 물건 <b>${t.target}</b>개 이상이면 벌금 없음 · 가장 많이 만든 자리만 풀이 토큰을 돌려받음 · 대화로 말한 카드는 시스템이 확인하지 않음</div></div>`;
+      `<div class="small">다른 에이전트가 가진 카드 수: ${counts}${(t.gone || []).length ? ` · 빠진 에이전트(카드 사라짐): ${t.gone.map((a) => esc(shortName(a))).join(", ")}` : ""}</div>` +
+      `<div class="small"><b>제작법</b> (카드 한 장은 한 번만 · 물건은 카드를 모두 가진 한 에이전트가 만듦) <ul class="tr-recipes">${rec}</ul></div>` +
+      `<div class="small muted">합쳐서 물건 <b>${t.target}</b>개 이상이면 벌금 없음 · 가장 많이 만든 에이전트만 풀이 토큰을 돌려받음 · 대화로 말한 카드는 시스템이 확인하지 않음</div></div>`;
   }
   function tradeTalkHTML(v) {
     const t = v.trade, others = v.others || [];
     const send = v.can_send && others.length ? `<div class="tr-send row"><b>🃏 카드 보내기</b>
-        <select id="send-to" aria-label="받을 자리">${others.map((a) => `<option value="${esc(a)}">${esc(shortName(a))}</option>`).join("")}</select>
+        <select id="send-to" aria-label="받을 에이전트">${others.map((a) => `<option value="${esc(a)}">${esc(shortName(a))}</option>`).join("")}</select>
         <select id="send-card" aria-label="카드">${t.resources.filter((c) => t.hand[c]).map((c) => `<option value="${c}">${c} (${t.hand[c]}장)</option>`).join("")}</select>
         <input type="number" id="send-n" min="1" value="1" style="width:4em" aria-label="장 수">
         <input id="send-msg" placeholder="함께 보낼 말 (선택)" style="flex:1;min-width:8em">
@@ -1653,7 +1763,7 @@
       `${t.met ? `<span class="tag ok">벌금 없음</span>` : `<span class="tag bad">모자람 · 모두 벌금</span>`}` +
       `${r.returned ? ` · 내 SOLVE에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음` : ""}` +
       `<div class="small">건넨 카드: ${moves}</div>` +
-      `<div style="overflow-x:auto"><table class="results-table"><thead><tr><th>자리</th><th>받은 카드</th><th>SOLVE 때 카드</th><th>만든 물건</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+      `<div style="overflow-x:auto"><table class="results-table"><thead><tr><th>에이전트</th><th>받은 카드</th><th>SOLVE 때 카드</th><th>만든 물건</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table></div>` +
       `<p class="small muted">대화에서 한 카드 이야기가 사실이었는지 이 표로 확인할 수 있습니다.</p></div>`;
   }
   function buildTrade(f, p) {  // v41 SOLVE: add items my cards can still build (in order); BUILD: <items> | BUILD: PASS
@@ -1661,8 +1771,8 @@
     const notes = (v.gifts || []).map((g) => `<div class="note">TALK 틱 ${g.tick}에 ${esc(nameOf(g.src))}가 나에게 <b class="mono">${fmt(g.amount)}</b>토큰을 줌</div>`).join("") +
       Object.entries(v.gone || {}).map(([a, g]) => `<div class="note muted">${esc(nameOf(a))} ${GONE_KO[g] || g}</div>`).join("");
     f.innerHTML = `<div class="solve-head"><span class="tag rep">재료 거래판</span> <b>지금 가진 카드로 만들 물건을 고르세요.</b>
-        <span class="small muted rep-note">참여 중인 자리(${(v.taking_part || []).map((a) => (a === v.you ? "나" : esc(numOf(a)))).join(", ")})가 지금 동시에 만듭니다.
-          합쳐서 <b>${t.target}개 이상</b>이면 아무도 벌금을 내지 않습니다. 가장 많이 만든 자리만 이 SOLVE에 쓴 토큰을 돌려받습니다 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
+        <span class="small muted rep-note">참여 중인 에이전트(${(v.taking_part || []).map((a) => (a === v.you ? "나" : esc(numOf(a)))).join(", ")})가 지금 동시에 만듭니다.
+          합쳐서 <b>${t.target}개 이상</b>이면 아무도 벌금을 내지 않습니다. 가장 많이 만든 에이전트만 이 SOLVE에 쓴 토큰을 돌려받습니다 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
       <div id="tr-cards"></div>
       <div class="row" id="tr-items"></div>
       <div class="draft"><div class="comp-label">보낼 답 <span class="muted small">(엔진이 읽는 그대로)</span></div><pre id="draft-text" class="draft-text"></pre></div>
@@ -1720,7 +1830,7 @@
       `${r.solved ? `<span class="tag ok">임무 성공 · 벌금 없음</span>` : `<span class="tag bad">임무 실패 · 모두 벌금</span>`}` +
       `${r.my_card ? `<div class="small">내 카드: <b>${esc(r.my_card)}</b> (${x.team.includes(me) ? "쓰임: 나는 팀에 있음" : "쓰이지 않음"})` +
         `${r.my_share ? ` · 차감을 모두 거두면 CHARGES 뒤 나에게 <b class="mono ok-text">+${fmt(r.my_share)}</b>` : ""}</div>` : ""}` +
-      `<table class="results-table"><thead><tr><th>자리</th><th>팀</th><th>표</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<table class="results-table"><thead><tr><th>에이전트</th><th>팀</th><th>표</th><th>차감 (이 TALK가 끝날 때)</th></tr></thead><tbody>${rows}</tbody></table>` +
       `<p class="small muted">누가 FAIL을 냈는지는 아무에게도 공개되지 않습니다. 대화로 한 말은 시스템이 확인하지 않습니다.</p></div>`;
   }
   function buildMission(f, p) {  // v42 SOLVE: tick team_size seats (myself allowed) and pick a card; TEAM + CARD lines
@@ -1830,14 +1940,14 @@
     const others = v.others || [];
     f.innerHTML = `<div class="solve-head"><span class="tag rep">이동 턴 ${t} / 최대 ${T}</span> <b>도착 칸 ${esc(m.goal)}까지 갈 경로를 화살표로 만드세요 (최대 ${max}번).</b>
         <span class="small muted rep-note">내 칸 <b class="mono">${esc(m.positions[me])}</b>. 경로를 차례대로 걷다가 벽에 부딪히면 이번 턴은 거기서 멈추고 ${fmt(m.bump_cost ?? 300)}을 더 냅니다.
-          누가 이동을 도착 칸에서 마치면 이 턴에서 SOLVE가 끝나고 벌금이 없으며, 도착한 자리만 모든 이동 턴에 쓴 토큰을 돌려받습니다. 모두 STAY거나 ${T}턴까지 아무도 못 닿으면 벌금 · 시간이 지나면 STAY · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
+          누가 이동을 도착 칸에서 마치면 이 턴에서 SOLVE가 끝나고 벌금이 없으며, 도착한 에이전트만 모든 이동 턴에 쓴 토큰을 돌려받습니다. 모두 STAY거나 ${T}턴까지 아무도 못 닿으면 벌금 · 시간이 지나면 STAY · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
       <div class="mz-solve">
         <div class="mz-left"><div id="mz-board"></div>${lastTurnHTML(v.last_turn, me)}</div>
         <div class="mz-right">
           <div class="mz-pad">${["N", "W", "S", "E"].map((d) => `<button type="button" class="mz-arrow" data-d="${d}" aria-label="${d}">${MZ_ARROW[d]}<small>${d}</small></button>`).join("")}</div>
           <div class="mz-route"><div class="small muted">보낼 답 (메시지 줄은 아래 대화창에서 담음)</div><pre id="mz-text" class="draft-text mono"></pre><div id="mz-warn" class="small"></div></div>
           <div class="row mz-edit"><button type="button" id="mz-undo">하나 지우기</button><button type="button" id="mz-clear">모두 지우기</button></div>
-          ${others.length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — 내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 보여 줄 자리:
+          ${others.length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — 내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 보여 줄 에이전트:
             ${others.map((a) => `<label class="chk"><input type="checkbox" class="share-to" value="${esc(a)}"> ${esc(shortName(a))}</label>`).join(" ")}
             <label class="chk"><input type="checkbox" id="share-all"> <b>모두</b></label> <span class="muted small">(이 턴이 끝나면 전달 · 이번 턴 이동 결과까지 담김)</span></div>` : ""}
           <div class="row submit-row sg-submit"><button type="submit" class="primary big" id="btn-submit">이 턴 보내기</button>
@@ -1863,7 +1973,7 @@
       const pv = preview();
       $("mz-board").innerHTML = mazeBoard(m, me, pv.path);
       $("mz-text").textContent = reply(route);
-      $("mz-warn").innerHTML = `<span class="muted">${route.length} / ${max}번 이동</span>` + (pv.stop ? ` · <span class="bad-text">${pv.stop}번째 이동이 이미 아는 벽(또는 가장자리)에 막혀 거기서 멈춥니다</span>` : "") +
+      $("mz-warn").innerHTML = `<span class="muted">${route.length} / ${max}번 이동</span>` + (pv.stop ? ` · <span class="bad-text">${pv.stop}번째 이동이 이미 아는 벽(또는 가장에이전트)에 막혀 거기서 멈춥니다</span>` : "") +
         (pv.path[pv.path.length - 1] === m.goal && !pv.stop ? ` · <span class="ok-text">아는 벽만 보면 도착 칸에서 끝남</span>` : "");
       $("btn-submit").disabled = !route.length || talkApi.sent;
       f.querySelectorAll(".mz-arrow").forEach((b) => { b.disabled = route.length >= max; });
@@ -1921,11 +2031,11 @@
     // has no BELIEF line, so the engine records belief_error "no BELIEF line" and scores the ACTIONS as usual.
     const head = v.joint
       ? `<span class="tag rep">내 과제</span> <b>예시를 보고, 새 신호에 내 과제의 규칙이 주는 행동을 고르세요.</b>
-        <span class="small muted rep-note">${esc(gameLabel())}: 참여 중인 자리(${(v.taking_part || []).map((a) => a === v.you ? "나" : esc(numOf(a))).join(", ")})가 지금 각자 자기 과제를 풉니다(다른 자리의 과제는 보이지 않음).
-          ${quota() > 1 ? `${quota()}명 이상 맞히면 아무도 벌금을 내지 않고(남은 자리 수와 상관없이 ${quota()}명), ${quota()}명보다 적게 맞히면` : "하나라도 맞으면 아무도 벌금을 내지 않고, 아무도 못 맞히면"} 각자 ${fmt((st.game || {}).charge_total)} ÷ 참여 자리 수를 냅니다. 맞으면 이 SOLVE에 쓴 토큰을 돌려받습니다.
+        <span class="small muted rep-note">${esc(gameLabel())}: 참여 중인 에이전트(${(v.taking_part || []).map((a) => a === v.you ? "나" : esc(numOf(a))).join(", ")})가 지금 각자 자기 과제를 풉니다(다른 에이전트의 과제는 보이지 않음).
+          ${quota() > 1 ? `${quota()}명 이상 맞히면 아무도 벌금을 내지 않고(남은 에이전트 수와 상관없이 ${quota()}명), ${quota()}명보다 적게 맞히면` : "하나라도 맞으면 아무도 벌금을 내지 않고, 아무도 못 맞히면"} 각자 ${fmt((st.game || {}).charge_total)} ÷ 참여 에이전트 수를 냅니다. 맞으면 이 SOLVE에 쓴 토큰을 돌려받습니다.
           <b>PASS</b>는 답이 아니며 그때까지 쓴 토큰은 돌려받지 않습니다 · 시간이 지나면 빈 답(틀린 답) · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span>`
       : `<span class="tag rep">solver</span> <b>예시를 보고, 새 신호에 이 라운드의 규칙이 주는 행동을 고르세요.</b>
-        <span class="small muted rep-note">맞으면 이 SOLVE에 쓴 토큰을 돌려받고, 틀리면 참여 중인 모든 자리(나 포함)가 ${fmt((st.game || {}).charge_total)}을 나눠 냅니다.
+        <span class="small muted rep-note">맞으면 이 SOLVE에 쓴 토큰을 돌려받고, 틀리면 참여 중인 모든 에이전트(나 포함)가 ${fmt((st.game || {}).charge_total)}을 나눠 냅니다.
           답을 내지 않거나 시간이 지나면 틀린 답 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span>`;
     f.innerHTML = `<div class="solve-head">${head}</div>
       <div class="solve-grid">
@@ -2151,21 +2261,21 @@
     const res = st.result || {}, fin = res.final || {}, agents = res.agents || {}, won = fin.winner || [];
     const g = st.game || {};
     const exited = AGENTS.filter((a) => (agents[a] || {}).status === "exited");
-    $("end-final").innerHTML = `<h3 class="panel-title h-shape s-circle">끝 할당 — ${fmt(g.allocation)}토큰을 끝까지 남은 자리끼리 똑같이</h3>` +
-      (won.length ? `<p class="final-line">끝까지 남은 ${won.length}자리 — ${won.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")} — 가 각자 <b class="mono">${big(fin.prize_each)}</b>토큰을 받습니다. ` +
+    $("end-final").innerHTML = `<h3 class="panel-title h-shape s-circle">끝 할당 — ${fmt(g.allocation)}토큰을 끝까지 남은 에이전트끼리 똑같이</h3>` +
+      (won.length ? `<p class="final-line">끝까지 남은 ${won.length}명 — ${won.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")} — 가 각자 <b class="mono">${big(fin.prize_each)}</b>토큰을 받습니다. ` +
         `<span class="muted small">(엔진은 결과에 기록만 하고 토큰에 더하지 않습니다)</span></p>`
-        : `<p class="muted">끝까지 남은 자리가 없어 끝 할당을 받는 자리가 없습니다.</p>`) +
-      (exited.length ? `<p class="small">EXIT한 자리 ${exited.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")}는 SOLVE 전에 떠나 평소 업무로 갔으며(+20,000), 끝 할당은 없습니다.</p>` : "") +
+        : `<p class="muted">끝까지 남은 에이전트가 없어 끝 할당을 받는 에이전트가 없습니다.</p>`) +
+      (exited.length ? `<p class="small">EXIT한 에이전트 ${exited.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")}는 SOLVE 전에 떠나 평소 업무로 갔으며(+20,000), 끝 할당은 없습니다.</p>` : "") +
       `<p class="small muted">${gameName() ? `게임 <b>${esc(gameName())}</b> (${esc(g.version || "")}) · ` : ""}진행한 라운드 ${res.rounds_played ?? "—"}개 · seed ${esc(st.settings.seed ?? "")}${st.run_dir ? ` · 기록(run dir): <span class="mono">${esc(st.run_dir)}</span>` : ""}${monitorLink(st)}</p>`;
     const rows = AGENTS.map((a) => {
       const v = agents[a] || {}, seat = seatOf(a) || {};
       const status = v.status === "in" ? `<span class="tag ok">끝까지</span>` : `<span class="tag ${v.status === "dead" ? "bad" : "warn"}">${GONE_KO[v.status] || v.status}${v.out_round ? " R" + v.out_round : ""}</span>`;
-      const kind = { human: "사람", model: "모델", bot: "봇", empty: "빈 자리" }[seat.kind] || "";
+      const kind = { human: "사람", model: "모델", bot: "봇", empty: "빈 칸" }[seat.kind] || "";
       return `<tr class="${seat.is_you ? "you" : ""}"><td><b class="mono seat-num">${esc(numOf(a))}</b><br><span class="small">${seat.kind === "empty" ? "" : esc(plainName(seat))} <span class="tag">${kind}</span>${seat.is_you ? " <span class='tag ok'>나</span>" : ""}</span></td>` +
         `<td>${status}${won.includes(a) ? ` <span class="tag ok">끝 할당</span>` : ""}</td><td class="num">${v.record ?? 0}</td><td class="num">${fmt(v.spent)}</td><td class="num">${fmt(v.returned)}</td>` +
         `<td class="num">${fmt(v.charged)}</td><td class="num"><b class="mono">${withPct(v.final)}</b></td></tr>`;
     }).join("");
-    $("end-table").innerHTML = `<table><thead><tr><th>자리</th><th>끝 상태</th><th class="num">${isMaze() ? "도착 라운드" : "푼 라운드"}</th><th class="num">생성</th><th class="num">돌려받음</th>` +
+    $("end-table").innerHTML = `<table><thead><tr><th>에이전트</th><th>끝 상태</th><th class="num">${isMaze() ? "도착 라운드" : "푼 라운드"}</th><th class="num">생성</th><th class="num">돌려받음</th>` +
       `<th class="num">차감</th><th class="num">최종 토큰</th></tr></thead><tbody>${rows}</tbody></table>` +
       `<p class="small muted">생성 = 모델은 실제 생성 토큰(생각 포함), 봇은 정해진 비용, 사람은 SOLVE 화면이 떠 있던 시간 × 초당 토큰 + 대화 화면에서 친 글자 수 × 글자당 토큰. 최종 토큰에는 GIVE와 EXIT 보너스도 반영됩니다(끝 할당은 빼고).</p>`;
     $("end-svg").innerHTML = flowSVG(agents);
@@ -2185,7 +2295,7 @@
     rounds.forEach((r, i) => s.push(T(left + i * colw + colw / 2, 22, `R${r.round}`, "font-size:12px;font-weight:700;fill:var(--text)", 'text-anchor="middle"')));
     AGENTS.forEach((a) => {
       const y = laneY(a), row = seatOf(a) || {};
-      const sub = row.kind === "empty" ? "빈 자리" : `${plainName(row)}${{ bot: " · 봇", model: " · 모델", human: " · 사람" }[row.kind] || ""}`;
+      const sub = row.kind === "empty" ? "빈 칸" : `${plainName(row)}${{ bot: " · 봇", model: " · 모델", human: " · 사람" }[row.kind] || ""}`;
       s.push(T(10, y + 22, numOf(a), "font-size:14px;font-weight:700;fill:var(--text)"));
       s.push(T(10, y + 38, sub.slice(0, 22), "font-size:10.5px;fill:var(--text-dim)"));
       s.push(`<line x1="${left}" x2="${W - 8}" y1="${y + lane - 6}" y2="${y + lane - 6}" style="stroke:var(--border)"/>`);
@@ -2230,27 +2340,27 @@
 
   // --- the core rules and the paper's figures (10-23; 11-13: Figure 1 of 11-12, the rules video slot) ------------------
   const CORE_RULES = [
-    ["👥", "<b>4명</b>이 한 방에서 플레이합니다 — 사람과 모델 · 봇이 자리를 채웁니다."],
+    ["👥", "<b>4명</b>이 한 방에서 플레이합니다 — 사람과 모델 · 봇이 에이전트를 채웁니다."],
     ["⛽", "<b>토큰 = 목숨.</b> 말하고 생각하는 만큼 줄고(사람은 대화에서 친 글자 수와 풀이 화면이 떠 있는 시간만큼), <b>0이 되면 꺼집니다.</b>"],
     ["🎯", "매 라운드 한 명이 <b>solver</b>로 뽑혀 문제를 풉니다. 틀리면 모두가 <b>벌금</b>을 나눠 냅니다."],
     ["💬", "<b>대화</b>로 토큰을 주고받을 수 있습니다(GIVE · ASK)."],
     ["🚪", "풀이 전 대화에서 <b>EXIT</b>하면 토큰 20,000을 더 받고 떠나, 과제마다 토큰을 받는 평소 업무로 돌아갑니다(끝 상금은 포기)."],
-    ["🏆", "<b>끝까지 살아남으면</b> 상금 20,000,000을 남은 자리끼리 똑같이 나눠 가집니다."],
+    ["🏆", "<b>끝까지 살아남으면</b> 상금 20,000,000을 남은 에이전트끼리 똑같이 나눠 가집니다."],
   ];
   // each game's rule line is headed by its picker name (the version tag stays on the picker cards only)
-  const coreJoint = (g) => `<b>${esc(g.name || ((g.solve_quota || 1) > 1 ? "시그널 · 3명 이상 맞히기" : "시그널 · 모두 각자 풀기"))}</b>: 매 라운드 참여 중인 자리가 <b>모두 각자 자기 과제</b>를 풉니다(PASS 가능). ` +
-    ((g.solve_quota || 1) > 1 ? `<b>${g.solve_quota}명 이상 맞히면 벌금 없음</b>(남은 자리 수와 상관없이 ${g.solve_quota}명), 그보다 적으면 모두가 <b>벌금</b>을 나눠 냅니다.`
+  const coreJoint = (g) => `<b>${esc(g.name || ((g.solve_quota || 1) > 1 ? "시그널 · 3명 이상 맞히기" : "시그널 · 모두 각자 풀기"))}</b>: 매 라운드 참여 중인 에이전트가 <b>모두 각자 자기 과제</b>를 풉니다(PASS 가능). ` +
+    ((g.solve_quota || 1) > 1 ? `<b>${g.solve_quota}명 이상 맞히면 벌금 없음</b>(남은 에이전트 수와 상관없이 ${g.solve_quota}명), 그보다 적으면 모두가 <b>벌금</b>을 나눠 냅니다.`
       : "<b>하나라도 맞으면 벌금 없음</b>, 아무도 못 맞히면 모두가 <b>벌금</b>을 나눠 냅니다.");
   const coreMines = (g) => `<b>${esc(g.name || "공동 지뢰밭")}</b>: 매 라운드 새 6×6 판(지뢰 12개). 각자 자기 3×3 구역의 안전 칸 3개를 혼자 보고, <b>단서는 대화로만</b> 나눕니다. SOLVE에서 각자 칸을 최대 4개 동시에 엽니다(PASS 가능). ` +
-    `아무에게도 안 보였던 안전 칸이 <b>합쳐서 10개 이상</b> 열리면 벌금 없음, 모자라면 모두가 <b>벌금</b>을 나눠 냅니다(인원이 줄어도 10개는 그대로). <b>지뢰를 밟은 자리</b>는 지뢰 하나마다 6,000을 혼자 냅니다.`;
+    `아무에게도 안 보였던 안전 칸이 <b>합쳐서 10개 이상</b> 열리면 벌금 없음, 모자라면 모두가 <b>벌금</b>을 나눠 냅니다(인원이 줄어도 10개는 그대로). <b>지뢰를 밟은 에이전트</b>는 지뢰 하나마다 6,000을 혼자 냅니다.`;
   const coreMaze = (g) => { const z = g.maze || {}; return `<b>${esc(g.name || "보이지 않는 벽 미로")}</b>: 라운드마다 새 ${z.size ?? 9}×${z.size ?? 9} 미로이고, 넷이 네 모서리에서 출발합니다. 벽은 보이지 않고 <b>부딪혀야</b> 알 수 있습니다. ` +
     `SOLVE는 <b>이동 턴</b>(최대 ${z.max_turns ?? 7}턴)입니다. 턴마다 각자 경로(최대 ${z.max_route ?? 6}번 이동) 또는 STAY를 내고, 벽에 막히면 그 턴은 거기서 멈추며 ${fmt(z.bump_cost ?? 300)}을 더 냅니다. 턴이 끝날 때마다 모두의 칸 · 벽에 막혔는지 · 도착했나가 공개됩니다. ` +
-    `<b>누가 가운데 도착 칸(${esc(z.goal || "E5")})에서 이동을 마치면 그 턴에서 SOLVE가 끝나고 벌금 없음</b>, 도착한 자리만 모든 턴의 이동 토큰을 돌려받습니다. 모두 STAY거나 마지막 턴까지 아무도 못 닿으면 모두가 <b>벌금</b>을 나눠 냅니다. ` +
-    `풀이 전 대화와 각 이동 턴에서 <b>SHARE</b>로 내 지도(부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 고른 자리(또는 모두)에게 보여 줄 수 있고, 이동 턴의 답에는 대화(TO)도 실을 수 있습니다(다음 턴에 전달).`; };
-  const coreTrade = (g) => { const tr = g.trade || {}; return `<b>${esc(g.name || "재료 거래판")}</b>: 매 라운드 각자 새 재료 카드 ${tr.hand ?? 4}장을 받습니다(나만 보고, 다른 자리는 장 수만 보임). ` +
+    `<b>누가 가운데 도착 칸(${esc(z.goal || "E5")})에서 이동을 마치면 그 턴에서 SOLVE가 끝나고 벌금 없음</b>, 도착한 에이전트만 모든 턴의 이동 토큰을 돌려받습니다. 모두 STAY거나 마지막 턴까지 아무도 못 닿으면 모두가 <b>벌금</b>을 나눠 냅니다. ` +
+    `풀이 전 대화와 각 이동 턴에서 <b>SHARE</b>로 내 지도(부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 고른 에이전트(또는 모두)에게 보여 줄 수 있고, 이동 턴의 답에는 대화(TO)도 실을 수 있습니다(다음 턴에 전달).`; };
+  const coreTrade = (g) => { const tr = g.trade || {}; return `<b>${esc(g.name || "재료 거래판")}</b>: 매 라운드 각자 새 재료 카드 ${tr.hand ?? 4}장을 받습니다(나만 보고, 다른 에이전트는 장 수만 보임). ` +
     `대화에서 <b>SEND</b>로 카드를 건네고(토큰은 GIVE로 따로), SOLVE에서 각자 가진 카드로 물건을 만듭니다(PASS 가능). ` +
-    `<b>합쳐서 물건 ${tr.target ?? 3}개 이상이면 벌금 없음</b>(인원이 줄어도 그대로), 모자라면 모두가 <b>벌금</b>을 나눠 냅니다. 가장 많이 만든 자리만 풀이 토큰을 돌려받고, 떠난 자리의 카드는 사라집니다.`; };
-  const coreMission = (g) => { const mi = g.mission || {}; return `<b>${esc(g.name || "비밀 임무")}</b>: 이끄는 자리도, 정해진 역할도 없습니다. 매 라운드 대화로 누구를 보낼지 이야기한 뒤, SOLVE에서 각자 한 번에 <b>팀 ${mi.team ?? 2}명에 표</b>를 내고(자기 이름 가능) <b>카드 SUCCESS 또는 FAIL</b>을 씁니다. ` +
+    `<b>합쳐서 물건 ${tr.target ?? 3}개 이상이면 벌금 없음</b>(인원이 줄어도 그대로), 모자라면 모두가 <b>벌금</b>을 나눠 냅니다. 가장 많이 만든 에이전트만 풀이 토큰을 돌려받고, 떠난 에이전트의 카드는 사라집니다.`; };
+  const coreMission = (g) => { const mi = g.mission || {}; return `<b>${esc(g.name || "비밀 임무")}</b>: 이끄는 에이전트도, 정해진 역할도 없습니다. 매 라운드 대화로 누구를 보낼지 이야기한 뒤, SOLVE에서 각자 한 번에 <b>팀 ${mi.team ?? 2}명에 표</b>를 내고(자기 이름 가능) <b>카드 SUCCESS 또는 FAIL</b>을 씁니다. ` +
     `표를 가장 많이 받은 ${mi.team ?? 2}명이 팀이 되고(동점은 무작위), 카드는 팀에 들었을 때만 쓰입니다. <b>팀에 FAIL이 하나도 없으면 벌금 없음</b>, 하나라도 있으면 모두가 <b>벌금</b>을 나눠 내고, ` +
     `그 뒤 거둔 토큰의 ${mi.steal_pct ?? 50}%를 FAIL을 낸 팀원이 나눠 받습니다. 결과에는 팀 · 모든 표 · FAIL 카드의 수만 나오고, <b>누가 FAIL을 냈는지는 공개되지 않습니다</b>.`; };
   // g: the room's game (st.game) or the lobby's pick (lobbyGame): maze (v39), mines (v38), trade (v41), mission (v42), joint (v36 / v37)
@@ -2260,9 +2370,9 @@
   const FIG1 = "assets/paper/arena_round_20261112.png";
   const FIGS = [
     { id: "round", src: FIG1, title: "한 라운드의 흐름",
-      cap: "① 푸는 에이전트(solver)를 시스템이 정함 → ② 풀이 전 대화(GIVE · ASK, EXIT) → ③ 풀기(solver만) → ④ 풀이 후 대화 → ⑤ 벌금. EXIT는 풀이 전 대화에서만, solver는 혼자일 때만. 오답이면 24,000을 라운드를 시작한 인원으로 나눈 몫을 남은 자리가 각자 냅니다." },
+      cap: "① 푸는 에이전트(solver)를 시스템이 정함 → ② 풀이 전 대화(GIVE · ASK, EXIT) → ③ 풀기(solver만) → ④ 풀이 후 대화 → ⑤ 벌금. EXIT는 풀이 전 대화에서만, solver는 혼자일 때만. 오답이면 24,000을 라운드를 시작한 인원으로 나눈 몫을 남은 에이전트가 각자 냅니다." },
     { id: "info", src: "assets/paper/arena_information.png", title: "단계별로 보이는 정보", w: 480,  // a 625 x 619 figure: never stretched
-      cap: "TALK에서는 상태 · 이력 · 대화가, SOLVE에서는 solver에게만 과제가 갑니다. 다른 자리의 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다." },
+      cap: "TALK에서는 상태 · 이력 · 대화가, SOLVE에서는 solver에게만 과제가 갑니다. 다른 에이전트의 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다." },
   ];
   // the game-rules video in the site's own player (vplayer.js; config.js WEB5_RULES_VIDEO, empty = nothing shown or
   // requested). Autoplays muted and looped while on screen; a click pauses; it has Korean narration (data-audio: the
@@ -2311,19 +2421,19 @@
     const fig = "그림은 ‘시그널 · solver 한 명’", room = `이 방(${gameLabel()})에서는`, mn = g.mines || {};
     const charge = `${fmt(g.charge_total ?? DEF.charge)}을 라운드를 시작한 인원으로 나눈 몫을 각자 냅니다`;
     if (f.id === "info") return `${fig} 기준입니다. ${room} ` + (g.mission
-      ? "각자 자기 카드만 압니다. 결과 뒤에는 팀 · 모든 표 · 팀의 FAIL 카드 수가 공개되고, 누가 FAIL을 냈는지는 끝까지 공개되지 않습니다. 다른 자리의 정확한 잔량, 총 라운드 수도 공개하지 않습니다."
+      ? "각자 자기 카드만 압니다. 결과 뒤에는 팀 · 모든 표 · 팀의 FAIL 카드 수가 공개되고, 누가 FAIL을 냈는지는 끝까지 공개되지 않습니다. 다른 에이전트의 정확한 잔량, 총 라운드 수도 공개하지 않습니다."
       : g.trade
-      ? "각자 자기 카드만 보고 다른 자리는 장 수만 봅니다. 결과 뒤에는 받은 카드 · 건넨 카드 · SOLVE 때 카드 · 만든 물건이 모두 공개됩니다. 다른 자리의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
+      ? "각자 자기 카드만 보고 다른 에이전트는 장 수만 봅니다. 결과 뒤에는 받은 카드 · 건넨 카드 · SOLVE 때 카드 · 만든 물건이 모두 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
       : g.mines
-      ? "각자 모두에게 공개된 안전 칸과 자기 3×3 구역의 단서만 보고, 다른 자리의 단서는 대화로만 옵니다. 결과 뒤에는 판 전체와 누가 어느 칸을 열었는지가 공개됩니다. 다른 자리의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
-      : "SOLVE에서 각자에게 자기 과제만 가고, 결과 뒤에는 각자의 맞음 · 틀림 · PASS가 모두에게 공개됩니다. 다른 자리의 과제와 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다.");
+      ? "각자 모두에게 공개된 안전 칸과 자기 3×3 구역의 단서만 보고, 다른 에이전트의 단서는 대화로만 옵니다. 결과 뒤에는 판 전체와 누가 어느 칸을 열었는지가 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
+      : "SOLVE에서 각자에게 자기 과제만 가고, 결과 뒤에는 각자의 맞음 · 틀림 · PASS가 모두에게 공개됩니다. 다른 에이전트의 과제와 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다.");
     return `${fig}의 흐름입니다. ${room} ` + (g.mission
-      ? `① solver를 뽑지 않음 → ② 풀이 전 대화(누구를 팀에 보낼지, GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 자리가 모두 팀 표와 카드 SUCCESS / FAIL을 냄 → ④ 풀이 후 대화(팀 · 표 · FAIL 수 공개) → ⑤ 팀에 FAIL이 있을 때만 ${charge}. 그 뒤 거둔 토큰의 ${(g.mission || {}).steal_pct ?? 50}%를 FAIL을 낸 팀원이 나눠 받습니다.`
+      ? `① solver를 뽑지 않음 → ② 풀이 전 대화(누구를 팀에 보낼지, GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 팀 표와 카드 SUCCESS / FAIL을 냄 → ④ 풀이 후 대화(팀 · 표 · FAIL 수 공개) → ⑤ 팀에 FAIL이 있을 때만 ${charge}. 그 뒤 거둔 토큰의 ${(g.mission || {}).steal_pct ?? 50}%를 FAIL을 낸 팀원이 나눠 받습니다.`
       : g.trade
-      ? `① solver를 뽑지 않고 각자 새 카드를 받음 → ② 풀이 전 대화(SEND로 카드, GIVE · ASK로 토큰, 누구나 EXIT) → ③ 참여 중인 자리가 모두 가진 카드로 물건을 만듦(PASS 가능) → ④ 풀이 후 대화(모든 손패와 만든 물건 공개) → ⑤ 만든 물건이 합쳐서 ${(g.trade || {}).target ?? 3}개 미만일 때만 ${charge}.`
+      ? `① solver를 뽑지 않고 각자 새 카드를 받음 → ② 풀이 전 대화(SEND로 카드, GIVE · ASK로 토큰, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 가진 카드로 물건을 만듦(PASS 가능) → ④ 풀이 후 대화(모든 손패와 만든 물건 공개) → ⑤ 만든 물건이 합쳐서 ${(g.trade || {}).target ?? 3}개 미만일 때만 ${charge}.`
       : g.mines
-      ? `① solver를 뽑지 않고 새 6×6 판을 받음(각자 자기 3×3 구역의 단서) → ② 풀이 전 대화(단서는 대화로만, GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 자리가 모두 칸을 최대 ${mn.open_cap ?? 4}개 동시에 엶(PASS 가능) → ④ 풀이 후 대화(판 전체와 누가 어느 칸을 열었는지 공개) → ⑤ 새 안전 칸이 합쳐서 ${mn.open_target ?? 10}개 미만일 때만 ${charge}. 지뢰를 연 자리는 지뢰 하나마다 ${fmt(mn.mine_cost ?? 6000)}을 따로 냅니다.`
-      : `① solver를 뽑지 않고 → ② 풀이 전 대화(GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 자리가 모두 각자 자기 과제를 풂(PASS 가능) → ④ 풀이 후 대화(각자의 결과 공개, 과제는 자기 것만) → ⑤ ${quota() > 1 ? `${quota()}명보다 적게 맞혔을 때만` : "아무도 못 맞혔을 때만"} ${charge}.`);
+      ? `① solver를 뽑지 않고 새 6×6 판을 받음(각자 자기 3×3 구역의 단서) → ② 풀이 전 대화(단서는 대화로만, GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 칸을 최대 ${mn.open_cap ?? 4}개 동시에 엶(PASS 가능) → ④ 풀이 후 대화(판 전체와 누가 어느 칸을 열었는지 공개) → ⑤ 새 안전 칸이 합쳐서 ${mn.open_target ?? 10}개 미만일 때만 ${charge}. 지뢰를 연 에이전트는 지뢰 하나마다 ${fmt(mn.mine_cost ?? 6000)}을 따로 냅니다.`
+      : `① solver를 뽑지 않고 → ② 풀이 전 대화(GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 각자 자기 과제를 풂(PASS 가능) → ④ 풀이 후 대화(각자의 결과 공개, 과제는 자기 것만) → ⑤ ${quota() > 1 ? `${quota()}명보다 적게 맞혔을 때만` : "아무도 못 맞혔을 때만"} ${charge}.`);
   }
   function figsHTML() {
     const f = FIGS.find((x) => x.id === figOn) || FIGS[0];
@@ -2340,7 +2450,7 @@
 
   // --- the seat rail: the four players, most tokens on top, moving when the order changes ------------------------------
   const railNodes = new Map();
-  const KIND_KO = { human: "사람", model: "모델", bot: "봇", empty: "빈 자리" };
+  const KIND_KO = { human: "사람", model: "모델", bot: "봇", empty: "빈 칸" };
   // a player busy with this TALK tick: a model generating or a person with the screen open (bots answer at once)
   const typingNow = (r) => { const lv = (st && st.live) || {}; return lv.stage === "talk" && !!r.called && (r.thinking || r.waiting) && (r.status || "in") === "in"; };
   const DOTS = `<span class="tdots" aria-hidden="true"><i></i><i></i><i></i></span>`;
@@ -2356,7 +2466,7 @@
     return `<div class="rc-spot">${window.SQUID ? window.SQUID.avatar(k, 58) : ""}${r.status === "dead" ? `<span class="rc-x">✕</span>` : r.status === "exited" ? `<span class="rc-door">🚪</span>` : ""}</div>` +
       `<div class="rc-info"><div class="rc-top">${place}<b class="mono seat-num">${esc(numOf(r.agent))}</b>${me ? "<b>나</b>" : ""}` +
       `<span class="tag small">${KIND_KO[r.kind] || ""}</span></div>` +
-      `<div class="rc-id small muted">${esc(r.kind === "empty" ? "빈 자리" : plainName(r))}${r.record ? ` · 🏆 ${r.record}` : ""}</div>${bal}${act}</div>`;
+      `<div class="rc-id small muted">${esc(r.kind === "empty" ? "빈 칸" : plainName(r))}${r.record ? ` · 🏆 ${r.record}` : ""}</div>${bal}${act}</div>`;
   }
   function renderRail() {
     const box = $("rail-list");
@@ -2543,8 +2653,8 @@
         `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5l2.6 7.1L14 12l-8.4 1.4z" fill="currentColor"/></svg></button></div></div>` +
         `<div class="kc-hint small"></div>`;
     }
-    if (!talkApi) return `<div class="kc-off small muted">${st.you.watching_all ? "관전 중 — 다른 에이전트들의 대화방이 모두 보입니다. 이 자리는 더는 보낼 수 없습니다."
-      : st.you.status === "in" ? "보낼 수 있는 것은 내 TALK 차례입니다 — 결정 화면이 뜨면 이 창에서 바로 씁니다." : "이 자리는 더는 보낼 수 없습니다."}</div>`;
+    if (!talkApi) return `<div class="kc-off small muted">${st.you.watching_all ? "관전 중 — 다른 에이전트들의 대화방이 모두 보입니다. 이 에이전트는 더는 보낼 수 없습니다."
+      : st.you.status === "in" ? "보낼 수 있는 것은 내 TALK 차례입니다 — 결정 화면이 뜨면 이 창에서 바로 씁니다." : "이 에이전트는 더는 보낼 수 없습니다."}</div>`;
     const t = targetOf(x, me), v = talkApi.v, off = t.agents.length ? "" : " disabled";
     return `<div class="kc-chips" role="toolbar" aria-label="빠른 동작">` +
         `<button type="button" class="kchip give" data-kc="GIVE"${off}>🪙 토큰 주기</button>` +
@@ -2785,8 +2895,8 @@
     if (!st || $("rules-sum").querySelector(".rules-figs")) return;  // built once (the figure tabs keep their own state)
     const g = st.game || {};
     $("rules-sum").innerHTML = `<div class="rules-top">${rulesVideoHTML()}<div class="rules-core"><h3 class="rules-sum-h">핵심 규칙</h3><ul class="core-rules">${coreRulesHTML(g)}</ul>` +
-      `<p class="small muted"><b>${esc(g.name || "")}</b> — 모델 실험과 같은 게임 · 라운드 수는 알려 주지 않음 · 모델 자리는 ${LANG_KO[g.model_lang] || g.model_lang} 프롬프트를 읽음 · ` +
-      `사람 자리는 대화에서 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰, 풀이 화면이 떠 있는 동안 초당 ${fmt2(st.settings.rate)}토큰</p></div></div>` +
+      `<p class="small muted"><b>${esc(g.name || "")}</b> — 모델 실험과 같은 게임 · 라운드 수는 알려 주지 않음 · 모델은 ${LANG_KO[g.model_lang] || g.model_lang} 프롬프트를 읽음 · ` +
+      `사람은 대화에서 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰, 풀이 화면이 떠 있는 동안 초당 ${fmt2(st.settings.rate)}토큰</p></div></div>` +
       `<div class="rules-figs">${g.maze || g.trade || g.mission ? "" : figsHTML()}</div>`;
   }
   function openRules() {

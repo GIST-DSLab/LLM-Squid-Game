@@ -23,6 +23,7 @@
     [/^no other agent is taking part$/, () => "다른 참여 에이전트가 없음"],
     [/^not DONE alone$/, () => "DONE만 쓴 줄이 아님"],
     [/^not in a template$/, () => "어느 형식에도 맞지 않음"],
+    [/^not a command line$/, () => "명령 줄이 아님"],  // 11-28 wording
     [/^no EXIT in the TALK after RESULTS$/, () => "결과 뒤 TALK에는 EXIT가 없음"],
     [/^not another agent$/, () => "다른 에이전트가 아님"],
     [/^that agent is not taking part$/, () => "그 에이전트는 참여 중이 아님"],
@@ -166,7 +167,7 @@
     [/^(\s*)SOLVER: (agent-\d+|you)\.$/, (m) => m[1] + "SOLVER: " + me(m[2]) + "."],
     [/^(R\d+) · (.*)$/, (m) => m[1] + " · " + m[2].replace(/ \(you left\)$/, " (내가 나감)").replace(/ \(closed\)$/, " (닫힘)").replace(/ \(left\)/g, " (나감)").replace(/\byou\b/g, "나")],
     [/^  \((\d+) earlier messages\)$/, (m) => "  (이전 메시지 " + m[1] + "개)"],
-    [/^(  (?:NEW )?\[R\d+ T\d+ (?:before SOLVE|after RESULTS)\] )(agent-\d+|you)(?: \(([\d,]+) tokens at the start of this reply\))?(: (.*)| left)$/s,
+    [/^(  (?:NEW )?\[(?:R\d+ T\d+|round \d+, turn \d+,) (?:before SOLVE|after RESULTS|at SOLVE)\] )(agent-\d+|you)(?: \(([\d,]+) tokens at the start of this reply\))?(: (.*)| left)$/s,
       (m) => m[1] + me(m[2]) + (m[3] ? " (이 답을 시작할 때 " + m[3] + " 토큰)" : "") + (m[4] === " left" ? " 나감" :
         ": " + m[5].replace(/ \(not carried out: ([^()]*)\)$/, (x, w) => " (실행 안 됨: " + why(w) + ")"))],
     [/^TALK (BEFORE SOLVE|AFTER RESULTS), tick (\d+) \(at most (\d+)\)\. ANSWER FORMAT: any number of these lines, each at the start of a line:$/,

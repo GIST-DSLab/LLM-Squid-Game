@@ -112,6 +112,7 @@ def mount(app: FastAPI, site: Site) -> None:
         with lock:
             code = new_code(rooms)
             room = Room(code, settings, st.append_event, runs)
+            room.set_password(str(body.get("password") or ""))  # never stored: not part of the settings
             rooms[code] = room
         st.create_room(code, room.state(None)["settings"] | {"rounds": settings.rounds})
         seat = room.join(body.get("host_name") or "host", str(body.get("lang") or "ko"))
@@ -121,6 +122,8 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.post("/api/rooms/{code}/join")
     def join(code: str, body: dict = Body(default={})) -> dict:
         room = room_of(code)
+        if not room.password_ok(body.get("password")):
+            raise HTTPException(403, "wrong password")
         try:
             seat = room.join(body.get("name") or "", str(body.get("lang") or "ko"))
         except ValueError as err:
@@ -141,6 +144,20 @@ def mount(app: FastAPI, site: Site) -> None:
         st.update_room(room.code, seats=snapshot_seats(room), status="running")
         return {"ok": True}
 
+    @app.post("/api/rooms/{code}/kick")
+    def kick(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
+        """The host sends a person out of the waiting room (lobby only); that seat is open again."""
+        room = room_of(code)
+        seat = seat_of(room, token)
+        try:
+            room.kick(seat, str(body.get("agent") or ""))
+        except PermissionError as err:
+            raise HTTPException(403, str(err)) from err
+        except ValueError as err:
+            raise HTTPException(409, str(err)) from err
+        st.update_room(room.code, seats=snapshot_seats(room))
+        return {"ok": True}
+
     @app.post("/api/rooms/{code}/lang")
     def set_lang(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
         """What this person reads (en | ko): the rulebook at once, the engine's messages from the next call on."""
@@ -154,6 +171,8 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/rooms/{code}/state")
     def state(code: str, token: str = Query("")) -> dict:
         room = room_of(code)
+        if token and token in room.kicked:
+            return {"kicked": True, "code": room.code}
         seat = room.seat_by_token(token) if token else None
         out = room.state(seat)
         rel = run_rel(mon_root, room.run_dir)  # where the game-log viewer finds this room's run dir
@@ -235,7 +254,14 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/rooms")
     def list_rooms() -> list[dict]:
-        return [{"code": r.code, "status": r.status, "humans": len(r.humans()), "seats": r.settings.humans,
-                 "created_at": r.created_at} for r in rooms.values()]
+        """Every room: its status and people; for the lobby's open-rooms list also the host's name, the game and
+        whether a password guards it (``open``: still in the lobby with a human seat free)."""
+        out = []
+        for r in list(rooms.values()):
+            host = next((h for h in r.humans() if h.token == r.host_token), None)
+            out.append({"code": r.code, "status": r.status, "humans": len(r.humans()), "seats": r.settings.humans,
+                        "created_at": r.created_at, "host": host.name if host else "", "game": r.settings.game or r.settings.version,
+                        "locked": r.locked, "open": r.status == "lobby" and len(r.humans()) < r.settings.humans})
+        return out
 
     serve_static(app, Path(__file__).parent / "static")

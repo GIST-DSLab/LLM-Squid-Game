@@ -31,8 +31,8 @@ def test_v42_settings_the_reply_and_the_public_log():
 
 def test_one_person_three_bots_v42_two_rounds(client, runs_root):
     m = client.get("/api/models").json()
-    assert m["mission"] == ["v42"] and m["joint"]["v42"] == 1 and m["games"][-1]["key"] == "mission"
-    assert m["games"][-1]["ko"] == "비밀 임무" and m["games"][-1]["en"] == "Secret mission"
+    assert m["mission"] == ["v42"] and m["joint"]["v42"] == 1 and m["games"][-2]["key"] == "mission"
+    assert m["games"][-2]["ko"] == "비밀 임무" and m["games"][-2]["en"] == "Secret mission"  # the last is the mix (v43)
     ps = make_room(client, 1, seed=12, rounds=2, game="mission")
     start(client, ps)
     seen = {"solve": [], "rescue": {}}

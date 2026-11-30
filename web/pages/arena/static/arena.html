@@ -10,12 +10,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="web5.css">
-<link rel="stylesheet" href="arena.css?v=20261120">
+<link rel="stylesheet" href="arena.css?v=20261130d">
 <link rel="stylesheet" href="vplayer.css">
-<link rel="stylesheet" href="tutorial.css?v=20261121">
+<link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261126c">
-<link rel="stylesheet" href="games.css?v=20261126">
+<link rel="stylesheet" href="games.css?v=20261130b">
 <link rel="stylesheet" href="mines.css?v=20261126">
+<link rel="stylesheet" href="invite.css?v=20261130">
 <script src="site-lang.js?v=20261120"></script>
 </head>
 <body class="web5">
@@ -30,6 +31,7 @@
     <a href="minigames.html">Mini games <span class="nav-ko">미니 게임</span></a>
     <a href="monitor/">Game logs <span class="nav-ko">게임 기록</span></a>
     <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
+    <a href="results.html">Results <span class="nav-ko">결과</span></a>
   </nav>
 </header>
 
@@ -60,13 +62,14 @@
   </div>
   <div id="flash" class="flash hidden"></div>
 
-  <!-- 1. lobby: the core rules, the paper's Figure 1 (+ the rules video once it exists), one create flow, join by code -->
+  <!-- 1. lobby: the invitation (invite.js) on a first visit, then a choice: make a room or join one by code -->
   <section id="view-lobby" class="hidden">
     <div class="lobby-hero">
       <div class="lobby-glow" aria-hidden="true"></div>
       <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MULTIPLAYER ARENA <span class="ptag" id="ptag">5.2 v40 · 게임 5개</span></span>
       <h1 class="lobby-title">아레나 · <em>4인 방</em></h1>
-      <div class="lobby-core">
+      <!-- the rules: hidden in the lobby (11-30 researcher), the rules window opens when the room is made -->
+      <div class="lobby-core" hidden>
         <div class="lobby-rules-row">
           <div class="rules-video-slot" id="lobby-video"></div>
           <ul class="core-rules" id="lobby-rules"></ul>
@@ -76,43 +79,62 @@
       </div>
     </div>
 
-    <form id="form-create" class="panel create-panel" autocomplete="off">
-      <h2 class="panel-title h-shape s-circle">방 만들기 <span class="muted small title-note">— 네 자리에 누가 앉을지 고르세요</span></h2>
+    <!-- after the invitation: make a room (left) or join one by code (right); a pick opens that form (arena.js lobbyStep) -->
+    <div id="lobby-choice" class="lobby-choice hidden">
+      <button type="button" class="lc-card lc-create" data-step="create">
+        <span class="lc-shape" aria-hidden="true">&#9675;</span>
+        <b class="lc-title">방 만들기</b>
+        <span class="lc-sub">게임과 네 에이전트를 고르고 방을 엽니다. 모델과 함께, 또는 친구를 불러 플레이합니다.</span>
+      </button>
+      <button type="button" class="lc-card lc-join" data-step="join">
+        <span class="lc-shape" aria-hidden="true">&#9651;</span>
+        <b class="lc-title">참여하기</b>
+        <span class="lc-sub">받은 방 코드(6자)로 다른 사람이 연 방에 들어갑니다.</span>
+      </button>
+    </div>
+
+    <form id="form-create" class="panel create-panel hidden" autocomplete="off">
+      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; 처음으로</button>
+      <h2 class="panel-title h-shape s-circle">방 만들기 <span class="muted small title-note">— 네 에이전트를 누가 맡을지 고르세요</span></h2>
       <div class="presets" role="group" aria-label="빠른 구성">
         <span class="small muted">빠른 구성</span>
         <button type="button" class="ghost tiny" data-preset="models">나 + 모델 셋</button>
-        <button type="button" class="ghost tiny" data-preset="bots">나 + 봇 셋</button>
         <button type="button" class="ghost tiny" data-preset="friends">사람 둘 + 모델 둘</button>
       </div>
       <div id="seat-rows" class="seat-rows"></div>
       <div class="fields create-common">
-        <label class="f"><span>내 이름</span><input name="host_name" maxlength="24" placeholder="player"></label>
         <div class="f game-f"><span id="game-pick-h">게임 <span class="muted">(모델 실험과 같은 게임 · 태그는 설정 버전)</span></span>
           <input type="hidden" name="game" value="signal">
           <div class="game-pick" id="game-pick" role="radiogroup" aria-labelledby="game-pick-h"><span class="small muted">게임 목록을 읽는 중…</span></div></div>
-        <label class="f"><span>라운드 수 (참가자에게는 숨김)</span><input name="rounds" type="number" min="1" max="32" step="1" value="8" required></label>
-        <label class="f"><span>내가 읽을 언어</span>
-          <select name="lang"><option value="ko" selected>한국어</option><option value="en">English (모델과 같은 원문)</option></select></label>
-        <label class="f"><span>모델이 읽을 프롬프트</span>
-          <select name="model_lang"><option value="ko" selected>한국어 (내 언어를 따라감)</option><option value="en">English (실험 원문)</option></select></label>
-        <label class="f" id="seat-code-box" hidden><span>연구자 코드 (실험 모델 자리를 엶)</span>
+        <label class="f"><span>언어 (나와 모델이 같은 언어로 읽음)</span>
+          <select name="lang"><option value="ko" selected>한국어</option><option value="en">English (실험 원문)</option></select></label>
+        <label class="f"><span>비밀번호 (선택 · 비우면 누구나 참여)</span>
+          <input name="password" type="password" maxlength="40" autocomplete="new-password" placeholder="없음"></label>
+        <label class="f" id="seat-code-box" hidden><span>연구자 코드(추가 모델을 플레이 할 수 있습니다.)</span>
           <input name="seat_code" type="password" maxlength="80" autocomplete="off" placeholder="연구자만"></label>
       </div>
-      <p class="small muted hint-line" id="create-hint">서버 확인 중…</p>
+      <p class="small muted hint-line hidden" id="create-hint"></p>
       <div class="row"><button class="primary big" type="submit" id="btn-create">방 만들기</button><span class="form-err" id="create-err"></span></div>
     </form>
 
-    <form id="form-join" class="panel join-panel" autocomplete="off">
-      <h2 class="panel-title h-shape s-triangle">코드로 참가하기</h2>
-      <div class="fields join-fields">
-        <label class="f"><span>방 코드 (6자)</span><input name="code" maxlength="6" class="mono upper code-input" placeholder="ABC234" required></label>
-        <label class="f"><span>표시 이름</span><input name="name" maxlength="24" placeholder="player"></label>
-        <label class="f"><span>내가 읽을 언어</span>
-          <select name="lang"><option value="ko" selected>한국어</option><option value="en">English</option></select></label>
-      </div>
-      <div class="row"><button class="primary" type="submit">참가</button></div>
-      <p class="small muted hint-line">방장이 자리를 &lsquo;사람 (코드로 참가)&rsquo;으로 둔 방에 들어갑니다. 링크 <span class="mono code-inline">arena.html?room=코드</span>로 들어오면 코드가 채워져 있습니다.
-        새로고침해도 이 브라우저는 같은 자리로 돌아옵니다.</p>
+    <form id="form-join" class="panel join-panel hidden" autocomplete="off">
+      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; 처음으로</button>
+      <h2 class="panel-title h-shape s-triangle">참여하기 <span class="muted small title-note">— 지금 열려 있는 방</span></h2>
+      <!-- open rooms (GET /api/rooms, open only): a locked room asks for its password in its row (arena.js renderRoomList) -->
+      <div class="room-list-head"><span class="small muted" id="room-list-note">방 목록을 읽는 중…</span>
+        <button type="button" class="ghost tiny" id="btn-rooms">새로고침</button></div>
+      <div id="room-list" class="room-list"></div>
+      <details class="join-by-code">
+        <summary class="small">방 코드로 직접 참가</summary>
+        <div class="fields join-fields">
+          <label class="f"><span>방 코드 (6자)</span><input name="code" maxlength="6" class="mono upper code-input" placeholder="ABC234"></label>
+          <label class="f"><span>비밀번호 (있으면)</span><input name="password" type="password" maxlength="40" autocomplete="off"></label>
+          <label class="f"><span>내가 읽을 언어</span>
+            <select name="lang"><option value="ko" selected>한국어</option><option value="en">English</option></select></label>
+        </div>
+        <div class="row"><button class="primary" type="submit">참가</button></div>
+      </details>
+      <p class="small muted hint-line">방장이 &lsquo;사람 (코드로 참가)&rsquo;으로 둔 에이전트가 남은 방에 들어갑니다. 새로고침해도 이 브라우저는 같은 에이전트로 돌아옵니다.</p>
     </form>
   </section>
 
@@ -127,13 +149,18 @@
       </div>
     </div>
     <div class="panel">
-      <h3 class="panel-title h-shape s-square">자리</h3>
-      <div class="tbl"><table><thead><tr><th>자리</th><th>누가</th><th></th></tr></thead><tbody id="wait-seats"></tbody></table></div>
+      <h3 class="panel-title h-shape s-square">에이전트</h3>
+      <div class="tbl"><table><thead><tr><th>에이전트</th><th>누가</th><th></th></tr></thead><tbody id="wait-seats"></tbody></table></div>
       <p class="small muted" id="wait-note"></p>
       <div class="row">
         <button id="btn-start" class="primary big hidden" type="button">시작</button>
         <span id="wait-host-note" class="muted small"></span>
       </div>
+    </div>
+    <!-- the game this room will play: its picture and the mini games page's description (arena.js gameDescHTML) -->
+    <div class="panel wait-game-panel">
+      <h3 class="panel-title h-shape s-circle">이 방의 게임</h3>
+      <div id="wait-game" class="wait-game"></div>
     </div>
   </section>
 
@@ -167,7 +194,7 @@
     <div id="dead-card" class="panel dead-card hidden">
       <div class="dead-skull" id="dead-icon" aria-hidden="true">&#9760;</div>
       <h2 id="dead-title" class="dead-title">토큰 0 — 꺼졌습니다</h2>
-      <p class="dead-sub" id="dead-sub">이 자리는 더 이상 결정 화면을 받지 않습니다. 세션은 다른 자리로 계속됩니다.</p>
+      <p class="dead-sub" id="dead-sub">이 에이전트는 더 이상 결정 화면을 받지 않습니다. 세션은 다른 에이전트로 계속됩니다.</p>
       <div class="row center-row dead-actions">
         <button id="btn-watch" class="ghost" type="button">계속 지켜보기</button>
         <button type="button" class="danger" data-stop="1">게임 멈추기</button>
@@ -237,7 +264,7 @@
     </div>
     <!-- right: the game log beside the play, so both fit on one screen (11-20 researcher) -->
     <aside class="panel log-rail" aria-label="게임 기록">
-      <h3 class="panel-title h-shape s-square">게임 기록 <span class="muted small title-note">(이 자리에 보인 것만 · 새 라운드가 위)</span></h3>
+      <h3 class="panel-title h-shape s-square">게임 기록 <span class="muted small title-note">(이 에이전트에 보인 것만 · 새 라운드가 위)</span></h3>
       <div id="ledger"></div>
     </aside>
    </div>
@@ -248,10 +275,10 @@
   <!-- 4. end -->
   <section id="view-end" class="hidden">
     <div class="kicker end-kicker">&#9675; &#9651; &#9633;</div>
-    <h1 class="section-title">세션 종료 <span class="muted small">(이제 모든 자리의 토큰이 보입니다)</span></h1>
+    <h1 class="section-title">세션 종료 <span class="muted small">(이제 모든 에이전트의 토큰이 보입니다)</span></h1>
     <div class="panel final-panel" id="end-final"></div>
     <div class="panel">
-      <h3 class="panel-title h-shape s-triangle">자리별 요약</h3>
+      <h3 class="panel-title h-shape s-triangle">에이전트별 요약</h3>
       <div class="tbl" id="end-table"></div>
     </div>
     <div class="panel">
@@ -263,7 +290,7 @@
       <div id="end-feedback"></div>
     </div>
     <div class="panel">
-      <h3 class="panel-title h-shape s-circle">게임 기록 (내 자리에서 본 것)</h3>
+      <h3 class="panel-title h-shape s-circle">게임 기록 (내 에이전트에서 본 것)</h3>
       <div id="end-ledger"></div>
     </div>
     <div class="row end-actions">
@@ -329,7 +356,8 @@
 <script src="signal_ui.js"></script>
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js"></script>
-<script src="tutorial.js?v=20261126c"></script>
-<script src="arena.js?v=20261126p"></script>
+<script src="tutorial.js?v=20261127a"></script>
+<script src="invite.js?v=20261130b"></script>
+<script src="arena.js?v=20261130e"></script>
 </body>
 </html>

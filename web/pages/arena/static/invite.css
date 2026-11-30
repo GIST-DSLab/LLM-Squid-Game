@@ -1,0 +1,141 @@
+/* invite.css — the invitation card over the arena lobby (invite.js builds the markup).
+ * A kraft-paper card on the darkened page: it shows its ○ △ □ side, turns over, and the written side asks for a name. */
+
+html.invite-open { overflow: hidden; }
+
+.invite-pop {
+  --paper: #d9c29c;
+  --ink: #231a12;
+  --ink-soft: #46372a;
+  --ink-dim: #65523d;
+  --pink: var(--accent, #ed1b76);
+  position: fixed; inset: 0; z-index: 1000; display: flex; padding: 34px 16px 24px; overflow: hidden auto;
+  background: rgba(5, 5, 9, 0.8); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  font-family: var(--font, sans-serif); line-height: 1.5; word-break: keep-all; animation: invite-dim 0.25s ease-out both;
+}
+.invite-stage { position: relative; width: min(800px, 100%); margin: auto; perspective: 1600px; }
+
+/* --- the card and its two sides ------------------------------------------------------------------------------- */
+.invite-card { position: relative; transform-style: preserve-3d; animation: invite-flip 0.9s cubic-bezier(0.3, 0.75, 0.25, 1) both; }
+.invite-card.is-open { animation: none; transform: none; transform-style: flat; }
+.invite-face {
+  border-radius: 8px; color: var(--ink); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background-color: var(--paper);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .2 0 0 0 0 .1 0 0 0 .3 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(135deg, rgba(255, 250, 235, 0.22), rgba(255, 250, 235, 0) 45%, rgba(70, 40, 10, 0.14));
+  box-shadow: 8px 8px 0 var(--pink), 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+.invite-front { position: absolute; inset: 0; display: grid; place-items: center; transform: rotateY(180deg); }
+.invite-card.is-open .invite-front { display: none; }
+.invite-back { position: relative; padding: 30px 34px 28px; }
+
+.invite-marks { display: block; fill: none; stroke: currentColor; stroke-linejoin: miter; }
+.invite-front .invite-marks { width: min(48%, 320px); stroke-width: 3.5; }
+
+/* --- the written side: heading ------------------------------------------------------------------------------ */
+.invite-dalgona { position: absolute; top: -22px; right: 26px; width: 124px; height: 124px; transform: rotate(9deg);
+  filter: drop-shadow(3px 5px 0 rgba(35, 26, 18, 0.28)); }
+.invite-head { padding-right: 150px; }
+.invite-pop .invite-eyebrow { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ink-dim);
+  font-family: var(--mono, monospace); font-size: 11.5px; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; }
+.invite-eyebrow .invite-marks { width: 50px; stroke-width: 5.5; color: var(--ink); }
+.invite-pop .invite-title { margin: 10px 0 6px; color: var(--ink); font-family: var(--font-display, sans-serif); font-size: 30px;
+  font-weight: 700; line-height: 1.22; letter-spacing: -0.01em; }
+.invite-pop .invite-lead { margin: 0; color: var(--ink-soft); font-size: 16px; }
+.invite-lead b { color: var(--ink); font-weight: 700; padding: 0 2px;
+  background: linear-gradient(transparent 58%, color-mix(in srgb, var(--pink) 42%, transparent) 0); }
+
+/* --- the rules: a picture, then the sentence ---------------------------------------------------------------- */
+.invite-pop .invite-rules { display: grid; grid-template-columns: 1fr 1fr; column-gap: 30px; margin: 20px 0 0; padding: 0;
+  list-style: none; border-top: 2px solid var(--ink); }
+.invite-rules li { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px dashed rgba(35, 26, 18, 0.34); }
+.invite-rules li:nth-last-child(-n + 2) { border-bottom: 0; }
+.invite-pop .invite-rules p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.55; text-wrap: pretty; }
+.invite-rules b { color: var(--ink); font-weight: 700; }
+.invite-pic { flex: none; display: flex; align-items: flex-end; justify-content: center; width: 108px; height: 76px; }
+.invite-pic img { display: block; width: auto; height: 100%; max-width: none; user-select: none; }
+.invite-broken { height: 92%; align-self: center; filter: drop-shadow(2px 3px 0 rgba(35, 26, 18, 0.25)); }
+/* the prize picture is drawn on white with wide margins: show the pot alone, printed onto the paper */
+.invite-pot { position: relative; align-self: center; width: 92px; aspect-ratio: 1262 / 1043; overflow: hidden; }
+.invite-pic .invite-pot img { position: absolute; left: -21.5%; top: -4.5%; width: 142%; height: auto; mix-blend-mode: multiply; }
+.invite-four img { height: 62px; }
+.invite-four img + img { margin-left: -3px; }
+.invite-give { align-items: center; gap: 3px; }
+.invite-give img { height: 64px; }
+.invite-coin { flex: none; width: 26px; }
+.invite-off img { filter: saturate(0); }
+.invite-off .invite-zero, .invite-exit i { align-self: flex-start; margin: 4px 0 0 4px; padding: 1px 6px; border-radius: 3px;
+  font-family: var(--mono, monospace); font-size: 11px; font-style: normal; font-weight: 500; line-height: 1.5; }
+.invite-off .invite-zero { background: var(--ink); color: #ff8f8f; }
+.invite-exit i { background: var(--teal, #2d5a50); color: #e4f5ef; letter-spacing: 0.06em; }
+
+/* --- the question, the name, the two answers ---------------------------------------------------------------- */
+.invite-ask { margin: 0; padding-top: 18px; border-top: 2px solid var(--ink); }
+.invite-pop .invite-q { margin: 0; color: var(--ink); font-family: var(--font-display, sans-serif); font-size: 22px; font-weight: 700; line-height: 1.3; }
+.invite-pop .invite-label { display: block; margin: 12px 0 0; color: var(--ink-dim); font-size: 13.5px; }
+.invite-row { display: flex; align-items: flex-end; gap: 18px; margin-top: 2px; }
+#invite-name { flex: 1; width: auto; min-width: 0; padding: 9px 6px 7px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0;
+  background: transparent; color: var(--ink); font-family: var(--font, sans-serif); font-size: 19px; font-weight: 600; outline: none;
+  transition: background-color 0.15s, box-shadow 0.15s; }
+#invite-name::placeholder { color: rgba(35, 26, 18, 0.4); font-weight: 400; }
+#invite-name:focus { background: rgba(255, 250, 235, 0.42); border-bottom-color: #b80d57; box-shadow: 0 2px 0 #b80d57; }
+.invite-btns { flex: none; display: flex; gap: 10px; }
+.invite-pop .invite-btns button { margin: 0; padding: 11px 28px; border: 2px solid var(--ink); border-radius: 6px; cursor: pointer;
+  font-family: var(--font-display, sans-serif); font-size: 16px; font-weight: 700; line-height: 1.3; filter: none;
+  transition: transform 0.12s, box-shadow 0.12s, background-color 0.15s, color 0.15s; }
+.invite-pop .invite-btns button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.invite-pop .invite-btns .invite-yes { background: var(--pink); color: #fff; box-shadow: 3px 3px 0 var(--ink); }
+.invite-pop .invite-btns .invite-yes:hover:not(:disabled) { border-color: var(--ink); filter: none; transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.invite-pop .invite-btns .invite-yes:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.invite-pop .invite-btns .invite-yes:disabled { background: rgba(35, 26, 18, 0.1); border-color: rgba(35, 26, 18, 0.3); color: rgba(35, 26, 18, 0.45);
+  box-shadow: none; cursor: not-allowed; }
+.invite-pop .invite-btns .invite-no { background: transparent; border-color: rgba(35, 26, 18, 0.55); color: var(--ink); }
+.invite-pop .invite-btns .invite-no:hover:not(:disabled) { background: rgba(35, 26, 18, 0.09); border-color: var(--ink); filter: none; }
+
+/* --- the guard who brought it (wide screens only) ------------------------------------------------------------ */
+.invite-guard { display: none; }
+@media (min-width: 1080px) {
+  .invite-guard { display: block; position: absolute; z-index: 2; left: -122px; bottom: -12px; width: 156px; height: auto; pointer-events: none;
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55)); animation: invite-guard 0.35s 0.5s ease-out both; }
+  .invite-back { padding-left: 50px; }
+}
+
+@keyframes invite-dim { from { opacity: 0; } }
+@keyframes invite-flip {
+  0% { transform: rotateY(-180deg) translateY(16px) scale(0.92); }
+  34% { transform: rotateY(-180deg) scale(0.96); }
+  100% { transform: none; }
+}
+@keyframes invite-guard { from { opacity: 0; transform: translateX(-14px); } }
+
+@media (max-width: 640px) {
+  .invite-pop { padding: 28px 12px 18px; }
+  .invite-face { box-shadow: 6px 6px 0 var(--pink), 0 24px 60px rgba(0, 0, 0, 0.7); }
+  .invite-back { padding: 20px 18px 18px; }
+  .invite-dalgona { top: -18px; right: 12px; width: 86px; height: 86px; }
+  .invite-head { padding-right: 88px; }
+  .invite-pop .invite-title { margin-top: 8px; font-size: 22px; }
+  .invite-pop .invite-lead { font-size: 14.5px; }
+  .invite-pop .invite-rules { grid-template-columns: 1fr; margin-top: 14px; }
+  .invite-rules li { gap: 12px; padding: 8px 0; }
+  .invite-rules li:nth-last-child(2) { border-bottom: 1px dashed rgba(35, 26, 18, 0.34); }
+  .invite-pop .invite-rules p { font-size: 13.5px; line-height: 1.5; }
+  .invite-pic { width: 80px; height: 54px; }
+  .invite-pot { width: 68px; }
+  .invite-four img { height: 46px; }
+  .invite-four img + img { margin-left: -2px; }
+  .invite-give img { height: 44px; }
+  .invite-coin { width: 18px; }
+  .invite-ask { padding-top: 14px; }
+  .invite-pop .invite-q { font-size: 19px; }
+  .invite-pop .invite-label { margin-top: 8px; }
+  .invite-row { flex-direction: column; align-items: stretch; gap: 14px; }
+  .invite-btns { display: grid; grid-template-columns: 2fr 1fr; }
+  .invite-pop .invite-btns button { padding: 12px 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-pop, .invite-card, .invite-guard { animation: none; }
+  .invite-front { display: none; }
+}

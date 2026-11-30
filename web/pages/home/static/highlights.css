@@ -1,0 +1,39 @@
+/* highlights.css — the landing's scrolling strip (highlights.js): a pill-shaped bar with a pink tag, as wide as the hero
+ * above it (the same margin-inline as styles.css .landing .hero). */
+
+.landing .hl-band { padding: 8px 0 28px; margin-inline: min(0px, calc((100% - min(1300px, 100vw - 64px)) / 2)); }
+.landing .hl[hidden] { display: none; }
+
+.landing .hl-strip {
+  display: flex; align-items: stretch; overflow: hidden;
+  background: #15131a; border: 1px solid var(--border); border-radius: 999px;
+}
+.landing .hl-tag {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px;
+  background: var(--accent); color: #fff; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em;
+}
+.landing .hl-viewport {
+  flex: 1; min-width: 0; overflow: hidden; padding: 13px 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+.landing .hl-strip-track { display: flex; width: max-content; animation: hl-scroll var(--hl-dur, 60s) linear infinite; }
+.landing .hl-strip:hover .hl-strip-track { animation-play-state: paused; }
+.landing .hl-strip-copy { display: flex; align-items: center; flex: none; }
+.landing .hl-strip-item { display: inline-flex; gap: 10px; align-items: baseline; white-space: nowrap; padding: 0 4px; }
+.landing .hl-strip-who { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.04em; color: var(--accent); }
+/* model names: claude gold, gpt teal, the rest pink (the landing's three colours) */
+.landing .hl-strip-who.fam-claude { color: var(--gold); }
+.landing .hl-strip-who.fam-gpt { color: var(--teal-bright); }
+.landing .hl-strip-say { font-size: 16.5px; font-weight: 500; color: var(--text); }
+.landing .hl-strip-sep { color: var(--accent); padding: 0 22px; font-size: 13px; }
+@keyframes hl-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+@media (max-width: 640px) {
+  .landing .hl-tag { padding: 0 12px; }
+  .landing .hl-tag .lang-ko, .landing .hl-tag .lang-en { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .hl-strip-track { animation: none; }
+  .landing .hl-viewport { overflow-x: auto; }
+}
