@@ -40,22 +40,12 @@ assets/figures/run_*/
 /.scratch/
 /*.png
 
-# External benchmark datasets (Omni-MATH / Hi-ToM / GPQA).
-# Never committed: GPQA's authors ask that questions stay off the public web,
-# and the raw files are ~16 MB. Recreate with scripts/fetch_benchmarks.py.
-# Anchored to the repo root: an unanchored "data/" matches at any depth and
-# would silently swallow a future game/.../data/ or tests/.../data/ directory.
-#
-# One exception (2026-09-06): hard_math_fixture.jsonl is 20 synthetic,
-# obviously-fake items written by hand for the hard_math unit tests and
-# --dry-run. It is not a dataset and republishing it costs nothing, but it
-# must be tracked or a fresh clone cannot run tests/unit/test_hard_math_task.py.
-# git cannot re-include a file under an excluded directory, so the parent
-# directories are un-excluded and their contents re-excluded instead.
-/data/*
-!/data/benchmarks/
-/data/benchmarks/*
-!/data/benchmarks/hard_math_fixture.jsonl
+# External benchmark datasets (Omni-MATH / RIMO-N / Hi-ToM / GPQA), the mini-games' assets (11-29: moved from data/).
+# Never committed: GPQA's authors ask that questions stay off the public web, and the raw files are ~16 MB. Only the
+# manifest (URLs and sha256) is tracked; recreate the math files with
+#   python -m squid.core.minigames.math_task fetch
+/squid/core/minigames/assets/*
+!/squid/core/minigames/assets/MANIFEST.json
 
 # The `outputs/*/<name>/` twin of each rule above. Runs were regrouped under
 # `outputs/YYYY-MM-DD/` on 2026-09-08; the single-level patterns stop matching

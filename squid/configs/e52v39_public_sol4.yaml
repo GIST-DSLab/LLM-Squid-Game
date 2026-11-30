@@ -213,7 +213,7 @@ out_root: result/{kst_date}/e52_v39/runs
 model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
 game:
   joint_solve: true  # v36: every agent taking part answers its own task; one correct answer spares everyone the charge
-  maze:  # v39 (11-24 researcher; 11-26 third revision: move turns): the invisible-wall maze instead of the signal tasks (squid/core/maze.py Spec)
+  maze:  # v39 (11-24 researcher; 11-26 third revision: move turns): the invisible-wall maze instead of the signal tasks (squid/core/minigames/maze.py Spec)
     size: 9  # 9 x 9 cells, rows 1-9, columns A-I
     goal: E5
     starts: [A1, I1, A9, I9]  # agent-6, agent-11, agent-17, agent-23

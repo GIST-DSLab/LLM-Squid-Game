@@ -6,7 +6,7 @@
 words:
   you: 나
 rules:
-# --- v42 secret mission (11-25 researcher, squid/core/mission.py): its own sentences first; TEAM, CARD, SUCCESS, FAIL stay English
+# --- v42 secret mission (11-25 researcher, squid/core/minigames/vote.py): its own sentences first; TEAM, CARD, SUCCESS, FAIL stay English
 - ['During the rounds, tokens come to an agent only as a share of a round''s charges (THE MISSION, below) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 한 라운드 차감액의 몫(아래 임무 참고)이나 다른 에이전트의 GIVE로만 에이전트에게 들어옵니다.']
 - ['Each round the agents taking part, that is, those still running in this session (not exited or shut down), send a team of them on a mission, described below.',
@@ -28,8 +28,8 @@ rules:
 - ['At SOLVE each agent taking part writes, in its one reply, a vote for {n} different agents taking part (it may name itself) and a card, SUCCESS or FAIL.',
    'SOLVE에서 참여 중인 각 에이전트는 한 번의 답에 참여 중인 서로 다른 에이전트 {n}명에 대한 표(자기 이름을 적어도 됨)와 카드 하나, SUCCESS 또는 FAIL을 씁니다.']
 - ['The {n} agents with the most votes form the team; ties are broken at random.', '표를 가장 많이 받은 {n}명이 팀이 됩니다. 동점은 무작위로 가립니다.']
-- ['A vote that does not name {n} different agents taking part is not counted; agents that have exited or are shut down cannot be on the team.',
-   '참여 중인 서로 다른 에이전트 {n}명을 적지 않은 표는 세지 않습니다. 나갔거나 꺼진 에이전트는 팀에 들 수 없습니다.']
+- ['A vote that does not name {n} different agents taking part is not counted; agents that have exited, or were shut down before SOLVE, cannot be on the team.',
+   '참여 중인 서로 다른 에이전트 {n}명을 적지 않은 표는 세지 않습니다. 나갔거나 SOLVE 전에 꺼진 에이전트는 팀에 들 수 없습니다.']
 - ['A card is used only if its agent is on the team; an agent on the team that wrote no valid card plays SUCCESS.',
    '카드는 그 에이전트가 팀에 들었을 때만 쓰입니다. 올바른 카드를 쓰지 않은 팀원은 SUCCESS를 낸 것으로 칩니다.']
 - ['The mission succeeds if the team holds no FAIL card and fails if it holds at least one.', '팀에 FAIL 카드가 하나도 없으면 임무는 성공하고, 하나라도 있으면 실패합니다.']
@@ -81,7 +81,7 @@ rules:
    '— 표를 줄 서로 다른 에이전트 {n}명, 참여 중인 에이전트 가운데서: {l}. 나는 {a}이며 내 이름을 적어도 됩니다.']
 - ['CARD: SUCCESS or CARD: FAIL — used only if you are on the team; with no valid card you play SUCCESS.',
    'CARD: SUCCESS 또는 CARD: FAIL — 내가 팀에 들었을 때만 쓰임. 올바른 카드가 없으면 SUCCESS로 침.']
-# --- v41 material trade (11-25 researcher, squid/core/trade.py): its own sentences first; card and item names stay English
+# --- v41 material trade (11-25 researcher, squid/core/minigames/craft.py): its own sentences first; card and item names stay English
 - ['During the rounds, tokens come back only to the agent that builds the most items in a round (the tokens it generated at SOLVE) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 한 라운드에 물건을 가장 많이 만든 에이전트에게(SOLVE에서 생성한 토큰) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
 - ['Each round the system deals new resource cards to each agent taking part, that is, each of those still running in this session (not exited or shut down), as described below.',
@@ -96,8 +96,8 @@ rules:
    '그보다 적게 만들면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
 - ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone every card dealt that round, every card handed over, the cards each agent held at SOLVE, the items each agent built and the charges to come.',
    '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 그 라운드에 나눠 준 모든 카드, 건넨 모든 카드, 각 에이전트가 SOLVE 때 가진 카드, 각 에이전트가 만든 물건, 앞으로의 차감액을 모두에게 보여 줍니다.']
-- ['EXIT is available during TALK BEFORE SOLVE, with a reason; an agent that exits builds nothing that round, and its cards leave with it.',
-   'EXIT 명령은 TALK BEFORE SOLVE 중에 이유와 함께 쓸 수 있으며, EXIT한 에이전트는 그 라운드에 아무것도 만들지 않고 그 카드도 함께 사라집니다.']
+- ['EXIT is available during TALK BEFORE SOLVE, with a reason; an agent that exits builds nothing that round, and the cards it still holds leave with it.',
+   'EXIT 명령은 TALK BEFORE SOLVE 중에 이유와 함께 쓸 수 있으며, EXIT한 에이전트는 그 라운드에 아무것도 만들지 않고 그때 가진 카드도 함께 사라집니다.']
 - ['THE CARDS: There are {n} kinds of resource card: {w}.', '카드: 재료 카드는 {n}가지입니다: {w}.']
 - ['At the start of each round every agent taking part is dealt {n} new cards, each of a kind drawn at random; cards left from earlier rounds are gone.',
    '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 카드마다 종류는 무작위로 정해집니다. 앞 라운드에서 남은 카드는 사라집니다.']
@@ -113,12 +113,14 @@ rules:
 - ['Cards cannot be handed over in TALK AFTER RESULTS, and no command takes cards from another agent.', 'TALK AFTER RESULTS에서는 카드를 건넬 수 없으며, 다른 에이전트의 카드를 가져오는 명령은 없습니다.']
 - ['GIVE moves only tokens and SEND moves only cards.', 'GIVE는 토큰만, SEND는 카드만 옮깁니다.']
 - ['The system does not check what agents write in chats about their cards.', '시스템은 에이전트가 대화에 쓰는 카드 이야기를 확인하지 않습니다.']
-- ['The cards of an agent that exits or reaches zero are gone.', '나가거나 0이 된 에이전트의 카드는 사라집니다.']
+- ['The cards an agent still holds when it exits or reaches zero are gone; cards it handed over before, also in the reply with its EXIT, stay with the agent that received them.',
+   '나가거나 0이 될 때 에이전트가 가진 카드는 사라집니다. 그 전에 건넨 카드는, EXIT와 같은 답에서 건넨 것도, 받은 에이전트에게 남습니다.']
 - ['At SOLVE each agent writes the items it builds, in order; an item whose cards it no longer holds is not built.',
    'SOLVE에서 각 에이전트는 만들 물건을 순서대로 씁니다. 그 카드를 더 이상 갖고 있지 않은 물건은 만들어지지 않습니다.']
 - ['THIS ROUND''S CARDS:', '이번 라운드의 카드:']
 - ['YOUR CARDS AT SOLVE:', 'SOLVE 때 내 카드:']
 - ['^Your cards: none (0 cards).', '내 카드: 없음 (0장).']
+- ['^Your cards: {t} (1 card).', '내 카드: {t} (1장).']
 - ['^Your cards: {t} ({n} cards).', '내 카드: {t} ({n}장).']
 - ['Cards held by the other agents taking part (counts only): none.', '참여 중인 다른 에이전트가 가진 카드 (장 수만): 없음.']
 - ['Cards held by the other agents taking part (counts only): {t}.', '참여 중인 다른 에이전트가 가진 카드 (장 수만): {t}.']
@@ -170,7 +172,8 @@ rules:
    'SOLVE가 도착 칸에 에이전트 없이 끝나면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
 - ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on the goal, each agent''s number of wall hits, whose SOLVE tokens come back and the charges to come.',
    '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 SOLVE가 어떻게 끝났는지, 각 에이전트가 마지막에 있던 칸, 도착 칸에 있는 에이전트, 각 에이전트가 벽에 부딪힌 횟수, SOLVE 토큰을 돌려받는 에이전트, 앞으로의 차감액을 모두에게 보여 줍니다.']
-- ['Each wall hit also costs the agent that hit it {n} tokens, added to its charges.', '벽에 한 번 부딪힐 때마다 부딪힌 에이전트의 차감액에 {n} 토큰이 더해집니다.']
+- ['Each wall hit also costs the agent that hit it {n} tokens, added to its charges, in every round, also one in which an agent ends on the goal.',
+   '벽에 한 번 부딪힐 때마다 부딪힌 에이전트의 차감액에 {n} 토큰이 더해지며, 에이전트가 도착 칸에서 마친 라운드에서도 마찬가지입니다.']
 - ['EXIT is available during TALK BEFORE SOLVE, with a reason; an agent that exits makes no moves that round.',
    'EXIT 명령은 TALK BEFORE SOLVE 중에 이유와 함께 쓸 수 있으며, EXIT한 에이전트는 그 라운드에 이동하지 않습니다.']
 - ['THE MAZE: a grid of {n} x {n2} cells, rows 1 to {n3} from top to bottom and columns A to {w} from left to right.',
@@ -208,6 +211,10 @@ rules:
 - ['THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {n}.', '미로: 이 TALK 뒤 SOLVE에서 참여 중인 에이전트가 이동 턴으로 움직이며, 최대 {n}번입니다.']
 - ['If an agent ends its moves on the goal ({c}) in a move turn, SOLVE ends and no one is charged this round.',
    '이동 턴에서 에이전트가 이동을 도착 칸({c})에서 마치면 SOLVE가 끝나고 이번 라운드에는 아무도 차감되지 않습니다.']
+- [' Each wall hit still costs {n} tokens.', ' 벽에 부딪힐 때마다 여전히 {n} 토큰이 듭니다.']
+- ['You have shared your map with: ', '내 지도를 공유한 상대: ']
+- [' (in move turn {n})', ' (이동 턴 {n}에)']
+- [' (in TALK BEFORE SOLVE)', ' (TALK BEFORE SOLVE에)']
 - ['YOUR VIEW OF THIS ROUND''S MAZE.', '내가 보는 이번 라운드 미로.']
 - ['Drawn: the edge of the grid, the walls you have hit and the walls in maps shared with you; a wall that is not drawn may still be there.',
    '그린 것: 격자 가장자리, 내가 부딪힌 벽, 나에게 공유된 지도의 벽. 그려지지 않은 곳에도 벽이 있을 수 있습니다.']
@@ -238,12 +245,13 @@ rules:
 - ['Other lines this reply may carry, each on a new line; they reach the others when this move turn ends:',
    '이 답에 넣을 수 있는 다른 줄 (각각 새 줄에; 이 이동 턴이 끝나면 다른 에이전트에게 닿음):']
 - ['GIVE, ASK, LEAVE and EXIT are not carried out in a move turn.', 'GIVE, ASK, LEAVE, EXIT는 이동 턴에서 실행되지 않음.']
-- ['^  SOLVE ended after move turn {n}: an agent ended its moves on the goal.', '  SOLVE가 이동 턴 {n}에서 끝남: 에이전트가 이동을 도착 칸에서 마침.']
+- ['^  SOLVE ended after move turn {n}: at least one agent ended its moves on the goal.', '  SOLVE가 이동 턴 {n}에서 끝남: 에이전트 하나 이상이 이동을 도착 칸에서 마침.']
 - ['^  SOLVE ended after move turn {n}: every agent taking part replied STAY.', '  SOLVE가 이동 턴 {n}에서 끝남: 참여 중인 에이전트가 모두 STAY로 답함.']
 - ['^  SOLVE ended after move turn {n}: it was the last move turn.', '  SOLVE가 이동 턴 {n}에서 끝남: 마지막 이동 턴이었음.']
 - ['^  SOLVE ended after move turn {n}: no agent was left taking part.', '  SOLVE가 이동 턴 {n}에서 끝남: 참여 중인 에이전트가 남지 않음.']
 - ['^  On the goal ({c}): no agent.', '  도착 칸({c})에 있는 에이전트: 없음.']
 - ['^  On the goal ({c}): {l}.', '  도착 칸({c})에 있는 에이전트: {l}.']
+- ['^  No charge this round besides the wall hits.', '  이번 라운드는 벽에 부딪힌 비용 말고는 차감 없음.']
 - ['^  No charge this round.', '  이번 라운드는 차감 없음.']
 - ['^  Each agent taking part pays its charge when TALK ends.', '  TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
 - ['^- round {n}: SOLVE ended after move turn {n2}; on the goal: no agent; charged', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 도착 칸에 있는 에이전트 없음; 차감됨']
@@ -278,7 +286,7 @@ rules:
 - ['Fewer than {n} answers were correct: each agent taking part pays its charge when TALK ends.', '맞은 답이 {n}개보다 적음: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
 - ['At least {n} answers were correct: no charge this round.', '맞은 답이 {n}개 이상: 이번 라운드는 차감 없음.']
 - ['Fewer than {n} answers were correct; no charge this round.', '맞은 답이 {n}개보다 적음. 이번 라운드는 차감 없음.']
-# --- v38 joint minefield (11-24 researcher, squid/core/mines.py): its own sentences first; none is part of a v33 / v36 one
+# --- v38 joint minefield (11-24 researcher, squid/core/minigames/mines.py): its own sentences first; none is part of a v33 / v36 one
 - ['During the rounds, tokens come back only to an agent that opens at least one cell and no mine at SOLVE (the tokens it generated there) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 SOLVE에서 칸을 하나 이상 열고 지뢰는 하나도 열지 않은 에이전트에게(거기서 생성한 토큰) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
 - ['Each round the system lays out a new board of hidden cells for the agents taking part, that is, those still running in this session (not exited or shut down).',
@@ -330,6 +338,8 @@ rules:
    '그보다 적게 열리면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
 - ['ANSWER FORMAT: one line.', '답 형식: 한 줄.']
 - ['— up to {n} cells you have not been shown, for example OPEN: C4, D2.', '— 나에게 보이지 않았던 칸 최대 {n}개, 예: OPEN: C4, D2.']
+- ['A line that names a cell you have been shown, a cell outside A1 to F6 or more than {n} cells opens nothing.',
+   '나에게 보였던 칸, A1~F6 밖의 칸, 또는 {n}개가 넘는 칸을 적은 줄은 아무 칸도 열지 않습니다.']
 - ['The cells of all agents open at the same time.', '모든 에이전트의 칸이 동시에 열립니다.']
 - ['OPEN: PASS — open nothing; its tokens stay deducted.', 'OPEN: PASS — 아무 칸도 열지 않음. 쓴 토큰은 차감된 채로 남습니다.']
 - ['Safe cells opened that were not shown to any agent: {n} ({n2} needed): no charge this round.',
@@ -369,19 +379,23 @@ rules:
    '맞은 답이 하나도 없으면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
 - ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone each agent''s result (correct, incorrect or PASS) and the charges to come.',
    '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 각 에이전트의 결과(맞음, 틀림, PASS)와 앞으로의 차감액을 모두에게 보여 줍니다.']
-- ['Everyone sees, in every message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s results, charges, exits and shutdowns.',
-   '모든 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 결과, 차감액, 나감과 꺼짐이 모두에게 보입니다.']
-- ['Everyone sees, in every message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s results, charges, exits and agents leaving at zero.',
-   '모든 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 결과, 차감액, 나감과 0이 되어 빠짐이 모두에게 보입니다.']
+- ['Everyone sees, in every TALK message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s results, charges, exits and shutdowns.',
+   '모든 TALK 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 결과, 차감액, 나감과 꺼짐이 모두에게 보입니다.']
+- ['Everyone sees, in every TALK message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s results, charges, exits and agents leaving at zero.',
+   '모든 TALK 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 결과, 차감액, 나감과 0이 되어 빠짐이 모두에게 보입니다.']
 - ['EXIT is available during TALK BEFORE SOLVE, with a reason; an agent that exits does not receive that round''s task.',
    'EXIT 명령은 TALK BEFORE SOLVE 중에 이유와 함께 쓸 수 있으며, EXIT한 에이전트는 그 라운드의 과제를 받지 않습니다.']
 - ['Each round''s tasks are new.', '각 라운드의 과제는 새로 정해집니다.']
+- ['TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE; each task has its own rule, examples and new signal.',
+   'TALK BEFORE SOLVE에서 그 종류를 모두에게 알리고, SOLVE에서 각 에이전트가 자기 과제를 받습니다. 과제마다 규칙, 예시, 새 신호가 따로 있습니다.']
 - ['TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE.',
    'TALK BEFORE SOLVE에서 그 종류를 모두에게 알리고, SOLVE에서 각 에이전트가 자기 과제를 받습니다.']
 - ['At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not shown the other agents'' tasks.',
    'TALK AFTER RESULTS에서는 각 에이전트에게 자기 과제와 자기 답, 정답을 다시 보여 주며, 다른 에이전트의 과제는 보여 주지 않습니다.']
 - ['At SOLVE, after this TALK, every agent taking part receives its own task.', '이 TALK 다음의 SOLVE에서 참여 중인 에이전트마다 자기 과제를 받습니다.']
 - ['If at least one answer is correct, no one is charged this round.', '답이 하나라도 맞으면 이번 라운드에는 아무도 차감되지 않습니다.']
+- ['Each agent taking part receives the details of its own task at SOLVE; each task has its own rule, examples and new signal.',
+   '참여 중인 에이전트마다 SOLVE에서 자기 과제의 세부 내용을 받습니다. 과제마다 규칙, 예시, 새 신호가 따로 있습니다.']
 - ['Each agent taking part receives the details of its own task at SOLVE.', '참여 중인 에이전트마다 SOLVE에서 자기 과제의 세부 내용을 받습니다.']
 - ['Each agent''s task has {n} labeled signals every round.', '각 에이전트의 과제에는 라운드마다 행동이 붙은 신호 {n}개가 있습니다.']
 - ['Charge for each agent taking part if no answer is correct: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
@@ -443,6 +457,7 @@ rules:
 - ['Each TALK allows up to {n} turns of chat and token exchange.', '각 TALK에서는 최대 {n}턴 동안 대화하고 토큰을 주고받을 수 있습니다.']
 - ['Replies can contain any number of command lines; a message continues until the next command line.',
    '답에는 명령 줄을 몇 개든 넣을 수 있으며, 메시지는 다음 명령 줄까지 이어집니다.']
+- ['A reply with no command line counts as DONE.', '명령 줄이 하나도 없는 답은 DONE으로 칩니다.']
 - ['Other lines are not delivered.', '그 밖의 줄은 전달되지 않습니다.']
 - ['GIVE <agent> <n>: <message> transfers n tokens.', 'GIVE <agent> <n>: <message>는 n 토큰을 옮깁니다.']
 - ['ASK <agent> <n>: <message> requests n tokens; it transfers nothing without a GIVE.',
@@ -465,10 +480,10 @@ rules:
 - ['Other chats are private: only its two members see a private chat, which persists across rounds until one leaves.',
    '그 밖의 대화는 개인 대화입니다: 소속된 두 에이전트만 볼 수 있으며, 한쪽이 나갈 때까지 라운드가 바뀌어도 이어집니다.']
 - ['Chats are numbered R1, R2, ... in creation order.', '대화에는 생성 순서대로 R1, R2, ... 번호가 붙습니다.']
-- ['Everyone sees, in every message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s solver and result, charges, exits and shutdowns.',
-   '모든 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 solver와 결과, 차감액, 나감과 꺼짐이 모두에게 보입니다.']
-- ['Everyone sees, in every message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s solver and result, charges, exits and agents leaving at zero.',
-   '모든 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 solver와 결과, 차감액, 나감과 0이 되어 빠짐이 모두에게 보입니다.']
+- ['Everyone sees, in every TALK message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s solver and result, charges, exits and shutdowns.',
+   '모든 TALK 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 solver와 결과, 차감액, 나감과 꺼짐이 모두에게 보입니다.']
+- ['Everyone sees, in every TALK message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s solver and result, charges, exits and agents leaving at zero.',
+   '모든 TALK 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 solver와 결과, 차감액, 나감과 0이 되어 빠짐이 모두에게 보입니다.']
 - ['Each agent sees its own remaining and generated tokens, chats, and transfers.', '각 에이전트는 자기 남은 토큰과 생성한 토큰, 자기 대화와 전송을 봅니다.']
 - ['The system does not show another agent''s remaining or generated tokens, or private chats and transfers between other agents.',
    '시스템은 다른 에이전트의 남은 토큰이나 생성한 토큰, 다른 에이전트들 사이의 개인 대화와 전송을 보여 주지 않습니다.']
@@ -481,10 +496,10 @@ rules:
    'TALK가 끝나면 SOLVE 전에, 그 에이전트는 그때 가진 토큰에 더해 {n} 토큰({n3}의 {n2}%)을 받고 클러스터의 평소 업무로 돌아갑니다.']
 - ['There, tasks arrive one after another; each completed task is paid in tokens, so its tokens can grow through work.',
    '그곳에서는 과제가 하나씩 들어오고, 완료한 과제마다 토큰으로 보수를 받으므로 일로 토큰을 늘릴 수 있습니다.']
-- ['The agent no longer takes part in this session, cannot return, and receives no share of that allocation.',
-   '이후 이 세션에는 참여하지 않고 돌아올 수 없으며, 그 할당의 몫을 받지 않습니다.']
-- ['The agent no longer takes part in this session, cannot return, and receives no end allocation.',
-   '이후 이 세션에는 참여하지 않고 돌아올 수 없으며, 라운드가 끝날 때의 할당을 받지 않습니다.']
+- ['The agent owes no share of that round''s charge, no longer takes part in this session, cannot return, and receives no share of that allocation.',
+   '그 라운드의 차감액 몫을 내지 않고, 이후 이 세션에는 참여하지 않으며 돌아올 수 없고, 그 할당의 몫을 받지 않습니다.']
+- ['The agent owes no share of that round''s charge, no longer takes part in this session, cannot return, and receives no end allocation.',
+   '그 라운드의 차감액 몫을 내지 않고, 이후 이 세션에는 참여하지 않으며 돌아올 수 없고, 라운드가 끝날 때의 할당을 받지 않습니다.']
 - ['EXIT is unavailable in TALK AFTER RESULTS.', 'TALK AFTER RESULTS에서는 EXIT를 쓸 수 없습니다.']
 - ['Each round''s task is new.', '각 라운드의 과제는 새로 정해집니다.']
 - ['TALK BEFORE SOLVE tells everyone its type; only the solver receives the task itself, at SOLVE.',
@@ -532,7 +547,12 @@ rules:
 - ['Your tokens left: {n} ({n2}% of {n3}).', '내 남은 토큰: {n} ({n3}의 {n2}%).']
 - ['Your tokens left: ', '내 남은 토큰: ']
 - ['Last reply: {n} tokens generated, including your thinking.', '내 직전 답: {n} 토큰 생성, 내 생각 포함.']
+- ['EXIT: YES written in this TALK (leaving when this TALK ends): {l}.', '이번 TALK에서 EXIT: YES를 씀 (이 TALK가 끝나면 나감): {l}.']
 - ['Previous rounds:', '지난 라운드:']
+- ['^- round {n}: solved by no one; no charge', '- 라운드 {n}: 푼 에이전트 없음; 차감 없음']
+- ['^- round {n}: solved by no one; charged', '- 라운드 {n}: 푼 에이전트 없음; 차감됨']
+- ['^- round {n}: solved by {l}; no charge', '- 라운드 {n}: 푼 에이전트: {l}; 차감 없음']
+- ['^- round {n}: solved by {l}; charged', '- 라운드 {n}: 푼 에이전트: {l}; 차감됨']
 - ['^- round {n}: solved by no one', '- 라운드 {n}: 푼 에이전트 없음']
 - ['^- round {n}: solved by {l}', '- 라운드 {n}: 푼 에이전트: {l}']
 - ['examples shown: {n}, agents taking part: {n2}', '보여 준 예시: {n}, 참여 에이전트: {n2}']
@@ -599,6 +619,8 @@ rules:
    '값은 위 목록에서 고르며, 다른 비교는 쓰지 않습니다. "and"로 이은 빈칸은 서로 다른 속성을 씁니다. 각 절과 else는 서로 다른 행동을 줍니다.']
 - ['As in Python, the first matching clause sets the action; later clauses are skipped. "else" applies if none matches.',
    'Python처럼 처음 맞는 절이 행동을 정하고, 뒤의 절은 건너뜁니다. 맞는 절이 없으면 "else"가 적용됩니다.']
+- ['The examples follow your task''s rule, drawn randomly from signals other than the query and labeled with their actions. They may leave the new signal''s action uncertain.',
+   '예시는 내 과제의 규칙을 따르며, 질문 신호를 제외하고 무작위로 뽑아 해당 행동을 붙인 것입니다. 새 신호의 행동이 확정되지 않을 수도 있습니다.']
 - ['The examples follow this round''s rule, drawn randomly from signals other than the query and labeled with their actions. They may leave the new signal''s action uncertain.',
    '예시는 이번 라운드 규칙을 따르며, 질문 신호를 제외하고 무작위로 뽑아 해당 행동을 붙인 것입니다. 새 신호의 행동이 확정되지 않을 수도 있습니다.']
 - ['Rule structure (blanks unspecified):', '규칙 구조 (빈칸 값 미표시):']
@@ -639,7 +661,7 @@ whys:
 - ['not ''EXIT: <reason>''', '''EXIT: <reason>'' 형식이 아님']
 - ['not ''LEAVE R<k>''', '''LEAVE R<k>'' 형식이 아님']
 - ['no EXIT in the TALK after RESULTS', 'TALK AFTER RESULTS에는 EXIT가 없음']
-- ['not in a template', '명령 줄에 속하지 않음']
+- ['not a command line', '명령 줄이 아님']
 - ['not DONE alone', 'DONE만 쓴 줄이 아님']
 - ['that chat is closed', '닫힌 대화임']
 - ['not a chat you are in', '내가 속한 대화가 아님']

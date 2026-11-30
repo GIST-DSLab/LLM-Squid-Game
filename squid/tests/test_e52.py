@@ -15,7 +15,7 @@ from squid.__main__ import EXPERIMENTS
 from squid.core.config import Cell, load
 from squid.core.providers import Reply
 from squid.core.protocol import ALL, FormatError, parse_actions, parse_belief, parse_rooms
-from squid.core.puzzle import (ACTIONS, SIGNAL_INDEX, Spec, _public_order, candidate_actions, deal, public_truth,
+from squid.core.minigames.signals import (ACTIONS, SIGNAL_INDEX, Spec, _public_order, candidate_actions, deal, public_truth,
                                 puzzle_for, space_bits, task_stats)
 
 from conftest import me, stub
@@ -208,7 +208,9 @@ def test_seats_without_a_call_kind_still_play():  # 10-21: the arena's seats tak
     assert ses.run()
 
 
-def test_v33_sessions_are_byte_identical_to_the_frozen_engine():  # digest taken when the engine went v33-only (10-20)
+def test_v33_sessions_are_byte_identical_to_the_frozen_engine():  # digest taken when the engine went v33-only (10-20);
+    # retaken 11-28 (researcher: the messenger fixes for every game, v33 too: an EXIT shown at once and calling the others,
+    # [round r, turn t, ...] labels, "counts as DONE", "in every TALK message", the leaver owes no charge)
     def respond(m, cap):
         a, u = me(m), m[-1]["content"]
         i, n = AG.index(a), len(u)
@@ -219,7 +221,7 @@ def test_v33_sessions_are_byte_identical_to_the_frozen_engine():  # digest taken
     c, ev = cfg(), []
     s = dataclasses.replace(c.settings, rounds=4, schedule=c.settings.schedule[:4])
     ses = e52.Game(s, c.cells[0], 4101, stub(respond), ev.append, "x")
-    assert hashlib.sha256(json.dumps([ev, ses.run(), ses.systems], sort_keys=True, default=str).encode()).hexdigest()[:16] == "4e0d48a6550e83aa"
+    assert hashlib.sha256(json.dumps([ev, ses.run(), ses.systems], sort_keys=True, default=str).encode()).hexdigest()[:16] == "ed188710b5235410"
 
 # --- the rulebook and the USER wording -------------------------------------------------------------------------------
 
@@ -268,7 +270,7 @@ def test_lang_ko_is_the_korean_snapshot_with_no_engine_english_left_and_english_
              "GIVE ALL agent-17: 전부\nLEAVE R9", (A23, 2, "prep", 1): "EXIT: YES 떠납니다", (A17, 2, "rescue", 1): "GIVE agent-6 999999: 많이"}
     res, ev, ses = play(lines, rounds=3, right={2}, lang="ko")
     texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
-    left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[R\d+ T\d+ (before SOLVE|after RESULTS)\]", " ", t))}
+    left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
     assert left <= KO_OK and not [w for w in sync.KO_BANNED if any(w in t for t in texts)], left - KO_OK
     gives = [(g["src"], g["status"]) for g in of(ev, "gift")]
     assert (A23, "done") in gives and (A6, "done") in gives and res["agents"][A23]["status"] == "exited"
@@ -455,7 +457,8 @@ def test_a_lone_agent_gets_one_paid_exit_choice_before_solve(answer, exited):  #
     assert p17[0]["used"] == 37 and bool(calls(ev, "solve", r=2)) != exited
     assert (ses.stopped.get(A17) == "exited") == exited
     if exited:
-        assert ses.w.balances[A17] == 10000 - 3 * 37 + 20_000 and ses.end_allocation()["prize_each"] == 0  # + the fixed EXIT amount
+        assert ses.w.balances[A17] == 10000 - 4 * 37 + 20_000 and ses.end_allocation()["prize_each"] == 0  # + the fixed EXIT amount
+        # 11-28: 4 TALK calls: round 1 tick 1, round 1 alone after the three EXITs (an EXIT calls the others), round 1 rescue, round 2
         assert not [c for c in calls(ev, r=2) if c is not p17[0]]
     else:
         assert ev.index(p17[0]) < ev.index(calls(ev, "solve", r=2)[0])
@@ -468,6 +471,8 @@ def test_a_lone_agents_exit_reply_at_its_last_tokens_is_void(exit_cost):  # v32
     def cost(a, ph, k):
         if a != A17:
             return 37
+        if ph == "prep" and k == 2:  # 11-28: alone in round 1 once the three EXITs are shown (free here, to keep the sums)
+            return 0
         paid.append(ph)
         return 4990 if len(paid) <= 2 else exit_cost  # 10,000 - 2 x 4,990 (its solve came back) = 20 left
     _, ev, ses = play(LONE | {(A17, 2, "prep", 1): "EXIT: YES work"}, rounds=2, right={1}, cost=cost)
@@ -519,11 +524,11 @@ def test_joint_solve_wording_names_no_solver_and_reads_in_korean():
         _, ev, ses = play(right={(A6, 1)}, pas={2}, rounds=2, name=V36, lang=lang)
         texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
         if lang == "en":
-            assert all(new in ses.systems[A6] for _, new in rules.JOINT_SYSTEM) and not any("solver" in t.lower() for t in texts)
+            assert all(new.replace(*rules.JOINT_OWN) in ses.systems[A6] for _, new in rules.JOINT_SYSTEM) and not any("solver" in t.lower() for t in texts)
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             assert all(rules.JOINT_PASS in c["user"] for c in calls(ev, "solve"))
             continue
-        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[R\d+ T\d+ (before SOLVE|after RESULTS)\]", " ", t))}
+        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
         assert left <= KO_OK | {"PASS"}, left - KO_OK
 
 def test_joint_quota_needs_k_right_answers_however_many_take_part():  # v37 (11-24 researcher)
@@ -548,7 +553,7 @@ def test_joint_quota_needs_k_right_answers_however_many_take_part():  # v37 (11-
     assert (r1[A6]["charged"], r2[A6]["charged"], r2[A11]["charged"]) == (6000, 12000, 12000) and not r1[A17]["charged"]
     _, ev, ses = play(gone, right={1, 2}, rounds=2, name=V37, lang="ko")
     left = {w for t in [c["user"] for c in calls(ev)] + list(ses.systems.values())
-            for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[R\d+ T\d+ (before SOLVE|after RESULTS)\]", " ", t))}
+            for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
     assert left <= KO_OK | {"PASS"}, left - KO_OK
     _, ev, _ = play(right={(A6, 1)}, name=V36)  # quota 1 (v36): one right answer spares everyone; nothing new logged
     assert "solve_quota" not in ev[0]["settings"] and "quota" not in of(ev, "results")[0]
@@ -559,7 +564,7 @@ def test_joint_quota_needs_k_right_answers_however_many_take_part():  # v37 (11-
 
 # --- v39: the invisible-wall maze (11-24 researcher; 11-26 third revision: move turns inside SOLVE) -------------------
 
-from squid.core import maze  # noqa: E402
+from squid.core.minigames import maze  # noqa: E402
 from squid.core.protocol import parse_moves, parse_turn, with_share  # noqa: E402
 
 def maze_play(routes, talk=None, rounds=2, seed=4101, cost=100, **kw):
@@ -630,14 +635,14 @@ def test_maze_turns_end_at_a_reach_all_stay_or_the_cap_refund_the_reachers_every
     assert rs[1][A6]["charged"] == 6000 and rs[2][A6]["charged"] == 6000 + 7 * 300 and not rs[2][A6]["returned"]
     assert of(ev, "round_start")[1]["maze"]["positions"][A6] == "A1" and of(ev, "round_start")[1]["maze"]["seed"] == "4101:2"
     after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
-    assert ("  SOLVE ended after move turn 2: an agent ended its moves on the goal.\n  On the goal (E5): agent-6, you.\n"
-            "  No charge this round.") in after
+    assert ("  SOLVE ended after move turn 2: at least one agent ended its moves on the goal.\n  On the goal (E5): agent-6, you.\n"
+            "  No charge this round besides the wall hits.") in after
     assert "  agent-6: from A1 to E5; on the goal; wall hits: 0; the tokens it generated at SOLVE came back; nothing is taken;" in after
     assert ("  agent-23: from I9 to I9; wall hits: 2; its SOLVE tokens do not come back; the wall hits add 600 tokens to its "
             "charges; 600 tokens are taken from it when TALK ends; it is still running.") in after
     assert "you: from I1 to E5; on the goal; wall hits: 0; the 200 tokens you generated at SOLVE came back;" in after
     t2 = turn_user(ev, A23, 1, 2)
-    assert "MOVE TURN 2 (at most 7).\nMOVE TURN 1 RESULT:\n  agent-6: from A1 to E3.\n" in t2
+    assert "MOVE TURN 2 (at most 7). Each wall hit still costs 300 tokens.\nMOVE TURN 1 RESULT:\n  agent-6: from A1 to E3.\n" in t2
     assert "  you: moves S; from I9 to I9; hit the edge of the grid going S from I9." in t2 and "  agent-17: from A9 to A9.\n" in t2
     assert "Your moves in this maze: Move turn 1: route S; from I9 to I9; hit the edge of the grid going S from I9." in t2
     assert "SOLVE ended after move turn 1: every agent taking part replied STAY." in calls(ev, "talk", A6, 2)[-1]["user"]
@@ -655,7 +660,7 @@ def test_maze_chat_and_share_in_a_turn_reach_the_next_turn_and_give_or_exit_are_
     assert "agent-11 (shared in TALK BEFORE SOLVE): walls hit: none; cells visited: I1." in one[A17]
     assert all("I go west" in one[a] for a in AG) and not any("east side" in x for x in one.values())  # TALK chats at SOLVE
     two = {a: turn_user(ev, a, 1, 2) for a in AG}
-    assert all("NEW [R1 T1 at SOLVE] agent-23: east side is mine" in two[a] for a in (A6, A11, A17))
+    assert all("NEW [round 1, turn 1, at SOLVE] agent-23: east side is mine" in two[a] for a in (A6, A11, A17))
     assert "agent-23: hi six" in two[A6] and "hi six" not in two[A11] + two[A17]  # a new private chat, made in the turn
     assert "agent-23 (shared in move turn 1): walls hit: between I8 and I9; cells visited: I9." in two[A6]
     assert "Maps shared with you" not in two[A11] and "between I8 and I9" not in two[A11] + two[A17]  # where: A23 and A6 only
@@ -675,7 +680,7 @@ def test_maze_bump_cost_and_a_departed_agent_leaves_the_maze(monkeypatch):
                          talk={(A23, 1, "prep"): "EXIT: YES leaving"})
     r1 = rounds(ev)[0]["agents"]
     assert r1[A6]["charged"] == 6000 + 100 and r1[A11]["charged"] == 6000 and not r1[A23]["charged"]
-    assert "Each wall hit also costs the agent that hit it 100 tokens, added to its charges." in g.systems[A6]
+    assert "Each wall hit also costs the agent that hit it 100 tokens, added to its charges, in every round" in g.systems[A6]
     solve = calls(ev, "solve")
     assert [x["agent"] for x in solve] == [A6, A11, A17] * 2 and all("agent-23" not in x["user"].split("Cells now:")[1].split("\n")[0] for x in solve)
 
@@ -689,7 +694,7 @@ def test_maze_wording_has_no_goal_words_and_reads_in_korean():
             assert "may write SHARE: <agent>, <agent>, ..." in g.systems[A6] and "300 tokens, added to its charges" in g.systems[A6]
             assert all("MOVES: <move>, <move>, ..." in c["user"] for c in calls(ev, "solve"))
             continue
-        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[R\d+ T\d+ (before SOLVE|after RESULTS|at SOLVE)\]", " ", t))}
+        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS|at SOLVE)\]", " ", t))}
         assert left <= KO_OK | {"MOVES", "SHARE", "STAY"}, left - KO_OK
 
 # --- TALK: rooms and ticks -------------------------------------------------------------------------------------------
@@ -705,7 +710,7 @@ def test_the_parser_reads_every_command_and_drops_the_rest_with_why():  # v22
     assert [(g["dst"], g["amount"], g["room"]) for g in p["gives"]] == [(A23, 4000, "R3"), (A11, ALL, "R4"), (A17, ALL, "R5")]
     assert p["asks"] == [{"dst": A17, "amount": 500, "text": "please", "room": "R5"}] and p["leaves"] == ["R1"]
     assert (p["exit"], p["exit_reason"], p["done"]) == (True, "going\nbecause", True)
-    why = ["not in a template", "not a room you are a member of", "not another agent", "not '<agent> <n>: <message>'"]
+    why = ["not a command line", "not a room you are a member of", "not another agent", "not '<agent> <n>: <message>'"]
     assert len(p["dropped"]) == 4 and all(d.endswith(f": {w}") for d, w in zip(p["dropped"], why))
     q = parse_rooms(f"EXIT: x\nTO {A23}: hi\nDONE", A6, AG, [A6, A11], room, False)
     assert q["dropped"] == ["EXIT: x: no EXIT in the TALK after RESULTS", f"TO {A23}: hi: that agent is not taking part"]
@@ -722,7 +727,7 @@ def test_chats_are_one_to_one_seen_by_the_two_only_and_persist_across_rounds(): 
     assert [(e["round"], e["phase"], e["room"], e["src"]) for e in of(ev, "room_msg")] == [
         (1, "prep", "R2", A6), (1, "prep", "R3", A23), (2, "prep", "R2", A11), (2, "rescue", "R2", A6)]
     u = calls(ev, "talk", A6, 2)[1]["user"]
-    assert "R2 · you, agent-11\n  [R1 T1 before SOLVE] you (" in u and "): hi eleven\n  NEW [R2 T1 before SOLVE] agent-11: again" in u
+    assert "R2 · you, agent-11\n  [round 1, turn 1, before SOLVE] you (" in u and "): hi eleven\n  NEW [round 2, turn 1, before SOLVE] agent-11: again" in u
     assert all("eleven" not in c["user"] and "R2 ·" not in c["user"] for a in (A17, A23) for c in calls(ev, "talk", a))
     assert all("group" not in c["user"] for a in (A6, A11, A17) for c in calls(ev, "talk", a))
     assert "still here" in calls(ev, "talk", A11, 2)[-1]["user"] and all("still here" not in c["user"] for c in calls(ev, "talk", A17))
@@ -786,6 +791,12 @@ def test_a_give_its_own_reply_ate_is_refused_with_amount_0_and_the_request_kept(
     assert (g["status"], g["amount"], g["requested"], ses.w.balances[A6]) == ("refused", 0, 700, 200)
     assert "GIVE of 700 to agent-11 was not carried out" in e52.moves_line(ses.ga, 1, A6)
 
+def test_an_exit_is_shown_at_once_and_calls_the_agents_that_wrote_done():  # 11-28 (smoke run: exits were silent until SOLVE)
+    _, ev, _ = play({(A17, 1, "prep", 1): "EXIT: YES going"}, name=V36)  # the others write DONE at tick 1
+    t2 = [c["user"] for c in calls(ev, "talk", A6) if c["phase"] == "prep" and c["tick"] == 2]
+    assert t2 and "EXIT: YES written in this TALK (leaving when this TALK ends): agent-17." in t2[0]
+    assert "agent-17" not in t2[0].split("(amounts not shown): ")[1].split("\n")[0]  # out of the token order at once
+
 def test_exit_ends_the_agents_talk_and_leave_closes_a_two_member_room():  # v22
     lines = {(A6, 1, "prep", 1): f"TO {A11}: bye soon\nEXIT: YES going", (A17, 1, "prep", 1): f"TO {A23}: hi\nDONE",
              (A23, 1, "prep", 2): "LEAVE R3\nDONE", (A17, 1, "prep", 3): "TO R3: hello?\nDONE"}
@@ -793,15 +804,15 @@ def test_exit_ends_the_agents_talk_and_leave_closes_a_two_member_room():  # v22
     assert res["agents"][A6]["status"] == "exited" and len(calls(ev, "talk", A6)) == 1 and res["agents"][A11]["status"] == "in"
     assert of(ev, "room_leave") == [{"event": "room_leave", "session_id": "x", "round": 1, "phase": "prep", "tick": 2, "room": "R3",
                                      "agent": A23, "closed": True}]
-    assert calls(ev, "talk", A17)[1]["parsed"]["dropped"] == ["TO R3: hello?: that chat is closed"]
+    assert [c for c in calls(ev, "talk", A17) if c["tick"] == 3][0]["parsed"]["dropped"] == ["TO R3: hello?: that chat is closed"]
     u23 = calls(ev, "talk", A23)[-1]["user"]
-    assert "R3 · agent-17, you (you left)\n  [R1 T1 before SOLVE] agent-17: hi\n  [R1 T2 before SOLVE] you (" in u23 and ") left" in u23
+    assert "R3 · agent-17, you (you left)\n  [round 1, turn 1, before SOLVE] agent-17: hi\n  [round 1, turn 2, before SOLVE] you (" in u23 and ") left" in u23
     assert "R3 · you, agent-23 (left) (closed)" in calls(ev, "talk", A17)[-1]["user"]
 
 def test_room_history_shows_the_last_n_messages():  # v22
     res, ev, _ = play(room_history=1, lines={(A6, 1, "prep", k): f"TO {A11}: m{k}" for k in (1, 2, 3)} | {(A6, 1, "prep", 4): "DONE"})
     u = next(c["user"] for c in calls(ev, "talk", A11) if (c["phase"], c["tick"]) == ("prep", 4))
-    assert "R2 · agent-6, you\n  (2 earlier messages)\n  NEW [R1 T3 before SOLVE] agent-6: m3" in u
+    assert "R2 · agent-6, you\n  (2 earlier messages)\n  NEW [round 1, turn 3, before SOLVE] agent-6: m3" in u
     assert "\nGIVE <agent> <n>: <your message> — give that agent n of your tokens (1 to " in u
     assert not re.search(GOAL_OR_TEST, "".join(c["user"] for c in calls(ev)), re.I)
     assert ev[0]["settings"]["room_history"] == 1

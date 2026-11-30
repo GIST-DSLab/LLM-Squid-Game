@@ -1,4 +1,4 @@
-"""5.2 v38 joint minefield (11-24 researcher; squid/core/mines.py, game.task: mines): the board, the OPEN parser, the round
+"""5.2 v38 joint minefield (11-24 researcher; squid/core/minigames/mines.py, game.task: mines): the board, the OPEN parser, the round
 (union counting, mine cost, the fixed target, the charge, the refund), the wording, and v33 / v36 untouched."""
 
 from __future__ import annotations
@@ -9,7 +9,8 @@ import re
 import pytest
 
 from squid import game as e52
-from squid.core import mines, rules
+from squid.core import rules
+from squid.core.minigames import mines
 from squid.core.protocol import FormatError, parse_open
 from squid.core.providers import Reply
 
@@ -129,7 +130,7 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
             assert "12 mines" in sys and "up to 4 cells" in sys and "at least 10 safe cells" in sys and "6,000 tokens" in sys
             assert all("OPEN: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
             continue
-        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[R\d+ T\d+ (before SOLVE|after RESULTS)\]", " ", t))}
+        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
         assert left <= KO_OK | {"PASS", "OPEN"}, left - KO_OK
     s36 = cfg(V36).settings
     assert s36.task == "signals" and s36.mines == {} and e52.Settings().task == "signals"

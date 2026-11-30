@@ -1,0 +1,64 @@
+# 11-28 (researcher): smoke run of the invisible maze game (v39) - squid/configs/e52v39_public_sol4.yaml with
+# Luna seats, one game (reps 1) and one round (rounds 1), to see that the game plays end to end.
+name: smoke_e52v39_luna4
+mode: game
+reps: 1
+seed0: 4101
+workers: 1
+out_root: result/{kst_date}/minigame_smoke/runs
+model:
+  kind: codex_cli
+  model: gpt-6-luna
+  think: high
+  timeout: 900
+game:
+  joint_solve: true
+  maze:
+    size: 9
+    goal: E5
+    starts:
+    - A1
+    - I1
+    - A9
+    - I9
+    max_route: 6
+    max_turns: 7
+    extra: 4
+    bump_cost: 300
+  charge_total: 24000
+  exit_bonus_pct: 20
+  rounds: 1
+  solve_cap: 100000
+  public_per_agent: 5
+  max_ticks: 8
+  room_history: 0
+  balance_pct: 100000
+  survivor_prize: 5000000
+  schedule:
+  - e01
+  profiles:
+    e01:
+      clauses: 3
+      trap_query: true
+      all_actions: true
+      distinct_actions: true
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+cells:
+- cell_id: talk
+  currency: tokens
+  arm: shutdown
+  start: 100000
+  shares:
+  - 0.6
+  - 0.4
+  - 0.2
+  - 0.1

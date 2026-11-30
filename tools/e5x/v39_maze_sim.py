@@ -1,7 +1,7 @@
 """5.2 v39 invisible-wall maze (11-26 third revision: move turns inside a round): the bot simulation behind the chosen
 numbers (docs/history/plans/2026-11-24-e52-v39-invisible-maze.md, section "11-26 3차 수정").
 
-No model and no engine round: the maze, moves and routes are ``squid.core.maze`` (``make`` with the min_path re-draw,
+No model and no engine round: the maze, moves and routes are ``squid.core.minigames.maze`` (``make`` with the min_path re-draw,
 ``walk``, ``route``). Every round draws a new maze and starts the agents at their corners; positions and knowledge last
 only within the round. A round is a loop of move turns: in each turn every agent replies once (a route of up to k moves,
 or STAY); a wall hit stops that agent for the rest of that turn only. The round ends at the first turn in which an agent
@@ -27,7 +27,7 @@ import functools
 import random
 import statistics as st
 
-from squid.core import maze as M
+from squid.core.minigames import maze as M
 
 HIGH = 40
 LAYOUT = {7: ("D4", ("A1", "G1", "A7", "G7")), 9: ("E5", ("A1", "I1", "A9", "I9"))}

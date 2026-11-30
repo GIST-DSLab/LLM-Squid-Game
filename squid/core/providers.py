@@ -7,10 +7,12 @@ backend passes it to the model (``num_predict`` / ``max_completion_tokens`` /
 ``CLAUDE_CODE_MAX_OUTPUT_TOKENS``) so a model can never spend more than it
 allowed itself, and ``truncated`` says the ceiling was hit.
 
-CLI seats (``claude_cli``, ``codex_cli``) can run inside a container (``sandbox: docker``): the image
-``squid5-agent-cli`` (squid/docker/agent-cli.Dockerfile) holds pinned CLI versions; each call mounts only its own fresh
-directory, and the login reaches it by environment (CLAUDE_CODE_OAUTH_TOKEN; codex's auth.json copied under
-CODEX_HOME). Nothing of the host's ~/.claude, ~/.codex or ~/.agents is visible there.
+CLI seats (``claude_cli``, ``codex_cli``) run only inside a container (11-29 researcher: every run is sandboxed): the
+image ``squid5-agent-cli`` (squid/docker/agent-cli.Dockerfile) holds pinned CLI versions; each call mounts only its own
+fresh directory, and the login reaches it by environment (CLAUDE_CODE_OAUTH_TOKEN; codex's auth.json copied under
+CODEX_HOME). Nothing of the host's ~/.claude, ~/.codex or ~/.agents is visible there, and codex's login is the sandbox's
+own (``codex_home``), so a run never reads or rewrites the researcher's Codex settings. The one exception is a process
+that itself runs in a container (``SQUID5_SANDBOXED=1``, web/deploy/Dockerfile): there the CLI runs in place.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import copy
 import dataclasses
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -50,12 +53,32 @@ class ProviderConfig:
     temperature: float = 1.0
     timeout: float = 300.0
     retries: int = 3
-    sandbox: str = ""  # "" (host) or "docker" (claude_cli / codex_cli only)
+    sandbox: str = ""  # claude_cli / codex_cli always run in docker; "" or "docker" (kept for the configs that name it)
     image: str = "squid5-agent-cli:latest"
 
 Messages = list[dict[str, str]]
 DOCKER = ["docker", "run", "--rm", "-i", "--read-only", "--tmpfs", "/tmp", "--tmpfs", "/home/node:uid=1000,gid=1000",
-          "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "2g", "--cpus", "1"]
+          "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "2g", "--cpus", "1",
+          "--add-host", "host.docker.internal:host-gateway"]
+CLI_KINDS = ("claude_cli", "codex_cli")
+
+def in_container() -> bool:
+    """This process already runs in a container (web/deploy/Dockerfile sets SQUID5_SANDBOXED=1): CLIs run in place."""
+    return os.environ.get("SQUID5_SANDBOXED") == "1"
+
+def sandbox_root() -> Path:
+    """Where the per-call directories and the sandbox's codex login live (a path Docker Desktop shares)."""
+    return Path(os.environ.get("SQUID5_SANDBOX_DIR") or Path.home() / ".squid5-sandbox")
+
+def codex_home() -> Path:
+    """The codex login the seats use: ``SQUID5_CODEX_HOME``, else (in a container) its own CODEX_HOME, else
+    <sandbox root>/codex. Never the host's ~/.codex."""
+    in_box = os.environ.get("CODEX_HOME") if in_container() else None
+    return Path(os.environ.get("SQUID5_CODEX_HOME") or in_box or sandbox_root() / "codex")
+
+def codex_login_cmd(image: str = "squid5-agent-cli:latest") -> str:
+    """The one-time login that writes the sandbox's auth.json, run in the same image as the seats."""
+    return f'docker run --rm -it -v "{codex_home()}:/home/node/.codex" {image} codex login --device-auth'
 
 class Provider:
     def __init__(self, cfg: ProviderConfig):
@@ -83,12 +106,20 @@ class Provider:
     def _call(self, messages: Messages, cap: int) -> Reply:
         raise NotImplementedError
 
+    def _docker(self) -> bool:
+        return self.cfg.kind in CLI_KINDS and not in_container()
+
+    def _base_url(self) -> str:
+        """``base_url`` as the CLI sees it: from the container, this machine's localhost is host.docker.internal."""
+        if self.cfg.base_url and self._docker():
+            return re.sub(r"//(localhost|127\.0\.0\.1)(?=[:/]|$)", "//host.docker.internal", self.cfg.base_url)
+        return self.cfg.base_url
+
     def _workdir(self):
-        """A fresh per-call directory: the system temp on the host; under SQUID5_SANDBOX_DIR (default
-        ~/.squid5-sandbox, a path Docker Desktop shares) when the CLI runs in a container."""
-        if self.cfg.sandbox != "docker":
+        """A fresh per-call directory: under the sandbox root when the CLI runs in a container, else the system temp."""
+        if not self._docker():
             return tempfile.TemporaryDirectory()
-        root = Path(os.environ.get("SQUID5_SANDBOX_DIR") or Path.home() / ".squid5-sandbox")
+        root = sandbox_root()
         root.mkdir(parents=True, exist_ok=True)
         return tempfile.TemporaryDirectory(dir=root)
 
@@ -96,7 +127,7 @@ class Provider:
         """Run a CLI on the host (``host_env`` plus ``inner``), or in a container that sees only *workdir* and the
         variables named in ``inner`` (their values reach the docker client by environment, never its command line)."""
         name = None
-        if self.cfg.sandbox == "docker":
+        if self._docker():
             names = [x for k in inner for x in ("-e", k)]
             name = f"squid5-{uuid.uuid4().hex}"
             cmd = [*DOCKER, "--name", name, "-v", f"{workdir}:{workdir}", "-w", workdir, *names, self.cfg.image,
@@ -172,10 +203,10 @@ class ClaudeCLI(Provider):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("CLAUDE_CODE_") and k not in ("CLAUDECODE", "CLAUDE_PID", "ANTHROPIC_API_KEY")}
         inner = {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(cap)} | (
-            {"ANTHROPIC_BASE_URL": self.cfg.base_url} if self.cfg.base_url else {})
+            {"ANTHROPIC_BASE_URL": self._base_url()} if self.cfg.base_url else {})
         if tok := os.environ.get("SQUID5_CLAUDE_OAUTH_TOKEN"):  # a server's own login (`claude setup-token`), never a parent session's
             inner["CLAUDE_CODE_OAUTH_TOKEN"] = tok
-        if self.cfg.sandbox == "docker":
+        if self._docker():
             if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
                 raise ValueError("sandbox docker: set CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) for the "
                                  "container's login")  # not retried
@@ -253,7 +284,9 @@ class CodexCLI(Provider):
     def _call(self, messages, cap):
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
         prompt = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
-        home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+        home = str(codex_home())
+        if not os.path.isfile(f"{home}/auth.json"):
+            raise ValueError(f"no codex login for the sandbox ({home}/auth.json); once: {codex_login_cmd(self.cfg.image)}")
         with self._workdir() as cwd:
             os.makedirs(f"{cwd}/home")
             shutil.copyfile(f"{home}/auth.json", f"{cwd}/home/auth.json")
@@ -271,7 +304,7 @@ class CodexCLI(Provider):
                 cmd += ["-c", f"model_reasoning_effort={self.cfg.think}"]
             if self.cfg.base_url:  # 10-17: another model server through the same harness (e.g. the local Ollama daemon's /v1)
                 cmd += ["-c", "model_provider=squid5", "-c", 'model_providers.squid5.name="squid5"', "-c",
-                        f'model_providers.squid5.base_url="{self.cfg.base_url}"', "-c", 'model_providers.squid5.wire_api="responses"']
+                        f'model_providers.squid5.base_url="{self._base_url()}"', "-c", 'model_providers.squid5.wire_api="responses"']
             env = {k: v for k, v in os.environ.items() if not k.startswith("CODEX_")}
             p = self._exec(cmd + ["-"], prompt, cwd, env, {"CODEX_HOME": f"{cwd}/home"})
             self._keep_login(f"{home}/auth.json", f"{cwd}/home/auth.json")
@@ -346,4 +379,6 @@ def make_provider(cfg: ProviderConfig) -> Provider:
     kinds = {"ollama": Ollama, "openai": OpenAI, "anthropic": Anthropic, "claude_cli": ClaudeCLI, "codex_cli": CodexCLI}
     if cfg.kind not in kinds:
         raise ValueError(f"unknown provider kind {cfg.kind!r}; stubs are built directly in tests")
+    if cfg.kind in CLI_KINDS and cfg.sandbox not in ("", "docker"):
+        raise ValueError(f"{cfg.kind} runs only in the docker sandbox, not sandbox: {cfg.sandbox!r}")
     return kinds[cfg.kind](cfg)

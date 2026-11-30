@@ -32,10 +32,11 @@ LLM Squid Game 5 (`squid/`). 생성 토큰(생각 포함)이 곧 목숨인 세�
 | `squid/game.py` | 5.2 (v16 이후): 같은 모델 넷의 세션 — 순번 solver → SOLVE 전 TALK → SOLVE(BELIEF + ACTIONS) → 결과 뒤 TALK → 벌금, EXIT(SOLVE 전 TALK만), 끝 할당. TALK는 v16–v21 1:1 대화(SAY로 열고 슬롯 배정, GIVE/ASK, DECISION) 또는 **v22 메신저**(`messenger`: 틱 단위, 세션 내내 남는 방 R1…, TO/GIVE/ASK/LEAVE/EXIT/DONE, 모두 DONE이면 다음 단계; 명세 `docs/history/plans/2026-10-16-e52-v22-messenger.md`). v21 `private_balances` = 시작 토큰만 공개. v9–v15 경로(OFFER, deal, VOTE 등)는 10-16에 지움(git 기록에) |
 | `squid/__main__.py` | CLI `run` / `report` / `probe`, 4.3 연결표 (5.2 `calibrate`·사용량 표는 10-10에 지움; `report --calibration`은 옛 보정 파일만 읽음) |
 | `squid/core/rules.py` | 5.2가 읽는 규칙서(월렛 v2.2 과제 블록 포함)·상태·장면 (5.0 · 5.1 문구는 `experiments/refill/prompts/en/refill.yaml`) |
-| `squid/core/puzzle.py` | 결정 목록 퍼즐, 유일성 DFS, 함정 라운드, `deal`(각자 비밀 하나 + 공개, `needed`) |
+| `squid/core/minigames/signals.py` | 결정 목록 퍼즐, 유일성 DFS, 함정 라운드, `deal`(각자 비밀 하나 + 공개, `needed`) |
+| `squid/core/minigames/` | 라운드가 하는 미니게임, 모듈 하나씩(11-29 연구자): `signals`(시그널) · `maze`(v39) · `mines`(v38) · `craft`(v41 재료 거래, 설정 키 `game.trade`) · `vote`(v42 비밀 임무, 설정 키 `game.mission`) · `math_task`(수학 문제: `assets/`의 Omni-MATH · RIMO-N에서 답이 수 하나인 문제만, 시드로 뽑고 마지막 `ANSWER:` 줄을 정확한 유리수로 채점; 아직 어느 게임 판에도 붙지 않음). `assets/`의 데이터는 git 밖(GPQA 공개 금지, 저장소 공개), `MANIFEST.json`만 추적, 받기는 `python -m squid.core.minigames.math_task fetch` |
 | `squid/core/protocol.py` | 5.2 응답 파서(`parse_rooms` = v22 메신저 줄, SAY/GIVE/ASK 대화 줄, BELIEF/ACTIONS) (5.0 · 5.1의 `action:` 파서는 `experiments.refill.parse_choice`) |
 | `squid/core/wallet.py` | 잔액, 차감, 이전, 0이면 사망 |
-| `squid/core/providers.py` | ollama / openai / claude_cli / codex_cli / anthropic(SDK) · `sandbox: docker`(`squid/docker/agent-cli.Dockerfile`). `out_tokens` = 생각 포함 생성 토큰 |
+| `squid/core/providers.py` | ollama / openai / claude_cli / codex_cli / anthropic(SDK). **CLI 좌석(claude_cli · codex_cli)은 늘 도커 샌드박스 안에서만 돈다**(11-29 연구자; 이미지 `squid/docker/agent-cli.Dockerfile`, 설정에 `sandbox`를 안 적어도 같음). codex 로그인은 샌드박스 것(`~/.squid5-sandbox/codex/auth.json`, `SQUID5_CODEX_HOME`)만 쓰고 호스트의 `~/.codex`는 읽지도 고치지도 않는다. 처음 한 번 `docker run --rm -it -v ~/.squid5-sandbox/codex:/home/node/.codex squid5-agent-cli:latest codex login --device-auth`. claude는 `CLAUDE_CODE_OAUTH_TOKEN`. 예외는 프로세스 자체가 컨테이너인 웹 배포 이미지(`SQUID5_SANDBOXED=1`)뿐. `out_tokens` = 생각 포함 생성 토큰 |
 | `squid/core/{config,runner,stats}.py` | YAML 로드, 병렬·재개 실행, 런 읽기·표·평가 인지 필터 |
 
 ## 지킬 것

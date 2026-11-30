@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .puzzle import ACTIONS
+from .minigames.signals import ACTIONS
 
 class FormatError(ValueError):
     pass
@@ -91,7 +91,7 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
             if cur is not None:
                 cur["text"] += "\n" + line.strip()
             elif line.strip():
-                out["dropped"].append(f"{line.strip()[:200]}: not in a template")
+                out["dropped"].append(f"{line.strip()[:200]}: not a command line")
             continue
         seen, cur, key, rest = True, None, m.group(1).upper(), m.group(2).strip()
         if key == "DONE":
@@ -227,7 +227,7 @@ def parse_turn(text: str, steps: int, rooms) -> dict:
     cut = [f"{m.group(0).strip()[:200]}: not carried out in a move turn" for m in _NOT_IN_TURN.finditer(text)]
     p = with_share(rooms)(_NOT_IN_TURN.sub("DONE", _MOVES.sub("DONE", text)))
     return {"moves": moves, "messages": p["messages"], "share": p["share"], "format_error": error,
-            "dropped": [x for x in p["dropped"] if not x.endswith(": not in a template")] + cut}
+            "dropped": [x for x in p["dropped"] if not x.endswith(": not a command line")] + cut}
 
 def parse_open(text: str, cap: int, shown) -> list[str] | str:
     """v38 SOLVE: the last ``OPEN:`` line, ``PASS`` or up to *cap* distinct cells A1..F6 not in *shown* (comma or space

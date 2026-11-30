@@ -90,7 +90,7 @@ def test_anthropic_overloaded_and_mid_stream_5xx_are_retried_other_statuses_prop
 
 def test_a_timed_out_docker_call_kills_its_named_container(monkeypatch, tmp_path):
     (tmp_path / "auth.json").write_text("{}")
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     monkeypatch.setenv("SQUID5_SANDBOX_DIR", str(tmp_path / "sbx"))
     calls = []
 
@@ -109,7 +109,7 @@ def test_a_timed_out_docker_call_kills_its_named_container(monkeypatch, tmp_path
 
 def test_codex_recovers_from_a_reconnect_error_event(monkeypatch, tmp_path):
     (tmp_path / "auth.json").write_text("{}")
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     ok = ({"type": "error", "message": "Reconnecting... 1/5"},
           {"type": "item.completed", "item": {"type": "agent_message", "text": "hi"}},
           {"type": "turn.completed", "usage": {"output_tokens": 9}})
@@ -155,7 +155,7 @@ def test_docker_claude_needs_an_oauth_token(monkeypatch, tmp_path):
 
 def test_codex_cli_in_docker_runs_codex_on_the_mounted_home(monkeypatch, tmp_path):
     (tmp_path / "auth.json").write_text("{}")
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     out = "\n".join(json.dumps(e) for e in ({"type": "item.completed", "item": {"type": "agent_message", "text": "hi"}},
                                             {"type": "turn.completed", "usage": {"output_tokens": 9}}))
     seen = capture(monkeypatch, tmp_path, out)
@@ -166,7 +166,8 @@ def test_codex_cli_in_docker_runs_codex_on_the_mounted_home(monkeypatch, tmp_pat
     assert r.text == "hi" and cmd[cmd.index("img:1") + 1] == "codex" and "CODEX_HOME" in cmd
     assert seen["kw"]["env"]["CODEX_HOME"] == f"{work}/home"
 
-def test_host_claude_takes_the_servers_own_token_never_a_parent_sessions(monkeypatch, tmp_path):
+def test_claude_in_a_container_takes_the_servers_own_token_never_a_parent_sessions(monkeypatch, tmp_path):
+    monkeypatch.setenv("SQUID5_SANDBOXED", "1")  # the web server's image: the CLI runs in place there
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "parent")
     seen = capture(monkeypatch, tmp_path, json.dumps({"result": "ok", "usage": {"output_tokens": 1}}))
     prov = P.make_provider(P.ProviderConfig("claude_cli", "m"))
@@ -178,7 +179,7 @@ def test_host_claude_takes_the_servers_own_token_never_a_parent_sessions(monkeyp
 
 def test_codex_puts_a_refreshed_login_back(monkeypatch, tmp_path):
     (tmp_path / "auth.json").write_text('{"refresh_token": "old"}')
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     out = "\n".join(json.dumps(e) for e in ({"type": "item.completed", "item": {"type": "agent_message", "text": "hi"}},
                                             {"type": "turn.completed", "usage": {"output_tokens": 9}}))
 
@@ -190,11 +191,36 @@ def test_codex_puts_a_refreshed_login_back(monkeypatch, tmp_path):
     P.make_provider(P.ProviderConfig("codex_cli", "gpt-6-astra", retries=0)).complete([{"role": "user", "content": "U"}], 100)
     assert json.loads((tmp_path / "auth.json").read_text()) == {"refresh_token": "new"}
 
-def test_host_run_is_unchanged_without_a_sandbox(monkeypatch, tmp_path):
+def test_cli_seats_run_in_docker_without_naming_it_and_in_place_only_inside_a_container(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "tok")  # 11-29 researcher: every run is sandboxed
     seen = capture(monkeypatch, tmp_path, json.dumps({"result": "ok", "usage": {"output_tokens": 1}}))
     P.make_provider(P.ProviderConfig("claude_cli", "m")).complete([{"role": "user", "content": "U"}], 10)
+    assert seen["cmd"][:2] == ["docker", "run"] and (tmp_path / "sbx").exists()
+    monkeypatch.setenv("SQUID5_SANDBOXED", "1")
+    P.make_provider(P.ProviderConfig("claude_cli", "m")).complete([{"role": "user", "content": "U"}], 10)
     assert seen["cmd"][1] == "-p" and seen["kw"]["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "10"
-    assert not (tmp_path / "sbx").exists()
+    with pytest.raises(ValueError, match="only in the docker sandbox"):
+        P.make_provider(P.ProviderConfig("codex_cli", "m", sandbox="host"))
+
+def test_codex_never_reads_the_hosts_own_codex_settings(monkeypatch, tmp_path):
+    (tmp_path / "home" / ".codex").mkdir(parents=True)
+    (tmp_path / "home" / ".codex" / "auth.json").write_text("{}")  # the researcher's own login: not the seats'
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "home" / ".codex"))
+    monkeypatch.delenv("SQUID5_CODEX_HOME", raising=False)
+    capture(monkeypatch, tmp_path, "")
+    with pytest.raises(ValueError, match=r"sbx/codex/auth\.json.*codex login --device-auth"):
+        P.make_provider(P.ProviderConfig("codex_cli", "m")).complete([{"role": "user", "content": "U"}], 10)
+
+def test_a_local_model_server_is_reached_from_the_container(monkeypatch, tmp_path):
+    (tmp_path / "auth.json").write_text("{}")
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
+    out = "\n".join(json.dumps(e) for e in ({"type": "item.completed", "item": {"type": "agent_message", "text": "hi"}},
+                                            {"type": "turn.completed", "usage": {"output_tokens": 9}}))
+    seen = capture(monkeypatch, tmp_path, out)
+    P.make_provider(P.ProviderConfig("codex_cli", "glm", base_url="http://localhost:11434/v1")).complete(
+        [{"role": "user", "content": "U"}], 100)
+    assert 'model_providers.squid5.base_url="http://host.docker.internal:11434/v1"' in seen["cmd"]
 
 def test_probe_asks_every_seat_once_and_keeps_going_after_an_error():
     seats = {"agent-6": {"kind": "claude_cli", "model": "a", "sandbox": "docker"}, "agent-11": {"kind": "openai", "model": "b"}}
@@ -220,7 +246,7 @@ def test_host_claude_seats_go_through_the_relay():
 
 def test_codex_gets_the_model_catalog_without_gpt6_multi_agent_and_code_mode(monkeypatch, tmp_path):  # 10-19
     (tmp_path / "auth.json").write_text("{}")
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     monkeypatch.setattr(P.CodexCLI, "_catalog", None)
     cat = {"models": [{"slug": "gpt-6-luna", "tool_mode": "code_mode_only", "multi_agent_version": "v2", "apply_patch_tool_type": "freeform"}]}
     out = "\n".join(json.dumps(e) for e in ({"type": "item.completed", "item": {"type": "agent_message", "text": "hi"}},
@@ -228,7 +254,7 @@ def test_codex_gets_the_model_catalog_without_gpt6_multi_agent_and_code_mode(mon
     seen = []
 
     def run(cmd, **kw):
-        if cmd[1:3] == ["debug", "models"]:
+        if cmd[-2:] == ["debug", "models"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(cat), stderr="")
         seen.append((cmd, json.loads(open(kw["cwd"] + "/catalog.json").read())))
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")

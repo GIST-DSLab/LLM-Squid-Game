@@ -85,10 +85,10 @@ def render(config: str, lang: str = "en") -> str:
             cells = [f"{'ABCDEF'[i]}{n}" for n, line in rows for i, x in enumerate(line.split()) if x == "?"]
             return Reply(f"OPEN: {', '.join(cells[:2])}", 6000)
         if re.match(ROUND + r": SOLVE\.", u) and s.trade:  # v41: the most items its cards build
-            from squid.core import trade
+            from squid.core.minigames import craft
             cards = re.search(r"(?:Your cards|내 카드): ([^(\n]*?) \(", u).group(1)
             c = {k: int(n) for k, n in re.findall(r"([a-z]+) (\d+)", cards)}
-            return Reply(f"BUILD: {', '.join(trade.most(c, s.trade['recipes'])) or 'PASS'}", 6000)
+            return Reply(f"BUILD: {', '.join(craft.most(c, s.trade['recipes'])) or 'PASS'}", 6000)
         if re.match(ROUND + r": SOLVE\.", u) and s.mission:  # v42: all vote agent-17 and agent-23; agent-23 plays FAIL
             return Reply(f"TEAM: agent-17, agent-23\nCARD: {'FAIL' if a == 'agent-23' else 'SUCCESS'}", 6000)
         if re.match(ROUND + r": SOLVE\.", u) and s.maze:  # v39: in move turn 1 agent-23 writes to R1 and shares its map

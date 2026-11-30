@@ -128,7 +128,8 @@ def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, c
 
 def solve_format(k: int) -> str:
     return (f"ANSWER FORMAT: one line.\nOPEN: <cell>, <cell>, ... — up to {k} cells you have not been shown, for example "
-            "OPEN: C4, D2. The cells of all agents open at the same time.\nOPEN: PASS — open nothing; its tokens stay deducted.")
+            f"OPEN: C4, D2. A line that names a cell you have been shown, a cell outside A1 to F6 or more than {k} cells opens "
+            "nothing. The cells of all agents open at the same time.\nOPEN: PASS — open nothing; its tokens stay deducted.")
 
 def results_text(res: dict, a: str, bal: dict, stopped: dict) -> str:
     """This round's results from *a*'s side: the safe cells counted, the whole board, then each agent taking part: what

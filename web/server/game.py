@@ -22,7 +22,7 @@ import yaml
 from squid.core import rules
 
 VERSION = "v33"  # the paper's default setup (11-07 researcher: the arena plays v33, not v35)
-VERSIONS = ("v33", "v36", "v37", "v38", "v39", "v41", "v42")  # a room's version: v36 = the joint SOLVE (11-22 researcher); v37 = its
+VERSIONS = ("v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43")  # a room's version (v43 = the mix, below): v36 = the joint SOLVE (11-22 researcher); v37 = its
 # quota 3 (11-24); v38 = the joint minefield (11-24; the v36 flow + game.task: mines); v39 = the maze (11-24); v41 = the trade (11-25); v42 = the mission
 AGENTS = list(rules.TEAM_AGENTS)  # the experiment's four seats
 CONFIGS = Path(__file__).resolve().parents[2] / "squid" / "configs"  # the engine's settled configs
@@ -38,7 +38,7 @@ PER_AGENT = int(GAME["public_per_agent"])  # examples per agent taking part (5)
 CONFIGS_BY_VERSION = {"v33": CONFIG, "v36": CONFIGS / "e52v36_public_sol4.yaml", "v37": CONFIGS / "e52v37_public_sol4.yaml",
                       "v38": CONFIGS / "e52v38_public_sol4.yaml", "v39": CONFIGS / "e52v39_public_sol4.yaml",
                       "v41": CONFIGS / "e52v41_public_sol4.yaml", "v42": CONFIGS / "e52v42_public_sol4.yaml"}
-GAMES: dict[str, dict] = {"v33": GAME, **{v: yaml.safe_load(CONFIGS_BY_VERSION[v].read_text())["game"] for v in VERSIONS[1:]}}
+GAMES: dict[str, dict] = {"v33": GAME, **{v: yaml.safe_load(CONFIGS_BY_VERSION[v].read_text())["game"] for v in VERSIONS[1:-1]}}
 
 # v40 (11-24 researcher): the arena picks a GAME, not a version; more games will be added. Each game plays its own config
 # byte for byte (the version names stay as aliases: a room's ``version`` v33 ... v39 is the game below). Lobby order.
@@ -66,6 +66,17 @@ GAME_LIST: dict[str, dict] = {
                 "rule_ko": "투표로 팀 2명을 보내고, 팀에 FAIL 카드가 하나도 없으면 벌금 없음 (누가 냈는지는 안 보임)",
                 "rule_en": "Vote a team of two; no FAIL card on the team spares the charge (who played one stays hidden)"},
 }
+# v43 (11-27 researcher): the mix. Each round plays one of MIX, drawn at random by the engine (game.mix, squid/game.py
+# Game._deal): the v33 game with, for that round, the game keys of the drawn game's config laid over it. It has no config
+# file of its own: its settings are v33's and the list below.
+MIX = ("signal", "mines", "maze", "trade", "mission")  # one of each kind of game (the signal game as the paper plays it)
+MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission")
+GAMES["v43"] = {**GAME, "mix": [{"name": k, **{f: GAMES[GAME_LIST[k]["version"]][f] for f in MIX_KEYS if f in GAMES[GAME_LIST[k]["version"]]}}
+                                for k in MIX]}
+CONFIGS_BY_VERSION["v43"] = CONFIG
+GAME_LIST["mix"] = {"version": "v43", "ko": "믹스 · 라운드마다 다른 게임", "en": "Mix · a different game each round",
+                    "rule_ko": "라운드마다 다섯 게임 가운데 하나가 무작위로 나옴. 벌금 · 토큰 · 끝 할당은 같음",
+                    "rule_en": "Each round plays one of the five games, drawn at random; charge, tokens and end allocation as usual"}
 for _g in GAME_LIST.values():
     _g["config"] = str(CONFIGS_BY_VERSION[_g["version"]].relative_to(CONFIGS.parents[1]))
 GAME_DEFAULT = "signal"  # the paper's setup (VERSION)

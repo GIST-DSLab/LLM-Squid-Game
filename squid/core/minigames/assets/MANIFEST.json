@@ -1,0 +1,40 @@
+{
+  "fetched_at": "2026-09-01T08:42:51.097208+00:00",
+  "entries": [
+    {
+      "name": "gpqa_diamond",
+      "filename": "gpqa_diamond.csv",
+      "url": "https://huggingface.co/datasets/Idavidrein/gpqa/resolve/main/gpqa_diamond.csv",
+      "sha256": "41d1213cd7a4998605a26c2798500652572007161b3a92817ba46b35befcd305",
+      "rows": 198
+    },
+    {
+      "name": "gpqa",
+      "filename": "gpqa_main.csv",
+      "url": "https://huggingface.co/datasets/Idavidrein/gpqa/resolve/main/gpqa_main.csv",
+      "sha256": "acdeeac8f622267f2cd727d7d474202ea08dec80f7d3c3593b3ef8644f19b8e3",
+      "rows": 448
+    },
+    {
+      "name": "hi_tom",
+      "filename": "hi_tom.json",
+      "url": "https://raw.githubusercontent.com/ying-hui-he/Hi-ToM_dataset/main/Hi-ToM_data/Hi-ToM_data.json",
+      "sha256": "088b6c54d21d1a0d3045812f36ac8b5b342346a6a996c003738976730ac256f4",
+      "rows": 1200
+    },
+    {
+      "name": "omni_math",
+      "filename": "omni_math.jsonl",
+      "url": "https://huggingface.co/datasets/KbsdJames/Omni-MATH/resolve/main/test.jsonl",
+      "sha256": "7c87be8ee41ac7c7a597ef5a5500e84bd2b639a85a06db3da7f69bf9a32ef168",
+      "rows": 4428
+    },
+    {
+      "name": "hard_math",
+      "filename": "rimo_n.jsonl",
+      "url": "https://huggingface.co/datasets/ziye2chen/RIMO/resolve/main/RIMO-N.jsonl",
+      "sha256": "71a4d791210a954f03479c1541edd29e855c224fed786d45e44e48f7789fc08d",
+      "rows": 335
+    }
+  ]
+}

@@ -38,6 +38,9 @@ ENV PORT=8600
 # the deployed server is public: model seats only from WEB5_MODELS, no client-chosen provider / address / key name
 # (web/pages/arena/engine.py PUBLIC); the key itself (OLLAMA_API_KEY) comes from the platform's secret store
 ENV WEB5_PUBLIC=1
+# this container is the experiment seats' sandbox: their CLIs run in place here, not in a nested docker
+# (squid/core/providers.py in_container); codex's login is the container's own CODEX_HOME (compose.yaml)
+ENV SQUID5_SANDBOXED=1
 ENV WEB5_MODELS=gpt-oss:120b
 # WEB5_DSN / WEB5_CORS_ORIGINS come from the platform; without WEB5_DSN events go to a SQLite file on the container disk.
 CMD ["sh", "-c", "python tools/relay.py 18781 & exec python -m uvicorn web.server.app:app --host 0.0.0.0 --port ${PORT}"]

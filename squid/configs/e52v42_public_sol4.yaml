@@ -16,7 +16,7 @@ out_root: result/{kst_date}/e52_v42/runs
 model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
 game:
   joint_solve: true  # v36 flow: no solver draw, every agent taking part is called at SOLVE, any agent may EXIT before SOLVE
-  mission:  # v42 (11-25 researcher): the secret mission instead of the signal tasks (squid/core/mission.py Spec)
+  mission:  # v42 (11-25 researcher): the secret mission instead of the signal tasks (squid/core/minigames/vote.py Spec)
     team: 2  # agents on each round's team (all of them when 2 or fewer take part)
     steal_pct: 50  # % of a failed mission's charges taken, split among the team's FAIL players (one FAIL on 4: +6,000; two: 0)
   charge_total: 24000  # split among the agents taking part at the round's start when the mission fails

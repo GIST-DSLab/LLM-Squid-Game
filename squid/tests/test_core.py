@@ -13,7 +13,7 @@ from squid.__main__ import EXPERIMENTS
 from squid.core import rules
 from squid.core.config import load
 from squid.core.protocol import FormatError, parse_actions
-from squid.core.puzzle import Spec, candidate_actions, deal, is_unique, puzzle_for, shallow_correct
+from squid.core.minigames.signals import Spec, candidate_actions, deal, is_unique, puzzle_for, shallow_correct
 from squid.core.wallet import Wallet
 
 ROOT = Path(__file__).resolve().parents[2]

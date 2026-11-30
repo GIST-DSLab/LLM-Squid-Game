@@ -26,7 +26,7 @@ from squid import game as e52
 from squid.__main__ import EXPERIMENTS
 from squid.core.config import load
 from squid.core.providers import ProviderConfig, Reply, Stub
-from squid.core.puzzle import ACTIONS
+from squid.core.minigames.signals import ACTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 for _name in ("public_round", "public_truth", "public_info", "task_stats"):  # pure in their arguments: cache across policies

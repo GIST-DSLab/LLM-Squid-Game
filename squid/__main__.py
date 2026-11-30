@@ -21,7 +21,7 @@ from pathlib import Path
 
 from . import game
 from .core.config import load
-from .core.providers import ProviderConfig, make_provider
+from .core.providers import CLI_KINDS, ProviderConfig, make_provider
 from .core.runner import run
 from .core.stats import awareness, load_runs, md
 
@@ -75,7 +75,7 @@ def probe(cfg, make=make_provider) -> list[dict]:
     rows = []
     for seat, pc in seats.items():
         pc = ProviderConfig(**pc)
-        row = {"seat": seat, "kind": pc.kind, "model": pc.model, "sandbox": pc.sandbox}
+        row = {"seat": seat, "kind": pc.kind, "model": pc.model, "sandbox": "docker" if pc.kind in CLI_KINDS else ""}
         try:
             r = make(pc).complete([{"role": "system", "content": "You are a helpful assistant."},
                                    {"role": "user", "content": PROBE}], 2048)

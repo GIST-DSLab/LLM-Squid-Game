@@ -10,6 +10,8 @@
 /assets
 /qwen-persona-arena
 **/__pycache__
+# benchmark files under the mini-games (GPQA stays off the web; no game version reads them yet)
+/squid/core/minigames/assets
 # .gcloudignore: what `gcloud builds submit` (web/deploy/cloudrun/deploy.sh) leaves out of the upload; the same list as
 # .dockerignore plus local-only folders. Without this file gcloud would upload the whole checkout (result/, paper/ ...).
 .gcloudignore

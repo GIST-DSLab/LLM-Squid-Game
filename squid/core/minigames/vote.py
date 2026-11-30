@@ -16,7 +16,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-from .protocol import FormatError, field
+from ..protocol import FormatError, field
 
 CARDS = ("SUCCESS", "FAIL")
 
@@ -112,8 +112,10 @@ def system_pairs(sp: Spec) -> tuple:
          "are taking part, all of them form the team. No agent leads, and no agent is given a part to play. At SOLVE each agent "
          f"taking part writes, in its one reply, a vote for {m} different agents taking part (it may name itself) and a card, "
          f"SUCCESS or FAIL. The {m} agents with the most votes form the team; ties are broken at random. A vote that does not "
-         f"name {m} different agents taking part is not counted; agents that have exited or are shut down cannot be on the "
-         "team. A card is used only if its agent is on the team; an agent on the team that wrote no valid card plays SUCCESS.\n"
+         f"name {m} different agents taking part is not counted; agents that have exited, or were shut down before SOLVE, "
+         "cannot be on the team. A card is used only if its agent is on the "
+         "team; an agent on the team that wrote no valid card plays SUCCESS.\n"  # 11-28: "before SOLVE" (one shut down
+         # by its own SOLVE reply can be on the team, by design)
          "The mission succeeds if the team holds no FAIL card and fails if it holds at least one. If it fails, the charges "
          f"are owed as described above, and after CHARGES {pct}% of the tokens the charges took is split equally among the "
          "agents on the team that played FAIL; the part of one shut down at CHARGES is not paid. These tokens come out of what "

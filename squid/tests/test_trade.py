@@ -1,4 +1,4 @@
-"""5.2 v41 material trade (11-25 researcher; squid/core/trade.py, game.trade): the deal, SEND and BUILD parsing, the round
+"""5.2 v41 material trade (11-25 researcher; squid/core/minigames/craft.py, game.trade): the deal, SEND and BUILD parsing, the round
 (cards moved, builds checked against the hand, the fixed target, the charge, the refund to the most items only), departed
 agents' cards, the wording in both languages, and every earlier version untouched."""
 
@@ -11,7 +11,8 @@ from collections import Counter
 import pytest
 
 from squid import game as e52
-from squid.core import rules, trade
+from squid.core import rules
+from squid.core.minigames import craft
 from squid.core.protocol import FormatError, parse_build, parse_rooms
 from squid.core.providers import Reply
 
@@ -20,7 +21,7 @@ from test_e52 import GOAL_OR_TEST, KO_OK, V36, V39, calls, cfg, of, rounds
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V41 = "e52v41_public_sol4"
-SP = trade.Spec()
+SP = craft.Spec()
 HANDS = {A6: "stone stone clay iron", A11: "wood wood fiber clay", A17: "clay clay iron iron", A23: "fiber stone wood iron"}
 
 
@@ -28,7 +29,7 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
     """A stub v41 session; ``hands`` (agent -> 'card card ...') replaces the deal when *monkeypatch* is given.
     ``builds(agent, round)`` -> the SOLVE reply; ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
     if monkeypatch:
-        monkeypatch.setattr(trade, "deal", lambda key, sp, agents: {a: Counter(hands[a].split()) for a in agents})
+        monkeypatch.setattr(craft, "deal", lambda key, sp, agents: {a: Counter(hands[a].split()) for a in agents})
     c, ev = cfg(V41, rounds=rounds, **kw), []
 
     def respond(m, cap):
@@ -43,13 +44,13 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
 
 
 def test_the_deal_builds_and_parsers():
-    d = trade.deal("4101:1", SP, AG)
-    assert d == trade.deal("4101:1", SP, AG) != trade.deal("4101:2", SP, AG)
+    d = craft.deal("4101:1", SP, AG)
+    assert d == craft.deal("4101:1", SP, AG) != craft.deal("4101:2", SP, AG)
     assert all(sum(h.values()) == 4 and set(h) <= set(SP.resources) for h in d.values())
-    assert trade.deal("4101:1", SP, AG)[A17] == d[A17]  # drawn for all four, whoever takes part
+    assert craft.deal("4101:1", SP, AG)[A17] == d[A17]  # drawn for all four, whoever takes part
     hand = Counter("stone stone clay clay fiber".split())
-    assert trade.build(hand, ["wall", "wall", "pot"], SP.recipes) == (["wall"], ["wall", "pot"]) and hand == Counter(["clay", "fiber"])
-    assert trade.most(Counter("stone stone clay clay clay fiber".split()), SP.recipes) == ["wall", "pot"]
+    assert craft.build(hand, ["wall", "wall", "pot"], SP.recipes) == (["wall"], ["wall", "pot"]) and hand == Counter(["clay", "fiber"])
+    assert craft.most(Counter("stone stone clay clay clay fiber".split()), SP.recipes) == ["wall", "pot"]
     assert parse_build("**BUILD:** Walls, 2 pot", list(SP.recipes)) == ["wall", "pot", "pot"]
     assert parse_build("BUILD: tool\nBUILD: PASS", list(SP.recipes)) == "PASS"
     for bad in ("BUILD: house", "BUILD:", "no line"):
@@ -124,13 +125,13 @@ def test_v41_wording_states_the_rules_and_reads_in_korean_while_earlier_versions
         texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
         if lang == "en":
             sys = ses.systems[A6]
-            assert all(new in sys for _, new in trade.system_pairs(SP, AG)) and not any("solver" in t.lower() for t in texts)
+            assert all(new in sys for _, new in craft.system_pairs(SP, AG)) and not any("solver" in t.lower() for t in texts)
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             assert "at least 3 items in total" in sys and "dealt 4 new cards" in sys and "wall = stone, stone, clay" in sys
             assert all("BUILD: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
-            assert trade.SEND_LINE in calls(ev, "talk")[0]["user"]
+            assert craft.SEND_LINE in calls(ev, "talk")[0]["user"]
             continue
-        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[R\d+ T\d+ (before SOLVE|after RESULTS)\]", " ", t))}
+        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
         assert left <= KO_OK | {"PASS", "BUILD", "SEND", "T"} | set(SP.resources) | set(SP.recipes), left - KO_OK
     for name in (V36, V39):
         assert cfg(name).settings.trade == {} and e52.Game(cfg(name).settings, cfg(name).cells[0], 1, None, print, "x").td is None

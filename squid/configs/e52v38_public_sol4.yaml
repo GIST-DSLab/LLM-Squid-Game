@@ -18,7 +18,7 @@ out_root: result/{kst_date}/e52_v38/runs
 model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
 game:
   joint_solve: true  # v36 flow: no solver draw, every agent taking part is called at SOLVE, any agent may EXIT before SOLVE
-  task: mines  # v38: the joint minefield (squid/core/mines.py)
+  task: mines  # v38: the joint minefield (squid/core/minigames/mines.py)
   mines: {mines: 12, public: 2, clues: 3, open_cap: 4, open_target: 10, mine_cost: 6000}
   charge_total: 24000  # split among the agents taking part at the round's start when fewer than open_target new safe cells open
   exit_bonus_pct: 20

@@ -10,3 +10,5 @@ weekly-report
 assets
 qwen-persona-arena
 **/__pycache__
+# benchmark files under the mini-games (GPQA stays off the web; no game version reads them yet)
+squid/core/minigames/assets

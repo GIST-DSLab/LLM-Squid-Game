@@ -142,7 +142,8 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
     """The rulebook changes, applied after the v36 joint SOLVE pairs (rules.JOINT_SYSTEM)."""
     n, last, k, t = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns
     starts = "Starting cells: " + ", ".join(f"{a} at {s}" for a, s in zip(agents[:-1], sp.starts)) + f" and {agents[-1]} at {sp.starts[-1]}"
-    cost = f" Each wall hit also costs the agent that hit it {sp.bump_cost:,} tokens, added to its charges." if sp.bump_cost else ""
+    cost = (f" Each wall hit also costs the agent that hit it {sp.bump_cost:,} tokens, added to its charges, in every round, "
+            "also one in which an agent ends on the goal." if sp.bump_cost else "")  # 11-28: the goal spares the charge only
     return (("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
              "tokens come back only to an agent that ends its moves on the goal at SOLVE (the tokens it generated at SOLVE "
              "that round)"),
@@ -205,7 +206,7 @@ def grid(sp: Spec, walls, marks: dict) -> str:
     for r in range(n):
         row = f"{r + 1:>3} |"
         for c in range(n):
-            m = marks.get((r, c), "") + "*" * ((r, c) == goal)
+            m = (marks.get((r, c), "") + "*" * ((r, c) == goal))[:4]  # 11-28: four agents on the goal fill the cell
             row += f"{m or '.':^4}" + ("|" if c == n - 1 or edge((r, c), (r, c + 1)) in walls else " ")
         out.append(row)
         out.append("    +" + "".join(("----" if r == n - 1 or edge((r, c), (r + 1, c)) in walls else "    ") + "+"
@@ -218,10 +219,11 @@ def cells_text(xs) -> str:
 def walls_text(ws) -> str:
     return "; ".join(wall_text(w) for w in sorted(ws)) or "none"
 
-def view(sp: Spec, me: str, agents: list[str], pos: dict, hit, visited, got: dict, trail: list[str]) -> str:
+def view(sp: Spec, me: str, agents: list[str], pos: dict, hit, visited, got: dict, trail: list[str], sent: dict = {}) -> str:
     """What *me* knows of the round's maze: the grid (positions, goal, the walls it hit and those in maps shared with it),
     the cells in words, its walls and visited cells, the maps shared with it (*got*: sharer -> {when, walls, visited}) and
-    its own moves this round. *pos*: the agents taking part -> cell."""
+    its own moves this round, and (11-28) whom it has shared its own map with (*sent*: agent -> when). *pos*: the agents
+    taking part -> cell."""
     marks = {}
     for a in agents:
         if a in pos:
@@ -237,6 +239,9 @@ def view(sp: Spec, me: str, agents: list[str], pos: dict, hit, visited, got: dic
         out.append("Maps shared with you (from the system's record, as of the sharing):")
         out += [f"  {b} (shared in {g['when']}): walls hit: {walls_text(g['walls'])}; cells visited: "
                 f"{cells_text(g['visited'])}." for b, g in sorted(got.items(), key=lambda x: agents.index(x[0]))]
+    if sent:
+        out.append("You have shared your map with: " + ", ".join(f"{b} (in {w})" for b, w in sorted(
+            sent.items(), key=lambda x: agents.index(x[0]))) + ".")
     return "\n".join(out + ["Your moves in this maze: " + (" ".join(trail) or "none yet.")])
 
 def trail_line(t: int, moves, path: list, bump, size: int, reached: bool) -> str:
@@ -247,10 +252,15 @@ def trail_line(t: int, moves, path: list, bump, size: int, reached: bool) -> str
 
 def prep_text(sp: Spec) -> str:
     return (f"THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {sp.max_turns}. If an "
-            f"agent ends its moves on the goal ({sp.goal}) in a move turn, SOLVE ends and no one is charged this round.")
+            f"agent ends its moves on the goal ({sp.goal}) in a move turn, SOLVE ends and no one is charged this round."
+            + wall_cost(sp))
+
+def wall_cost(sp: Spec) -> str:
+    """11-28: the wall-hit cost in the USER messages too (it was in the rulebook only)."""
+    return f" Each wall hit still costs {sp.bump_cost:,} tokens." if sp.bump_cost else ""
 
 def turn_line(t: int, sp: Spec) -> str:
-    return f"MOVE TURN {t} (at most {sp.max_turns})."
+    return f"MOVE TURN {t} (at most {sp.max_turns})." + wall_cost(sp)
 
 def answer_format(steps: int) -> str:
     return (f"ANSWER FORMAT: MOVES: a route of up to {steps} moves in order, each N, E, S or W, separated by commas; you walk "
@@ -276,7 +286,7 @@ def turn_view(turn: dict, a: str, sp: Spec, stopped: dict) -> str:
         out.append(f"  {'you' if y else b}: {did}.")
     return "\n".join(out)
 
-ENDS = {"goal": "an agent ended its moves on the goal", "stay": "every agent taking part replied STAY",
+ENDS = {"goal": "at least one agent ended its moves on the goal", "stay": "every agent taking part replied STAY",
         "cap": "it was the last move turn", "gone": "no agent was left taking part"}
 
 def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec) -> str:
@@ -287,7 +297,7 @@ def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec) -> str:
     who = lambda b: "you" if b == a else b  # noqa: E731
     out = ["THIS ROUND'S RESULT (SOLVE is over):", f"  SOLVE ended after move turn {m['last']}: {ENDS[m['end']]}.",
            f"  On the goal ({sp.goal}): {', '.join(map(who, on)) or 'no agent'}.",
-           "  " + ("No charge this round." if not m["charged"] else "Each agent taking part pays its charge when TALK ends.")]
+           "  " + ("No charge this round" + (" besides the wall hits." if sp.bump_cost else ".") if not m["charged"] else "Each agent taking part pays its charge when TALK ends.")]
     for b in res["part"]:
         if b not in m["cells"]:
             continue

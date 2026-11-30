@@ -103,8 +103,8 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
         ("each agent's result (correct, incorrect or PASS) and the charges to come.",
          "every card dealt that round, every card handed over, the cards each agent held at SOLVE, the items each agent built "
          "and the charges to come."),
-        ("an agent that exits does not receive that round's task.", "an agent that exits builds nothing that round, and its "
-         "cards leave with it."),
+        ("an agent that exits does not receive that round's task.", "an agent that exits builds nothing that round, and the "
+         "cards it still holds leave with it."),
         ("Each round's tasks are new. TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE. "
          "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not shown "
          "the other agents' tasks.",
@@ -117,7 +117,8 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
          "in their private chat. A SEND runs when that tick's replies are in; if the sender no longer holds those cards then, "
          "nothing moves and only the sender is told. Cards cannot be handed over in TALK AFTER RESULTS, and no command takes "
          "cards from another agent. GIVE moves only tokens and SEND moves only cards. The system does not check what agents "
-         "write in chats about their cards. The cards of an agent that exits or reaches zero are gone.\n"
+         "write in chats about their cards. The cards an agent still holds when it exits or reaches zero are gone; cards it "
+         "handed over before, also in the reply with its EXIT, stay with the agent that received them.\n"  # 11-28
          "At SOLVE each agent writes the items it builds, in order; an item whose cards it no longer holds is not built."))
 
 SEND_LINE = (f"SEND <agent> <n> <card>: <your message> — hand that agent n of your cards of one kind; it runs when this "
@@ -127,7 +128,8 @@ def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str]
     """*me*'s cards, the others' counts, the recipes and the agents whose cards are gone."""
     mine = hands.get(me, Counter())
     others = [f"{b} {sum(hands[b].values())}" for b in agents if b != me and b in hands]
-    out = [head, f"Your cards: {cards_text(mine, sp)} ({sum(mine.values())} cards).",
+    n = sum(mine.values())
+    out = [head, f"Your cards: {cards_text(mine, sp)} ({n} card{'s' * (n != 1)}).",
            "Cards held by the other agents taking part (counts only): " + (", ".join(others) or "none") + ".",
            f"Recipes (each card is used once): {recipes_text(sp)}."]
     return "\n".join(out + ([f"No longer taking part, their cards gone: {', '.join(gone)}."] if gone else []))
