@@ -89,3 +89,17 @@ def test_v38_board_is_hidden_from_public_events_while_running(client):
 
     ev = [{"event": "round_start", "round": 1, "board": {"mines": ["A1"]}, "taking_part": list(TEAM_AGENTS)}]
     assert "board" not in public_events(ev)[0]
+
+
+def test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_characters():  # 12-01 researcher
+    from types import SimpleNamespace as NS
+
+    from web.pages.arena.engine import HumanSeat, timed
+
+    seat = NS(room=NS(settings=NS(rate=10.0, char_rate=2.0)))
+    at = lambda kind, phase: NS(kind=kind, phase=phase, opened_at=100.0, typed=30)  # noqa: E731
+    assert [timed(at(k, ph)) for k, ph in (("solve", None), ("talk", "move"), ("talk", "prep"), ("talk", "rescue"))] == [
+        True, True, False, False]
+    assert HumanSeat.cost(seat, at("talk", "move"), 112.0) == (120, 12.0)  # 12 s x 10, the 30 characters not counted
+    assert HumanSeat.cost(seat, at("talk", "prep"), 112.0) == (60, 12.0)  # 30 characters x 2, the seconds not counted
+    assert HumanSeat.cost(seat, at("solve", None), 112.0) == (120, 12.0)

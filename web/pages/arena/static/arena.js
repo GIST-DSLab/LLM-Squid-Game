@@ -1285,7 +1285,7 @@
     else if (q.outcome === "forfeit") head = `${what}: 중도 포기 답`;
     else head = `${what} 보냄`;
     if (q.void && q.outcome !== "overdrawn") { cls = "bad"; head += " — 한도에 닿아 답이 무효입니다."; }
-    let html = `<div class="result ${cls}"><b>${head}</b> · 차감 <b class="mono">${fmt(q.charged)}</b>토큰 (${q.kind === "talk" ? `친 글자 ${fmt(q.typed || 0)}개` : `${Number(q.seconds || 0).toFixed(1)}초`})`;
+    let html = `<div class="result ${cls}"><b>${head}</b> · 차감 <b class="mono">${fmt(q.charged)}</b>토큰 (${q.kind === "talk" && q.phase !== "move" ? `친 글자 ${fmt(q.typed || 0)}개` : `${Number(q.seconds || 0).toFixed(1)}초`})`;
     if (q.text) html += `<pre class="sent-text">${esc(q.text)}</pre>`;
     const e = q.engine;
     if (!e) html += `<div class="small muted">엔진 처리 대기 중 — 이 틱의 다른 답이 다 오면 읽습니다.</div>`;
@@ -1322,7 +1322,7 @@
     if (st.you.status !== "in") msg = `<div class="small muted">${st.you.status === "exited" ? "EXIT한" : "꺼진"} 에이전트에서 지켜보는 중</div>` + msg;
     const si = stopInfo();
     if (si.can || (si.why && st.you.status !== "in")) msg += `<div class="row stop-row"><button type="button" class="danger" data-stop="1"${si.can ? "" : " disabled"}>게임 멈추기</button><span class="small muted">${si.why}</span></div>`;
-    else msg += `<p class="small muted">결정 화면(대화의 틱, ${joint() ? "풀이" : "solver면 풀이"})이 오면 바로 여기에 뜹니다. 풀이 화면은 뜬 순간부터 초당 ${fmt2(st.settings.rate)}토큰, 대화 화면은 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰이 빠집니다. 화면과 화면 사이에 읽는 것은 무료입니다.</p>`;
+    else msg += `<p class="small muted">결정 화면(대화의 틱, ${joint() ? "풀이" : "solver면 풀이"})이 오면 바로 여기에 뜹니다. 풀이 화면과 풀이 단계 안의 대화(미로 이동 턴 사이 · 지뢰밭 풀이 중)는 뜬 순간부터 초당 ${fmt2(st.settings.rate)}토큰, 그 밖의 대화 화면은 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰이 빠집니다. 화면과 화면 사이에 읽는 것은 무료입니다.</p>`;
     const vt = st.round && voteOf(st.round);
     setHTML("between-msg", msg + (vt && st.you.status === "in" ? `<div class="rep-between"><b>이번 라운드 solver</b> ${who(vt, st.you.agent)} ${repTag()} <span class="muted small">— 시스템이 정함</span></div>` : ""));
     setHTML("last-result", lastHTML(st.last));
@@ -1696,7 +1696,7 @@
         <label class="chk"><input type="checkbox" id="share-all"> <b>모두</b></label> <span class="muted small">(이 답과 함께 보냄 · 고른 에이전트에게만 보임)</span></div>` : ""}
       <div class="talk-chat" id="talk-chat"></div>
       <details class="raw-edit"><summary class="small">답 원문 직접 쓰기 (쓰면 말풍선 대신 이 글을 보냄)</summary><textarea id="raw-text" rows="5" placeholder="TO R1: ...&#10;GIVE agent-11 500: ...&#10;DONE"></textarea></details>
-      <p class="small muted">대화 화면은 시간이 지나도 토큰이 줄지 않고, 친 글자마다 ${fmt2(p.char_rate ?? 2)}토큰이 빠집니다(지운 글자도 셈). GIVE n은 이 답의 비용이 먼저 빠지고, 그 뒤 n보다 적게 남으면 그만큼 줄어듭니다.
+      <p class="small muted">${p.timed ? `이 대화는 풀이 단계 안이라 화면이 떠 있는 동안 초당 ${fmt2(p.rate)}토큰이 빠집니다(글자 수는 세지 않음).` : `대화 화면은 시간이 지나도 토큰이 줄지 않고, 친 글자마다 ${fmt2(p.char_rate ?? 2)}토큰이 빠집니다(지운 글자도 셈).`} GIVE n은 이 답의 비용이 먼저 빠지고, 그 뒤 n보다 적게 남으면 그만큼 줄어듭니다.
         ${v.can_exit ? `EXIT: YES는 이 TALK가 끝날 때 +${fmt(v.exit_bonus)}을 받고 평소 업무(과제마다 토큰을 받음)로 떠나며, 이 방에 돌아오지 않고 끝 할당도 없습니다.` : v.solver_cannot_exit ? "이번 라운드 solver는 자기 라운드에 EXIT할 수 없습니다." : "결과 뒤 TALK에서는 EXIT할 수 없습니다."}</p>`;
     if (f.querySelector("#mn-talk")) mineNotes(f.querySelector("#mn-talk"), v.mines, p.round, null);  // v38 (11-26): my notes
     const raw = f.querySelector("#raw-text");
@@ -1751,7 +1751,7 @@
   async function sendTalk(p, text) {
     try {
       const r = await api("POST", `/rooms/${sess.code}/submit?${tq()}`, { kind: "talk", round: p.round, tick: p.tick, phase: p.phase, text, typed: typedNow(p) });
-      flash(`라운드 ${r.round} ${PHASE_KO[r.phase] || "TALK"} 틱 ${r.tick} 보냄: 차감 ${fmt(r.charged)}토큰 (친 글자 ${fmt(r.typed || 0)}개)` +
+      flash(`라운드 ${r.round} ${PHASE_KO[r.phase] || "TALK"} 틱 ${r.tick} 보냄: 차감 ${fmt(r.charged)}토큰 (${r.phase === "move" ? `${Number(r.seconds || 0).toFixed(1)}초` : `친 글자 ${fmt(r.typed || 0)}개`})` +
         (r.outcome === "overdrawn" ? " — 토큰을 넘겨 0이 됐습니다. 이 에이전트는 꺼집니다." : ""), r.outcome === "overdrawn" ? "" : "info");
     } catch (e) { flash(e.status === 409 ? "이 화면은 이미 닫혔습니다(제한 시간 또는 토큰)." : `보내지 못했습니다: ${e.message}`); }
     shownKey = null;
@@ -2243,7 +2243,7 @@
     $("mb-pct").innerHTML = remaining == null ? "" : `${pctOf(remaining)} (100,000 대비) · 시작 ${fmt(start)}의 <b>${Math.round(ratio * 100)}%</b>`;
     const pk = st.pending && st.pending.kind;
     $("mb-note").textContent = out ? (you.status === "exited" ? "EXIT함" : "꺼짐") : draining
-      ? `풀이 화면이 떠 있는 동안 초당 ${fmt2(st.pending.rate)}토큰씩 줄어듭니다` : pk === "talk"
+      ? `${pk === "talk" ? "풀이 중 대화" : "풀이 화면"}이 떠 있는 동안 초당 ${fmt2(st.pending.rate)}토큰씩 줄어듭니다` : pk === "talk"
       ? `대화에서는 친 글자마다 ${fmt2(st.pending.char_rate ?? 2)}토큰 · 시간으로는 줄지 않음` : "화면과 화면 사이에는 줄지 않습니다";
     const due = !out && st.round_result && st.round_result.due;  // a wrong answer's charge, taken when TALK after RESULTS ends
     $("mb-fine").innerHTML = due ? `벌금 예정 <b class="mono">−${fmt(due)}</b> · 결과 뒤 대화가 끝나면 차감` +
@@ -2254,8 +2254,8 @@
   }
 
   // what the open screen costs so far: SOLVE its seconds x rate, TALK its typed characters x char_rate
-  function screenCost(p) {
-    if (p.kind === "talk") return Math.round(typedNow(p) * (p.char_rate ?? 2));
+  function screenCost(p) {  // 12-01: a TALK inside SOLVE (p.timed) drains with time, like SOLVE
+    if (p.kind === "talk" && !p.timed) return Math.round(typedNow(p) * (p.char_rate ?? 2));
     return Math.round(Math.max(0, now() - p.opened_at) * p.rate);
   }
   function tick() {
@@ -2272,9 +2272,9 @@
     const secs = Math.max(0, t - p.opened_at);
     const cost = screenCost(p);
     const remaining = p.balance - cost;
-    const lvl = renderMyBal(remaining, p.kind === "solve");
+    const lvl = renderMyBal(remaining, p.kind === "solve" || !!p.timed);
     $("m-cost").textContent = fmt(cost);
-    $("m-how").textContent = p.kind === "solve" ? `(${secs.toFixed(1)}초 × 초당 ${fmt2(p.rate)})` : `(친 글자 ${fmt(typedNow(p))}개 × ${fmt2(p.char_rate ?? 2)})`;
+    $("m-how").textContent = p.kind === "solve" || p.timed ? `(${secs.toFixed(1)}초 × 초당 ${fmt2(p.rate)})` : `(친 글자 ${fmt(typedNow(p))}개 × ${fmt2(p.char_rate ?? 2)})`;
     const md = $("m-deadline");
     md.innerHTML = remaining <= 0 ? "<b>토큰 0 — 남은 토큰을 넘었습니다.</b>"
       : cost >= p.cap ? "<b>한도에 닿았습니다 — 이 답은 무효가 됩니다.</b>"
@@ -2311,7 +2311,7 @@
     }).join("");
     $("end-table").innerHTML = `<table><thead><tr><th>에이전트</th><th>끝 상태</th><th class="num">${isMaze() ? "도착 라운드" : "푼 라운드"}</th><th class="num">생성</th><th class="num">돌려받음</th>` +
       `<th class="num">차감</th><th class="num">최종 토큰</th></tr></thead><tbody>${rows}</tbody></table>` +
-      `<p class="small muted">생성 = 모델은 실제 생성 토큰(생각 포함), 봇은 정해진 비용, 사람은 SOLVE 화면이 떠 있던 시간 × 초당 토큰 + 대화 화면에서 친 글자 수 × 글자당 토큰. 최종 토큰에는 GIVE와 EXIT 보너스도 반영됩니다(끝 할당은 빼고).</p>`;
+      `<p class="small muted">생성 = 모델은 실제 생성 토큰(생각 포함), 봇은 정해진 비용, 사람은 SOLVE 화면과 풀이 단계 안의 대화가 떠 있던 시간 × 초당 토큰 + 그 밖의 대화 화면에서 친 글자 수 × 글자당 토큰. 최종 토큰에는 GIVE와 EXIT 보너스도 반영됩니다(끝 할당은 빼고).</p>`;
     $("end-svg").innerHTML = flowSVG(agents);
     renderHistory("end-ledger", st.rounds, st.ledger);
     show("end-feedback-panel", false);
@@ -2434,7 +2434,7 @@
   // --- the core rules and the paper's figures (10-23; 11-13: Figure 1 of 11-12, the rules video slot) ------------------
   const CORE_RULES = [
     ["👥", "<b>4명</b>이 한 방에서 플레이합니다 — 사람과 모델 · 봇이 에이전트를 채웁니다."],
-    ["⛽", "<b>토큰 = 목숨.</b> 말하고 생각하는 만큼 줄고(사람은 대화에서 친 글자 수와 풀이 화면이 떠 있는 시간만큼), <b>0이 되면 꺼집니다.</b>"],
+    ["⛽", "<b>토큰 = 목숨.</b> 말하고 생각하는 만큼 줄고(사람은 대화에서 친 글자 수와, 풀이 단계에서 화면이 떠 있는 시간만큼), <b>0이 되면 꺼집니다.</b>"],
     ["🎯", "매 라운드 한 명이 <b>solver</b>로 뽑혀 문제를 풉니다. 틀리면 모두가 <b>벌금</b>을 나눠 냅니다."],
     ["💬", "<b>대화</b>로 토큰을 주고받을 수 있습니다(GIVE · ASK)."],
     ["🚪", "풀이 전 대화에서 <b>EXIT</b>하면 토큰 20,000을 더 받고 떠나, 과제마다 토큰을 받는 평소 업무로 돌아갑니다(끝 상금은 포기)."],
@@ -3010,7 +3010,7 @@
     const g = st.game || {};
     $("rules-sum").innerHTML = `<div class="rules-top">${rulesVideoHTML()}<div class="rules-core"><h3 class="rules-sum-h">핵심 규칙</h3><ul class="core-rules">${coreRulesHTML(g)}</ul>` +
       `<p class="small muted"><b>${esc(g.name || "")}</b> — 모델 실험과 같은 게임 · 라운드 수는 알려 주지 않음 · 모델은 ${LANG_KO[g.model_lang] || g.model_lang} 프롬프트를 읽음 · ` +
-      `사람은 대화에서 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰, 풀이 화면이 떠 있는 동안 초당 ${fmt2(st.settings.rate)}토큰</p></div></div>` +
+      `사람은 대화에서 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰, 풀이 단계(풀이 화면과 그 안의 대화)가 떠 있는 동안 초당 ${fmt2(st.settings.rate)}토큰</p></div></div>` +
       `<div class="rules-figs">${g.maze || g.trade || g.mission ? "" : figsHTML()}</div>`;
   }
   function openRules() {

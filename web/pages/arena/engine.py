@@ -42,7 +42,9 @@ What a call is (TALK or SOLVE, round, tick, phase) comes from the engine's ``cal
 wording, so the Korean prompts change nothing here. A person does not generate tokens, so stand-ins are charged: on a
 SOLVE screen the seconds it is open x ``rate``; on a TALK screen the characters typed into its message boxes x
 ``char_rate`` (every character typed, deleted ones too; the page counts them and sends the count with the reply, 11-20
-researcher: a TALK screen no longer drains with time). At or past the balance the seat is shut down (the server closes a
+researcher: a TALK screen no longer drains with time; 12-01 researcher: a TALK inside SOLVE, phase "move" (the maze's
+TALK before a move turn, the minefield's TALK AT SOLVE, where the board is in view), is charged like SOLVE, its
+seconds x ``rate``, and never its characters). At or past the balance the seat is shut down (the server closes a
 SOLVE screen; a TALK reply that costs that much shuts it down); a screen not submitted within its timeout is an empty
 reply charged its seconds (SOLVE) or nothing (TALK). Everything else is the engine's; the web only
 observes its events, which also go live to a run directory (config.yaml, meta.json, events.jsonl, results.jsonl) that
@@ -859,9 +861,10 @@ class HumanSeat:
 
     def cost(self, p: Pending, now: float | None = None) -> tuple[int, float]:
         """(tokens, seconds open): a SOLVE screen costs its seconds x ``rate``, a TALK screen its typed characters x
-        ``char_rate`` (``p.typed``: 0 until the reply brings the count, so an open TALK screen never drains)."""
+        ``char_rate`` (``p.typed``: 0 until the reply brings the count, so an open TALK screen never drains); 12-01: a
+        TALK inside SOLVE (phase "move") costs its seconds x ``rate``, like SOLVE (``timed``)."""
         secs = max(0.0, (now or time.time()) - p.opened_at)
-        if p.kind == "talk":
+        if not timed(p):
             return int(round(p.typed * self.room.settings.char_rate)), secs
         return int(round(secs * self.room.settings.rate)), secs
 
@@ -898,7 +901,7 @@ class HumanSeat:
         """Under the room lock. ``out_tokens`` is the seconds x rate; the engine clips it at the cap and the balance."""
         p.charged, p.seconds, p.outcome = charged, secs, outcome
         s = self.room.settings
-        how = (f"human typed: {p.typed} chars x {s.char_rate:.3f}/char, screen {secs:.1f} s" if p.kind == "talk" else
+        how = (f"human typed: {p.typed} chars x {s.char_rate:.3f}/char, screen {secs:.1f} s" if not timed(p) else
                f"human screen: {secs:.1f} s x {s.rate:.3f}/s")
         p.reply = Reply(text, charged, thinking=f"{how} ({outcome})", truncated=charged >= p.cap)
         self.pending, self.last = None, p
@@ -946,6 +949,12 @@ class HumanSeat:
             p.submitted = {"text": text}
             self._finish(p, text, charged, secs, "overdrawn" if charged >= p.balance else "submitted")
             return p
+
+
+def timed(p) -> bool:
+    """12-01 researcher: a person's screen charged by its open seconds: SOLVE, and a TALK inside SOLVE (phase "move": the
+    maze's TALK before a move turn, the minefield's TALK AT SOLVE), where the board is in view; other TALKs by characters."""
+    return p.kind == "solve" or p.phase == "move"
 
 
 def bot_thinking(seen, queries, cands: list[list[str]]) -> str:
@@ -1911,6 +1920,7 @@ class Room:
                                       "balance": p.balance, "text": p.text, "lang": p.lang, "view": p.view,
                                       "created_at": p.created_at, "opened_at": p.opened_at,
                                       "deadline_at": p.created_at + p.timeout, "rate": s.rate, "char_rate": s.char_rate,
+                                      "timed": timed(p),  # 12-01: this screen drains with time (SOLVE, or a TALK inside it)
                                       "charged_so_far": charged, "seconds_so_far": secs}
                 out["last"] = self._last(seat)
             out["rounds"] = self.round_rows(me)
