@@ -17,5 +17,4 @@ Google Cloud VM(`web/deploy/vm/`)의 `/opt/arena/data/runs`에서 받은 판 가
 
 - 모두 `results.jsonl`이 있는 끝난 판이다. 실험 run dir와 같은 꼴(`config.yaml` · `events.jsonl` · `results.jsonl` · `meta.json`).
 - 시각은 VM의 UTC다(로컬 방 `web5_arena`는 KST).
-- 받은 날 진행 중이던 방 `20261130_080358_VAMBLC`(v38, 사람 + opus · astra · sol, 3라운드 방; 사람이 11-30 11:12 UTC 뒤로
-  답하지 않아 대화 틱마다 한 시간 제한을 채우며 진행)는 끝나지 않은 판이라 여기 두지 않았다.
+- 받은 날 진행 중이던 방 `20261130_080358_VAMBLC`는 끝나지 않은 판이라 `../web5_arena_vm_backup/`에 둔다.
