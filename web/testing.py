@@ -90,8 +90,8 @@ def start(client: TestClient, players: list[Player]) -> None:
     assert r.status_code == 200, r.text
 
 
-def key_of(pend: dict) -> tuple:  # a screen: round, kind, tick, phase (two TALKs a round, many ticks a TALK)
-    return pend["round"], pend["kind"], pend.get("tick"), pend.get("phase")
+def key_of(pend: dict) -> tuple:  # a screen: round, kind, tick, phase (two TALKs a round, many ticks a TALK; 12-01: the maze's
+    return pend["round"], pend["kind"], pend.get("tick"), pend.get("phase"), (pend.get("view") or {}).get("move_turn")  # TALK per move turn
 
 
 def play(players: list[Player], policy, until_status=("finished", "error"), max_s: float = 60.0,

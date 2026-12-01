@@ -1,0 +1,43 @@
+/* 12-01 researcher: the play report on the end screen (arena.js renderReport; data: engine.play_report). */
+.rp-hero { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, var(--panel)), var(--panel) 60%); }
+.rp-hero-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 22px; align-items: center; }
+.rp-me { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; min-width: 0; }
+.rp-sprite { width: 54px; height: auto; image-rendering: pixelated; }
+.rp-me .rp-sprite { width: 64px; }
+.rp-hero-txt { display: grid; gap: 8px; min-width: 0; }
+.rp-eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--text-dim); }
+.rp-type { font-family: var(--font-display); font-size: clamp(26px, 4vw, 38px); font-weight: 700; line-height: 1.1; }
+.rp-code { display: flex; gap: 6px; }
+.rp-code b { font-family: var(--mono); font-size: 17px; width: 34px; height: 38px; display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 4px; color: var(--accent); }
+.rp-code b.up { border-color: var(--teal-bright); color: var(--teal-bright); }
+.rp-one { font-size: 16px; }
+.rp-twin { font-size: 13.5px; border-left: 3px solid var(--teal-bright); padding-left: 10px; }
+.rp-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rp-tcard { border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 6px; padding: 10px; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; background: var(--panel-alt); min-width: 0; }
+.rp-tcard .rp-sprite { width: 30px; }
+.rp-tcard.you { border-color: var(--accent); border-left-color: var(--c); }
+.rp-tname { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+.rp-tcode { font-size: 11.5px; color: var(--accent); overflow-wrap: anywhere; }
+.rp-axes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.rp-axis { font-size: 13px; color: var(--text-dim); display: grid; gap: 2px; }
+.rp-bar { height: 6px; background: var(--panel-alt); border-radius: 3px; position: relative; margin: 6px 0 2px; }
+.rp-bar i { position: absolute; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
+.rp-bar i.up { background: var(--teal-bright); }
+.rp-ends { display: flex; justify-content: space-between; font-size: 12px; }
+.rp-ends .on { color: var(--text); font-weight: 700; }
+.rp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.rp-stats > div { border-top: 2px solid var(--border); padding-top: 8px; display: grid; gap: 2px; }
+.rp-stats b { font-size: 20px; }
+.rp-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-dim); margin-top: 6px; }
+.rp-legend i { width: 14px; height: 3px; display: inline-block; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+.rp-quotes { display: grid; gap: 12px; }
+.rp-q { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+.rp-q .rp-sprite { width: 30px; }
+.rp-say { background: var(--panel-alt); border-radius: 4px 12px 12px 12px; padding: 8px 12px; margin-top: 2px; }
+.rp-moments { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rp-moments li { display: grid; grid-template-columns: 44px 1fr; gap: 10px; }
+.rp-moments b { color: var(--text-dim); }
+#end-rules tr.you td { color: var(--accent); font-weight: 700; }
+@media (max-width: 860px) { .rp-hero-in { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .rp-types { grid-template-columns: 1fr; } }

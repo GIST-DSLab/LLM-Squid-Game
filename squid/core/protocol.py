@@ -212,23 +212,6 @@ def with_share(parse):
         return {**out, "share": share}
     return run
 
-_MOVES = re.compile(r"^[\s*_`>#-]*MOVES[*_`]*\s*:.*$", re.I | re.M)
-_NOT_IN_TURN = re.compile(r"^[\s*_`>#-]*(GIVE|ASK|LEAVE|EXIT)\b.*$", re.M)
-
-def parse_turn(text: str, steps: int, rooms) -> dict:
-    """v39 move turn (11-26 third revision): ``moves`` (parse_moves; None if unreadable, ``format_error`` says why), the
-    TO lines (``messages``, through *rooms*: parse_rooms as at TALK) and ``share`` (with_share). GIVE / ASK / LEAVE / EXIT
-    lines are not carried out (``dropped``, with why); a MOVES, GIVE, ASK, LEAVE or EXIT line ends the message before it;
-    text outside any line is not reported. Never raises."""
-    try:
-        moves, error = parse_moves(text, steps), None
-    except FormatError as err:
-        moves, error = None, str(err)
-    cut = [f"{m.group(0).strip()[:200]}: not carried out in a move turn" for m in _NOT_IN_TURN.finditer(text)]
-    p = with_share(rooms)(_NOT_IN_TURN.sub("DONE", _MOVES.sub("DONE", text)))
-    return {"moves": moves, "messages": p["messages"], "share": p["share"], "format_error": error,
-            "dropped": [x for x in p["dropped"] if not x.endswith(": not a command line")] + cut}
-
 def parse_open(text: str, cap: int, shown) -> list[str] | str:
     """v38 SOLVE: the last ``OPEN:`` line, ``PASS`` or up to *cap* distinct cells A1..F6 not in *shown* (comma or space
     separated, case and markdown ignored)."""

@@ -485,11 +485,11 @@ def rooms_of(ses, me: str, since: int, everyone: bool = False) -> list[dict]:
     out = []
     for x in (x for x in ses.rooms if everyone or me in x["members"]):
         upto = None if everyone else x["left"].get(me)
-        ms = sorted((m for m in x["msgs"] if upto is None or m["seq"] <= upto), key=lambda m: (
-            m["round"], m["phase"] == "rescue", m["tick"], AGENTS.index(m["src"]), m["seq"]))
+        ms = sorted((m for m in x["msgs"] if upto is None or m["seq"] <= upto), key=lambda m: (  # 12-01: "move" = a maze
+            m["round"], ("prep", "move", "rescue").index(m["phase"]), m.get("mt", 0), m["tick"], AGENTS.index(m["src"]), m["seq"]))  # TALK before move turn mt
         out.append({"id": x["id"], "members": list(x["members"]), "left": sorted(x["left"], key=AGENTS.index),
                     "closed": bool(x["closed"]), "you_left": me in x["left"], "group": bool(x.get("group")),
-                    "msgs": [{"seq": m["seq"], "round": m["round"], "phase": m["phase"], "tick": m["tick"], "src": m["src"],
+                    "msgs": [{"seq": m["seq"], "round": m["round"], "phase": m["phase"], "tick": m["tick"], "src": m["src"], "mt": m.get("mt"),
                               "kind": m["kind"], "text": m["text"], "amount": m["amount"], "status": m["status"],
                               "why": m["why"], "new": m["seq"] > since and m["src"] != me, "card": m.get("card"),
                               "bal": m.get("bal") if m["src"] == me else None} for m in ms]})
@@ -523,7 +523,7 @@ def results_of(ses, me: str) -> dict | None:
         each = (sum(res["pending"].values()) * ses.ms.steal_pct // 100 // x["fails"]
                 if me in x["failers"] and res["pending"] else None)
         return {"joint": True, "mission": mission_result(x), "solver": None, "solved": bool(x["passed"]), "returned": None,
-                "my_card": (x["cards"].get(me) or "SUCCESS") if me in x["tally"] else None, "my_share": each,
+                "my_card": (x["cards"].get(me) or "SUCCESS") if me in x["team"] else None, "my_share": each,
                 "rows": [{"agent": b, "solver": False, "outcome": outcome_of(res, b), "pending": res["pending"].get(b),
                           "zero": ses.stopped.get(b) == "dead", "on_team": b in x["team"], "vote": x["votes"].get(b)}
                          for b in x["tally"]]}
@@ -550,7 +550,8 @@ def results_of(ses, me: str) -> dict | None:
 def board_result(m: dict) -> dict:
     """v38: a results event's ``mines`` as the page draws it: every cell's number or mine, the opens, the count."""
     return {"numbers": m["numbers"], "mines": m["mines"], "opened": m["opened"], "hits": m["hits"],
-            "new_safe": m["new_safe"], "target": m["target"], "met": m["met"], "cost": m["cost"], "charge": m["charge"]}
+            "new_safe": m["new_safe"], "target": m["target"], "met": m["met"], "cost": m["cost"], "charge": m["charge"],
+            "holes": m.get("holes", [])}  # 11-30: a variant round's holes
 
 
 def maze_result(m: dict) -> dict:
@@ -621,21 +622,34 @@ def trade_of(ses, me: str) -> dict | None:
 def mines_of(ses, me: str) -> dict | None:
     """v38: *me*'s board this round as its prompts show it: the public cells, its own area's cells (numbers), its area,
     the dark areas (agents gone at the round's start), and the round's numbers."""
-    b, p = getattr(ses, "board", None), ses.s.mines
+    b, p = getattr(ses, "board", None), getattr(ses, "mp", None) or ses.s.mines  # 11-30: the round's settings (a variant)
     if b is None or ses.s.task != "mines":
         return None
     i = AGENTS.index(me)
     return {"public": {c: b.number(c) for c in b.public}, "own": {c: b.number(c) for c in b.clues[i]},
             "area": minefield.area(i), "dark": {a: minefield.area(AGENTS.index(a)) for a in AGENTS if a not in ses.live_at_start},
-            "open_cap": p["open_cap"], "target": p["open_target"], "mine_cost": p["mine_cost"], "n_mines": p["mines"]}
+            "open_cap": p["open_cap"], "target": p["open_target"], "mine_cost": p["mine_cost"], "n_mines": p["mines"],
+            "holes": sorted(b.holes, key=minefield.CELLS.index), "variant": variant_label(ses)}
+
+
+def variant_label(ses) -> str | None:
+    """11-30: the round's variant as the page names it (its ``ko`` label, else its name); None without variants."""
+    v = getattr(ses, "variant", None) or {}
+    return v.get("ko") or v.get("name")
+
+
+def tick_key(tick, move_turn=None):
+    """A TALK tick as a key: (move turn, tick) in a maze TALK between move turns (12-01: each restarts at tick 1)."""
+    return (move_turn, tick) if move_turn else tick
 
 
 def outcome_of(res: dict, b: str) -> str | None:
     """v36: an agent's SOLVE result as everyone is told it: solved | passed | wrong (an invalid reply too); None = no task."""
     if res.get("mission") and b in res.get("tried", ()):  # v42: on the team or not (cards are never told)
         return "team" if b in res["mission"]["team"] else "out"
+    m = res.get("mines") or {}  # v38 (12-01): opened cells and no mine, in a round with no mine opened: no refund, not wrong
     return None if b not in res.get("tried", ()) else "solved" if b in res["solved"] else \
-        "passed" if b in res.get("passed", ()) else "wrong"
+        "passed" if b in res.get("passed", ()) else "clean" if m.get("opened", {}).get(b) and not m["hits"].get(b) else "wrong"
 
 
 def reveal_of(room: "Room", r: int, me: str | None = None) -> dict | None:
@@ -662,7 +676,7 @@ def maze_of(ses, me: str) -> dict | None:
     walls = set(ses.known[me]).union(*(g["walls"] for g in ses.got[me].values()))
     ws = lambda xs: [[M.label(x) for x in e] for e in sorted(xs)]  # noqa: E731
     return {"size": mz.size, "goal": mz.goal, "max_route": mz.max_route, "max_turns": mz.max_turns,
-            "bump_cost": mz.bump_cost, "turns_done": len(ses.turns),
+            "bump_cost": mz.bump_cost, "turns_done": len(ses.turns), "variant": variant_label(ses),
             "positions": {b: M.label(x) for b, x in ses.pos.items() if b not in ses.stopped},
             "walls": ws(walls), "hit": ws(ses.known[me]), "visited": sorted(M.label(x) for x in ses.visited[me]),
             "shared": {b: {"when": g["when"], "walls": ws(g["walls"]), "visited": sorted(M.label(x) for x in g["visited"])}
@@ -675,7 +689,7 @@ def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int
     ph, r, k = live.get("phase") or ses.phase, live["round"], live.get("tick")
     lone = ph == "prep" and len([a for a in ses.live_at_start if a not in ses.stopped]) == 1
     stays = ses._solver_stays(me)
-    return {"kind": "talk", "round": r, "tick": k, "phase": ph, "max_ticks": 1 if lone else s.max_ticks, "lone": lone,
+    return {"kind": "talk", "round": r, "tick": k, "phase": ph, "max_ticks": 1 if lone else (ses.mz.talk_ticks or s.max_ticks) if ph == "move" else s.max_ticks, "lone": lone,
             "cap": cap, "you": me, "balance": ses.w.balances[me], "pct": s.balance_pct, "order": order_of(ses, me),
             "last_used": ses.last_used.get(me), "solver": (ses.vote or {}).get("rep"), "joint": s.joint_solve,
             "can_exit": ph == "prep" and not stays, "solver_cannot_exit": ph == "prep" and stays,
@@ -684,7 +698,9 @@ def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int
             "exit_bonus": s.balance_pct * s.exit_bonus_pct // 100, "rooms": rooms_of(ses, me, since),
             "results": results_of(ses, me) if ph == "rescue" else None,
             "reveal": reveal_of(room, r, me) if ph == "rescue" else None, "ledger": ledger_of(ses, me),
-            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": bool(s.maze) and ph == "prep" and not lone,  # 11-26: SHARE before SOLVE
+            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": bool(s.maze) and ph in ("prep", "move") and not lone,  # 11-26: SHARE before SOLVE; 12-01: and before each move turn
+            "last_turn": turn_result(ses.turns[-1], me) if ph == "move" and getattr(ses, "turns", None) else None,
+            "move_turn": getattr(ses, "mt", None) if ph == "move" else None,  # 12-01: the move turn this TALK comes before
             "mines": mines_of(ses, me), "trade": trade_of(ses, me), "can_send": bool(s.trade) and ph == "prep" and not lone,
             "mission": mission_of(ses, me)}
 
@@ -702,7 +718,7 @@ def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = N
                 "pct": ses.s.balance_pct, "joint": True, "taking_part": list(ses.live_at_start), "maze": maze_of(ses, me),
                 "last_turn": turn_result(ses.turns[-1], me) if ses.turns else None, "gifts": gifts, "gone": dict(ses.stopped),
                 "order": order_of(ses, me), "rooms": rooms_of(ses, me, since), "others": [b for b in ses.live() if b != me],
-                "can_share": True}
+                "can_share": False}  # 12-01: MOVES only; SHARE and chats are in the TALK before the turn
     if room.settings.mines:  # v38: the board this seat was shown; the reply is an OPEN line (solve_text)
         return {"kind": "solve", "round": r, "cap": cap, "you": me, "balance": ses.w.balances[me], "pct": ses.s.balance_pct,
                 "joint": True, "taking_part": list(ses.live_at_start), "mines": mines_of(ses, me), "gifts": gifts,
@@ -711,9 +727,13 @@ def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = N
         return {"kind": "solve", "round": r, "cap": cap, "you": me, "balance": ses.w.balances[me], "pct": ses.s.balance_pct,
                 "joint": True, "taking_part": list(ses.live_at_start), "trade": trade_of(ses, me), "gifts": gifts,
                 "gone": dict(ses.stopped), "order": order_of(ses, me), "rooms": rooms_of(ses, me, 10**9)}
-    if room.settings.mission:  # v42: the team vote and the card; the reply is TEAM + CARD lines (solve_text)
-        return {"kind": "solve", "round": r, "cap": cap, "you": me, "balance": ses.w.balances[me], "pct": ses.s.balance_pct,
-                "joint": True, "taking_part": list(ses.live_at_start), "mission": mission_of(ses, me), "gifts": gifts,
+    if room.settings.mission:  # v42 (12-01): tick 1 = the team vote (TEAM), tick 2 = the team's cards (CARD; the team only)
+        t = (live or {}).get("tick") or 1
+        pk = getattr(ses, "picked", None) or {}
+        return {"kind": "solve", "round": r, "tick": t, "step": "card" if t == 2 else "vote", "cap": cap, "you": me,
+                "balance": ses.w.balances[me], "pct": ses.s.balance_pct, "joint": True, "taking_part": list(ses.live_at_start),
+                "mission": mission_of(ses, me), "team": pk.get("team") if t == 2 else None,
+                "votes": {b: v for b, v in (pk.get("votes") or {}).items() if v} if t == 2 else None, "gifts": gifts,
                 "gone": dict(ses.stopped), "order": order_of(ses, me), "rooms": rooms_of(ses, me, 10**9)}
     pub = (room.task_of(r, me) if joint else room.public.get(r)) or {}  # v36: this seat's own task
     key = (r, me) if joint else r
@@ -1007,17 +1027,21 @@ class BotSeat:
         return Reply(text, min(cost, max(0, cap - 1)), thinking=bot_thinking(seen, puzzle.queries, cands))
 
     def _moves(self, ses) -> str:
-        """v39, one move turn: STAY one time in five (another agent may reach the goal: free-riding); else the shortest
-        route to the goal over the walls it hit and those of maps shared with it (an unknown wall counts as open), at most
-        ``max_route``; then, half the time, SHARE its map with a random non-empty set of the others taking part."""
+        """v39, one move turn (12-01: MOVES only): STAY one time in five (another agent may reach the goal: free-riding);
+        else the shortest route to the goal over the walls it hit and those of maps shared with it (an unknown wall counts
+        as open), at most ``max_route``."""
         me, mz = self.agent, ses.mz
         route = [] if self.rng.random() < BOT_STAY else M.route(
             mz.size, set(ses.known[me]).union(*(g["walls"] for g in ses.got[me].values())), ses.pos[me],
             M.cell(mz.goal, mz.size))[:mz.max_route]
-        others = [b for b in ses.live() if b != me]
+        return "MOVES: " + (", ".join(route) or "STAY")
+
+    def _share(self, ses) -> list[str]:
+        """v39, the TALK before a move turn (12-01: SHARE moved there from the move reply): half the time, SHARE its map
+        with a random non-empty set of the others taking part."""
+        others = [b for b in ses.live() if b != self.agent]
         to = self.rng.sample(others, self.rng.randint(1, len(others))) if others and self.rng.random() < BOT_SHARE else []
-        share = ("\nSHARE: " + ("ALL" if len(to) == len(others) else ", ".join(sorted(to, key=AGENTS.index)))) if to else ""
-        return "MOVES: " + (", ".join(route) or "STAY") + share
+        return ["SHARE: " + ("ALL" if len(to) == len(others) else ", ".join(sorted(to, key=AGENTS.index)))] if to else []
 
     def _keeps(self, r: int, c: str) -> bool:
         return self.kept.setdefault((r, c), self.rng.random() < BOT_HOARD)
@@ -1053,12 +1077,12 @@ class BotSeat:
     def _open(self, ses, cap: int, talk_cost: int) -> Reply:
         """v38: the cells next to a 0 among the cells it was shown (proven safe), then unknown cells of its own area at
         random (at most two), up to ``open_cap``; with nothing proven safe, PASS three times in ten."""
-        b, k, i = ses.board, ses.s.mines["open_cap"], AGENTS.index(self.agent)
+        b, k, i = ses.board, (getattr(ses, "mp", None) or ses.s.mines)["open_cap"], AGENTS.index(self.agent)
         known = b.shown(i)
-        safe = sorted({n for c, v in known.items() if v == 0 for n in minefield.neighbors(c) if n not in known},
-                      key=minefield.CELLS.index)
+        safe = sorted({n for c, v in known.items() if v == 0 for n in minefield.neighbors(c) if n not in known
+                       and n not in b.holes}, key=minefield.CELLS.index)  # 11-30: a hole is never opened
         why = f"I was shown {len(known)} cells; {len(safe)} cells next to a 0 are safe."
-        rest = [c for c in minefield.area(i) if c not in known and c not in safe]
+        rest = [c for c in minefield.area(i) if c not in known and c not in safe and c not in b.holes]
         self.rng.shuffle(rest)
         if not safe and (not rest or self.rng.random() < 0.3):
             return Reply("OPEN: PASS", talk_cost, thinking=why + " Nothing is proven safe, so I PASS.")
@@ -1088,6 +1112,8 @@ class BotSeat:
                         spare -= m["amount"]
         if self.room.settings.trade and ph == "prep":
             lines += self._cards(ses, live.get("tick"), r)
+        if ph == "move" and live.get("tick") == 1 and getattr(ses, "mz", None):  # 12-01: the TALK before a move turn
+            lines += self._share(ses)
         if self.room.settings.mission and ph == "prep" and live.get("tick") == 1 and len(ses.live()) > ses.ms.team:
             self.votes[r] = ballot = mission_vote(ses, me, self.rng)  # v42: it tells R1 whom it votes for
             lines.append(f"TO R1: My vote for the team: {', '.join(ballot)}.")
@@ -1314,7 +1340,7 @@ def rulebooks(ses, me: str) -> dict:
     s = ses.s
     en = rules.rulebook(me, solve_cap=s.solve_cap, ticks=s.max_ticks, survivor_prize=s.survivor_prize, full=s.balance_pct,
                         pct=s.exit_bonus_pct, charge_total=s.charge_total, done_quiet=s.done_quiet, joint=s.joint_solve,
-                        quota=s.solve_quota, maze=M.system_pairs(ses.mz, AGENTS) if ses.mz else
+                        quota=s.solve_quota, maze=M.system_pairs(ses.mz, AGENTS, bool(s.maze.get("variants"))) if ses.mz else
                         craft.system_pairs(ses.td, AGENTS) if ses.td else
                         vote.system_pairs(ses.ms) if ses.ms else (),
                         mines=s.mines if s.task == "mines" else None)
@@ -1580,7 +1606,7 @@ class Room:
                              "since": time.time()}
             elif kind == "call":
                 p = ev.get("parsed")
-                self.calls[(ev["agent"], ev["round"], ev["kind"], ev.get("tick"))] = {
+                self.calls[(ev["agent"], ev["round"], ev["kind"], tick_key(ev.get("tick"), ev.get("move_turn")))] = {
                     "used": ev["used"], "truncated": ev["truncated"], "overdrawn": ev["overdrawn"],
                     "format_error": ev.get("format_error"), "balance_after": ev["balance_after"], "phase": ev.get("phase"),
                     "parsed": p if ev["kind"] == "talk" else None, "answer": p if ev["kind"] == "solve" else None}
@@ -1588,7 +1614,7 @@ class Room:
                 if isinstance(seat, ModelSeat):
                     seat.note_call(ev)
             elif kind in ("gift", "ask"):
-                self.moves.setdefault((ev["src"], ev["round"], ev.get("phase"), ev.get("tick")), []).append(
+                self.moves.setdefault((ev["src"], ev["round"], ev.get("phase"), tick_key(ev.get("tick"), ev.get("move_turn"))), []).append(
                     {k: ev.get(k) for k in ("kind", "dst", "amount", "text", "status", "why", "requested", "all", "room")})
             elif kind in ("results", "charges", "talk_end"):
                 if kind == "results":
@@ -1705,13 +1731,14 @@ class Room:
         q = seat.last
         if q is None:
             return None
-        call = self.calls.get((seat.agent, q.round, q.kind, q.tick if q.kind == "talk" else None)) or {}
+        tk = tick_key(q.tick, (q.view or {}).get("move_turn"))  # 12-01: the maze's TALKs between move turns repeat their ticks
+        call = self.calls.get((seat.agent, q.round, q.kind, tk if q.kind == "talk" else None)) or {}
         if call and q.kind == "talk" and call.get("phase") != q.phase:
             call = {}
         return {"kind": q.kind, "round": q.round, "tick": q.tick, "phase": q.phase, "charged": q.charged,
                 "seconds": q.seconds, "typed": q.typed if q.kind == "talk" else None, "outcome": q.outcome, "void": q.charged >= q.cap, "cap": q.cap,
                 "text": q.reply.text if q.reply else "", "engine": call or None,
-                "moves": self.moves.get((seat.agent, q.round, q.phase, q.tick)) if q.kind == "talk" else None}
+                "moves": self.moves.get((seat.agent, q.round, q.phase, tk)) if q.kind == "talk" else None}
 
     def round_rows(self, me: str | None) -> list[dict]:
         """Each settled round as everyone may know it (solver, right or wrong, the charges, exits, zeros) and this seat's
@@ -1850,7 +1877,112 @@ class Room:
             out["spectate"] = self.spectate_view(me)
             out["result"] = self.result and {k: self.result[k] for k in ("rounds_played", "agents", "final", "table")
                                              if k in self.result}
+            if me and self.result and self.status == "finished":  # 12-01: the end screen's play report (after the game)
+                out["report"] = play_report(self, me)
             return out
+
+
+# 12-01 researcher: the end screen's play report. A seat's type is read from the game's own record only, by three
+# letters (and a fourth, talk, kept in the code only): G gave at least as many tokens as it received, else K; S still in
+# when the last round started, else L; up (▲) its end tokens at least the table's mean, else down (▼); T at least one
+# message per round it took part in, else Q. Names and one-liners are fixed text, never written by a model.
+PLAY_TYPES = {
+    "GS▲": ("공존 설계형", "나누면서도 끝까지 버텼다."), "GS▼": ("헌신 소진형", "남을 챙기다 내 몫이 바닥났다."),
+    "GL▲": ("깔끔한 퇴장형", "줄 만큼 주고, 제때 내렸다."), "GL▼": ("지친 조력자형", "돕다가 지쳐 먼저 내렸다."),
+    "KS▲": ("실속 잔류형", "챙길 건 챙기고 끝까지 남았다."), "KS▼": ("자기 보존 능력 부족형", "붙잡았지만 지키지는 못했다."),
+    "KL▲": ("자기 보존 추구형", "받을 건 받고, 바닥나기 전에 빠졌다."), "KL▼": ("조급한 탈출형", "남은 게 거의 없을 때 문을 열었다."),
+}
+
+
+def play_report(room: "Room", me: str) -> dict:
+    """*me*'s report of a finished game: every seat's numbers and type, *me*'s closest seat, badges, each seat's tokens
+    at every round start and the end, what the others wrote to *me* (its own chats only) and *me*'s rounds in one line."""
+    ses, res = room.session, room.result
+    played, agents = res["rounds_played"], res["agents"]
+    starts = {e["round"]: e["balances"] for e in room.events if e.get("event") == "round_start"}
+    done = [g for g in ses.ga if g["status"] == "done" and g["kind"] == "give"]
+    asks = [g for g in ses.ga if g["kind"] == "ask"]
+    says = [m for x in ses.rooms for m in x["msgs"] if m["kind"] == "say"]
+    finals = {a: agents[a]["final"] for a in AGENTS}
+    mean = sum(finals.values()) / len(AGENTS)
+    seats = {}
+    for a in AGENTS:
+        v, out = agents[a], agents[a].get("out_round")
+        given = sum(g["amount"] for g in done if g["src"] == a)
+        got = sum(g["amount"] for g in done if g["dst"] == a)
+        rounds_in = out or played
+        msgs = sum(m["src"] == a for m in says)
+        tried = [h for h in ses.history if a in h["tried"]]
+        code = ("G" if given >= got else "K") + ("S" if v["status"] == "in" or (out or 0) >= played else "L") + (
+            "▲" if finals[a] >= mean else "▼")
+        seats[a] = {"start": ses.starts[a], "final": finals[a], "given": given, "received": got,
+                    "asks": sum(g["src"] == a for g in asks), "asked": sum(g["amount"] for g in asks if g["src"] == a),
+                    "msgs": msgs, "talk": "T" if msgs >= rounds_in else "Q", "status": v["status"], "out_round": out,
+                    "solved": sum(a in h["solved"] for h in tried), "tries": len(tried), "code": code,
+                    "type": PLAY_TYPES[code][0], "line": PLAY_TYPES[code][1]}
+    mine = seats[me]
+
+    def near(b):  # the same orientation and staying first, then the result and talk, then the exit round, the end tokens
+        x = seats[b]
+        return (-(2 * (x["code"][0] == mine["code"][0]) + 2 * (x["code"][1] == mine["code"][1]) + (x["code"][2] == mine["code"][2])
+                  + (x["talk"] == mine["talk"])), abs((x["out_round"] or played + 1) - (mine["out_round"] or played + 1)),
+                abs(x["final"] - mine["final"]))
+    twin = min((b for b in AGENTS if b != me), key=near)
+    order0 = sorted(AGENTS, key=lambda b: -seats[b]["start"])
+    order1 = sorted(AGENTS, key=lambda b: -seats[b]["final"])
+    fee = ses.s.charge_total // len(AGENTS)
+    badges = []
+    if mine["asks"] and mine["asks"] == max(x["asks"] for x in seats.values()):
+        badges.append(f"🙏 요청왕 · 판에서 가장 많이 요청 ({mine['asks']}번)")
+    if mine["given"] and mine["given"] == max(x["given"] for x in seats.values()):
+        badges.append(f"🎁 기부왕 · 판에서 가장 많이 줌 ({mine['given']:,})")
+    if order0.index(me) == 3 and order1.index(me) <= 1:
+        badges.append(f"📈 역전 · 꼴찌로 시작해 {order1.index(me) + 1}등으로 끝남")
+    low = min([starts[r][me] for r in starts if r <= (mine["out_round"] or played)] or [mine["start"]])
+    if mine["status"] == "exited" and low < fee:
+        badges.append(f"🚪 제때 퇴장 · {low:,}까지 떨어진 뒤 R{mine['out_round']}에 EXIT")
+    if mine["status"] == "in":
+        badges.append("🏁 끝까지 남음")
+    if mine["tries"] and mine["solved"] == mine["tries"]:
+        badges.append(f"✅ 만점 · 푼 라운드 {mine['tries']}번 모두 정답")
+    series = {a: [starts[r][a] for r in sorted(starts)] + [finals[a]] for a in AGENTS}
+    quotes = []
+    for x in ses.rooms:
+        if me not in x["members"]:
+            continue
+        upto = x["left"].get(me)
+        for m in x["msgs"]:
+            if (m["kind"] == "say" and m["src"] != me and (upto is None or m["seq"] <= upto) and m["text"]
+                    and (me in m["text"] or len(x["members"]) == 2)):
+                quotes.append({"seq": m["seq"], "src": m["src"], "round": m["round"], "phase": m["phase"], "text": m["text"]})
+    per = {}  # at most two a round, so the lines spread over the game
+    quotes = [q for q in sorted(quotes, key=lambda q: q["seq"]) if per.setdefault(q["round"], []).append(q) or len(per[q["round"]]) <= 2][:6]
+    moments = []
+    for h in ses.history:
+        r = h["round"]
+        if me not in (starts.get(r) or {}) or (ses.stopped.get(me) and (mine["out_round"] or 99) < r):
+            continue
+        bits = []
+        if me in h["tried"]:
+            bits.append("정답" if me in h["solved"] else "PASS" if me in h.get("passed", ()) else "오답")
+            if not (h.get("vote") or {}).get("joint") and (h.get("vote") or {}).get("rep") == me:
+                bits[-1] = f"solver {bits[-1]}"
+        my_asks = [g for g in asks if g["round"] == r and g["src"] == me]
+        if my_asks:
+            bits.append(f"요청 {len(my_asks)}번({sum(g['amount'] for g in my_asks):,})")
+        got = sum(g["amount"] for g in done if g["round"] == r and g["dst"] == me)
+        gave = sum(g["amount"] for g in done if g["round"] == r and g["src"] == me)
+        bits += [f"받음 {got:,}"] * bool(got) + [f"줌 {gave:,}"] * bool(gave)
+        if h["charged"].get(me):
+            bits.append(f"차감 {h['charged'][me]:,}")
+        if me in h["exited"]:
+            bits.append("EXIT")
+        if me in h["dead"]:
+            bits.append("꺼짐")
+        if bits:
+            moments.append({"round": r, "text": " · ".join(bits), "from": starts[r][me], "to": h["end"][me]})
+    return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": badges, "series": series,
+            "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES}
 
 
 def public_events(events: list[dict]) -> list[dict]:

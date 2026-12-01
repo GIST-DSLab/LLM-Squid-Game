@@ -39,26 +39,30 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     def policy(p, pend):
         v = pend["view"]
         seen.append(pend)
-        if pend["kind"] == "solve":
+        if pend["kind"] == "solve":  # 12-01: a move turn's reply is MOVES only
             mv = route(v)
             sent[(pend["round"], v["turn"])] = mv
-            if v["turn"] == 1:  # MOVES with a SHARE to one seat and a line in R1, as one reply
-                return {"text": f"MOVES: {', '.join(mv) or 'STAY'}\nSHARE: {A11}\nTO R1: hello from move turn 1"}
             return {"moves": mv}
+        if v["phase"] == "move" and v["move_turn"] == 2 and pend["tick"] == 1:  # the TALK before move turn 2: SHARE and a line
+            return {"text": f"SHARE: {A11}\nTO R1: hello before move turn 2\nDONE"}
         return done()
     s = play(ps, policy, max_s=180, hold=0.05)
     assert s["status"] == "finished", s["error"]
     assert s["game"]["version"] == "v39" and s["game"]["maze"]["goal"] == "E5" and s["game"]["maze"]["max_turns"] == 7
-    assert "SOLVE is a series of move turns, at most 7." in s["system_texts"]["en"] and "이동 턴" in s["system_texts"]["ko"]
+    assert "SOLVE is a series of move turns, at most the round's number." in s["system_texts"]["en"]  # 11-30: variants
+    assert "이동 턴" in s["system_texts"]["ko"]
     solve = [x for x in seen if x["kind"] == "solve"]
-    assert solve and all(x["view"]["maze"]["size"] == 9 and x["view"]["maze"]["positions"][A6] and x["view"]["can_share"] for x in solve)
+    assert solve and all(x["view"]["maze"]["size"] == 9 and x["view"]["maze"]["positions"][A6] and not x["view"]["can_share"] for x in solve)
     assert [x["view"]["turn"] for x in solve if x["round"] == 1][:2] == [1, 2] and all(x["tick"] == x["view"]["turn"] for x in solve)
     one, two = solve[0]["view"], solve[1]["view"]
     assert one["last_turn"] is None and one["maze"]["positions"][A6] == "A1" and "MOVE TURN 1 (at most 7)." in solve[0]["text"]
     me1 = next(r for r in two["last_turn"]["rows"] if r["agent"] == A6)
     assert me1["moves"] == sent[(1, 1)] and all("moves" not in r and "bump" not in r for r in two["last_turn"]["rows"] if r["agent"] != A6)
     r1 = next(x for x in two["rooms"] if x["id"] == "R1")
-    assert any(msg["text"] == "hello from move turn 1" and msg["phase"] == "move" and msg["tick"] == 1 for msg in r1["msgs"])
+    assert any(msg["text"] == "hello before move turn 2" and msg["phase"] == "move" and msg["mt"] == 2 for msg in r1["msgs"])
+    between = [x for x in seen if x["kind"] == "talk" and x["view"]["phase"] == "move"]
+    assert between and all(x["view"]["can_share"] and x["view"]["last_turn"] and x["view"]["maze"] for x in between)
+    assert between[0]["view"]["move_turn"] == 2 and "TALK BEFORE MOVE TURN 2" in between[0]["text"]
     resc = [x for x in seen if x["kind"] == "talk" and x["view"]["phase"] == "rescue"]
     assert resc and not any(x["view"]["can_share"] for x in resc) and all(x["view"]["maze"] for x in resc)
     prep = [x for x in seen if x["kind"] == "talk" and x["view"]["phase"] == "prep"]
@@ -79,5 +83,5 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     assert turns and [e["turn"] for e in turns if e["round"] == 1] == list(range(1, mz["last"] + 1))
     shares = [e for e in ev if e["event"] == "share"]
     assert any(e["agent"] == A6 and e["round"] == 1 and e["phase"] == "move" and e["to"] == [A11] for e in shares)
-    assert all(e["to"] and e["agent"] not in e["to"] and e["phase"] == "move" for e in shares if e["agent"] != A6)  # bots: in turns
+    assert all(e["to"] and e["agent"] not in e["to"] and e["phase"] == "move" for e in shares if e["agent"] != A6)  # bots: in the TALKs between turns
     assert [e["maze"]["seed"] for e in ev if e["event"] == "round_start"] == ["7:1", "7:2"]  # a new maze every round

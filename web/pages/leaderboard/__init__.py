@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 
-from web.server.game import GAME_LIST, VERSIONS
+from web.server.game import GAME_LIST, GAMES, VERSIONS
 from web.server.runs import load_compare
 from web.server.site import Site, serve_static
 
@@ -49,7 +49,8 @@ def mount(app: FastAPI, site: Site) -> None:
         """The people tab: every finished arena room with a person in it, one row per game, tagged with its arena game
         (v33 ... v42; the page filters by game), best presence first within a game (humans.py)."""
         try:
-            return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()})
+            return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()},
+                                {v: g.get("rounds") for v, g in GAMES.items()})
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
 

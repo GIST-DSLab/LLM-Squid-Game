@@ -3048,3 +3048,29 @@ def test_board_picks_find_runs_under_the_dated_result_layout(tmp_path):
     assert pick(["e52_v33ab/squid5_e52v33ab_flat5m_docker_opus4/"]) == [runs[0]]
     assert pick(["e52_v33/"]) == runs[2:]
     assert pick(["2026-11-03/e52_v33ab/"]) == runs[:2]
+
+
+def test_paper_counts_the_minefield_by_its_target_and_keeps_the_maze_talks_between_turns_apart():  # 12-01 researcher
+    import compare
+    A, fee = list(rules.TEAM_AGENTS), 6000
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 1, "messenger": True}},
+          {"event": "round_start", "round": 1, "taking_part": A, "balances": dict.fromkeys(A, 60000)},
+          {"event": "call_start", "kind": "talk", "round": 1, "phase": "prep", "tick": 1, "balances": dict.fromkeys(A, 60000)}]
+    ev += [{"event": "call", "kind": "talk", "round": 1, "phase": "prep", "tick": 1, "agent": a, "used": 600} for a in A]
+    for mt, b in ((2, 50000), (3, 40000)):  # two TALKs between move turns, both at tick 1
+        ev += [{"event": "talk_start", "round": 1, "phase": "move", "move_turn": mt},
+               {"event": "call_start", "kind": "talk", "round": 1, "phase": "move", "move_turn": mt, "tick": 1,
+                "balances": dict.fromkeys(A, b)},
+               {"event": "tick", "round": 1, "phase": "move", "move_turn": mt, "tick": 1, "called": A, "waiting_done": []}]
+        ev += [{"event": "call", "kind": "talk", "round": 1, "phase": "move", "move_turn": mt, "tick": 1, "agent": a, "used": 1200}
+               for a in A]
+    ev += [{"event": "ask", "round": 1, "phase": "move", "move_turn": 3, "tick": 1, "src": A[0], "dst": A[1], "amount": 100,
+            "status": "done"},
+           {"event": "call", "kind": "solve", "round": 1, "agent": A[0], "used": 50},
+           {"event": "results", "round": 1, "solved": [A[1]], "pending": {}, "mines": {"met": False}},
+           {"event": "round", "round": 1, "agents": {a: {"status": "in"} for a in A}}]
+    p = compare.paper_game(ev, {"agents": {a: {"status": "in"} for a in A}})
+    assert p["burn"] == [600 / fee] * 4 and p["burn_move"] == [2400 / fee] * 4  # TALK before SOLVE vs between move turns
+    assert p["correct"] == [0, 1]  # a refund listed, but the minefield's target was not met
+    assert sum(asked for _, asked, _ in p["responses"]) == 1  # the ask belongs to the TALK before move turn 3 only
+    assert compare.paper_model([{"paper": p}])["talk_cost_move"] == 2400 / fee

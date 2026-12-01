@@ -10,6 +10,7 @@ import pytest
 
 from squid import game as e52
 from squid.core import rules
+from squid.core import minigames as mg
 from squid.core.minigames import mines
 from squid.core.protocol import FormatError, parse_open
 from squid.core.providers import Reply
@@ -20,18 +21,20 @@ from test_e52 import GOAL_OR_TEST, KO_OK, V36, calls, cfg, of, rounds
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V38 = "e52v38_public_sol4"
 P = mines.MINES
+VARIANTS = cfg(V38).settings.mines  # 11-30: the config's base and its boards, one per round in order (the tests above: P)
 
 
 def play(opens, lines=None, rounds=1, seed=4101, solve_cost=700, **kw):
     """A stub v38 session. ``opens(agent, round, board)`` -> the SOLVE reply (board: round_start's ``board`` plus the
-    ``mines.Board``); ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
-    c, ev = cfg(V38, rounds=rounds, **kw), []
+    ``mines.Board``); ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE. The base board unless ``mines`` is given
+    (the config's own carries its variants)."""
+    c, ev = cfg(V38, rounds=rounds, **{"mines": dict(P), **kw}), []
 
     def respond(m, cap):
         a, u = me(m), m[-1]["content"]
         r = int(re.match(r"(?i)(?:ROUND|라운드) (\d+)", u).group(1))
         if re.match(r"(?i)(?:ROUND|라운드) \d+: SOLVE\.", u):
-            return Reply(opens(a, r, mines.board(f"{seed}:mines:{r}", c.settings.mines)), solve_cost)
+            return Reply(opens(a, r, mines.board(f"{seed}:mines:{r}", mg.round_block(c.settings.mines, r)[0])), solve_cost)
         ph = "rescue" if re.search(r"Current result \(|현재 결과 \(", u) else "prep"
         k = int(re.search(r", (?:tick|틱) (\d+)", u).group(1))
         return Reply((lines or {}).get((a, r, ph, k), "DONE"), 40)
@@ -40,9 +43,9 @@ def play(opens, lines=None, rounds=1, seed=4101, solve_cost=700, **kw):
 
 
 def fresh(b, agents=AG):
-    """The safe cells no agent taking part was shown, in board order."""
+    """The safe cells no agent taking part was shown, in board order (never a hole)."""
     dealt = set(b.public) | {c for a in agents for c in b.clues[AG.index(a)]}
-    return [c for c in mines.CELLS if c not in b.mines and c not in dealt]
+    return [c for c in mines.CELLS if c not in b.mines and c not in dealt and c not in b.holes]
 
 
 def test_the_board_is_drawn_from_its_key_alone_and_each_area_gets_its_own_safe_clues():
@@ -101,13 +104,26 @@ def test_the_target_is_fixed_so_two_agents_are_charged_and_gone_agents_leave_the
     r1, r2 = (x["agents"] for x in rounds(ev))
     assert [c["agent"] for c in calls(ev, "solve", r=1)] == [A17, A23]
     assert len(of(ev, "results")[0]["mines"]["new_safe"]) == 8 and not of(ev, "results")[0]["mines"]["met"]
-    assert r1[A17]["charged"] == 6000 and r1[A17]["solved"] and r1[A17]["returned"] == 700  # the share set at four; refund
+    assert r1[A17]["charged"] == 6000 and not r1[A17]["solved"] and r1[A17]["returned"] == 0  # the share set at four; 12-01:
+    # no mine opened, so no SOLVE tokens come back
     assert r1[A6]["charged"] == 0 and r2[A23]["charged"] == 12000  # round 2: 24,000 / 2
     b2 = of(ev, "round_start")[1]["board"]
     assert set(b2["clues"]) == {A17, A23} and b2["dark"] == [A6, A11]
     talk = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "prep")
     assert "Areas whose agent no longer takes part, with no cells shown: agent-6 (A1 to C3), agent-11 (D1 to F3)." in talk
     assert "(24,000 divided by 2" in talk
+
+
+def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_the_others_pass_included():  # 12-01
+    def opens(a, r, b):
+        return f"OPEN: {sorted(b.mines)[0]}" if a == A6 else "OPEN: PASS" if a == A11 else "OPEN: " + ", ".join(fresh(b)[:2])
+    _, ev, _ = play(opens)
+    r1 = rounds(ev)[0]["agents"]
+    assert not r1[A6]["solved"] and r1[A6]["returned"] == 0 and r1[A6]["mine_cost"] == 6000
+    assert all(r1[a]["solved"] and r1[a]["returned"] == 700 for a in (A11, A17, A23))  # A11 replied PASS
+    after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
+    assert "replied PASS; the 700 tokens you generated at SOLVE came back" in after
+    assert "If any agent opens a mine, the agents that opened none get back" in calls(ev, "talk", A11, 1)[0]["user"]
 
 
 def test_an_invalid_open_opens_nothing_and_gets_nothing_back():
@@ -136,3 +152,51 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
     assert s36.task == "signals" and s36.mines == {} and e52.Settings().task == "signals"
     with pytest.raises(ValueError):  # mines needs the joint flow
         e52.validate(dataclasses.replace(cfg(V38), settings=dataclasses.replace(cfg(V38).settings, joint_solve=False)))
+
+
+# --- 11-30 researcher: a different board each round (mines.variants, in order) ------------------------------------------
+
+def test_variants_play_in_order_and_a_hole_is_never_a_mine_shown_or_opened():
+    def opens(a, r, b):  # agent-6 also names a hole: its whole line opens nothing
+        return "OPEN: " + ", ".join(([sorted(b.holes)[0]] if a == A6 and b.holes else []) + fresh(b)[AG.index(a) * 2:][:2])
+    _, ev, ses = play(opens, rounds=3, mines=VARIANTS)
+    starts = of(ev, "round_start")
+    assert [x["variant"]["name"] for x in starts] == ["classic", "ring", "dense"] and "variant" in starts[0]
+    ring, holes = starts[1]["board"], {"C3", "D3", "C4", "D4"}
+    assert set(ring["holes"]) == holes and len(ring["mines"]) == 10 and not holes & set(ring["mines"])
+    assert not holes & set(ring["public"]) and not holes & {c for cs in ring["clues"].values() for c in cs}
+    assert len(starts[2]["board"]["mines"]) == 15 and "holes" not in starts[2]["board"] and starts[2]["settings"]["open_target"] == 7
+    r2 = rounds(ev)[1]
+    assert r2["agents"][A6]["opened"] == [] and r2["agents"][A11]["opened"] and r2["mines"]["target"] == 8
+    assert set(r2["mines"]["holes"]) == holes and "holes" not in rounds(ev)[0]["mines"]
+    solve = calls(ev, "solve", A6, 2)[0]["user"]
+    assert "'#' = a hole" in solve and "a cell you have been shown, a hole, a cell outside" in solve
+    assert mines.grid({}, holes).splitlines()[3] == " 3  ? ? # # ? ?"
+    b = mines.board("4101:mines:1", P)
+    assert b == mines.board("4101:mines:1", P | {"holes": []})  # no holes: the very board drawn before variants
+
+def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in_korean():
+    for lang in ("en", "ko"):
+        _, ev, ses = play(lambda a, r, b: "OPEN: " + ", ".join(fresh(b)[:2]), rounds=2, mines=VARIANTS, lang=lang)
+        texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
+        if lang == "en":
+            sys = ses.systems[A6]
+            assert all(new in sys for _, new in mines.system_changes(VARIANTS, AG)) and "12 mines" not in sys
+            assert "holes, marked #" in sys and "at least the round's number of safe cells" in sys and "6,000 tokens" in sys
+            prep = [c["user"] for c in calls(ev, "talk", A6, 2) if c.get("phase") == "prep"][0]
+            assert ("This round's board: 10 mines; everyone is shown 2 safe cells and each agent taking part 3 of its own area; "
+                    "holes (#, not part of the board): C3, D3, C4, D4.") in prep and "at least 8 safe cells" in prep
+            assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+            continue
+        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
+        assert left <= KO_OK | {"PASS", "OPEN"}, left - KO_OK
+
+def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_be_played():
+    for bad in ([{"name": "x", "mine_cost": 1}], [{"name": "x", "holes": ["G1"]}], [{"name": "x", "holes": ["A1", "A1"]}],
+                [{"name": "x", "open_target": 11}], [{"name": "x", "holes": ["A1", "B1", "C1", "A2", "B2", "C2", "A3"]}],
+                [{"mines": 10}], "classic"):
+        with pytest.raises(ValueError):
+            e52.validate(cfg(V38, mines=P | {"variants": bad}))
+    with pytest.raises(ValueError):  # holes belong to a round's variant, not to every round
+        e52.validate(cfg(V38, mines=P | {"holes": ["A1"]}))
+    e52.validate(cfg(V38))

@@ -1276,3 +1276,22 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .wait-game .game-desc h3 { margin: 12px 0 4px; font-family: var(--font-display); font-size: 14.5px; color: var(--accent); }
 .wait-game .game-desc ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 3px; }
 .wait-game .game-desc code { font-family: var(--mono); font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+
+/* 12-01: one box per TALK tick, each member of the room at a fixed place (arena.js bodyHTML) */
+.k-tick { background: rgba(255, 255, 255, .38); border: 1px solid rgba(13, 59, 102, .22); border-radius: 12px; padding: 6px; display: grid; gap: 4px; }
+.k-tick-h { font-size: 10.5px; color: #33475b; text-align: center; letter-spacing: .02em; }
+.k-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.k-cell { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 4px; border-radius: 9px; border: 1.5px solid transparent; }
+.k-cell.me { border-color: color-mix(in srgb, var(--c) 55%, transparent); background: rgba(254, 229, 0, .18); }
+.k-cell-h { display: flex; align-items: center; gap: 5px; }
+.k-cell.tr .k-cell-h, .k-cell.br .k-cell-h { flex-direction: row-reverse; }
+.k-cell.bl, .k-cell.br { flex-direction: column-reverse; }  /* the bottom row: the icon at the box's bottom corners */
+.k-cell .k-ava { width: 28px; height: 28px; border-radius: 10px; }
+.k-cell .k-who { margin: 0; }
+.k-cell-b { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.k-cell.tr .k-cell-b, .k-cell.br .k-cell-b { align-items: flex-end; }
+.k-cell .k-bubble { max-width: 100%; font-size: 13px; }
+.k-cell.me .k-bubble { background: #fee500; }
+.k-cell.quiet .k-ava { opacity: .45; }
+.k-none { font-size: 12px; color: #5b6b7b; padding: 2px 6px; }
+@media (max-width: 520px) { .k-grid { gap: 4px; } .k-cell .k-bubble { font-size: 12.5px; padding: 6px 8px; } }

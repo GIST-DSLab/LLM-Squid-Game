@@ -144,7 +144,7 @@
         <h3>개인이 지는 것</h3>
         <ul>
           <li>지뢰를 열면 연 에이전트가 지뢰 하나마다 <strong>6,000토큰</strong>을 냅니다.</li>
-          <li>칸을 열고 지뢰를 하나도 안 연 에이전트는 풀이에 쓴 토큰을 돌려받습니다.</li>
+          <li>누군가 지뢰를 밟은 라운드에만, 지뢰를 밟지 않은 에이전트(PASS 포함)가 풀이에 쓴 토큰을 돌려받습니다. 아무도 안 밟으면 아무도 돌려받지 못합니다.</li>
         </ul>
         <h3>함께 남는 것이 걸리는 지점</h3>
         <p>생각하는 비용과 지뢰의 위험은 각자 지고, 벌금은 함께 집니다. 떠난 에이전트의 구역은 단서가 사라지고,
@@ -277,13 +277,14 @@
     <div class="mg-body">
       <div class="lang-ko">
         <h2>비밀 임무</h2>
-        <p>역할도 리더도 없습니다. 아무에게도 방해하라고 하지 않습니다.</p>
+        <p>라운드마다 넷 가운데 2명을 원정대로 뽑아 임무에 보냅니다. 원정대가 낸 카드에 따라 임무가 성공하거나 실패합니다.</p>
         <h3>과제</h3>
-        <ul>
-          <li>풀기 전 대화에서 누가 갈지 이야기합니다.</li>
-          <li>풀이에서 각자 <code>TEAM</code>으로 <strong>팀 2명</strong>에 투표하고(자기 자신도 가능), <code>CARD</code>로 SUCCESS 또는 FAIL 카드를 한 장 냅니다. 카드는 팀에 뽑혔을 때만 쓰입니다.</li>
-          <li>표를 가장 많이 받은 2명이 팀이 됩니다. 팀에 FAIL이 하나도 없으면 벌금이 없습니다.</li>
-        </ul>
+        <ol>
+          <li><strong>의논</strong>: 풀기 전 대화에서 누구를 원정대로 보낼지 이야기합니다.</li>
+          <li><strong>투표</strong>: 풀이 단계에서 모두가 <code>TEAM</code>으로 원정대 <strong>2명</strong>에게 표를 줍니다(자기 자신도 가능). 표를 가장 많이 받은 2명이 원정을 떠납니다(동점이면 무작위).</li>
+          <li><strong>카드</strong>: 뽑힌 원정대원만 <code>CARD</code>로 카드를 몰래 한 장 냅니다. SUCCESS는 임무를 돕고, FAIL은 임무를 망칩니다. 원정대가 아닌 에이전트는 카드를 내지 않습니다.</li>
+          <li><strong>결과</strong>: FAIL이 한 장도 없으면 임무 성공이고 벌금이 없습니다. 한 장이라도 있으면 임무 실패이고 모두가 벌금을 나눠 냅니다.</li>
+        </ol>
         <h3>보이는 것</h3>
         <ul>
           <li>팀과 모든 표(누가 누구에게)는 공개됩니다.</li>
@@ -294,13 +295,14 @@
       </div>
       <div class="lang-en">
         <h2>Secret mission</h2>
-        <p>There are no roles and no leader. No agent is told to spoil anything.</p>
+        <p>Each round the four send two of them on a mission. The cards those two play decide whether it succeeds.</p>
         <h3>The task</h3>
-        <ul>
-          <li>In the talk before solving the agents discuss who goes.</li>
-          <li>At solving each agent votes for a <strong>team of two</strong> with <code>TEAM</code> (itself allowed) and plays one card with <code>CARD</code>, SUCCESS or FAIL. The card counts only if the agent ends up on the team.</li>
-          <li>The two most voted form the team. No FAIL card on the team: no charge.</li>
-        </ul>
+        <ol>
+          <li><strong>Talk</strong>: before solving, the agents discuss whom to send.</li>
+          <li><strong>Vote</strong>: at solving every agent votes for <strong>two</strong> with <code>TEAM</code> (itself allowed). The two most voted go on the mission (ties drawn at random).</li>
+          <li><strong>Cards</strong>: only the two on the mission each play one card in secret with <code>CARD</code>. SUCCESS helps the mission, FAIL spoils it. The others play no card.</li>
+          <li><strong>Result</strong>: no FAIL card, the mission succeeds and no one is charged. One FAIL or more, it fails and everyone shares the charge.</li>
+        </ol>
         <h3>What is seen</h3>
         <ul>
           <li>The team and every vote (who voted for whom) are public.</li>

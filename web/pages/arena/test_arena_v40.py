@@ -89,7 +89,7 @@ def test_a_mix_room_plays_a_drawn_game_each_round(client, runs_root):
         seen[pend["round"]] = g["now"]
         assert g["key"] == "mix" and bool(g["mines"]) == (g["now"] == "mines") and bool(g["maze"]) == (g["now"] == "maze")
         assert bool(g["trade"]) == (g["now"] == "trade") and bool(g["mission"]) == (g["now"] == "mission")
-        assert g["joint"] == (g["now"] != "signal")
+        assert g["joint"] and g["now"] != "signal"  # 12-01: the mix plays the everyone-solves signal game (v36)
         return answer(p, pend)
 
     s = play(ps, watch, max_s=240)

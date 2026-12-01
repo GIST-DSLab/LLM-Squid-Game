@@ -10,13 +10,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="web5.css">
-<link rel="stylesheet" href="arena.css?v=20261130d">
+<link rel="stylesheet" href="arena.css?v=20261201a">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261126c">
 <link rel="stylesheet" href="games.css?v=20261130b">
 <link rel="stylesheet" href="mines.css?v=20261126">
 <link rel="stylesheet" href="invite.css?v=20261130">
+<link rel="stylesheet" href="report.css?v=20261201a">
 <script src="site-lang.js?v=20261120"></script>
 </head>
 <body class="web5">
@@ -276,7 +277,8 @@
   <section id="view-end" class="hidden">
     <div class="kicker end-kicker">&#9675; &#9651; &#9633;</div>
     <h1 class="section-title">세션 종료 <span class="muted small">(이제 모든 에이전트의 토큰이 보입니다)</span></h1>
-    <div class="panel final-panel" id="end-final"></div>
+    <div class="panel rp-hero hidden" id="end-type"></div>  <!-- 12-01: my play type, beside the four seats' types -->
+    <div class="panel final-panel hidden" id="end-final"></div>  <!-- 12-01: my game in numbers (the end allocation box is gone) -->
     <div class="panel">
       <h3 class="panel-title h-shape s-triangle">에이전트별 요약</h3>
       <div class="tbl" id="end-table"></div>
@@ -285,6 +287,9 @@
       <h3 class="panel-title h-shape s-square">라운드 흐름</h3>
       <div class="svg-wrap" id="end-svg"></div>
     </div>
+    <div class="panel hidden" id="end-flow2"></div>
+    <div class="panel hidden" id="end-quotes"></div>
+    <div class="panel hidden" id="end-moments"></div>
     <div class="panel hidden" id="end-feedback-panel">
       <h3 class="panel-title h-shape s-triangle">내 SOLVE 결과</h3>
       <div id="end-feedback"></div>
@@ -293,6 +298,8 @@
       <h3 class="panel-title h-shape s-circle">게임 기록 (내 에이전트에서 본 것)</h3>
       <div id="end-ledger"></div>
     </div>
+    <div class="panel hidden" id="end-rules"></div>
+    <p class="small muted" id="end-meta"></p>
     <div class="row end-actions">
       <button id="btn-export" class="ghost" type="button">결과 내보내기(연구용 run dir)</button>
       <button id="btn-new" class="primary" type="button">새 방</button>
@@ -358,6 +365,6 @@
 <script src="vplayer.js"></script>
 <script src="tutorial.js?v=20261127a"></script>
 <script src="invite.js?v=20261130b"></script>
-<script src="arena.js?v=20261130e"></script>
+<script src="arena.js?v=20261201a"></script>
 </body>
 </html>

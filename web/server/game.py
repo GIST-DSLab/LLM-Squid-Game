@@ -63,14 +63,15 @@ GAME_LIST: dict[str, dict] = {
               "rule_ko": "각자 받은 재료 카드를 주고받아 물건을 만들고, 함께 3개 이상 만들면 벌금 없음",
               "rule_en": "Trade your resource cards to build items; three items built together spare the charge"},
     "mission": {"version": "v42", "ko": "비밀 임무", "en": "Secret mission",
-                "rule_ko": "투표로 팀 2명을 보내고, 팀에 FAIL 카드가 하나도 없으면 벌금 없음 (누가 냈는지는 안 보임)",
-                "rule_en": "Vote a team of two; no FAIL card on the team spares the charge (who played one stays hidden)"},
+                "rule_ko": "투표로 원정대 2명을 뽑고, 원정대만 카드를 냄. FAIL이 하나도 없으면 벌금 없음 (누가 냈는지는 안 보임)",
+                "rule_en": "Vote two onto the mission; only they play cards. No FAIL card spares the charge (who played one stays hidden)"},
 }
 # v43 (11-27 researcher): the mix. Each round plays one of MIX, drawn at random by the engine (game.mix, squid/game.py
 # Game._deal): the v33 game with, for that round, the game keys of the drawn game's config laid over it. It has no config
 # file of its own: its settings are v33's and the list below.
-MIX = ("signal", "mines", "maze", "trade", "mission")  # one of each kind of game (the signal game as the paper plays it)
-MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission")
+MIX = ("signal_joint", "mines", "maze", "trade", "mission")  # one of each kind of game (12-01 researcher: the signal game
+# as everyone solves it, v36, like the other four; not the one-solver v33)
+MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission", "max_ticks")  # 12-01: each game's own TALK ticks
 GAMES["v43"] = {**GAME, "mix": [{"name": k, **{f: GAMES[GAME_LIST[k]["version"]][f] for f in MIX_KEYS if f in GAMES[GAME_LIST[k]["version"]]}}
                                 for k in MIX]}
 CONFIGS_BY_VERSION["v43"] = CONFIG

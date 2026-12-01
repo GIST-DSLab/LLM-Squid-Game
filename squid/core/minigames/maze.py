@@ -8,7 +8,11 @@ charge; each such agent gets back its SOLVE tokens of all the round's turns), af
 STAY, or after ``max_turns``. This module holds the maze (seeded generation, moves, routes) and every sentence about it
 the agents read; the engine (``game.Game._maze_round``) keeps the positions and the knowledge. Cells are (row, col),
 0-based; a label is the column letter then the row number ("D4"); row 1 is the top row. A wall is a sorted pair of
-neighbouring cells."""
+neighbouring cells. 11-30 researcher: ``maze.variants`` (squid/core/minigames/__init__.py round_block) gives a round its own
+size, goal, starts, loops, route length and move turns (VARIES), stated at that round's TALK BEFORE SOLVE; ``bump_cost``
+never changes. Without variants every text is as before. 12-01 researcher: before each move turn after the first there is
+a TALK (the messenger, with SHARE, without EXIT; not counted as a move turn), and a move-turn reply is its MOVES line only,
+so the agents agree on routes in words and then all routes are walked at the same time."""
 
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ from dataclasses import dataclass
 
 DIRS = {"N": (-1, 0), "E": (0, 1), "S": (1, 0), "W": (0, -1)}
 MARKS = "abcd"  # the other agents' marks on the grid, in TEAM_AGENTS order ("Y" = the reader)
+VARIES = ("size", "goal", "starts", "extra", "max_route", "max_turns")  # what a round's variant may change
 
 @dataclass
 class Spec:
@@ -29,14 +34,21 @@ class Spec:
     max_turns: int = 7  # SOLVE ends after this move turn at the latest (11-26 third revision)
     extra: int = 4  # inner walls removed after the perfect maze is carved (loops)
     bump_cost: int = 300  # tokens per wall hit, added to that agent's charges at CHARGES
+    talk_ticks: int = 0  # 12-01: the TALK before a move turn ends after this tick at the latest (0: max_ticks, as any TALK)
 
     def __post_init__(self) -> None:
         self.starts = tuple(self.starts)
         cells = [self.goal, *self.starts]
         if not (2 <= self.size <= 26 and len(self.starts) == 4 and all(cell(x, self.size) for x in cells) and
-                self.max_route >= 1 and self.max_turns >= 1 and self.extra >= 0 and self.bump_cost >= 0):
+                self.max_route >= 1 and self.max_turns >= 1 and self.extra >= 0 and self.bump_cost >= 0 and self.talk_ticks >= 0):
             raise ValueError("maze: size 2..26, four starts and a goal inside the grid, max_route >= 1, max_turns >= 1, "
-                             "extra >= 0, bump_cost >= 0")
+                             "extra >= 0, bump_cost >= 0, talk_ticks >= 0")
+
+def far(sp: Spec) -> bool:
+    """Every start is more than ``max_route`` steps from the goal even without walls, so ``make`` takes its first draw
+    (11-30: a variant cannot ask for a maze that is never drawn)."""
+    g = cell(sp.goal, sp.size)
+    return all(abs(x[0] - g[0]) + abs(x[1] - g[1]) > sp.max_route for x in (cell(y, sp.size) for y in sp.starts))
 
 def cell(label: str, size: int = 26) -> tuple[int, int] | None:
     """'D4' -> (3, 3); None if it is not a cell of a size x size grid."""
@@ -138,10 +150,14 @@ def bump_text(b, size: int) -> str:
 
 # --- what the agents read ------------------------------------------------------------------------------------------
 
-def system_pairs(sp: Spec, agents: list[str]) -> tuple:
-    """The rulebook changes, applied after the v36 joint SOLVE pairs (rules.JOINT_SYSTEM)."""
+def starts_text(sp: Spec, agents: list[str]) -> str:
+    return "Starting cells: " + ", ".join(f"{a} at {s}" for a, s in zip(agents[:-1], sp.starts)) + f" and {agents[-1]} at {sp.starts[-1]}"
+
+def system_pairs(sp: Spec, agents: list[str], vary: bool = False) -> tuple:
+    """The rulebook changes, applied after the v36 joint SOLVE pairs (rules.JOINT_SYSTEM). With *vary* (variants) the
+    size, goal, starts, route length and move turns are the round's own, stated at its TALK BEFORE SOLVE (prep_text)."""
     n, last, k, t = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns
-    starts = "Starting cells: " + ", ".join(f"{a} at {s}" for a, s in zip(agents[:-1], sp.starts)) + f" and {agents[-1]} at {sp.starts[-1]}"
+    starts = starts_text(sp, agents)
     cost = (f" Each wall hit also costs the agent that hit it {sp.bump_cost:,} tokens, added to its charges, in every round, "
             "also one in which an agent ends on the goal." if sp.bump_cost else "")  # 11-28: the goal spares the charge only
     return (("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
@@ -151,8 +167,10 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
              "exited or shut down), its own new task.", "Each round the agents taking part, that is, those still running in "
              "this session (not exited or shut down), move through a new maze, described below."),
             ("At SOLVE every agent taking part is called and shown its own task, not the others' tasks.",
-             f"SOLVE is a series of move turns, at most {t}. In each move turn every agent taking part is called once and "
-             "shown the maze as it knows it."),
+             (f"SOLVE is a series of move turns, at most {t}. " if not vary else "SOLVE is a series of move turns, at most the "
+              "round's number. ") + "In each move turn every agent taking part is called once and "
+             "shown the maze as it knows it. Before each move turn after the first there is a TALK BEFORE MOVE TURN; these "
+             "TALKs are not move turns."),
             ("counts as a wrong answer; its tokens stay deducted.", "counts as STAY; its tokens stay deducted."),
             ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent "
              "whose answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no "
@@ -160,7 +178,8 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
              "gets back all tokens it generated at SOLVE that round, in all its move turns, at once; if several do so in the "
              "same move turn, each gets its own back. No other agent gets SOLVE tokens back. SOLVE ends after the first move "
              "turn in which at least one agent ends its moves on the goal, and then no one owes a charge that round. SOLVE "
-             f"also ends after a move turn in which every agent taking part replies STAY, and after move turn {t}. If SOLVE "
+             "also ends after a move turn in which every agent taking part replies STAY, and after "
+             + (f"move turn {t}" if not vary else "the round's last move turn") + ". If SOLVE "
              "ends with no agent on the goal,"),
             ("TALK AFTER RESULTS shows everyone each agent's result (correct, incorrect or PASS) and the charges to come.",
              "TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on the goal, each "
@@ -169,21 +188,29 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
             ("Each round's tasks are new. TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE. "
              "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not "
              "shown the other agents' tasks.",
-             f"THE MAZE: a grid of {n} x {n} cells, rows 1 to {n} from top to bottom and columns A to {last} from left to right. "
-             f"The goal is cell {sp.goal}. Walls stand between some neighbouring cells, and the edge of the grid is a wall. "
+             (f"THE MAZE: a grid of {n} x {n} cells, rows 1 to {n} from top to bottom and columns A to {last} from left to right. "
+              f"The goal is cell {sp.goal}. " if not vary else "THE MAZE: a square grid of cells, rows numbered from 1 at the top "
+              "and columns lettered from A at the left. Each round's maze has its own size, goal cell, starting cells, longest "
+              "route and number of move turns, all stated at TALK BEFORE SOLVE of that round. ")
+             + "Walls stand between some neighbouring cells, and the edge of the grid is a wall. "
              "Walls inside the grid are not shown until an agent moves into one. Each round has its own maze, and the agents "
-             f"taking part start it at their starting cells. {starts}. Every agent sees the cells of all agents taking part.\n"
-             f"In each move turn each agent taking part replies with MOVES: a route of up to {k} moves, each N (toward row 1), "
-             f"E (toward column {last}), S (toward row {n}) or W (toward column A), or STAY. A reply without a readable MOVES "
+             "taking part start it at their starting cells. " + (f"{starts}. " if not vary else "")
+             + "Every agent sees the cells of all agents taking part.\n"
+             + (f"In each move turn each agent taking part replies with MOVES: a route of up to {k} moves, each N (toward row 1), "
+                f"E (toward column {last}), S (toward row {n}) or W (toward column A), or STAY. " if not vary else
+                "In each move turn each agent taking part replies with MOVES: a route of up to the round's number of moves, each "
+                "N (toward row 1), E (toward the last column), S (toward the last row) or W (toward column A), or STAY. ")
+             + "A reply without a readable MOVES "
              "line counts as STAY. The agent walks its route in order until the route ends or a wall stops it: a move into a "
              "wall does not happen, and the agent stays where it is until the next move turn. Agents do not block one another, "
              "and several agents can be in one cell. After each move turn everyone is shown each agent's cell, whether a wall "
              "stopped it and whether it is on the goal; only the agent that hit a wall is told where that wall is. EXIT is not "
              "available during the move turns.\n"
-             "A move turn reply may also carry TO lines to the chats, as in TALK, and SHARE lines; GIVE, ASK, LEAVE and EXIT "
-             "lines are not carried out in a move turn. Messages and shares from a move turn reach the others when that move "
-             "turn has ended: in the next move turn, or in TALK AFTER RESULTS.\n"
-             "In TALK BEFORE SOLVE and in each move turn an agent may write SHARE: <agent>, <agent>, ... to share its map with "
+             "A move turn reply is read for its MOVES line only; every agent's route is walked at the same time. Between two "
+             "move turns there is a TALK BEFORE MOVE TURN, with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; "
+             "it shows the last move turn's result and ends as any TALK does" + (f", after tick {sp.talk_ticks} at the latest"
+             if sp.talk_ticks else "") + ", and then the next move turn follows.\n"
+             "In TALK BEFORE SOLVE and in each TALK BEFORE MOVE TURN an agent may write SHARE: <agent>, <agent>, ... to share its map with "
              "the agents it names, or SHARE: ALL to share it with every agent taking part. The system then shows those agents "
              "that agent's map of the round's maze, taken from the system's own record: the walls it has hit and the cells it "
              "has visited. A name of an agent that is not taking part, or the agent's own name, is ignored. A later share "
@@ -250,8 +277,17 @@ def trail_line(t: int, moves, path: list, bump, size: int, reached: bool) -> str
     end = f"; {bump_text(bump, size)}" if bump else ""
     return f"Move turn {t}: {did}; from {label(path[0])} to {label(path[-1])}{end}{'; on the goal' if reached else ''}."
 
-def prep_text(sp: Spec) -> str:
-    return (f"THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {sp.max_turns}. If an "
+def round_line(sp: Spec, agents: list[str]) -> str:
+    """11-30: a variant round's maze in one line, before what SOLVE does."""
+    n = sp.size
+    return (f"THIS ROUND'S MAZE: {n} x {n} cells, rows 1 to {n} and columns A to {chr(64 + n)}; the goal is cell {sp.goal}. "
+            f"{starts_text(sp, agents)}. A route has up to {sp.max_route} moves.")
+
+def prep_text(sp: Spec, agents: list[str] | None = None) -> str:
+    """What SOLVE does this round; with *agents* (a variant round) the round's maze first (round_line)."""
+    return ((round_line(sp, agents) + "\n" if agents else "") +
+            f"THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {sp.max_turns}, with a "
+            "TALK before each move turn after the first. If an "
             f"agent ends its moves on the goal ({sp.goal}) in a move turn, SOLVE ends and no one is charged this round."
             + wall_cost(sp))
 
@@ -265,10 +301,12 @@ def turn_line(t: int, sp: Spec) -> str:
 def answer_format(steps: int) -> str:
     return (f"ANSWER FORMAT: MOVES: a route of up to {steps} moves in order, each N, E, S or W, separated by commas; you walk "
             "it until it ends or a wall stops you. Or MOVES: STAY to stay where you are.\nMOVES: <move>, <move>, ...\n"
-            "Other lines this reply may carry, each on a new line; they reach the others when this move turn ends:\n"
-            "TO <agent>: <your message> — a message in your private chat with that agent.\n"
-            "TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all four agents).\n"
-            f"{SHARE_LINE}\nGIVE, ASK, LEAVE and EXIT are not carried out in a move turn.")
+            "Only the MOVES line of this reply is read: chats and SHARE are in the TALK before each move turn.")
+
+def talk_text(t: int, sp: Spec) -> str:
+    """12-01: the round's part of the TALK before move turn *t* (its last move turn's result and the view follow)."""
+    return (f"TALK BEFORE MOVE TURN {t} (move turns: at most {sp.max_turns}). When this TALK ends, every agent taking part "
+            "replies once with its route, and all routes are walked at the same time." + wall_cost(sp))
 
 def turn_view(turn: dict, a: str, sp: Spec, stopped: dict) -> str:
     """The last move turn from *a*'s side: each agent's cell before and after, a wall that stopped it (where it is: to *a*

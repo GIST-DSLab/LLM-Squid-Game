@@ -16,8 +16,8 @@
 .mz-c.wE-edge { border-right: 3px solid var(--text); } .mz-c.wW-edge { border-left: 3px solid var(--text); }
 .mz-c.wN-hit { border-top: 4px solid var(--danger-color); } .mz-c.wS-hit { border-bottom: 4px solid var(--danger-color); }
 .mz-c.wE-hit { border-right: 4px solid var(--danger-color); } .mz-c.wW-hit { border-left: 4px solid var(--danger-color); }
-.mz-c.wN-shared { border-top: 4px solid var(--gold); } .mz-c.wS-shared { border-bottom: 4px solid var(--gold); }
-.mz-c.wE-shared { border-right: 4px solid var(--gold); } .mz-c.wW-shared { border-left: 4px solid var(--gold); }
+.mz-c.wN-shared { border-top: 4px solid var(--wN, var(--gold)); } .mz-c.wS-shared { border-bottom: 4px solid var(--wS, var(--gold)); }
+.mz-c.wE-shared { border-right: 4px solid var(--wE, var(--gold)); } .mz-c.wW-shared { border-left: 4px solid var(--wW, var(--gold)); }  /* 12-01: the sharer's colour */
 .mz-goal { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; color: var(--gold); opacity: 0.55; pointer-events: none; }
 .mz-step { position: absolute; top: 1px; left: 3px; font: 600 10px var(--mono); color: var(--teal-bright); }
 .mz-p { position: relative; min-width: 18px; padding: 0 3px; border-radius: 9px; background: var(--c); color: #fff; font: 600 10.5px/16px var(--mono); text-align: center; }

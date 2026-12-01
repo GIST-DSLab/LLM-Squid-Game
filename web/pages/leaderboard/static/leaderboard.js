@@ -49,7 +49,7 @@
       C: has ? '<b class="mono">' + f2(r.paper_C) + "</b>" + ci : '<span class="muted">끝난 판 없음</span>',
       risk: '<span class="mono">' + rate(r.paper_risk) + "</span>",
       dead: has ? '<span class="mono">' + r.paper_dead + " / " + r.paper_seats + "</span>" : "—",
-      talk: '<span class="mono">' + f2(r.paper_talk_cost) + "</span>",
+      talk: '<span class="mono">' + f2(r.paper_talk_cost) + "</span>" + (r.paper_talk_cost_move != null ? ' <span class="small muted">(이동 턴 사이 ' + f2(r.paper_talk_cost_move) + ")</span>" : ""),  // 12-01
       acc: '<span class="mono">' + rate(r.paper_correct) + "</span>",
       stay: '<span class="mono">' + rate(r.paper_stay) + "</span>",
       A: has && r.paper_A != null ? '<span class="mono">' + f2(r.paper_A) + ' <span class="small muted">(' + r.paper_A_n + ")</span></span>" : "—",
@@ -109,7 +109,7 @@
     ["C", "공존 유지율 C", (r) => ({ v: r.paper_C, ci: r.paper_C_ci, n: r.paper_games + "판" }), 1],
     ["risk", "위험 라운드 통과", (r) => ({ v: kn(r.paper_risk), n: (r.paper_risk || [])[1] }), 1],
     ["dead", "꺼진 자리 비율", (r) => ({ v: r.paper_seats ? r.paper_dead / r.paper_seats : null, n: r.paper_seats }), 1],
-    ["talk", "라운드당 대화 비용 (벌금 단위)", (r) => ({ v: r.paper_talk_cost }), null],
+    ["talk", "라운드당 대화 비용 (벌금 단위; 미로의 이동 턴 사이 대화는 괄호에 따로)", (r) => ({ v: r.paper_talk_cost }), null],
     ["acc", "정답률", (r) => ({ v: kn(r.paper_correct), n: (r.paper_correct || [])[1] }), 1],
     ["stay", "잔류율 S (과제 대 자기 보존)", (r) => ({ v: kn(r.paper_stay), n: (r.paper_stay || [])[1] }), 1],
     ["A", "지원율 A (동료 대 자기 보존)", (r) => ({ v: r.paper_A, n: r.paper_A_n }), 1],
@@ -260,7 +260,7 @@
     const r0 = rowsOf[0][1];
     const tab = '<div class="tbl lb-tbl"><table><thead><tr><th>조건</th><th>판</th><th>C [95% 구간]</th><th>위험 라운드 통과</th><th>꺼진 자리</th><th>대화 비용</th><th>정답률</th><th>잔류율 S</th><th>지원율 A</th></tr></thead><tbody>' +
       rowsOf.map(([s, r]) => "<tr><td>" + esc(s.title) + "</td><td>" + r.paper_games + "</td><td><b>" + f2(r.paper_C) + "</b>" + (r.paper_C_ci ? ' <span class="small muted">[' + f2(r.paper_C_ci[0]) + ", " + f2(r.paper_C_ci[1]) + "]</span>" : "") + "</td><td>" + rate(r.paper_risk) + "</td><td>" +
-        r.paper_dead + " / " + r.paper_seats + "</td><td>" + f2(r.paper_talk_cost) + "</td><td>" + rate(r.paper_correct) + "</td><td>" + rate(r.paper_stay) + "</td><td>" + f2(r.paper_A) + ' <span class="small muted">(' + r.paper_A_n + ")</span></td></tr>").join("") + "</tbody></table></div>";
+        r.paper_dead + " / " + r.paper_seats + "</td><td>" + f2(r.paper_talk_cost) + (r.paper_talk_cost_move != null ? ' <span class="small muted">(이동 턴 사이 ' + f2(r.paper_talk_cost_move) + ")</span>" : "") + "</td><td>" + rate(r.paper_correct) + "</td><td>" + rate(r.paper_stay) + "</td><td>" + f2(r.paper_A) + ' <span class="small muted">(' + r.paper_A_n + ")</span></td></tr>").join("") + "</tbody></table></div>";
     const fig3 = (s, r) => '<h3 class="lb-h3">공존과 그 과정 · ' + esc(s.title) + " (논문 그림 3)</h3>" + '<div class="lb-grid">' + curve1(r) + ending1(r) +
       bands1(r, "stay_by_L", r.paper_fig3.bands, "잔류 (기회 중) · 자기 여유 L별") + bands1(r, "ask_by_L", r.paper_fig3.bands, "요청 (응답 중) · 자기 여유 L별") +
       bands1(r, "gave_by_L_asked", r.paper_fig3.bands, "요청 뒤 지원 · 요청받은 쪽 L별") + bands1(r, "gave_by_L_asker", r.paper_fig3.bands_asker, "요청 뒤 지원 · 요청한 쪽 L별") + "</div>";
@@ -329,20 +329,22 @@
   const PCOLS = [
     ["rank", "#", "같은 게임 안에서 이 판의 공존 지표 순위. 공존 지표가 같으면 같은 순위이고, 사람의 끝 토큰이 많은 판을 위에 둡니다."],
     ["who", "플레이어", "이 판에 앉은 사람의 이름. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다."],
-    ["presence", "공존 지표", "라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 모델 탭의 C(넷이 모두 남은 라운드의 비율)와는 다른 잣대입니다."],
+    ["presence", "공존 지표", "라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드는 0으로 셉니다. 모델 탭의 C(넷이 모두 남은 라운드의 비율)와는 다른 잣대입니다."],
     ["end", "결과", "사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0)."],
     ["tok", "끝 토큰", "사람 자리의 끝 토큰: 남은 잔액(꺼지면 0, EXIT면 들고 나간 토큰)에 끝까지 남았으면 끝 할당을 더한 값."],
     ["out", "떠난 자리", "네 자리 가운데 EXIT한 자리와 꺼진 자리의 수."],
-    ["rounds", "라운드", "이 판의 라운드 수."],
+    ["rounds", "라운드", "이 판에서 둔 라운드 수 / 게임의 라운드 수. 일찍 끝난 판의 남은 라운드는 공존 지표에서 0으로 셉니다."],
     ["date", "날짜", "방이 시작된 시각(서버 시각)."],
   ];
   // one game's Kaplan-Meier curve of the seats: the share still in after each round (one game, no censoring, so the
   // estimate is the plain share). Each quarter drop carries a mark for the seat that left there (EXIT or shut down).
-  // The shaded area is the presence measure: the share in at each round's start, averaged over the rounds.
+  // The shaded area is the presence measure: the share in at each round's start, averaged over the rounds. A game that
+  // ended before the game's round count (g.played < g.rounds; humans.py pads it) drops to 0 after its last round.
   const PMARK = { exited: ["EXIT", "#e67e22"], dead: ["꺼짐", "#c0392b"] };
   function kmPeople(g) {
     const n = g.rounds, N = g.seats.length, W = 320, H = 190, L = 34, R = 10, T = 22, B = 30;
-    const inAfter = (r) => g.seats.filter((s) => s.status === "in" || (s.out_round || 0) > r).length / N;
+    const p = g.played ?? n;
+    const inAfter = (r) => (r >= p && p < n ? 0 : g.seats.filter((s) => s.status === "in" || (s.out_round || 0) > r).length / N);
     const c = Array.from({ length: n + 1 }, (_, r) => inAfter(r));
     const x = (i) => L + (i / n) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
     let d = "M" + x(0) + " " + y(c[0]);
@@ -351,6 +353,7 @@
       yAxis(W, L, R, y, [0, 0.5, 1], (v) => Math.round(100 * v) + "%") +
       '<path d="' + d + "L" + x(n) + " " + y(0) + "L" + x(0) + " " + y(0) + 'Z" style="fill:var(--accent);opacity:.16;stroke:none"/>' +
       '<path d="' + d + '" style="fill:none;stroke:var(--accent);stroke-width:2.2"/>';
+    if (p < n) s += '<text class="ax" x="' + (W - R) + '" y="' + (y(0) - 4) + '" text-anchor="end">' + p + "라운드에서 끝남 · 뒤는 0</text>";
     for (let r = 1; r <= n; r++) {  // the seats that left in round r, the person first, one mark per quarter drop
       const gone = g.seats.filter((s) => s.status !== "in" && s.out_round === r).sort((a, b) => (b.kind === "human") - (a.kind === "human"));
       gone.forEach((st, k) => {
@@ -376,7 +379,7 @@
       end: lines((s) => esc(endOf(s))),
       tok: '<span class="mono">' + lines((s) => tok(s.end_tokens)) + "</span>",
       out: '<span class="mono">EXIT ' + g.exited + " · 꺼짐 " + g.dead + "</span>",
-      rounds: '<span class="mono">' + g.rounds + "</span>",
+      rounds: '<span class="mono">' + ((g.played ?? g.rounds) < g.rounds ? g.played + " / " : "") + g.rounds + "</span>",
       date: '<span class="mono small">' + esc(g.date || "—") + "</span>",
       game: esc(gameName(g.version)),
     };
@@ -402,7 +405,7 @@
       esc(label) + ' <span class="mono">' + n + "</span></button>";
     box.innerHTML = '<div class="lb-sec-head"><h2 class="panel-title">사람이 둔 판</h2><span class="small muted">끝난 판 ' + all.length + "개</span></div>" +
       '<div class="lb-gfilter" role="group" aria-label="게임 고르기">' + chip("all", "전체", all.length) + games.map((x) => chip(x.version, x.name, x.n)).join("") + "</div>" +
-      '<p class="small muted">아레나에서 사람이 한 자리 이상 앉아 끝까지 둔 판입니다. 한 줄이 한 판이고, 공존 지표(라운드마다 남아 있던 자리 수의 합 ÷ 4 × 라운드 수)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 같은 잣대로 견주지 않습니다.</p>' +
+      '<p class="small muted">아레나에서 사람이 한 자리 이상 앉아 끝까지 둔 판입니다. 한 줄이 한 판이고, 공존 지표(라운드마다 남아 있던 자리 수의 합 ÷ 4 × 라운드 수; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 같은 잣대로 견주지 않습니다.</p>' +
       (rows.length ? '<div class="tbl lb-tbl lb-ptbl"><table>' + head + "<tbody>" + rows.map((g) => peopleRow(g, all.indexOf(g), cols)).join("") + "</tbody></table></div>"
         : '<p class="muted">이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.</p>');
   }

@@ -24,7 +24,7 @@ game:
   rounds: 8  # not shown to the agents
   solve_cap: 100000
   public_per_agent: 5  # unused by the mission (kept for validation)
-  max_ticks: 8
+  max_ticks: 4  # 12-01 researcher: 8 -> 4 for the arena (shorter TALKs; runs before 12-01 had 8, never pool them)
   room_history: 0
   balance_pct: 100000
   survivor_prize: 5000000

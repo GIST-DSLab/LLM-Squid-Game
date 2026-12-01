@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Secret mission — one round</title>
-<!-- A looping picture of one round of the secret mission (web/pages/minigames): every agent plays a card face down and
-     votes, the two most voted form the team, their two cards are shown without their owners. Self-contained; made to
+<!-- A looping picture of one round of the secret mission (web/pages/minigames): every agent votes, the two most voted
+     form the team, then only those two play a card face down (12-01), shown without their owners. Self-contained; made to
      sit in an <iframe> of any size (16:10 art, letterboxed). -->
 <style>
   html, body { height: 100%; margin: 0; background: #1a1920; overflow: hidden; }
@@ -56,24 +56,22 @@ const px = (x, y, s = 1) => ({ transform: `translate(${x}px, ${y}px) scale(${s})
 
 fadeIn(el("text", { x: 24, y: 23.5, "font-size": 9.5, fill: "#7fc2b1" }, stage, "TEAM"), T_VOTE - 300);
 const cardWord = el("g");  // goes down with the team's cards
-fadeIn(el("text", { x: 24, y: 97.5, "font-size": 9.5, fill: "#7fc2b1" }, cardWord, "CARD"), 500);
-key(cardWord, [[T_TEAM + 500, { transform: "translateY(0)" }], [T_TEAM + 1200, { transform: "translateY(58px)" }]]);
+fadeIn(el("text", { x: 24, y: 97.5, "font-size": 9.5, fill: "#7fc2b1" }, cardWord, "CARD"), T_TEAM + 200);
+key(cardWord, [[T_TEAM + 800, { transform: "translateY(0)" }], [T_TEAM + 1400, { transform: "translateY(58px)" }]]);
 
-// Every agent plays a card face down. Only the team's two count: they come forward, change places so that no one
-// can tell whose is whose, and turn over.
+// Once the team is voted, only its two agents play a card face down: the cards come forward, change places so that no
+// one can tell whose is whose, and turn over. The others play no card.
 AGENTS.forEach(([, , x], i) => {
-  const outer = el("g"), n = TEAM.indexOf(i), t = 600 + 120 * i;
+  const n = TEAM.indexOf(i);
+  if (n < 0) return;  // not on the team: no card
+  const outer = el("g"), t = T_TEAM + 200 + 150 * n;
   const back = el("g", {}, outer);
   el("rect", { x: -27, y: -36, width: 54, height: 72, rx: 7, fill: "#ed1b76", stroke: "#1a1920", "stroke-width": 2 }, back);
   el("text", { y: 10, "font-size": 30, fill: "#fff" }, back, "?");
-  if (n < 0) {  // not on the team: the card is not used
-    key(outer, [[t, { ...px(x, 94, 0.37), opacity: 0 }], [t + 250, { ...px(x, 94, 0.37), opacity: 1 }], [T_TEAM + 300, { ...px(x, 94, 0.37), opacity: 1 }], [T_TEAM + 700, { ...px(x, 94, 0.37), opacity: 0 }]]);
-    return;
-  }
   const mine = 130 + 60 * n, other = 190 - 60 * n, pass = n ? 1.12 : 0.8;  // the two places below; one card passes in front of the other
-  const move = [[t, { ...px(x, 94, 0.37), opacity: 0 }], [t + 250, { ...px(x, 94, 0.37), opacity: 1 }], [T_TEAM + 500, px(x, 94, 0.37)], [T_TEAM + 1200, px(mine, 152)]];
+  const move = [[t, { ...px(x, 94, 0.37), opacity: 0 }], [t + 250, { ...px(x, 94, 0.37), opacity: 1 }], [T_TEAM + 800, px(x, 94, 0.37)], [T_TEAM + 1400, px(mine, 152)]];
   [0, 1, 2].forEach((k) => {  // three quick changes of place
-    const t0 = T_TEAM + 1500 + 420 * k, from = k % 2 ? other : mine, to = k % 2 ? mine : other;
+    const t0 = T_TEAM + 1600 + 420 * k, from = k % 2 ? other : mine, to = k % 2 ? mine : other;
     move.push([t0, px(from, 152)], [t0 + 180, px((from + to) / 2, 152, pass)], [t0 + 360, px(to, 152)]);
   });
   key(outer, move);

@@ -98,7 +98,7 @@
         `풀이 단계에서 참여 중인 에이전트가 모두 칸을 최대 <b class="mono">${f.mines.open_cap}</b>개씩 <b>동시에</b> 열어요. 열지 않고 PASS할 수도 있어요.` },
       { img: G, sel: SOLVE, title: "벌금", body: () =>
         `아무에게도 안 보였던 안전 칸이 <b>합쳐서 ${f.mines.open_target}개 이상</b> 열리면 아무도 벌금을 내지 않아요. 모자라면 ${charge(f)}. ` +
-        `지뢰를 연 에이전트는 지뢰 하나마다 <b class="mono">${fmt(f.mines.mine_cost)}</b>을 혼자 더 내고, 칸을 열고 지뢰를 밟지 않은 에이전트는 풀이에 쓴 토큰을 돌려받아요.` },
+        `지뢰를 연 에이전트는 지뢰 하나마다 <b class="mono">${fmt(f.mines.mine_cost)}</b>을 혼자 더 내고, 누군가 지뢰를 밟으면 밟지 않은 에이전트만 풀이에 쓴 토큰을 돌려받아요. 아무도 안 밟으면 아무도 못 돌려받고요.` },
     ],
     maze: (f) => [
       { img: G, art: "maze", sel: null, title: head(f, "보이지 않는 벽 미로"), body: () => hello(f) +
@@ -128,10 +128,13 @@
     ],
     mission: (f) => [
       { img: G, art: "mission", sel: null, title: head(f, "비밀 임무"), body: () => hello(f) +
-        `<b>비밀 임무</b>예요. 이끄는 에이전트도, 정해진 역할도 없어요. 풀이 전 대화에서 <b>누구를 임무에 보낼지</b> 이야기해요.` },
-      { img: G, sel: SOLVE, title: "표와 카드", body: () =>
-        `풀이 단계에서 각자 한 번에 <b>팀 ${f.mission.team}명에 표</b>(내 이름도 돼요)와 <b>카드 SUCCESS 또는 FAIL</b>을 내요. ` +
-        `표를 가장 많이 받은 ${f.mission.team}명이 팀이 되고, 카드는 팀에 들었을 때만 쓰여요.` },
+        `<b>비밀 임무</b>예요. 라운드마다 넷 가운데 <b>${f.mission.team}명을 원정대로 뽑아 임무에 보내요</b>. 풀이 전 대화에서 누구를 보낼지 의논해요.` },
+      { img: G, sel: SOLVE, title: "① 투표로 원정대 뽑기", body: () =>
+        `풀이 단계가 되면 먼저 모두가 원정대 <b>${f.mission.team}명에게 표</b>를 줘요(내 이름도 돼요). ` +
+        `표를 가장 많이 받은 ${f.mission.team}명이 원정을 떠나요(동점이면 무작위).` },
+      { img: G, sel: SOLVE, title: "② 원정대만 카드 내기", body: () =>
+        `뽑힌 원정대원만 카드를 <b>몰래 한 장</b> 내요. <b>SUCCESS</b>는 임무를 돕는 카드, <b>FAIL</b>은 임무를 망치는 카드예요. ` +
+        `원정대에 들지 않은 에이전트는 카드를 내지 않아요.` },
       { img: G, sel: SOLVE, title: "벌금", body: () =>
         `팀에 <b>FAIL이 하나도 없으면</b> 아무도 벌금을 내지 않아요. 하나라도 있으면 ${charge(f)}. ` +
         `그 뒤 거둔 토큰의 ${f.mission.steal_pct}%를 FAIL을 낸 팀원이 나눠 받아요.` },

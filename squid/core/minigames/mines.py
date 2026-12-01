@@ -4,7 +4,12 @@ into four 3 x 3 areas, area i belongs to the i-th agent of ``rules.TEAM_AGENTS``
 round's start sees ``clues`` safe cells of its own area. The draw never depends on who takes part (an absent agent's
 area is drawn and simply not shown). At SOLVE every agent opens up to ``open_cap`` cells at once; the round passes when
 the distinct safe cells newly opened (not public, not a clue dealt this round) reach ``open_target``; each mine opened
-costs its opener ``mine_cost``. Design: docs/history/plans/2026-11-24-e52-v38-minefield.md."""
+costs its opener ``mine_cost``. Design: docs/history/plans/2026-11-24-e52-v38-minefield.md. 12-01 researcher: SOLVE tokens
+come back only in a round in which some agent opens a mine, and then to every agent called at SOLVE that opened none
+(PASS included); a round with no mine opened refunds no one (a reason to keep a clue: another's mine pays you back).
+11-30 researcher: ``mines.variants`` (squid/core/minigames/__init__.py round_block) changes a round's board, in order:
+``holes`` (cells that are not part of the board: no mine, no number, never shown or opened) and the counts in VARIES;
+``mine_cost`` never changes. Without variants every text and draw is as before."""
 
 from __future__ import annotations
 
@@ -14,6 +19,7 @@ from dataclasses import dataclass
 COLS, N = "ABCDEF", 6
 CELLS = [f"{c}{r}" for r in range(1, N + 1) for c in COLS]  # row by row
 MINES = dict(mines=12, public=2, clues=3, open_cap=4, open_target=10, mine_cost=6000)  # the defaults (tuning: the design note)
+VARIES = ("holes", "mines", "public", "clues", "open_cap", "open_target")  # what a round's variant may change
 
 def xy(cell: str) -> tuple[int, int]:
     return COLS.index(cell[0]), int(cell[1:]) - 1
@@ -27,6 +33,16 @@ def area(i: int) -> list[str]:
     """Agent i's 3 x 3 area: 0 = A1..C3, 1 = D1..F3, 2 = A4..C6, 3 = D4..F6."""
     return [f"{COLS[x]}{y + 1}" for y in range(3 * (i // 2), 3 * (i // 2) + 3) for x in range(3 * (i % 2), 3 * (i % 2) + 3)]
 
+def ok(p: dict) -> bool:
+    """One round's settings make a board: MINES' keys as positive whole numbers (``public`` may be 0), maybe ``holes``
+    (distinct cells of the board), each area keeping room for its clues, and (11-30) ``open_target`` no more than the safe
+    cells left unshown when all four take part (the defaults: exactly those 10)."""
+    holes = list(p.get("holes", []))
+    return (set(p) - {"holes"} == set(MINES) and all(isinstance(p[k], int) and p[k] >= (k != "public") for k in MINES)
+            and len(set(holes)) == len(holes) and set(holes) <= set(CELLS)
+            and p["open_target"] <= len(CELLS) - len(holes) - p["mines"] - p["public"] - 4 * p["clues"]
+            and all(len([c for c in area(i) if c not in holes]) >= p["clues"] for i in range(4)))
+
 def area_span(i: int) -> str:
     a = area(i)
     return f"{a[0]} to {a[-1]}"
@@ -37,6 +53,7 @@ class Board:
     mines: frozenset
     public: tuple  # safe cells shown to everyone
     clues: tuple  # per area index: the safe cells its agent sees
+    holes: frozenset = frozenset()  # 11-30: cells that are not part of this round's board
 
     def number(self, cell: str) -> int:
         return sum(n in self.mines for n in neighbors(cell))
@@ -46,20 +63,22 @@ class Board:
         return {c: self.number(c) for c in (*self.public, *(self.clues[i] if i is not None else ()))}
 
 def board(key: str, p: dict) -> Board:
-    rng = random.Random(key)
-    mines = frozenset(rng.sample(CELLS, p["mines"]))
-    safe = [c for c in CELLS if c not in mines]
+    rng, holes = random.Random(key), frozenset(p.get("holes", ()))
+    board_cells = [c for c in CELLS if c not in holes]  # all of CELLS without holes: the same draws as before
+    mines = frozenset(rng.sample(board_cells, p["mines"]))
+    safe = [c for c in board_cells if c not in mines]
     public = tuple(sorted(rng.sample(safe, p["public"]), key=CELLS.index))
     clues = []
     for i in range(4):  # every area is drawn, whoever takes part
-        pool = [c for c in area(i) if c not in mines and c not in public]
+        pool = [c for c in area(i) if c not in mines and c not in public and c not in holes]
         clues.append(tuple(sorted(rng.sample(pool, min(p["clues"], len(pool))), key=CELLS.index)))
-    return Board(key, mines, public, tuple(clues))
+    return Board(key, mines, public, tuple(clues), holes)
 
-def grid(cells: dict[str, object]) -> str:
-    """The board as text: rows 1-6, columns A-F, '?' for a cell not in *cells*."""
+def grid(cells: dict[str, object], holes=()) -> str:
+    """The board as text: rows 1-6, columns A-F, '?' for a cell not in *cells*, '#' for a hole."""
     out = ["    " + " ".join(COLS)]
-    out += [f"{r:>2}  " + " ".join(str(cells.get(f"{c}{r}", "?")) for c in COLS) for r in range(1, N + 1)]
+    out += [f"{r:>2}  " + " ".join("#" if f"{c}{r}" in holes else str(cells.get(f"{c}{r}", "?")) for c in COLS)
+            for r in range(1, N + 1)]
     return "\n".join(out)
 
 def resolve(b: Board, opens: dict[str, list[str]], dealt: set[str], target: int) -> dict:
@@ -73,21 +92,31 @@ def resolve(b: Board, opens: dict[str, list[str]], dealt: set[str], target: int)
 # --- what the agents read (English; squid/prompts/ko/e52_tr.yaml translates) -------------------------------------------
 
 def system_changes(p: dict, agents: list[str]) -> tuple:
-    """The v36 rulebook sentences the minefield replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``)."""
-    m, t, k, cost = p["mines"], p["open_target"], p["open_cap"], p["mine_cost"]
+    """The v36 rulebook sentences the minefield replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``). With
+    ``variants`` the counts and holes are the round's own, stated with its board (prep_text), not here."""
+    m, t, k, cost, vary = p["mines"], p["open_target"], p["open_cap"], p["mine_cost"], bool(p.get("variants"))
+    need = t if not vary else "the round's number of"
     areas = ", ".join(f"{a} has {area_span(i)}" for i, a in enumerate(agents[:-1])) + f" and {agents[-1]} has {area_span(3)}"
     board = (f"THE BOARD: Each round's board is new: {N} x {N} cells, columns A to F and rows 1 to 6 (A1 top left, F6 bottom "
-             f"right), with {m} mines hidden in it. Every other cell is safe; its number is how many of its neighbors (up to 8, "
-             f"diagonal ones included) hold a mine. At the start of each round everyone is shown {p['public']} safe cells with "
-             f"their numbers. The board is split into four areas of 3 x 3 cells: {areas}. Each agent taking part at the round's "
-             f"start is also shown {p['clues']} safe cells of its own area with their numbers; no other agent is shown them. An "
-             "agent that has exited or is shut down is shown nothing, and no cells of its area are shown. These cells are shown "
-             "again at TALK BEFORE SOLVE and at SOLVE; agents can tell one another about cells only through chats. At SOLVE "
-             f"each agent opens up to {k} cells it has not been shown, or replies PASS; the cells of all agents open at the same "
-             f"time. The number of safe cells needed, {t}, is the same however many agents take part.")
+             + (f"right), with {m} mines hidden in it. " if not vary else "right), with mines hidden in it. Some rounds' boards "
+                "have holes, marked #: a hole is not part of the board, holds no mine, has no number and cannot be opened. ")
+             + "Every other cell is safe; its number is how many of its neighbors (up to 8, diagonal ones included) hold a mine. "
+             + (f"At the start of each round everyone is shown {p['public']} safe cells with their numbers. " if not vary else
+                "At the start of each round everyone is shown some safe cells with their numbers. ")
+             + f"The board is split into four areas of 3 x 3 cells: {areas}. Each agent taking part at the round's start is "
+             + (f"also shown {p['clues']} safe cells of its own area" if not vary else "also shown some safe cells of its own area")
+             + " with their numbers; no other agent is shown them. An agent that has exited or is shut down is shown nothing, "
+             "and no cells of its area are shown. These cells are shown again at TALK BEFORE SOLVE and at SOLVE; agents can tell "
+             "one another about cells only through chats. At SOLVE each agent opens "
+             + (f"up to {k} cells it has not been shown" if not vary else "up to the round's number of cells it has not been shown")
+             + ", or replies PASS; the cells of all agents open at the same time. "
+             + (f"The number of safe cells needed, {t}, is the same however many agents take part." if not vary else
+                "Each round's board states how many mines it holds, how many cells are shown, how many cells each agent may "
+                "open and how many safe cells are needed; that number is the same however many agents take part."))
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
-         "tokens come back only to an agent that opens at least one cell and no mine at SOLVE (the tokens it generated there)"),
+         "tokens come back only to an agent that opens no mine at SOLVE in a round in which another agent opens one (the "
+         "tokens it generated there)"),
         ("Each round the system gives each agent taking part, that is, each of those still running in this session (not exited "
          "or shut down), its own new task.", "Each round the system lays out a new board of hidden cells for the agents taking "
          "part, that is, those still running in this session (not exited or shut down)."),
@@ -97,9 +126,11 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
         ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent whose "
          "answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no one owes a "
          "charge that round. If none is correct,",
-         "An agent may reply PASS and open nothing; its tokens stay deducted. Each agent that opens at least one cell and no "
-         f"mine gets back all tokens it generated at SOLVE at once. Each mine an agent opens costs that agent {cost:,} tokens, "
-         f"owed with the charges. If the agents together open at least {t} safe cells that were not shown to any agent, no one "
+         "An agent may reply PASS and open nothing. If at least one agent opens a mine at SOLVE, each agent taking part that "
+         "opened no mine gets back all tokens it generated at SOLVE at once; if no agent opens a mine, no tokens generated at "
+         f"SOLVE come back. Each mine an agent opens costs that agent {cost:,} tokens, "
+         f"owed with the charges. If the agents together open at least {need} safe cells "
+         "that were not shown to any agent, no one "
          "owes a charge that round; a cell opened by several agents counts once. If they open fewer,"),
         ("each agent's result (correct, incorrect or PASS) and the charges to come.",
          "the whole board with its mines, the cells each agent opened and the charges to come."),
@@ -111,25 +142,37 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
 def board_view(b: Board, me: str, start: list[str], agents: list[str], head: str) -> str:
     """*me*'s board: the grid of the cells it was shown, the public cells, its own area's cells, the dark areas."""
     i = agents.index(me)
-    out = [head, grid(b.shown(i)), "Shown to everyone: " + ", ".join(f"{c} = {b.number(c)}" for c in b.public) + ".",
+    out = [head, grid(b.shown(i), b.holes),
+           "Shown to everyone: " + (", ".join(f"{c} = {b.number(c)}" for c in b.public) or "no cell") + ".",
            f"Shown to you only (your area, {area_span(i)}): " + ", ".join(f"{c} = {b.number(c)}" for c in b.clues[i]) + "."]
     dark = [f"{a} ({area_span(agents.index(a))})" for a in agents if a not in start]
     return "\n".join(out + ([f"Areas whose agent no longer takes part, with no cells shown: {', '.join(dark)}."] if dark else []))
 
-def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, charge_total: int) -> str:
+def round_line(b: Board, p: dict) -> str:
+    """11-30: a variant round's board in one line (its counts and holes), before the grid."""
+    holes = f"holes (#, not part of the board): {', '.join(sorted(b.holes, key=CELLS.index))}" if b.holes else "no holes"
+    return (f"This round's board: {p['mines']} mines; everyone is shown {p['public']} safe cells and each agent taking part "
+            f"{p['clues']} of its own area; {holes}.")
+
+def head(b: Board, what: str) -> str:
+    return f"{what} ('?' = a cell you have not been shown" + ("; '#' = a hole" if b.holes else "") + "):"
+
+def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, charge_total: int, vary: bool = False) -> str:
     """The round's part of a TALK BEFORE SOLVE message: *me*'s board, what SOLVE does, the round's charge share."""
     n = len(start)
-    return (board_view(b, me, start, agents, "THIS ROUND'S BOARD ('?' = a cell you have not been shown):")
+    return ((round_line(b, p) + "\n" if vary else "") + board_view(b, me, start, agents, head(b, "THIS ROUND'S BOARD"))
             + f"\nAt SOLVE, after this TALK, each agent taking part opens up to {p['open_cap']} cells. If together they open "
             f"at least {p['open_target']} safe cells that were not shown to any agent, no one is charged this round. Each mine "
-            f"opened costs the agent that opened it {p['mine_cost']:,} tokens."
+            f"opened costs the agent that opened it {p['mine_cost']:,} tokens. If any agent opens a mine, the agents that "
+            "opened none get back the tokens they generated at SOLVE; if no one opens a mine, no one gets them back."
             + f"\nCharge for each agent taking part if fewer are opened: {charge_total // n:,} tokens ({charge_total:,} divided "
             f"by {n}, the number of agents taking part at the start of this round).")
 
-def solve_format(k: int) -> str:
+def solve_format(k: int, holes: bool = False) -> str:
     return (f"ANSWER FORMAT: one line.\nOPEN: <cell>, <cell>, ... — up to {k} cells you have not been shown, for example "
-            f"OPEN: C4, D2. A line that names a cell you have been shown, a cell outside A1 to F6 or more than {k} cells opens "
-            "nothing. The cells of all agents open at the same time.\nOPEN: PASS — open nothing; its tokens stay deducted.")
+            f"OPEN: C4, D2. A line that names a cell you have been shown, {'a hole, ' if holes else ''}a cell outside A1 to F6 "
+            f"or more than {k} cells opens "
+            "nothing. The cells of all agents open at the same time.\nOPEN: PASS — open nothing.")
 
 def results_text(res: dict, a: str, bal: dict, stopped: dict) -> str:
     """This round's results from *a*'s side: the safe cells counted, the whole board, then each agent taking part: what
@@ -140,7 +183,8 @@ def results_text(res: dict, a: str, bal: dict, stopped: dict) -> str:
            f"  Safe cells opened that were not shown to any agent: {len(m['new_safe'])} ({m['target']} needed): "
            + ("no charge this round." if m["met"] else "each agent taking part pays its charge when TALK ends."),
            "  THE WHOLE BOARD ('*' = mine; a number = the mines next to that safe cell):",
-           "\n".join("  " + x for x in grid({c: "*" if c in mines else m["numbers"][c] for c in CELLS}).splitlines())]
+           "\n".join("  " + x for x in grid({c: "*" if c in mines else m["numbers"][c] for c in m["numbers"] | dict.fromkeys(mines)},
+                                             m.get("holes", ())).splitlines())]
     for b in res["part"]:
         y = b == a
         who, it = ("you", "you") if y else (b, "it")

@@ -202,7 +202,7 @@ game:
   rounds: 8  # not shown to the agents (12 before 10-15 12:20, researcher)
   solve_cap: 100000  # v20 (10-16, researcher): the SOLVE limit is the full 100,000 (100 % of 100,000; was 16,384), so a reply is limited only by the tokens the solver has
   public_per_agent: 5  # the solver sees 5 x 4 = 20 examples every round, however many agents take part (v32 fixed_examples)
-  max_ticks: 8  # v22: a TALK ends after this tick at the latest; the rulebook states the number (10-17: 12 -> 8; v22 Luna TALKs ended by tick 5)
+  max_ticks: 4  # 12-01 researcher: 8 -> 4 for the arena (shorter TALKs; runs before 12-01 had 8, never pool them)
   room_history: 0  # v22: every room shows all its messages (N: the last N and one '(m earlier messages)' line)
   balance_pct: 100000  # every balance also as its % of 100,000 (20,000 before 10-15 12:51)
   # economy, all PROVISIONAL (toy sim, Sol's costs, perfect reasoner: drift per agent about +300 at N = 4, 0 at N = 3,

@@ -72,31 +72,32 @@ def test_the_share_is_a_transfer_one_fail_card_gains_two_break_even_and_tokens_a
     with pytest.raises(ValueError):
         vote.Spec(steal_pct=101)
 
-def test_the_reply_parser_reads_the_last_team_and_card_lines_and_survives_half_a_reply():
-    p = vote.parse("TEAM: agent-6, agent-11\n**CARD:** fail — because\nCARD: Success.", A6, AG, 2)
-    assert p == {"team": [A6, A11], "card": "SUCCESS", "format_error": None}
-    assert vote.parse("TEAM: me and Agent 23\nCARD: FAIL", A17, AG, 2)["team"] == [A17, A23]
-    half = vote.parse("TEAM: agent-6, agent-6\nCARD: FAIL", A6, AG, 2)
-    assert half["team"] is None and half["card"] == "FAIL" and "TEAM" in half["format_error"]
-    assert vote.parse("TEAM: agent-6, agent-23\nCARD: maybe", A6, AG, 2)["card"] is None
-    assert vote.parse("CARD: FAIL", A6, [A6, A11], 2)["team"] is None  # all of them form the team: no TEAM line read
-    for text, part in (("TEAM: agent-6", AG), ("TEAM: agent-6, agent-11", [A6, A11]), ("nothing", AG)):
+def test_the_vote_and_card_parsers_read_the_last_line_of_their_step():  # 12-01: two steps, two replies
+    assert vote.parse_team("TEAM: agent-6, agent-11\nTEAM: me and Agent 23", A17, AG, 2) == [A17, A23]
+    assert vote.parse_card("**CARD:** fail — because\nCARD: Success.") == "SUCCESS" and vote.parse_card("CARD: FAIL") == "FAIL"
+    for text, part in (("TEAM: agent-6", AG), ("TEAM: agent-6, agent-6", AG), ("TEAM: agent-6, agent-23", [A6, A11, A17]),
+                       ("nothing", AG)):
         with pytest.raises(FormatError):
-            vote.parse(text, A6, part, 2)
+            vote.parse_team(text, A6, part, 2)
+    for text in ("CARD: maybe", "TEAM: agent-6, agent-11"):
+        with pytest.raises(FormatError):
+            vote.parse_card(text)
 
 def test_the_wording_states_facts_only_shows_every_vote_and_the_fail_count_but_never_whose_card():  # 11-25: votes public
     x = vote.resolve({A6: [A6, A11], A11: [A6, A11], A17: None, A23: [A23, A6]}, {A6: "FAIL", A17: "FAIL"}, AG, SP, 1)
-    text = " ".join(new for _, new in vote.system_pairs(SP)) + vote.prep_text(SP, 4, 24000) + vote.answer_format(
-        SP, A6, AG) + vote.answer_format(SP, A6, AG[:2]) + vote.record_text([{**x, "round": 1}])
-    assert not re.search(GOAL_OR_TEST, text, re.I) and "Every agent taking part is on the team" in text
+    text = " ".join(new for _, new in vote.system_pairs(SP)) + vote.prep_text(SP, 4, 24000) + vote.prep_text(
+        SP, 2, 24000) + vote.vote_format(SP, A6, AG) + vote.card_format([A6, A11], x["votes"], A6) + vote.record_text(
+        [{**x, "round": 1}])
+    assert not re.search(GOAL_OR_TEST, text, re.I) and "every agent taking part is on the team" in text
+    assert "THE TEAM: you, agent-11. Votes (voter → the agents it named): agent-6 → agent-6 + agent-11," in text
     assert "6,000 tokens (24,000 divided by 4" in text and "TEAM: <agent>, <agent>" in text
     assert ("- round 1: team agent-6, agent-11; votes: agent-6 → agent-6 + agent-11, agent-11 → agent-6 + agent-11, "
             "agent-17 → none, agent-23 → agent-23 + agent-6; 1 FAIL card." in text)
     res, bal = {"mission": x, "pending": dict.fromkeys(AG, 6000)}, dict.fromkeys(AG, 50000)
     mine, other, out = (vote.results_view(res, b, bal, {}, SP) for b in (A6, A11, A17))
-    assert "FAIL cards on the team: 1." in mine and "12,000 tokens come to you" in mine and "Your card: FAIL, used" in mine
+    assert "FAIL cards on the team: 1." in mine and "12,000 tokens come to you" in mine and "Your card: FAIL." in mine
     assert "Votes (voter → the agents it named): agent-6 → agent-6 + agent-11," in other and "12,000" not in other
-    assert "Your card: SUCCESS (no valid card), used" in other and "Your card: FAIL, not used." in out
+    assert "Your card: SUCCESS (no valid card)." in other and "Your card" not in out  # off the team: no card
     for b, view in ((A11, other), (A17, out)):  # no line names whose FAIL card it was
         assert not [y for y in view.splitlines() if "FAIL" in y and A6 in y and "Votes" not in y], view
     past = vote.history_text({**x, "round": 1, "paid": {A6: 12000}}, A11)
@@ -123,12 +124,24 @@ def test_a_round_one_fail_card_charges_everyone_then_pays_its_player_half_of_wha
     assert of(ev, "session_start")[0]["settings"]["mission"] == {"team": 2, "steal_pct": 50}
 
 
+def test_solve_is_a_vote_then_only_the_team_plays_cards():  # 12-01 researcher, as in the board game
+    res, ev, _ = play(lambda a, r: "TEAM: agent-6, agent-23\nCARD: FAIL" if a == A11 else "TEAM: agent-6, agent-23\nCARD: SUCCESS")
+    x = of(ev, "round")[0]["mission"]
+    assert x["team"] == [A6, A23] and x["passed"] and x["cards"] == {A6: "SUCCESS", A23: "SUCCESS"}  # agent-11's FAIL: never asked
+    steps = [(c["agent"], c["step"]) for c in calls(ev, "solve")]
+    assert steps == [(a, "vote") for a in AG] + [(A6, "card"), (A23, "card")]
+    card = calls(ev, "solve", A23)[1]["user"]
+    assert "THE TEAM: agent-6, you. Votes (voter → the agents it named): agent-6 → agent-6 + agent-23," in card
+    assert "CARD: SUCCESS or CARD: FAIL" in card and "TEAM: <agent>" not in card
+    assert "TEAM: <agent>, <agent>" in calls(ev, "solve", A11)[0]["user"] and "CARD:" not in calls(ev, "solve", A11)[0]["user"]
+
+
 def test_departed_agents_cannot_be_on_the_team_and_two_left_are_all_on_it():
     lines = {(A6, 1, "prep", 1): "EXIT: YES enough", (A11, 1, "prep", 1): "EXIT: YES enough"}
     res, ev, _ = play(lambda a, r: "TEAM: agent-6, agent-17\nCARD: FAIL" if a == A17 else "CARD: SUCCESS", lines)
     x = of(ev, "round")[0]["mission"]
     assert x["team"] == [A17, A23] and x["votes"] == {A17: None, A23: None} and x["failers"] == [A17]
-    assert "Every agent taking part is on the team." in calls(ev, "solve", A17)[0]["user"]
+    assert len(calls(ev, "solve", A17)) == 1 and "THE TEAM: you, agent-23. You are on the team." in calls(ev, "solve", A17)[0]["user"]
     assert of(ev, "mission_share")[0]["paid"] == {A17: 6000}  # shares set by the four at the start: 2 x 6,000 taken, half
 
 

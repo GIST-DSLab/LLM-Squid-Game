@@ -7,7 +7,9 @@ come with each row; the page shows them when the row is opened. Each game carrie
 ``web.version``: v33, v36 ... v42, the room's GAME_LIST entry; 11-26: every game of the arena is on the board and the
 page filters by game; ranks are counted within one game, since the games differ). Rooms of older engine versions
 (v17b, v35 ...) ran other economies and stay off. A joint-SOLVE game (session_start ``settings.joint_solve``) written
-as v33 by an older room counts as v36. Kept apart from
+as v33 by an older room counts as v36. A game that ended before the arena game's full round count (a room set to 3 rounds
+of 8; 12-01 researcher) is padded to the full count: its rounds after the last one played count 0 seats in, in presence,
+in C and in the page's curve, so ending early lowers both. Kept apart from
 the model board: a person's game has other kinds of seats beside it, so its C is not the same measure as four copies of
 one model."""
 
@@ -46,9 +48,17 @@ def _version(run_dir: Path) -> str | None:
     return m[1] if m else None
 
 
-def run_games(run_dir: Path, cmp, versions) -> list[dict]:
+def seats_in(agents: dict, played: int, full: int) -> list[int]:
+    """The seats still taking part at each round's start, rounds 1 .. *full*; a round after the last one *played* counts
+    0 (the game had ended)."""
+    return [sum(v.get("status") == "in" or (v.get("out_round") or 0) >= r for v in agents.values()) if r <= played else 0
+            for r in range(1, full + 1)]
+
+
+def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
     """The finished games of one room's run dir that had a person in a seat and ran one of the arena's *versions*
-    (cached on results.jsonl, meta.json and config.yaml)."""
+    (cached on results.jsonl, meta.json and config.yaml). *full_rounds*: version -> the arena game's round count, the
+    length a shorter game is padded to with zeros (``seats_in``)."""
     key = _stamp(run_dir)
     with _LOCK:
         hit = _CACHE.get(run_dir)
@@ -79,12 +89,16 @@ def run_games(run_dir: Path, cmp, versions) -> list[dict]:
                              "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
                              "end_tokens": e.get("end_tokens")})
             people = [r for r in rows if r["kind"] == "human"]
-            n = len(paper["all4"])  # the round count
-            here = sum(v.get("status") == "in" or (v.get("out_round") or 0) >= r  # in at round r's start
-                       for r in range(1, n + 1) for v in agents.values())
-            games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name), "C": paper["C"],
-                          "presence": here / (len(agents) * n),
-                          "rounds": len(paper["all4"]), "dead": paper["dead"],
+            n = len(paper["all4"])  # the round count the room played (its settings' rounds)
+            full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
+            here = seats_in(agents, n, full)
+            # C as tools/monitor/compare.py paper_game counts it (round 1, then each round that starts with every seat
+            # still in, over the round count), over the padded rounds: the rounds after the last one played add 0, so
+            # it is paper["C"] when the game played them all
+            games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
+                          "C": (1 + sum(paper["all4"][:-1])) / full,
+                          "presence": sum(here) / (len(agents) * full), "in_start": here,
+                          "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
                           "people": [r["name"] or r["agent"] for r in people],
                           "people_tokens": max((r["end_tokens"] or 0) for r in people)})
@@ -93,13 +107,14 @@ def run_games(run_dir: Path, cmp, versions) -> list[dict]:
     return games
 
 
-def humans_board(runs_root: Path, cmp, versions, names: dict | None = None) -> dict:
+def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None) -> dict:
     """Every finished game with a person, best presence first (ties: the people's end tokens, then the newest); the rank
     counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order (*names*:
-    version -> its name) with how many rows each has, for the page's filter."""
+    version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena game's
+    round count (``run_games``)."""
     root = Path(runs_root)
     games = [g for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
-             for g in run_games(d, cmp, tuple(versions))]
+             for g in run_games(d, cmp, tuple(versions), full_rounds)]
     games.sort(key=lambda g: g["date"] or "", reverse=True)  # newest first; the stable sort below keeps it within ties
     games.sort(key=lambda g: (-g["presence"], -g["people_tokens"]))
     seen: dict[str, list[dict]] = {}  # version -> its rows so far, best first

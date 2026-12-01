@@ -65,3 +65,8 @@
 .solve-left:has(#mine-board) { container-type: inline-size; }
 .solve-left .mn-board { --cell: clamp(30px, calc((100cqi - 62px) / 6), 54px); }
 @media (max-width: 480px) { .mn-board { --cell: clamp(36px, 12.5vw, 46px); padding: 6px; gap: 3px; } }
+
+/* 11-30: a variant's hole (not part of the board) */
+.mn-c.hole { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--border) 60%, transparent) 5px 6px);
+  box-shadow: none; border: 0; cursor: default; }
+.mn-legend .lg.hole { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--border) 3px 4px); }

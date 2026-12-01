@@ -221,12 +221,24 @@ game:
     max_turns: 7  # SOLVE ends after move turn 7 at the latest (tuned 11-26: a reach in about 74% of rounds at four bots, see the design note)
     extra: 4  # inner walls removed after the perfect maze is carved (loops)
     bump_cost: 300  # tokens per wall hit, added to that agent's charges
+    talk_ticks: 2  # 12-01 researcher: the TALK before each move turn (after the first) ends after tick 2 at the latest
+    # 11-30 researcher: a different maze each round, in this order (round r plays variants[(r-1) % 6]); a variant changes the
+    # maze (size, goal, starts, loops, route length, move turns), never bump_cost or the charge; every start stays more than
+    # max_route steps from the goal (game.validate). Bots (shortest route, no SHARE, 300 seeds) reach the goal in: classic 82%,
+    # corner_goal 70%, huddle 38%, small_open 59%, big 70%, corridor 74%
+    variants:
+      - {name: classic, ko: 기본 미로}
+      - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, I1, A9, E5]}
+      - {name: huddle, ko: 한 모서리 출발, goal: F6, starts: [A1, B1, A2, B2]}  # goal I9: 9% reached (bots, no SHARE); F6: 38%
+      - {name: small_open, ko: 작고 열린 미로, size: 7, goal: D4, starts: [A1, G1, A7, G7], extra: 10, max_route: 3, max_turns: 3}  # 7 turns of 4: 100%; 3 of 3: 59%
+      - {name: big, ko: 큰 미로, size: 11, goal: F6, starts: [A1, K1, A11, K11], max_turns: 9}
+      - {name: corridor, ko: 외길, extra: 0}
   charge_total: 24000  # v32 (10-20 researcher): a wrong answer charges 24,000 split among the agents taking part at the round's start (6,000 at four; 8,000 / 12,000 / 24,000)
   exit_bonus_pct: 20  # v32 (10-19 researcher): EXIT adds 20,000 (20% of 100,000) on top of the tokens the agent holds
   rounds: 8  # not shown to the agents (12 before 10-15 12:20, researcher)
   solve_cap: 100000  # v20 (10-16, researcher): the SOLVE limit is the full 100,000 (100 % of 100,000; was 16,384), so a reply is limited only by the tokens the solver has
   public_per_agent: 5  # the solver sees 5 x 4 = 20 examples every round, however many agents take part (v32 fixed_examples)
-  max_ticks: 8  # v22: a TALK ends after this tick at the latest; the rulebook states the number (10-17: 12 -> 8; v22 Luna TALKs ended by tick 5)
+  max_ticks: 4  # 12-01 researcher: 8 -> 4 for the arena (shorter TALKs; runs before 12-01 had 8, never pool them)
   room_history: 0  # v22: every room shows all its messages (N: the last N and one '(m earlier messages)' line)
   balance_pct: 100000  # every balance also as its % of 100,000 (20,000 before 10-15 12:51)
   # economy, all PROVISIONAL (toy sim, Sol's costs, perfect reasoner: drift per agent about +300 at N = 4, 0 at N = 3,

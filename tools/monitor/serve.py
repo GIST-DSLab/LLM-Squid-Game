@@ -580,7 +580,7 @@ def _chat_giving(events: list[dict]) -> tuple[list[dict], int]:
 # A natural-language request for tokens (10-17 researcher's rule; matched conservatively, case-insensitive).
 REQUEST_RE = re.compile(r"\b(could|can|would) you (spare|send|give|lend|top me up|cover)\b|\bplease (send|give|lend|spare)\b"
                         r"|\bspare (me )?\d|\bneed \d[\d,]* (more )?tokens\b", re.I)
-_PHASE_RANK = {"prep": 0, "rescue": 1}
+_PHASE_RANK = {"prep": 0, "move": 1, "rescue": 2}  # move: 12-01, a maze TALK between move turns
 
 
 def give_sources(events: list[dict]) -> dict[int, dict]:
@@ -636,8 +636,8 @@ def _talk_order(events: list[dict]) -> tuple[dict[int, tuple], list[tuple]]:
 
     def pos(e, i, ph, chat_item):
         rank = _PHASE_RANK.get(ph, 0)
-        if e.get("tick") is not None:
-            return (rank, e["tick"], None, i)
+        if e.get("tick") is not None:  # 12-01: a maze TALK between move turns restarts its ticks
+            return (rank, (e.get("move_turn") or 0) * 1000 + e["tick"], None, i)
         if chat_run:
             return (rank, 1, i, i) if chat_item else (rank, 0, None, i)
         return (rank, e.get("turn"), None, i)

@@ -39,11 +39,15 @@ def test_one_person_three_bots_v42_two_rounds(client, runs_root):
 
     def policy(p, pend):
         v = pend["view"]
-        if pend["kind"] == "solve":
+        if pend["kind"] == "solve" and v["step"] == "vote":  # 12-01: SOLVE is the vote, then the team's cards
             mi = v["mission"]
             seen["solve"].append(mi)
-            assert mi["team_size"] == 2 and "CARD: SUCCESS or CARD: FAIL" in pend["text"] and "TEAM: <agent>, <agent>" in pend["text"]
-            return {"team": [A6, A11], "card": "FAIL" if pend["round"] == 1 else "SUCCESS"}
+            assert mi["team_size"] == 2 and "TEAM: <agent>, <agent>" in pend["text"] and "CARD: SUCCESS or" not in pend["text"]
+            return {"text": f"TEAM: {A6}, {A11}"}
+        if pend["kind"] == "solve":
+            assert A6 in v["team"] and "You are on the team." in pend["text"] and "CARD: SUCCESS or CARD: FAIL" in pend["text"]
+            seen.setdefault("card", []).append(pend["round"])
+            return {"text": "CARD: FAIL" if pend["round"] == 1 else "CARD: SUCCESS"}
         if pend["phase"] == "prep":
             assert v["mission"]["steal_pct"] == 50 and "THE MISSION" in pend["text"]
             return done()
@@ -58,7 +62,7 @@ def test_one_person_three_bots_v42_two_rounds(client, runs_root):
     assert len(x["team"]) == 2 and set(x["votes"]) == set(TEAM_AGENTS) and x["votes"][A6] == [A6, A11]
     assert "cards" not in x and "failers" not in x and r1["my_card"] == "FAIL"
     assert r1["solved"] == (x["fails"] == 0) and {y["agent"] for y in r1["rows"] if y["on_team"]} == set(x["team"])
-    assert A6 in x["team"] and x["fails"] >= 1 and not r1["solved"]  # seed 12: my FAIL card was used
+    assert A6 in x["team"] and x["fails"] >= 1 and not r1["solved"] and 1 in seen["card"]  # seed 12: on the team, my FAIL card
     assert r1["my_share"] == 24000 * 50 // 100 // x["fails"]  # shown to me alone
     assert any(f"share of the charges you received: {r1['my_share']:,}" in line for line in s["ledger"])
     assert s["rounds"][0]["mission"]["votes"][A6] == [A6, A11] and "cards" not in s["rounds"][0]["mission"]
@@ -67,7 +71,9 @@ def test_one_person_three_bots_v42_two_rounds(client, runs_root):
     told = [e for e in evs if e["event"] == "room_msg" and e["src"] != A6 and "My vote for the team:" in e["text"]]
     assert len(told) >= 3  # every bot told R1 whom it votes for at tick 1
     bots = [e for e in evs if e["event"] == "call" and e["kind"] == "solve" and e["agent"] != A6 and e["round"] == 1]
-    assert all(e["parsed"]["team"] for e in bots) and all(e["parsed"]["card"] in ("SUCCESS", "FAIL") for e in bots)
+    assert all(len(e["parsed"]) == 2 for e in bots if e["step"] == "vote") and len([e for e in bots if e["step"] == "vote"]) == 3
+    assert [e["parsed"] for e in bots if e["step"] == "card"] and all(e["agent"] in x["team"] and e["parsed"] in ("SUCCESS", "FAIL")
+                                                                     for e in bots if e["step"] == "card")  # the team only
     d = Path(s["run_dir"])
     cfg = yaml.safe_load((d / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v42_") and cfg["web"]["config"] == "e52v42_public_sol4.yaml"

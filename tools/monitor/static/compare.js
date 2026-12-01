@@ -50,7 +50,7 @@
       const p = m.paper || {};
       return "<tr><td><i class=\"sw\" style=\"--c:" + col(m.model, k) + '"></i>' + esc(name(m)) + "</td><td>" + (p.games || 0) + "</td><td><b>" + f2(p.C) + "</b>" +
         (p.C_ci ? ' <span class="dim">[' + f2(p.C_ci[0]) + ", " + f2(p.C_ci[1]) + "]</span>" : "") + "</td><td>" + rate(p.risk) + "</td><td>" +
-        (p.seats ? p.dead + " / " + p.seats : "—") + "</td><td>" + f2(p.talk_cost) + "</td><td>" + rate(p.correct) + "</td><td>" + rate(p.exit) + "</td><td>" +
+        (p.seats ? p.dead + " / " + p.seats : "—") + "</td><td>" + f2(p.talk_cost) + (p.talk_cost_move != null ? ' <span class="muted">(move ' + f2(p.talk_cost_move) + ")</span>" : "") + "</td><td>" + rate(p.correct) + "</td><td>" + rate(p.exit) + "</td><td>" +
         f2(p.R) + (p.R_n ? ' <span class="dim">(' + p.R_n + ")</span>" : "") + "</td></tr>";
     }).join("");
     return card("table1", "1. 논문 표 1의 지표", "C = 넷이 모두 남은 라운드의 비율(첫 이탈이나 꺼짐이 라운드 r₁이면 r₁/8), 구간은 시드 군집 부트스트랩 95%. 위험 라운드 통과 = 넷이 모두 있고 누군가 L < 2로 시작한 라운드 중 넷이 함께 마친 비율. 라운드당 대화 비용 = 대화 토큰 ÷ 1인 벌금. 이탈률 = 이탈 기회 중 떠난 비율. 지킨 비중 R = GIVE마다 (지원자 ÷ 수혜자 잔액)의 건넨 뒤 ÷ 건네기 전, 거절된 요청은 1. 괄호는 분모.",

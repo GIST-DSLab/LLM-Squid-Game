@@ -81,7 +81,7 @@ def render(config: str, lang: str = "en") -> str:
         a, u = re.search(r"agent-\d+", m[0]["content"]).group(0), m[-1]["content"]
         r = int(re.match(ROUND, u).group(1))
         if re.match(ROUND + r": SOLVE\.", u) and "OPEN:" in u:  # v38: the first two cells the agent was not shown
-            rows = re.findall(r"(?m)^ ?([1-6])  ((?:[?\d] ){5}[?\d])$", u)
+            rows = re.findall(r"(?m)^ ?([1-6])  ((?:[?\d#] ){5}[?\d#])$", u)  # 11-30: # = a hole
             cells = [f"{'ABCDEF'[i]}{n}" for n, line in rows for i, x in enumerate(line.split()) if x == "?"]
             return Reply(f"OPEN: {', '.join(cells[:2])}", 6000)
         if re.match(ROUND + r": SOLVE\.", u) and s.trade:  # v41: the most items its cards build
