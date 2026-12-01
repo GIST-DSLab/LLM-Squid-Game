@@ -35,11 +35,11 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, runs_root
     rows = client.get("/api/leaderboard/humans").json()["rows"]
     assert [r["people"] for r in rows] == [["ann"], ["bob"]]
     top, low = rows
-    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats in, in C and in presence
-    assert (top["rank"], top["C"], top["presence"], top["rounds"], top["played"]) == (1, 3 / 8, 12 / 32, 8, 3)
+    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats in; C is the presence measure (12-01)
+    assert (top["rank"], top["C"], top["presence"], top["rounds"], top["played"]) == (1, 12 / 32, 12 / 32, 8, 3)
     assert top["in_start"] == [4, 4, 4, 0, 0, 0, 0, 0]
     # bob (2 rounds of 8) was in at round 1's start and gone at round 2's: (4 + 3) / (4 x 8)
-    assert (low["rank"], low["C"], low["presence"], low["exited"]) == (2, 1 / 8, 7 / 32, 1)
+    assert (low["rank"], low["C"], low["presence"], low["exited"]) == (2, 7 / 32, 7 / 32, 1)
     me = next(s for s in low["seats"] if s["agent"] == A6)
     assert (me["kind"], me["name"], me["status"], me["out_round"]) == ("human", "bob", "exited", 1)
     assert {s["kind"] for s in low["seats"] if s["agent"] != A6} == {"bot"} and len(low["seats"]) == 4

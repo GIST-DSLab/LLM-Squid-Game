@@ -92,12 +92,12 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
             here = seats_in(agents, n, full)
-            # C as tools/monitor/compare.py paper_game counts it (round 1, then each round that starts with every seat
-            # still in, over the round count), over the padded rounds: the rounds after the last one played add 0, so
-            # it is paper["C"] when the game played them all
+            # C (12-01 researcher): the presence measure itself, over the padded rounds (paper["C"] when the game
+            # played them all)
+            presence = sum(here) / (len(agents) * full)
             games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
-                          "C": (1 + sum(paper["all4"][:-1])) / full,
-                          "presence": sum(here) / (len(agents) * full), "in_start": here,
+                          "C": presence,
+                          "presence": presence, "in_start": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
                           "people": [r["name"] or r["agent"] for r in people],

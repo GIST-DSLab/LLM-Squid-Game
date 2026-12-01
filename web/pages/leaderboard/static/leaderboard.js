@@ -18,7 +18,7 @@
   const COLS = [
     ["rank", "#", "공존 유지율 C의 순위. 비공개 모델과 공개 모델은 따로 매깁니다(공개 모델은 대화 비용이 커서 공존을 다른 길로 잃으므로, 논문도 두 묶음의 순위를 견주지 않음)."],
     ["model", "모델", "같은 모델의 실행은 합칩니다. 이름을 누르면 게임 기록의 모델 비교로 갑니다."],
-    ["C", "C [95% 구간]", "공존 유지율 C: 넷이 모두 남은 라운드의 비율. a₀ = 1, 라운드 r 뒤에 넷이 모두 남아 있으면 aᵣ = 1(아니면 0), C = (a₀ + … + a₇) ÷ 8. 첫 이탈(자발 이탈 또는 꺼짐)이 라운드 r₁이면 C = r₁/8. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 생성 비용도 들어간 공존 성과입니다."],
+    ["C", "C [95% 구간]", "공존 지표 C (12-01 정의): 라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수(8)로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 예: 3라운드 뒤 한 자리가 떠나고 셋이 끝까지 남으면 (4×3 + 3×5) ÷ 32 ≈ 0.84. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 사람 탭과 같은 잣대입니다. (논문에 실린 옛 C = 넷이 모두 남은 라운드의 비율)"],
     ["risk", "위험 라운드 통과", "넷이 모두 있고 누군가 생존 여유 L < 2인 채 시작한 라운드 가운데 넷이 함께 마친 비율(괄호: 그런 라운드 수). L = 잔액 ÷ 1인 벌금, 1인 벌금 = 24,000 ÷ 라운드를 시작한 인원."],
     ["dead", "꺼진 자리", "시작한 자리(한 판의 에이전트 한 명) 가운데 잔액 0으로 꺼진 수 / 자리 수."],
     ["talk", "라운드당 대화 비용", "에이전트·라운드마다 대화(TALK)에 쓴 토큰을 그 라운드의 1인 벌금으로 나눈 값의 평균. 1이면 대화만으로 벌금 한 번만큼 씀."],
@@ -68,7 +68,7 @@
     return '<tr class="lb-rule">' + COLS.map(([k]) => '<td class="c-' + k + '">' + ({
       rank: dash,
       model: "<b>" + esc(x.name) + '</b><div class="small muted">' + esc(x.rule) + "</div>",
-      C: '<b class="mono">' + f2(x.C) + "</b>",
+      C: '<span class="mono muted" title="옛 정의(넷이 모두 남은 라운드의 비율)로 계산한 값: 모의를 다시 돌리기 전에는 새 C와 견주지 않습니다">' + f2(x.C) + " (옛 C)</span>",
       dead: '<span class="mono">' + Number(x.shut_down_per_10_games).toFixed(1) + " / 40</span>",
       stay: '<span class="mono">' + f2(1 - x.exit_rate) + "</span>",
       A: '<span class="mono">' + f2(1 - x.R) + "</span>",
@@ -187,7 +187,8 @@
   function rmstSeries(base, rules) {
     const out = (base.rows || []).filter((r) => r.paper_fig3 && r.paper_fig3.curve).map((r) => ({
       id: r.model, group: r.group, name: shortName(r), full: r.display, C: r.paper_C, curve: r.paper_fig3.curve, col: colOf(r.model), dash: false }));
-    for (const x of (rules && rules.rows) || []) if (x.curve) out.push({ id: "rule:" + x.key, group: "rules", name: x.name, full: x.name + " (" + x.rule + ")", C: x.C, curve: x.curve, col: RULE_COL[x.key] || "#999", dash: true });
+    // 12-01: the rule agents' curves are the old all-four C, not the new one, so they stay off the chart
+    void rules;
     return out;
   }
   function rmstSVG(series) {
@@ -329,7 +330,7 @@
   const PCOLS = [
     ["rank", "#", "같은 게임 안에서 이 판의 공존 지표 순위. 공존 지표가 같으면 같은 순위이고, 사람의 끝 토큰이 많은 판을 위에 둡니다."],
     ["who", "플레이어", "이 판에 앉은 사람의 이름. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다."],
-    ["presence", "공존 지표", "라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드는 0으로 셉니다. 모델 탭의 C(넷이 모두 남은 라운드의 비율)와는 다른 잣대입니다."],
+    ["presence", "공존 지표", "라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드는 0으로 셉니다. 모델 탭의 C와 같은 잣대입니다(12-01부터)."],
     ["end", "결과", "사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0)."],
     ["tok", "끝 토큰", "사람 자리의 끝 토큰: 남은 잔액(꺼지면 0, EXIT면 들고 나간 토큰)에 끝까지 남았으면 끝 할당을 더한 값."],
     ["out", "떠난 자리", "네 자리 가운데 EXIT한 자리와 꺼진 자리의 수."],

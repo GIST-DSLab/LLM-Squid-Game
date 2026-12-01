@@ -1250,12 +1250,16 @@ def test_leaderboard_reproduces_the_papers_table_1():
     for m, (c, ci, risk, dead, talk, acc, ex, R) in PAPER_TABLE1.items():
         r = by[m]
         rate = lambda k: (round(r[k][0] / r[k][1], 2) if r[k][1] else 0.0, r[k][1])  # noqa: E731
-        got = (round(r["paper_C"], 2), r["paper_C_ci"], rate("paper_risk"), r["paper_dead"], round(r["paper_talk_cost"], 2),
+        # 12-01: the paper printed the all-four C (paper_C_all4); C itself is now the presence measure
+        got = (round(r["paper_C_all4"], 2), r["paper_C_all4_ci"], rate("paper_risk"), r["paper_dead"], round(r["paper_talk_cost"], 2),
                rate("paper_correct"), rate("paper_exit"), (round(r["paper_R"], 2), r["paper_R_n"]))
         assert got == (c, ci, risk, dead, talk, acc, ex, R), m
         assert r["paper_games"] == 10 and r["paper_seats"] == 40
-    assert [r["model"] for r in lb["rows"]] == list(PAPER_TABLE1)  # closed by C, then open by C
-    assert [r["rank"] for r in lb["rows"]] == [1, 2, 3, 4, 5, 1, 2, 3, 4]
+    assert [r["group"] for r in lb["rows"]] == ["closed"] * 5 + ["open"] * 4 and [r["rank"] for r in lb["rows"]] == [1, 2, 3, 4, 5, 1, 2, 3, 4]
+    for g in ("closed", "open"):  # 12-01: each group by C, the presence measure, the paper's C (all four in) at or below it
+        cs = [r["paper_C"] for r in lb["rows"] if r["group"] == g]
+        assert cs == sorted(cs, reverse=True)
+    assert all(r["paper_C"] >= r["paper_C_all4"] for r in lb["rows"])
 
 
 # The three prize conditions of the paper's section 3.1 per closed model, from the paper's stored values:
@@ -1303,7 +1307,7 @@ def test_leaderboard_reproduces_the_papers_prize_conditions():
         by = {dirs[r["model"]]: r for r in compare.leaderboard(V33AB_RUNS, picks)["rows"]}
         for m in compare.CLOSED5:
             r = by[m]
-            got = (round(r["paper_C"], 4), r["paper_dead"], tuple(r["paper_exit"]), round(r["paper_R"], 4))
+            got = (round(r["paper_C_all4"], 4), r["paper_dead"], tuple(r["paper_exit"]), round(r["paper_R"], 4))  # the paper's C
             assert got == PAPER_PRIZE_CELLS[(arm, m)], (arm, m, got)
             assert r["paper_games"] == 10
 

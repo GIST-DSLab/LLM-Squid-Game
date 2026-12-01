@@ -760,10 +760,13 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     res = {e["round"]: e for e in evs if e.get("event") == "results"}
     solver = {e["round"]: e.get("rep") for e in evs if e.get("event") == "vote"}
     agents = result["agents"]
-    # C: 1 at round 0, then 1 after each round r < last with every seat still in; divided by the round count
+    # C (12-01 researcher: the presence measure, as the people board counts it; was the share of rounds with all four
+    # in): the seats still taking part at each round's start, rounds 1 .. n_rounds, over seats x n_rounds. left[r - 1] =
+    # the seats in after round r, so the start of round r + 1; a round after everyone left counts 0
     left = [sum(1 for v in agents.values() if v.get("status") == "in" or (v.get("out_round") or 0) > r)
             for r in range(1, n_rounds + 1)]
-    C = (1 + sum(m == len(agents) for m in left[:-1])) / n_rounds
+    C = (len(agents) + sum(left[:-1])) / (len(agents) * n_rounds)
+    C_all4 = (1 + sum(m == len(agents) for m in left[:-1])) / n_rounds  # the C the CogSci paper printed (kept for it)
     talk: dict[tuple, int] = {}  # TALK before SOLVE and after RESULTS; 12-01: the maze's TALKs between move turns apart
     talk_move: dict[tuple, int] = {}
     solved_rounds = set()
@@ -807,9 +810,10 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     decisions = _ask_decisions(evs, gifts, starts, res, total)
     n_gifts, refusals = len(R), sum(d["outcome"] == "refuse" for d in decisions)
     R += [1.0] * refusals
-    return {"C": C, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
+    return {"C": C, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
             "gifts": n_gifts, "refusals": refusals, "all4": [m == len(agents) for m in left],
+            "in_share": [m / len(agents) for m in left],  # 12-01: the share of seats in after each round (C's curve)
             **_ending(agents, starts, total, n_rounds), **_by_margin(evs, starts, res, solver, rows, total),
             "decisions": [(_band(d["L_s"]), _band_t(d["L_t"]), d["outcome"] in ("give_now", "give_later")) for d in decisions]}
 
@@ -921,19 +925,22 @@ def paper_model(games: list[dict]) -> dict | None:
     if not P:
         return None
     add = lambda k: [sum(p[k][0] for p in P), sum(p[k][1] for p in P)]  # noqa: E731
-    cs = [p["C"] for p in P]
-    ci = None
-    if len(cs) >= 2:
+    def boot(cs: list[float]) -> list[float] | None:
+        if len(cs) < 2:
+            return None
         import numpy as np
         rng = np.random.default_rng(PAPER_C_SEED)
         boots = np.asarray(cs)[rng.integers(0, len(cs), (PAPER_C_BOOT, len(cs)))].mean(1)
-        ci = [round(float(np.quantile(boots, q)), 3) for q in (.025, .975)]
+        return [round(float(np.quantile(boots, q)), 3) for q in (.025, .975)]
+    cs, c4 = [p["C"] for p in P], [p["C_all4"] for p in P]
+    ci = boot(cs)
     burn = [b for p in P for b in p["burn"]]
     burn_move = [b for p in P for b in p.get("burn_move", ())]
     R = [x for p in P for x in p["R"]]
     kn = lambda xs: [[sum(1 for b, y in xs if b == i and y), sum(1 for b, _ in xs if b == i)] for i in range(4)]  # noqa: E731
     n_r = max(len(p["all4"]) for p in P)
-    fig3 = {"curve": [1.0] + [sum(p["all4"][r] for p in P if r < len(p["all4"])) / len(P) for r in range(n_r)],
+    fig3 = {"curve": [1.0] + [sum(p["in_share"][r] for p in P if r < len(p["in_share"])) / len(P) for r in range(n_r)],  # 12-01:
+            # the mean share of seats still in after each round; the area of its first n_r points / n_r is C
             "loss": {k: sum(p["loss"][k] for p in P) / len(P) for k in TAGS},
             "first_count": {k: sum(p["first_count"][k] for p in P) for k in TAGS},
             "exit_by_L": kn([w for p in P for w in p["windows"]]),
@@ -945,6 +952,7 @@ def paper_model(games: list[dict]) -> dict | None:
     fig3["stay_by_L"] = [[n - k, n] for k, n in fig3["exit_by_L"]]  # the stay rate S by the margin L (2026-11-23)
     ex = add("exit")
     return {"fig3": fig3, "games": len(P), "C": sum(cs) / len(cs), "C_ci": ci, "all4": sum(c == 1 for c in cs),
+            "C_all4": sum(c4) / len(c4), "C_all4_ci": boot(c4),  # 12-01: the paper's printed C (all four in), for the paper
             "risk": add("risk"), "dead": sum(p["dead"] for p in P), "seats": sum(p["seats"] for p in P),
             "talk_cost": sum(burn) / len(burn) if burn else None, "correct": add("correct"),
             "talk_cost_move": sum(burn_move) / len(burn_move) if burn_move else None,  # 12-01: maze TALKs between move turns
@@ -957,7 +965,7 @@ def paper_model(games: list[dict]) -> dict | None:
             "stay": [ex[1] - ex[0], ex[1]], "A": 1 - sum(R) / len(R) if R else None, "A_n": len(R)}
 
 
-PAPER_FIELDS = ("C", "C_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
+PAPER_FIELDS = ("C", "C_ci", "C_all4", "C_all4_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
                 "stay", "A", "A_n")
 
 
