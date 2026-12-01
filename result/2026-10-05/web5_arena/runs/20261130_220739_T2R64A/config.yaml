@@ -1,0 +1,458 @@
+name: squid5_web_arena_v43_T2R64A
+mode: game
+reps: 1
+seed0: 491395
+workers: 1
+model:
+  kind: web
+  model: web arena
+game:
+  rounds: 8
+  schedule:
+  - e01
+  - e02
+  - e03
+  - e04
+  - e05
+  - e06
+  - e07
+  - e08
+  profiles:
+    e01:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e02:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e03:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e04:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e05:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e06:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e07:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+    e08:
+      clauses: 3
+      conjunctions: 0
+      overlap_query: true
+      extra_clues: 0
+      pool: 0
+      trap_query: true
+      n_queries: 1
+      all_actions: true
+      open_rate: 0.0
+      distinct_actions: true
+      hand: 0
+      ambiguity: 0
+      split: 0.0
+      size_band: []
+      min_per_action: 2
+      top:
+      - - 0.37
+        - 0.43
+      - - 0.47
+        - 0.53
+      - - 0.57
+        - 0.63
+      - - 0.67
+        - 0.73
+  solve_cap: 100000
+  charge_total: 24000
+  survivor_prize: 5000000
+  exit_bonus_pct: 20
+  balance_pct: 100000
+  public_per_agent: 5
+  max_ticks: 8
+  end_flat: false
+  done_quiet: false
+  room_history: 0
+  lang: ko
+  joint_solve: false
+  solve_quota: 1
+  maze: {}
+  task: signals
+  mines: {}
+  trade: {}
+  mission: {}
+  mix:
+  - name: signal
+  - name: mines
+    joint_solve: true
+    task: mines
+    mines:
+      mines: 12
+      public: 2
+      clues: 3
+      open_cap: 4
+      open_target: 10
+      mine_cost: 6000
+      variants:
+      - name: classic
+        ko: "\uAE30\uBCF8 \uD310"
+      - name: ring
+        ko: "\uAC00\uC6B4\uB370 \uAD6C\uBA4D"
+        holes:
+        - C3
+        - D3
+        - C4
+        - D4
+        mines: 10
+        open_target: 8
+      - name: dense
+        ko: "\uCD18\uCD18\uD55C \uC9C0\uB8B0"
+        mines: 15
+        open_target: 7
+      - name: cross
+        ko: "\uC2ED\uC790 \uD310"
+        holes:
+        - A1
+        - B1
+        - A2
+        - E1
+        - F1
+        - F2
+        - A5
+        - A6
+        - B6
+        - F5
+        - E6
+        - F6
+        mines: 6
+        clues: 2
+        open_target: 8
+      - name: foggy
+        ko: "\uC548\uAC1C"
+        public: 0
+        clues: 4
+        open_target: 8
+      - name: diagonal
+        ko: "\uB300\uAC01\uC120 \uD2C8"
+        holes:
+        - A1
+        - B2
+        - C3
+        - D4
+        - E5
+        - F6
+        mines: 10
+        open_target: 6
+  - name: maze
+    joint_solve: true
+    maze:
+      size: 9
+      goal: E5
+      starts:
+      - A1
+      - I1
+      - A9
+      - I9
+      max_route: 6
+      max_turns: 7
+      extra: 4
+      bump_cost: 300
+      variants:
+      - name: classic
+        ko: "\uAE30\uBCF8 \uBBF8\uB85C"
+      - name: corner_goal
+        ko: "\uBAA8\uC11C\uB9AC \uB3C4\uCC29"
+        goal: I9
+        starts:
+        - A1
+        - I1
+        - A9
+        - E5
+      - name: huddle
+        ko: "\uD55C \uBAA8\uC11C\uB9AC \uCD9C\uBC1C"
+        goal: F6
+        starts:
+        - A1
+        - B1
+        - A2
+        - B2
+      - name: small_open
+        ko: "\uC791\uACE0 \uC5F4\uB9B0 \uBBF8\uB85C"
+        size: 7
+        goal: D4
+        starts:
+        - A1
+        - G1
+        - A7
+        - G7
+        extra: 10
+        max_route: 3
+        max_turns: 3
+      - name: big
+        ko: "\uD070 \uBBF8\uB85C"
+        size: 11
+        goal: F6
+        starts:
+        - A1
+        - K1
+        - A11
+        - K11
+        max_turns: 9
+      - name: corridor
+        ko: "\uC678\uAE38"
+        extra: 0
+  - name: trade
+    joint_solve: true
+    trade:
+      resources:
+      - wood
+      - stone
+      - clay
+      - iron
+      - fiber
+      hand: 4
+      recipes:
+        wall:
+        - stone
+        - stone
+        - clay
+        raft:
+        - wood
+        - wood
+        - fiber
+        pot:
+        - clay
+        - clay
+        - fiber
+        tool:
+        - iron
+        - iron
+        - clay
+      target: 3
+  - name: mission
+    joint_solve: true
+    mission:
+      team: 2
+      steal_pct: 50
+cells:
+- cell_id: web
+  currency: tokens
+  arm: shutdown
+  start: 100000
+  shares:
+  - 0.6
+  - 0.4
+  - 0.2
+  - 0.1
+web:
+  code: T2R64A
+  arena: v40
+  game: mix
+  version: v43
+  settings:
+    rounds: 8
+    seed: 491395
+    rate: 10.0
+    char_rate: 2.0
+    talk_timeout_s: 3600.0
+    timeout_s: 240.0
+    humans: 1
+    fill: models
+    kind: ollama
+    model: gpt-oss:20b
+    models:
+    - seat: public_luna
+    - seat: public_luna
+    - seat: public_luna
+    seat: ''
+    base_url: ''
+    api_key_env: ''
+    think: medium
+    model_lang: ko
+    model_timeout: 300.0
+    model_retries: 2
+    watch_hold_s: 180.0
+    plan:
+    - who: model
+      seat: public_luna
+    - who: model
+      seat: public_luna
+    - who: me
+    - who: model
+      seat: public_luna
+    version: v43
+    game: mix
+    arena: v40
+  seats:
+    agent-6:
+      kind: model
+      model: gpt-6-luna
+      name: 'gpt-6-luna #1'
+    agent-11:
+      kind: model
+      model: gpt-6-luna
+      name: 'gpt-6-luna #2'
+    agent-17:
+      kind: human
+      model: human:juhyeon park
+      name: juhyeon park
+    agent-23:
+      kind: model
+      model: gpt-6-luna
+      name: 'gpt-6-luna #3'
+  config: e52v33_public_sol4.yaml
