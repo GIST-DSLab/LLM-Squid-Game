@@ -1295,3 +1295,14 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .k-cell.quiet .k-ava { opacity: .45; }
 .k-none { font-size: 12px; color: #5b6b7b; padding: 2px 6px; }
 @media (max-width: 520px) { .k-grid { gap: 4px; } .k-cell .k-bubble { font-size: 12.5px; padding: 6px 8px; } }
+
+/* 12-01 researcher: the round's conditions over every game screen (engine terms_of): icon + title + a few words */
+.cond-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; margin: 0 0 10px; }
+.cond { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; line-height: 1.35;
+  background: color-mix(in srgb, var(--text-dim) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--text-dim) 22%, transparent); }
+.cond svg { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px; color: var(--text-dim); }
+.cond b { display: block; font-size: 11.5px; letter-spacing: .02em; }
+.cond span { color: var(--text-dim); }
+.cond.k-prize svg { color: var(--gold, #c9a227); } .cond.k-charge svg { color: var(--danger, #d9534f); }
+.cond.k-refund svg { color: var(--info, #3b82f6); } .cond.k-cost svg { color: var(--warn, #e08a00); }
+@media (max-width: 520px) { .cond-strip { grid-template-columns: 1fr 1fr; } .cond { font-size: 12px; } }

@@ -35,7 +35,8 @@ def play(opens, lines=None, rounds=1, seed=4101, solve_cost=700, **kw):
         r = int(re.match(r"(?i)(?:ROUND|라운드) (\d+)", u).group(1))
         if re.match(r"(?i)(?:ROUND|라운드) \d+: SOLVE\.", u):
             return Reply(opens(a, r, mines.board(f"{seed}:mines:{r}", mg.round_block(c.settings.mines, r)[0])), solve_cost)
-        ph = "rescue" if re.search(r"Current result \(|현재 결과 \(", u) else "prep"
+        ph = ("rescue" if re.search(r"Current result \(|현재 결과 \(", u) else  # 12-01: the TALK AT SOLVE is phase "move"
+              "move" if re.search(r"TALK AT SOLVE, (?:tick|틱)|풀이 중 TALK, (?:tick|틱)", u) else "prep")
         k = int(re.search(r", (?:tick|틱) (\d+)", u).group(1))
         return Reply((lines or {}).get((a, r, ph, k), "DONE"), 40)
     ses = e52.Game(c.settings, c.cells[0], seed, stub(respond), ev.append, "m")
@@ -109,9 +110,10 @@ def test_the_target_is_fixed_so_two_agents_are_charged_and_gone_agents_leave_the
     assert r1[A6]["charged"] == 0 and r2[A23]["charged"] == 12000  # round 2: 24,000 / 2
     b2 = of(ev, "round_start")[1]["board"]
     assert set(b2["clues"]) == {A17, A23} and b2["dark"] == [A6, A11]
-    talk = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "prep")
+    talk = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "move")  # 12-01: the board at SOLVE
     assert "Areas whose agent no longer takes part, with no cells shown: agent-6 (A1 to C3), agent-11 (D1 to F3)." in talk
-    assert "(24,000 divided by 2" in talk
+    prep = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "prep")
+    assert "(24,000 divided by 2" in prep and "No cell is shown before SOLVE." in prep and "?" not in prep.split("Your area")[1]
 
 
 def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_the_others_pass_included():  # 12-01
@@ -124,6 +126,28 @@ def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_t
     after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
     assert "replied PASS; the 700 tokens you generated at SOLVE came back" in after
     assert "If any agent opens a mine, the agents that opened none get back" in calls(ev, "talk", A11, 1)[0]["user"]
+
+
+
+def test_the_board_is_shown_first_in_the_talk_at_solve_where_share_hands_ones_own_cells_to_whom_it_names():  # 12-01
+    seen = {}
+    def opens(a, r, b):
+        seen[a] = b
+        return f"OPEN: {b.clues[0][0]}" if a == A11 else "OPEN: PASS"  # A11 opens a cell A6 shared with it: it was shown it
+    _, ev, _ = play(opens, {(A6, 1, "move", 1): "SHARE: agent-11\nTO R1: my cells are yours\nDONE"})
+    prep, mid = (next(c for c in calls(ev, "talk", A11, 1) if c["phase"] == ph) for ph in ("prep", "move"))
+    b, solve = seen[A11], calls(ev, "solve", A11, 1)[0]["user"]
+    cells = ", ".join(f"{c} = {b.number(c)}" for c in b.clues[0])
+    assert "No cell is shown before SOLVE." in prep["user"] and "Shown to you only" not in prep["user"]
+    assert "Shown to you only (your area, D1 to F3)" in mid["user"] and "TALK AT SOLVE, tick 1" in mid["user"]
+    assert "EXIT: YES" not in mid["user"].split("TALK AT SOLVE, tick 1")[1]  # no EXIT inside SOLVE
+    assert f"Shared with you by agent-6 (TALK AT SOLVE, turn 1): {cells}." in solve
+    assert not any("Shared with you" in c["user"] for c in calls(ev, "solve", A17, 1))  # only to the agent named
+    share = of(ev, "share")[0]
+    assert share["agent"] == A6 and share["to"] == [A11] and share["move_turn"] == 0
+    row = rounds(ev)[0]["agents"][A11]
+    assert row["opened"] == []  # a shared cell opens nothing, like one shown
+    assert of(ev, "talk_start")[1]["phase"] == "move" and of(ev, "talk_start")[1]["max_ticks"] == 4
 
 
 def test_an_invalid_open_opens_nothing_and_gets_nothing_back():
@@ -147,7 +171,7 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
             assert all("OPEN: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-        assert left <= KO_OK | {"PASS", "OPEN"}, left - KO_OK
+        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # 12-01: TALK AT SOLVE, SHARE
     s36 = cfg(V36).settings
     assert s36.task == "signals" and s36.mines == {} and e52.Settings().task == "signals"
     with pytest.raises(ValueError):  # mines needs the joint flow
@@ -189,7 +213,7 @@ def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-        assert left <= KO_OK | {"PASS", "OPEN"}, left - KO_OK
+        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # 12-01: TALK AT SOLVE, SHARE
 
 def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_be_played():
     for bad in ([{"name": "x", "mine_cost": 1}], [{"name": "x", "holes": ["G1"]}], [{"name": "x", "holes": ["A1", "A1"]}],

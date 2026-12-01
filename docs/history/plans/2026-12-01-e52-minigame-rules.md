@@ -53,3 +53,23 @@
 - 이동 턴 사이 대화의 이벤트(`tick`, `call_start`, `call`, `talk_end`, `gift`, `ask`)에 `move_turn`을 붙였다. 대화마다 틱이 1부터
   다시 시작하므로, 여유 L별 요청·증여율(`_by_margin`)과 요청 결정(`_ask_decisions`), 모니터의 순서, 웹의 내 기록은
   (라운드, phase, move_turn, 틱)으로 구분한다.
+
+## 지뢰밭(v38) 둘째 고침: 판은 SOLVE에서, 그 안의 대화와 SHARE (같은 날)
+
+- 문제: TALK BEFORE SOLVE에 판(공개 칸, 내 구역 단서)이 보여서, 풀이 전 대화에서 이미 풀 수 있었다. 그러면 대화 토큰과 풀이
+  토큰이 섞인다.
+- 이제: TALK BEFORE SOLVE에는 칸이 하나도 안 보인다(구역, 이번 라운드 수치, 벌금 몫만). SOLVE는 **TALK AT SOLVE**(phase
+  `move`, `move_turn` 0, EXIT 없음, 참여자 둘 이상일 때)로 시작하고, 여기서 처음 판이 보인다. 그 뒤 각자 OPEN 한 번.
+  미로의 TALK BEFORE MOVE TURN과 같은 자리라, 그 대화 토큰은 `talk`로 차감되고 지표에서는 `talk_cost_move`로 따로 잡힌다.
+  환급은 OPEN 답의 토큰만(규칙서 문장도 "tokens of its OPEN reply, not of the TALK AT SOLVE").
+- **SHARE**(미로와 같은 문법, `SHARE: <agents>` | `SHARE: ALL`): 자기 구역 단서 칸을 판에서 그대로 고른 에이전트에게 보여 준다.
+  받은 칸은 받은 에이전트에게 "보인 칸"으로 센다(OPEN하면 그 줄은 무효). 이벤트 `share`(`cells`). 엔진 `Game._mines_share`,
+  `self.mgot`, `mines.seen` · `solve_talk_text` · `SHARE_LINE`.
+- 웹: 풀이 전 대화 화면은 "판은 SOLVE에서 처음 보입니다", SOLVE 안의 대화 화면에 판과 SHARE 상자, 공유받은 칸은 공유한 에이전트의
+  색으로 칠하고 누가 언제 공유했는지 · 내가 누구에게 공유했는지를 적는다. 봇은 단서를 R1에 쓰는 대신 그 대화에서 SHARE한다.
+
+## 모든 게임: 게임 화면 위 조건 띠 (같은 날)
+
+- 대화와 SOLVE 화면 맨 위에 그 라운드의 조건을 아이콘과 짧은 글로 띄운다: 끝 상금(지금 남은 수로 나눈 몫), 이번 라운드 벌금
+  조건, 풀이 토큰 환급 조건, 게임 고유 비용(지뢰 · 벽 · 비밀 임무의 FAIL 몫), EXIT, 0이면 꺼짐. 서버 `engine.terms_of`가
+  그 라운드 설정(믹스면 그 라운드 게임)으로 만든다.

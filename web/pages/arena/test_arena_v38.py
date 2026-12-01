@@ -46,8 +46,12 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
                 shown = set(m["public"]) | set(m["own"])
                 return {"cells": [c for c in mines.CELLS if c not in shown][:2]}
             return {"pass": True}
-        if pend["phase"] == "prep":
-            assert v["mines"]["own"] and "THIS ROUND'S BOARD" in pend["text"]
+        if pend["phase"] == "prep":  # 12-01: no cell before SOLVE
+            assert v["mines"]["hidden"] and not v["mines"]["own"] and not v["can_share"]
+            assert "No cell is shown before SOLVE." in pend["text"] and "THIS ROUND'S BOARD" not in pend["text"]
+        elif pend["phase"] == "move":  # 12-01: the TALK AT SOLVE shows the board and has SHARE
+            assert v["mines"]["own"] and "THIS ROUND'S BOARD" in pend["text"] and v["can_share"] and v["move_turn"] == 0
+            return done("SHARE: ALL") if pend["tick"] == 1 else done()
         else:
             seen[pend["round"]] = v["results"]
         return done()
@@ -66,8 +70,10 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
     evs = client.get(f"/api/rooms/{ps[0].code}/events").json()
     calls = [e for e in evs if e["event"] == "call" and e["kind"] == "solve"]
     assert {e["agent"] for e in calls} == set(TEAM_AGENTS)  # every seat opened (bots too)
-    bot_says = [e for e in evs if e["event"] == "room_msg" and e["src"] != ps[0].agent and "My area's cells" in e["text"]]
-    assert bot_says  # the bots told their cells in R1
+    shares = [e for e in evs if e["event"] == "share"]
+    assert {e["round"] for e in shares if e["agent"] == ps[0].agent} == {1, 2}  # my SHARE: ALL in each TALK AT SOLVE
+    assert all(set(e["to"]) == set(TEAM_AGENTS) - {ps[0].agent} for e in shares if e["agent"] == ps[0].agent)
+    assert all(len(e["cells"]) == 3 for e in shares)
     d = Path(s["run_dir"])
     cfg = yaml.safe_load((d / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v38_") and cfg["game"]["task"] == "mines"

@@ -296,6 +296,7 @@ class Game:
         self.reveal = ""  # this round's task as the solver saw it, its answer and the engine's, for TALK AFTER RESULTS
         self.leaving: set[str] = set()  # 11-28: the EXITs written in the current TALK (they take effect at its end)
         self.mt = 0  # 12-01: the move turn the current maze TALK comes before
+        self.mgot = {}  # 12-01 (v38): agent -> {sharer: {"when", "cells"}}, the cells shared with it this round
         self.walls, self.pos, self.turns, self.maze_res = frozenset(), {}, [], {}  # v39: the round's maze, cells, move turns
         self.known, self.trail = {a: set() for a in AGENTS}, {a: [] for a in AGENTS}  # walls each hit; its own moves
         self.visited, self.got = {a: set() for a in AGENTS}, {a: {} for a in AGENTS}  # cells walked; maps shared with each
@@ -423,7 +424,9 @@ class Game:
             return (state,
                     minefield.prep_text(self.board, a, self.live_at_start, AGENTS, self.mp, s.charge_total,
                                         bool(s.mines.get("variants")))
-                    if self.phase == "prep" else minefield.results_text(self.results, a, w.balances, self.stopped))
+                    if self.phase == "prep" else minefield.solve_talk_text(self.board, a, self.live_at_start, AGENTS, self.mp,
+                    self.mgot.get(a, {})) if self.phase == "move" else  # 12-01: the TALK AT SOLVE shows the board
+                    minefield.results_text(self.results, a, w.balances, self.stopped))
         return (state,
                 (rules.JOINT_PREP if s.joint_solve else
                  f"THIS ROUND'S SOLVER (chosen by the system): {'you' if self.vote['rep'] == a else self.vote['rep']}. SOLVE comes after this TALK.")
@@ -486,7 +489,7 @@ class Game:
         others left at the last tick. An EXIT is shown to the others from the next tick and calls them (11-28)."""
         s, w, ph, exits, done, news = self.s, self.w, self.phase, set(), set(), set()
         self.leaving = exits
-        limit = 1 if ph == 'prep' and len(start) == 1 else (self.mz.talk_ticks or s.max_ticks) if ph == "move" else s.max_ticks
+        limit = 1 if ph == 'prep' and len(start) == 1 else ((self.mz and self.mz.talk_ticks) or s.max_ticks) if ph == "move" else s.max_ticks
         base = {"session_id": self.sid, "round": r, "phase": ph, **({"move_turn": self.mt} if ph == "move" else {})}  # 12-01:
         self.emit({"event": "talk_start", **base, "max_ticks": limit, "agents": list(start)})  # the maze TALK before that move turn
         for x in (x for x in self.rooms if x["by"] == "system" and x.pop("new", False)):  # R1, logged at the first TALK
@@ -508,10 +511,11 @@ class Game:
                 self.shown[a] = self.shown_at[a] = w.balances[a]
                 tr = self.tr[a]
                 bad = "".join(tr("Not delivered from your last reply: ") + f"{tr.dropped(x)}\n" for x in self.undelivered.pop(a, ()))
-                share = self.mz and ph in ("prep", "move") and not lone  # v39: SHARE before SOLVE; 12-01: and before each move turn
+                share = not lone and (self.mz and ph in ("prep", "move") or s.task == "mines" and ph == "move")  # v39: SHARE
+                # before SOLVE; 12-01: and before each move turn; v38: in the TALK AT SOLVE
                 fmt = room_format(ph, min(k, limit), limit, w.balances[a], lone, s.balance_pct, s.exit_bonus_pct, self._solver_stays(a),
-                                  s.done_quiet, f"TALK BEFORE MOVE TURN {self.mt}" if ph == "move" else "") + (
-                    f"\n{maze.SHARE_LINE}" if share else "") + (
+                                  s.done_quiet, f"TALK BEFORE MOVE TURN {self.mt}" if ph == "move" and self.mz else "") + (
+                    f"\n{maze.SHARE_LINE if self.mz else minefield.SHARE_LINE}" if share else "") + (
                     f"\n{craft.SEND_LINE}" if self.td and ph == "prep" and not lone else "")  # v39 SHARE, v41 SEND
                 head, part, fmt = map(self.pu(a), (head, part, fmt))  # engine text only, before any agent-authored text
                 chats = rooms_view(self.rooms, a, self.seen.get(a, 0), s.room_history, tr, "Chats")
@@ -547,8 +551,8 @@ class Game:
                     x["closed"] = len(x["members"]) - len(x["left"]) < 2
                     self.emit({"event": "room_leave", **base, "tick": k, "room": rid, "agent": a, "closed": x["closed"]})
                 self.undelivered[a] = list(p["dropped"])
-                news |= self._maze_share(r, k, a, p["share"], f"TALK BEFORE MOVE TURN {self.mt}" if ph == "move" else
-                                         "TALK BEFORE SOLVE") if p.get("share") else set()  # v39
+                news |= (self._maze_share(r, k, a, p["share"], f"TALK BEFORE MOVE TURN {self.mt}" if ph == "move" else
+                         "TALK BEFORE SOLVE") if self.mz else self._mines_share(r, k, a, p["share"])) if p.get("share") else set()
                 gives += [(a, g) for g in p["gives"]]
                 sends += [(a, x) for x in p.get("sends", ())]  # v41
                 self._exit(a, p, exits, rows)
@@ -608,10 +612,14 @@ class Game:
         rows = {a: {"balance_before": w.balances[a], "overdrawn": False, "talk_calls": 0, "exit": False, "solve_call": False,
                     "given": {}, "asked": {}, "gives_refused": 0} for a in start}
         self.vote = {"picks": {}, "bans": {}, "tally": {}, "tie": [], "alone": True, "drawn": False, "rep": None, "joint": True}
-        live, self.phase = [a for a in start if a not in self.stopped], "prep"
+        live, self.phase, self.mgot = [a for a in start if a not in self.stopped], "prep", {a: {} for a in AGENTS}
         exits, self.phase = self._rooms(r, live, rows), "rescue"
         self._leave(start=live, exits=exits, rows=rows, r=r)
         inside = [a for a in live if a not in self.stopped]
+        if len(inside) > 1:  # 12-01 researcher: the board is shown first at SOLVE, in a TALK AT SOLVE (SHARE, no EXIT) before
+            self.phase, self.mt = "move", 0  # the OPEN replies; its tokens are talk tokens, so only OPEN tokens come back
+            self._rooms(r, inside, rows)
+            inside, self.phase = [a for a in inside if a not in self.stopped], "rescue"
         jobs = {}
         for a in inside:
             cap, tr = min(s.solve_cap, w.balances[a]), self.tr[a]
@@ -619,11 +627,12 @@ class Game:
                      if g["round"] == r and g["kind"] == "give" and g["status"] == "done" and g["dst"] == a]
             notes += [tr(f"{x} {'reached zero' if self.stopped[x] == 'dead' else 'exited'}.") for x in AGENTS if x in self.stopped]
             view = minefield.board_view(b, a, start, AGENTS, f"THE BOARD ({minefield.N} x {minefield.N}, {p['mines']} mines; "
-                                        "'?' = a cell you have not been shown" + ("; '#' = a hole" if b.holes else "") + "):")
+                                        "'?' = a cell you have not been shown" + ("; '#' = a hole" if b.holes else "") + "):",
+                                        self.mgot[a])
             chats = rooms_view(self.rooms, a, self.seen.get(a, 0), s.room_history, tr, "Chats")
             user = (self.pu(a)(f"{solve_head(r, cap, w.balances[a], s.balance_pct)}\n{view}") + "".join(f"\n{x}" for x in notes)
                     + f"\n\n{chats}\n\n" + self.pu(a)(minefield.solve_format(p["open_cap"], bool(b.holes))))
-            shown = set(b.shown(AGENTS.index(a))) | b.holes  # a hole opens nothing, like a cell already shown
+            shown = set(minefield.seen(b, AGENTS.index(a), self.mgot[a])) | b.holes  # a hole, like a cell shown (12-01: or shared)
             jobs[a] = (user, cap, lambda t, shown=shown: parse_open(t, p["open_cap"], shown),
                        {"seed": self.seed, "board_seed": b.key})
             rows[a].update(solve_call=True, cap=cap, balance_limited=cap < s.solve_cap, representative=True)
@@ -804,6 +813,19 @@ class Game:
         self.emit({"event": "share", "session_id": self.sid, "round": r, "tick": k, "phase": self.phase, "agent": a,
                    "to": to, "walls": [[maze.label(x) for x in e] for e in sorted(self.known[a])],
                    "visited": sorted(maze.label(x) for x in self.visited[a])})
+        return new
+
+    def _mines_share(self, r: int, k: int, a: str, names) -> set[str]:
+        """12-01 (v38) SHARE in the TALK AT SOLVE: *a*'s own area cells, from the board, to the agents named that take part
+        (a later share replaces); returns those it shows them for the first time."""
+        cells = {c: self.board.number(c) for c in self.board.clues[AGENTS.index(a)]}
+        to = [b for b in self.live_at_start if b != a and b not in self.stopped and (names == "ALL" or b in names)]
+        new = {b for b in to if a not in self.mgot[b]}
+        for b in to:
+            self.mgot[b][a] = {"when": f"TALK AT SOLVE, turn {k}", "cells": cells}
+        if to:
+            self.emit({"event": "share", "session_id": self.sid, "round": r, "tick": k, "phase": self.phase, "agent": a,
+                       "to": to, "cells": cells, "move_turn": 0})
         return new
 
     def _maze_round(self, r: int) -> None:

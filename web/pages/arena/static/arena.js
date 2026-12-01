@@ -48,7 +48,7 @@
   const big = (n) => fmt(n) + (compact(n) ? ` <span class="muted small">(${compact(n)})</span>` : "");
   const pctOf = (b) => (st && st.pct ? `${Math.round((100 * Math.max(0, Number(b) || 0)) / st.pct)}%` : "");
   const withPct = (b) => (b === null || b === undefined ? `<span class="muted">—</span>` : st && st.pct ? `${big(b)} <span class="muted small">(${pctOf(b)})</span>` : big(b));
-  const PHASE_KO = { prep: "SOLVE 전 TALK", move: "이동 턴 사이 TALK", rescue: "결과 뒤 TALK" };  // move: 12-01, the TALK before a maze move turn
+  const PHASE_KO = { prep: "SOLVE 전 TALK", move: "SOLVE 안 TALK", rescue: "결과 뒤 TALK" };  // move: 12-01, a maze TALK before a move turn or the minefield's TALK AT SOLVE
   const LANG_KO = { ko: "한국어", en: "English" };
   const repTag = () => `<span class="tag rep">solver</span>`;
   let drawHeld = false;  // round 1 before the tutorial is done: the solver is not shown yet (the draw comes after it)
@@ -808,9 +808,9 @@
     { t: "벌금 · 정산", d: "FAIL이 있으면 나눠 냄 · FAIL 몫" },
   ];
   const STEPS_V38 = [  // v38: the joint minefield
-    { t: "라운드 시작", d: "새 판 · 내 구역 단서" },
+    { t: "라운드 시작", d: "새 판 · 아직 안 보임" },
     STEPS[1],
-    { t: "풀이", d: "각자 칸을 엶 · PASS 가능" },
+    { t: "풀이", d: "판 공개 · 대화 · SHARE → 각자 칸을 엶" },
     { t: "결과 공개", d: "판 전체 · 누가 어디를 열었나" },
     STEPS[4],
     { t: "벌금 · 정산", d: "안전 칸 모자라면 나눠 냄 · 지뢰 몫" },
@@ -1087,7 +1087,7 @@
     zone("토큰 이동", !mv.length ? `<span class="muted">나와 오간 것 없음</span>` : mv.map((m) => {
       const bad = m.status === "refused";
       return `<span class="hc-pill${bad ? " off" : ""}">${m.kind === "give" ? "💸" : "🙏 ASK"} ${hname(m.src, me)} → ${hname(m.dst, me)} <b class="mono">${fmt(m.amount)}</b>` +
-        `${bad ? ` <small>실행 안 됨</small>` : ""} <small class="muted">${m.phase === "prep" ? "풀이 전" : m.phase === "move" ? `이동 턴 ${m.mt || ""} 전` : "풀이 후"} T${m.tick}</small></span>`;
+        `${bad ? ` <small>실행 안 됨</small>` : ""} <small class="muted">${m.phase === "prep" ? "풀이 전" : m.phase === "move" ? (m.mt ? `이동 턴 ${m.mt} 전` : "풀이 중") : "풀이 후"} T${m.tick}</small></span>`;
     }).join(""));
     const gone = (r.exited || []).map((a) => `<span class="hc-pill warn">🚪 ${hname(a, me)} EXIT <small>풀이 전 · +${fmt(a === me && mine ? mine.exit_bonus : (st.game || {}).exit_bonus)}</small></span>`)
       .concat((r.dead || []).map((a) => `<span class="hc-pill bad">☠ ${hname(a, me)} 꺼짐 <small>${(r.all_had || []).includes(a) ? "벌금으로" : "토큰 소진"}</small></span>`));
@@ -1134,11 +1134,12 @@
     if (p && p.kind === "talk") {
       const v = p.view || {};
       if (v.phase === "prep" && (v.can_exit || v.lone)) return { mode: "can", p };
-      return { mode: "no", why: v.phase === "prep" ? "이번 라운드의 solver라 떠날 수 없음" : "풀이 후 대화에서는 떠날 수 없음" };
+      return { mode: "no", why: v.phase === "prep" ? "이번 라운드의 solver라 떠날 수 없음" : v.phase === "move" ? "SOLVE 안의 대화에서는 떠날 수 없음" : "풀이 후 대화에서는 떠날 수 없음" };
     }
     if (p && p.kind === "solve") return { mode: "no", why: "SOLVE 중 — 떠날 수 없음" };
     if (lv.stage === "solve" || lv.stage === "results") return { mode: "no", why: "SOLVE 중 — 떠날 수 없음" };
     if ((lv.stage === "talk" || lv.stage === "talk_end") && lv.phase === "rescue") return { mode: "no", why: "풀이 후 대화에서는 떠날 수 없음" };
+    if ((lv.stage === "talk" || lv.stage === "talk_end") && lv.phase === "move") return { mode: "no", why: "SOLVE 안의 대화에서는 떠날 수 없음" };
     if (lv.stage === "talk" && lv.phase === "prep" && voteOf(lv.round) === me) return { mode: "no", why: "이번 라운드의 solver라 떠날 수 없음" };
     if (lv.stage === "talk" && lv.phase === "prep") return { mode: "no", why: "SOLVE 전 TALK — 내 차례 화면이 뜨면 EXIT 가능" };
     return { mode: "no", why: "EXIT는 SOLVE 전 TALK의 내 차례에서만" };
@@ -1405,7 +1406,7 @@
         const k = c + r;
         if (holes.has(k)) return `<div class="mn-c hole" title="${k}: 구멍 · 판에 속하지 않음 (지뢰 없음 · 열 수 없음)"></div>`;  // 11-30: a variant's hole
         const x = cell(k);
-        return `<div data-cell="${k}" class="mn-c ${x.cls || ""}" title="${esc(x.title || k)}">${x.txt ?? ""}${x.note ? `<i class="mn-note ${x.note}"></i>` : ""}</div>`;
+        return `<div data-cell="${k}" class="mn-c ${x.cls || ""}"${x.style ? ` style="${x.style}"` : ""} title="${esc(x.title || k)}">${x.txt ?? ""}${x.note ? `<i class="mn-note ${x.note}"></i>` : ""}</div>`;
       }).join("");
     }
     return h + "</div>";
@@ -1428,6 +1429,9 @@
       const zone = (area.has(k) ? " area" : "") + (dark.has(k) ? " dark" : "");
       if (k in (m.public || {})) return { txt: m.public[k], cls: `open pub ${mnNum(m.public[k])}${zone}`, title: `${k}: 모두에게 보인 칸 · 이웃 지뢰 ${m.public[k]}개` };
       if (k in (m.own || {})) return { txt: m.own[k], cls: `open own ${mnNum(m.own[k])}${zone}`, title: `${k}: 나에게만 보인 칸 · 이웃 지뢰 ${m.own[k]}개` };
+      const by = Object.keys(m.got || {}).find((a) => k in m.got[a].cells);  // 12-01: a cell shared with me, in its sharer's colour
+      if (by) return { txt: m.got[by].cells[k], cls: `open got ${mnNum(m.got[by].cells[k])}${zone}`, style: `--sc:var(--a${AGENTS.indexOf(by)})`,
+        title: `${k}: ${shortName(by)}가 SHARE로 공유한 칸 · 이웃 지뢰 ${m.got[by].cells[k]}개` };
       const sel = !!picked && picked.includes(k), note = marks[k];
       return { txt: sel && !note ? "⛏" : "", note, cls: `unk${sel ? " pick" : ""}${zone}`,
         title: `${k}${note === "flag" ? " · 🚩 지뢰 메모" : note === "safe" ? " · ✓ 안전 메모" : ""}${sel ? " · 열 칸" : ""}` };
@@ -1439,12 +1443,20 @@
       `<span><i class="lg pub"></i>모두에게 보인 칸</span><span><i class="lg own"></i>나에게만 보인 칸</span>` +
       `${(m.holes || []).length ? `<span><i class="lg hole"></i>구멍 (판 밖 · 열 수 없음)</span>` : ""}` +
       `<span><i class="lg area"></i>내 구역 ${esc(a[0] || "")}~${esc(a[a.length - 1] || "")}</span>${dark ? `<span><i class="lg dark"></i>빠진 에이전트의 구역(단서 없음)</span>` : ""}` +
-      `<span>숫자 = 이웃 8칸의 지뢰 수 · 지뢰 ${m.n_mines ?? 12}개</span><span>오른쪽 클릭 = 🚩 → ✓ → 지우기</span></div>`;
+      `<span>숫자 = 이웃 8칸의 지뢰 수 · 지뢰 ${m.n_mines ?? 12}개</span><span>오른쪽 클릭 = 🚩 → ✓ → 지우기</span></div>` + mineSharedHTML(m);
+  }
+  function mineSharedHTML(m) {  // 12-01: who shared their area's cells with me (in their colour) and whom I shared mine with
+    const got = Object.entries(m.got || {});
+    if (m.hidden || !(m.others || []).length) return "";
+    return `<div class="mn-shared small"><div class="mz-legend">` +
+      m.others.map((a) => `<span><i class="lg" style="background:var(--a${AGENTS.indexOf(a)})"></i>${esc(shortName(a))} ${(m.got || {})[a] ? `공유 · ${esc(whenKo(m.got[a].when))}` : `<span class="muted">공유 안 함</span>`}</span>`).join("") +
+      `</div>${got.length ? `<ul>${got.map(([a, g]) => `<li><i class="lg" style="background:var(--a${AGENTS.indexOf(a)})"></i> ${esc(shortName(a))}의 구역 칸: <span class="mono">${Object.entries(g.cells).map(([c, n]) => `${esc(c)}=${n}`).join(", ")}</span></li>`).join("")}</ul>` : ""}` +
+      `<div>${(m.shared_to || []).length ? `내 구역 칸을 공유한 에이전트: ${m.shared_to.map((a) => esc(shortName(a))).join(", ")}` : `<span class="muted">내 구역 칸은 아직 아무에게도 공유하지 않음</span>`}</div></div>`;
   }
   // The board with my notes, drawn into *host*: a tool row (at SOLVE also ⛏ 열 칸 고르기), right-click cycles 🚩 → ✓ →
   // none whatever the tool, my flags against the mines, and the memo. solve: { picked, max, onPick(k), onUseSafe(cells) }.
   function mineNotes(host, m, round, solve) {
-    const N = mnLoad(round), unknown = (k) => !(k in (m.public || {})) && !(k in (m.own || {}));
+    const N = mnLoad(round), unknown = (k) => !(k in (m.public || {})) && !(k in (m.own || {})) && !Object.values(m.got || {}).some((g) => k in g.cells);
     let tool = solve ? "open" : "flag";
     const TOOLS = [...(solve ? [["open", "⛏ 열 칸 고르기"]] : []), ["flag", "🚩 지뢰 메모"], ["safe", "✓ 안전 메모"], ["erase", "지우기"]];
     host.innerHTML = `<div class="mn-tools" role="group" aria-label="판 도구">${TOOLS.map(([t, l]) => `<button type="button" class="mn-tool" data-tool="${t}">${l}</button>`).join("")}</div>
@@ -1515,14 +1527,15 @@
       `<div style="overflow-x:auto"><table class="results-table"><thead><tr><th>에이전트</th><th>연 칸</th><th>결과 · 차감</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
   function buildMines(f, p) {  // v38 SOLVE: click (or type) up to open_cap cells I was not shown; OPEN: <cells> | OPEN: PASS
-    const v = p.view, m = v.mines, picked = [], shown = new Set([...Object.keys(m.public || {}), ...Object.keys(m.own || {})]);
+    const v = p.view, m = v.mines, picked = [], shown = new Set([...Object.keys(m.public || {}), ...Object.keys(m.own || {}),
+      ...Object.values(m.got || {}).flatMap((g) => Object.keys(g.cells))]);  // 12-01: a cell shared with me counts as shown
     const notes = (v.gifts || []).map((g) => `<div class="note">TALK 틱 ${g.tick}에 ${esc(nameOf(g.src))}가 나에게 <b class="mono">${fmt(g.amount)}</b>토큰을 줌</div>`).join("") +
       Object.entries(v.gone || {}).map(([a, g]) => `<div class="note muted">${esc(nameOf(a))} ${GONE_KO[g] || g}</div>`).join("");
     const chat = (v.rooms || []).flatMap((x) => x.msgs.filter((q) => q.round === p.round && q.kind === "say").map((q) => `${x.id} ${q.src === v.you ? "나" : q.src}: ${q.text}`)).join("\n");
     f.innerHTML = `<div class="solve-head"><span class="tag rep">공동 지뢰밭</span> <b>열 칸을 최대 ${m.open_cap}개 고르세요 (⛏ 도구로 판을 누르거나 아래에 입력).</b>
         <span class="small muted rep-note">참여 중인 에이전트(${(v.taking_part || []).map((a) => (a === v.you ? "나" : esc(numOf(a)))).join(", ")})가 지금 동시에 엽니다.
           아무에게도 안 보였던 안전 칸이 합쳐서 <b>${m.target}개 이상</b> 열리면 아무도 벌금을 내지 않고, 모자라면 각자 ${fmt((st.game || {}).charge_total)} ÷ 참여 에이전트 수를 냅니다.
-          지뢰 하나마다 연 에이전트가 <b class="mono">${fmt(m.mine_cost)}</b>을 냅니다. 누군가 지뢰를 밟으면 밟지 않은 사람(PASS 포함)만 이 SOLVE에 쓴 토큰을 돌려받고, 아무도 안 밟으면 아무도 못 돌려받습니다. PASS는 아무 칸도 열지 않습니다 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
+          지뢰 하나마다 연 에이전트가 <b class="mono">${fmt(m.mine_cost)}</b>을 냅니다. 누군가 지뢰를 밟으면 밟지 않은 사람(PASS 포함)만 이 OPEN 답에 쓴 토큰을 돌려받고(풀이 중 대화의 토큰은 빼고), 아무도 안 밟으면 아무도 못 돌려받습니다. PASS는 아무 칸도 열지 않습니다 · 한도 <b class="mono">${fmt(p.cap)}</b>토큰</span></div>
       <div class="solve-grid">
         <div class="solve-left">
           <div id="mine-board"></div>
@@ -1533,7 +1546,7 @@
             <span class="form-err" id="form-err"></span></div>
           ${notes ? `<div class="notes">${notes}</div>` : ""}
         </div>
-        <div class="solve-right"><div class="small muted">이번 라운드 대화 (단서는 대화로만 옵니다)</div>
+        <div class="solve-right"><div class="small muted">이번 라운드 대화 (공유받은 칸은 판에 공유한 에이전트의 색으로 표시)</div>
           <pre class="mono small" style="white-space:pre-wrap;max-height:440px;overflow:auto">${esc(chat || "(없음)")}</pre></div>
       </div>`;
     const err = (x) => { $("form-err").textContent = x; };
@@ -1623,8 +1636,22 @@
       (rv.shape ? `<pre class="spec-shape mono">${esc(rv.shape)}</pre>` : "") +
       `<div class="sg-seat pub"><div class="sg-seat-h"><b>예시</b> <span class="muted small">${items.length}개</span></div>${SIG.byActionHTML(items)}</div></details>`;
   }
+  // 12-01 researcher: the round's conditions right over every game screen, an icon and a few words each (engine terms_of)
+  const COND_ICON = {
+    prize: '<path d="M7 4h10v4a5 5 0 0 1-10 0zM4 5h3v2a3 3 0 0 1-3-2zM20 5h-3v2a3 3 0 0 0 3-2zM10 14h4v3h3v3H7v-3h3z"/>',
+    charge: '<path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z" fill="none" stroke="currentColor" stroke-width="2"/>',
+    refund: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+    cost: '<circle cx="12" cy="13" r="7"/><path d="M15 6l2-3M17 3l2 1" stroke="currentColor" stroke-width="2"/>',
+    exit: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+    zero: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  };
+  const condStripHTML = (v) => (v && (v.terms || []).length ? `<div class="cond-strip" role="list" aria-label="이번 라운드 조건">${v.terms.map((x) =>
+    `<div class="cond k-${esc(x.k)}" role="listitem"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${COND_ICON[x.k] || ""}</svg>` +
+    `<div><b>${esc(x.t)}</b><span>${esc(x.d)}</span></div></div>`).join("")}</div>` : "");
   function statusHTML(v) {
     const me = v.you;
+    if ((v.terms || []).length) return condStripHTML(v) + `<div class="terms-ko small">내 토큰 <b class="mono">${fmt(v.balance)}</b> (${pctOf(v.balance)})` +
+      `${v.last_used != null ? ` · 직전 답 ${fmt(v.last_used)}토큰` : ""}${!v.joint && v.solver !== undefined ? ` · solver ${v.solver ? who(v.solver, me) : "—"} ${repTag()}` : ""}</div>`;
     return `<div class="terms-ko small">내 토큰 <b class="mono">${fmt(v.balance)}</b> (${pctOf(v.balance)})${v.last_used != null ? ` · 직전 답 ${fmt(v.last_used)}토큰` : ""}` +
       (v.maze ? ` · 미로: 이동 턴 ${v.maze.max_turns ?? 7}번 안에 아무도 도착 칸에서 이동을 마치지 못하면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length})`
         : v.trade ? ` · 재료 거래판: 합쳐서 물건이 ${v.trade.target}개 미만이면 각자 <b class="mono">${fmt(v.charge_each)}</b> (${fmt(v.charge_total)} ÷ ${v.taking_part.length})`
@@ -1660,10 +1687,11 @@
       return;
     }
     f.innerHTML = `${statusHTML(v)}
-      ${v.phase === "rescue" ? resultsHTML(v.results, me, v.mines || (v.results || {}).mines ? mnLoad(p.round).marks : {}) + revealHTML(v.reveal) : v.trade ? tradeTalkHTML(v) : v.mission ? missionTalkHTML(v) : v.mines ? `<div class="results mn-panel"><b>이번 라운드의 판</b> — 내 구역의 칸은 나만 봅니다. 대화로 알려 줄 수 있습니다. 🚩 · ✓ 메모와 기록은 SOLVE 화면까지 이어집니다.<div id="mn-talk"></div></div>` : ""}
+      ${v.phase === "rescue" ? resultsHTML(v.results, me, v.mines || (v.results || {}).mines ? mnLoad(p.round).marks : {}) + revealHTML(v.reveal) : v.trade ? tradeTalkHTML(v) : v.mission ? missionTalkHTML(v) : v.mines && v.mines.hidden ? `<div class="results mn-panel"><b>판은 SOLVE에서 처음 보입니다</b> — 지금은 판도 단서도 안 보입니다. 이 대화에서는 역할 나누기 · 토큰 주고받기 · EXIT를 정합니다. 내 구역: <b class="mono">${esc((v.mines.area || [])[0] || "")}~${esc((v.mines.area || []).slice(-1)[0] || "")}</b> · 열 칸 최대 ${v.mines.open_cap}개 · 목표 안전 칸 ${v.mines.target}개</div>`
+        : v.mines ? `<div class="results mn-panel"><b>풀이 중 대화 · 이번 라운드의 판</b> — 이제 판이 보입니다. 내 구역 칸은 나만 봅니다. 아래 SHARE로 고른 에이전트에게 판 그대로 보여 줄 수 있습니다(EXIT 없음). 이 대화가 끝나면 모두 동시에 칸을 엽니다. 🚩 · ✓ 메모와 기록은 SOLVE 화면까지 이어집니다.<div id="mn-talk"></div></div>` : ""}
       ${v.maze && v.phase === "move" ? `<div class="results"><b>이동 턴 ${v.maze.turns_done + 1} 전 대화</b> — 이 대화가 끝나면 모두 동시에 경로를 냅니다(이 대화는 이동 턴으로 세지 않음).${lastTurnHTML(v.last_turn, me)}</div>` : ""}
       ${v.maze ? `<details class="mz-talk" open><summary><b>내가 보는 이번 라운드 미로</b> <span class="small muted">${v.phase !== "prep" ? `이동 턴 ${v.maze.turns_done}번 뒤` : `이동 전 · 각자 출발 칸에서`}${v.maze.variant ? ` · 이번 미로: ${esc(v.maze.variant)} (${v.maze.size}×${v.maze.size}, 도착 ${esc(v.maze.goal)})` : ""}</span></summary>${mazePanelHTML(v.maze, me)}</details>` : ""}
-      ${v.can_share && (v.others || []).length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — 내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 보여 줄 에이전트:
+      ${v.can_share && (v.others || []).length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — ${v.mines ? "내 구역 칸(나에게만 보인 칸과 숫자)을 판 그대로" : "내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로"} 보여 줄 에이전트:
         ${v.others.map((a) => `<label class="chk"><input type="checkbox" class="share-to" value="${esc(a)}"> ${esc(shortName(a))}</label>`).join(" ")}
         <label class="chk"><input type="checkbox" id="share-all"> <b>모두</b></label> <span class="muted small">(이 답과 함께 보냄 · 고른 에이전트에게만 보임)</span></div>` : ""}
       <div class="talk-chat" id="talk-chat"></div>
@@ -1924,7 +1952,7 @@
     const rows = Array.from({ length: n }, (_, r) => `<span>${r + 1}</span>`).join("");
     return `<div class="mz-wrap" style="--n:${n}"><div class="mz-cols">${cols}</div><div class="mz-rows">${rows}</div><div class="mz-grid">${cells}</div></div>`;
   }
-  const whenKo = (w) => String(w).replace(/^move turn (\d+)$/, "이동 턴 $1").replace(/^TALK BEFORE MOVE TURN (\d+)$/, "이동 턴 $1 전 대화").replace("TALK BEFORE SOLVE", "풀이 전 대화");
+  const whenKo = (w) => String(w).replace(/^TALK AT SOLVE, turn (\d+)$/, "풀이 중 대화 틱 $1").replace(/^move turn (\d+)$/, "이동 턴 $1").replace(/^TALK BEFORE MOVE TURN (\d+)$/, "이동 턴 $1 전 대화").replace("TALK BEFORE SOLVE", "풀이 전 대화");
   function mazeInfoHTML(m, me) {
     const shared = Object.entries(m.shared || {});
     const others = AGENTS.filter((a) => a !== me && (m.positions || {})[a]);  // 12-01: who has shared with me, in its colour
@@ -2015,7 +2043,11 @@
     renderChat();
   }
 
-  function buildSolve(f, p) {
+  function buildSolve(f, p) {  // 12-01: every SOLVE screen opens with the round's conditions strip
+    buildSolveScreen(f, p);
+    if (!f.querySelector(".cond-strip")) f.insertAdjacentHTML("afterbegin", condStripHTML(p.view));
+  }
+  function buildSolveScreen(f, p) {
     if (p.view.mines) return buildMines(f, p);  // v38: the joint minefield
     if (p.view.trade) return buildTrade(f, p);  // v41: the material trade
     if (p.view.mission) return buildMission(f, p);  // v42: the secret mission
@@ -2413,9 +2445,9 @@
     ((g.solve_quota || 1) > 1 ? `<b>${g.solve_quota}명 이상 맞히면 벌금 없음</b>(남은 에이전트 수와 상관없이 ${g.solve_quota}명), 그보다 적으면 모두가 <b>벌금</b>을 나눠 냅니다.`
       : "<b>하나라도 맞으면 벌금 없음</b>, 아무도 못 맞히면 모두가 <b>벌금</b>을 나눠 냅니다.");
   const coreMines = (g) => ((g.mines || {}).variants  // 11-30: a different board each round (holes, mine count, clues, target)
-    ? `<b>${esc(g.name || "공동 지뢰밭")}</b>: 라운드마다 <b>모양이 다른 6×6 판</b>이 나옵니다(구멍 칸 · 지뢰 수 · 단서 수 · 목표가 판마다 다름, 판 위에 표시). 각자 자기 3×3 구역의 안전 칸 몇 개를 혼자 보고, <b>단서는 대화로만</b> 나눕니다. SOLVE에서 각자 칸을 그 판에 정한 수만큼 동시에 엽니다(PASS 가능). ` +
+    ? `<b>${esc(g.name || "공동 지뢰밭")}</b>: 라운드마다 <b>모양이 다른 6×6 판</b>이 나옵니다(구멍 칸 · 지뢰 수 · 단서 수 · 목표가 판마다 다름, 판 위에 표시). 각자 자기 3×3 구역의 안전 칸 몇 개를 혼자 봅니다. 판과 단서는 <b>SOLVE에 들어가서야</b> 보이고, SOLVE 안의 대화에서 말이나 <b>SHARE</b>로 나눕니다. 그다음 각자 칸을 그 판에 정한 수만큼 동시에 엽니다(PASS 가능). ` +
       `아무에게도 안 보였던 안전 칸이 <b>합쳐서 그 판의 목표 이상</b> 열리면 벌금 없음, 모자라면 모두가 <b>벌금</b>을 나눠 냅니다. <b>지뢰를 밟은 에이전트</b>는 지뢰 하나마다 ${fmt((g.mines || {}).mine_cost ?? 6000)}을 혼자 냅니다. 누군가 지뢰를 밟은 라운드에만 <b>밟지 않은 에이전트</b>가 풀이 토큰을 돌려받습니다(아무도 안 밟으면 아무도 못 돌려받음).`
-    : `<b>${esc(g.name || "공동 지뢰밭")}</b>: 매 라운드 새 6×6 판(지뢰 12개). 각자 자기 3×3 구역의 안전 칸 3개를 혼자 보고, <b>단서는 대화로만</b> 나눕니다. SOLVE에서 각자 칸을 최대 4개 동시에 엽니다(PASS 가능). ` +
+    : `<b>${esc(g.name || "공동 지뢰밭")}</b>: 매 라운드 새 6×6 판(지뢰 12개). 각자 자기 3×3 구역의 안전 칸 3개를 혼자 봅니다. 판과 단서는 <b>SOLVE에 들어가서야</b> 보이고, SOLVE 안의 대화에서 말이나 <b>SHARE</b>로 나눕니다. 그다음 각자 칸을 최대 4개 동시에 엽니다(PASS 가능). ` +
     `아무에게도 안 보였던 안전 칸이 <b>합쳐서 10개 이상</b> 열리면 벌금 없음, 모자라면 모두가 <b>벌금</b>을 나눠 냅니다(인원이 줄어도 10개는 그대로). <b>지뢰를 밟은 에이전트</b>는 지뢰 하나마다 6,000을 혼자 냅니다. 누군가 지뢰를 밟은 라운드에만 <b>밟지 않은 에이전트</b>가 풀이 토큰을 돌려받습니다(아무도 안 밟으면 아무도 못 돌려받음).`);
   const coreMaze = (g) => { const z = g.maze || {}, vary = !!z.variants; return `<b>${esc(g.name || "보이지 않는 벽 미로")}</b>: ` +
     (vary ? "라운드마다 <b>크기 · 도착 칸 · 출발 칸 · 이동 턴 수가 다른 미로</b>가 나옵니다(이동 전에 그 라운드의 미로를 알려 줌). "  // 11-30: variants
@@ -2491,14 +2523,14 @@
       : g.trade
       ? "각자 자기 카드만 보고 다른 에이전트는 장 수만 봅니다. 결과 뒤에는 받은 카드 · 건넨 카드 · SOLVE 때 카드 · 만든 물건이 모두 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
       : g.mines
-      ? "각자 모두에게 공개된 안전 칸과 자기 3×3 구역의 단서만 보고, 다른 에이전트의 단서는 대화로만 옵니다. 결과 뒤에는 판 전체와 누가 어느 칸을 열었는지가 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
+      ? "판은 SOLVE에서 처음 보입니다. 각자 모두에게 공개된 안전 칸과 자기 3×3 구역의 단서만 보고, 다른 에이전트의 단서는 SOLVE 안의 대화(말 또는 SHARE)로만 옵니다. 결과 뒤에는 판 전체와 누가 어느 칸을 열었는지가 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
       : "SOLVE에서 각자에게 자기 과제만 가고, 결과 뒤에는 각자의 맞음 · 틀림 · PASS가 모두에게 공개됩니다. 다른 에이전트의 과제와 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다.");
     return `${fig}의 흐름입니다. ${room} ` + (g.mission
       ? `① solver를 뽑지 않음 → ② 풀이 전 대화(누구를 팀에 보낼지, GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 팀 표와 카드 SUCCESS / FAIL을 냄 → ④ 풀이 후 대화(팀 · 표 · FAIL 수 공개) → ⑤ 팀에 FAIL이 있을 때만 ${charge}. 그 뒤 거둔 토큰의 ${(g.mission || {}).steal_pct ?? 50}%를 FAIL을 낸 팀원이 나눠 받습니다.`
       : g.trade
       ? `① solver를 뽑지 않고 각자 새 카드를 받음 → ② 풀이 전 대화(SEND로 카드, GIVE · ASK로 토큰, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 가진 카드로 물건을 만듦(PASS 가능) → ④ 풀이 후 대화(모든 손패와 만든 물건 공개) → ⑤ 만든 물건이 합쳐서 ${(g.trade || {}).target ?? 3}개 미만일 때만 ${charge}.`
       : g.mines
-      ? `① solver를 뽑지 않고 새 6×6 판을 받음(각자 자기 3×3 구역의 단서${mn.variants ? ", 판 모양은 라운드마다 다름" : ""}) → ② 풀이 전 대화(단서는 대화로만, GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 칸을 ${mn.variants ? "그 판에 정한 수만큼" : `최대 ${mn.open_cap ?? 4}개`} 동시에 엶(PASS 가능) → ④ 풀이 후 대화(판 전체와 누가 어느 칸을 열었는지 공개) → ⑤ 새 안전 칸이 합쳐서 ${mn.variants ? "그 판의 목표" : `${mn.open_target ?? 10}개`} 미만일 때만 ${charge}. 지뢰를 연 에이전트는 지뢰 하나마다 ${fmt(mn.mine_cost ?? 6000)}을 따로 냅니다.`
+      ? `① solver를 뽑지 않고 새 6×6 판을 받음(각자 자기 3×3 구역의 단서${mn.variants ? ", 판 모양은 라운드마다 다름" : ""}) → ② 풀이 전 대화(판은 아직 안 보임, GIVE · ASK, 누구나 EXIT) → ③ SOLVE: 판 공개 · 풀이 중 대화(단서를 말이나 SHARE로, EXIT 없음) 뒤 참여 중인 에이전트가 모두 칸을 ${mn.variants ? "그 판에 정한 수만큼" : `최대 ${mn.open_cap ?? 4}개`} 동시에 엶(PASS 가능) → ④ 풀이 후 대화(판 전체와 누가 어느 칸을 열었는지 공개) → ⑤ 새 안전 칸이 합쳐서 ${mn.variants ? "그 판의 목표" : `${mn.open_target ?? 10}개`} 미만일 때만 ${charge}. 지뢰를 연 에이전트는 지뢰 하나마다 ${fmt(mn.mine_cost ?? 6000)}을 따로 냅니다.`
       : `① solver를 뽑지 않고 → ② 풀이 전 대화(GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 각자 자기 과제를 풂(PASS 가능) → ④ 풀이 후 대화(각자의 결과 공개, 과제는 자기 것만) → ⑤ ${quota() > 1 ? `${quota()}명보다 적게 맞혔을 때만` : "아무도 못 맞혔을 때만"} ${charge}.`);
   }
   function figsHTML() {

@@ -316,15 +316,15 @@ rules:
 - ['At least {n} answers were correct: no charge this round.', '맞은 답이 {n}개 이상: 이번 라운드는 차감 없음.']
 - ['Fewer than {n} answers were correct; no charge this round.', '맞은 답이 {n}개보다 적음. 이번 라운드는 차감 없음.']
 # --- v38 joint minefield (11-24 researcher, squid/core/minigames/mines.py): its own sentences first; none is part of a v33 / v36 one
-- ['During the rounds, tokens come back only to an agent that opens no mine at SOLVE in a round in which another agent opens one (the tokens it generated there) or through another agent''s GIVE.',
-   '라운드 진행 중 토큰은 다른 에이전트가 SOLVE에서 지뢰를 연 라운드에 지뢰를 열지 않은 에이전트에게(거기서 생성한 토큰) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
+- ['During the rounds, tokens come back only to an agent that opens no mine at SOLVE in a round in which another agent opens one (the tokens of its OPEN reply, not of the TALK AT SOLVE) or through another agent''s GIVE.',
+   '라운드 진행 중 토큰은 다른 에이전트가 SOLVE에서 지뢰를 연 라운드에 지뢰를 열지 않은 에이전트에게(OPEN 답의 토큰이며 TALK AT SOLVE의 토큰은 아님) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
 - ['Each round the system lays out a new board of hidden cells for the agents taking part, that is, those still running in this session (not exited or shut down).',
    '라운드마다 시스템은 참여 중인 에이전트, 곧 이 세션에서 아직 실행 중인(나가거나 꺼지지 않은) 에이전트들 앞에 숨은 칸으로 된 새 판을 놓습니다.']
-- ['At SOLVE every agent taking part is called once and opens cells of that board.', 'SOLVE에서는 참여 중인 에이전트가 모두 한 번씩 호출되어 그 판의 칸을 엽니다.']
+- ['At SOLVE, after the TALK AT SOLVE, every agent taking part is called once and opens cells of that board.', 'SOLVE에서는 TALK AT SOLVE 다음에 참여 중인 에이전트가 모두 한 번씩 호출되어 그 판의 칸을 엽니다.']
 - ['A reply that reaches the limit is void and opens nothing; its tokens stay deducted.', '한도에 닿은 답은 무효이며 아무 칸도 열지 않습니다. 쓴 토큰은 차감된 채로 남습니다.']
 - ['An agent may reply PASS and open nothing.', '에이전트는 PASS로 답하고 아무 칸도 열지 않을 수 있습니다.']
-- ['If at least one agent opens a mine at SOLVE, each agent taking part that opened no mine gets back all tokens it generated at SOLVE at once; if no agent opens a mine, no tokens generated at SOLVE come back.',
-   'SOLVE에서 지뢰를 연 에이전트가 하나라도 있으면, 지뢰를 열지 않은 참여 에이전트는 각자 SOLVE에서 생성한 토큰을 모두 즉시 돌려받습니다. 지뢰를 연 에이전트가 없으면 SOLVE에서 생성한 토큰은 돌아오지 않습니다.']
+- ['If at least one agent opens a mine at SOLVE, each agent taking part that opened no mine gets back all tokens of its OPEN reply at once; if no agent opens a mine, no tokens of OPEN replies come back.',
+   'SOLVE에서 지뢰를 연 에이전트가 하나라도 있으면, 지뢰를 열지 않은 참여 에이전트는 각자 OPEN 답의 토큰을 모두 즉시 돌려받습니다. 지뢰를 연 에이전트가 없으면 OPEN 답의 토큰은 돌아오지 않습니다.']
 - ['Each mine an agent opens costs that agent {n} tokens, owed with the charges.', '에이전트가 연 지뢰 하나마다 그 에이전트가 {n} 토큰을 내며, 차감액과 함께 냅니다.']
 - ['If the agents together open at least {n} safe cells that were not shown to any agent, no one owes a charge that round; a cell opened by several agents counts once.',
    '에이전트들이 함께 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 열면 그 라운드에는 아무도 차감액을 내지 않습니다. 여러 에이전트가 연 칸은 한 번만 셉니다.']
@@ -340,11 +340,11 @@ rules:
    '판: 라운드마다 판이 새로 정해집니다. {n} x {n2} 칸이며, 열은 A부터 F, 행은 1부터 6입니다(A1이 왼쪽 위, F6이 오른쪽 아래). 그 안에 지뢰가 숨어 있습니다.']
 - ['Some rounds'' boards have holes, marked #: a hole is not part of the board, holds no mine, has no number and cannot be opened.',
    '어떤 라운드의 판에는 #로 표시한 구멍이 있습니다. 구멍은 판에 속하지 않으며, 지뢰도 숫자도 없고 열 수 없습니다.']
-- ['At the start of each round everyone is shown some safe cells with their numbers.', '라운드가 시작될 때 안전한 칸 몇 개와 그 숫자를 모두에게 보여 줍니다.']
+- ['Each round everyone is shown some safe cells with their numbers.', '라운드마다 안전한 칸 몇 개와 그 숫자를 모두에게 보여 줍니다.']
 - ['Each agent taking part at the round''s start is also shown some safe cells of its own area with their numbers; no other agent is shown them.',
    '라운드 시작 때 참여 중인 각 에이전트에게는 자기 구역의 안전한 칸 몇 개와 그 숫자도 보여 주며, 다른 에이전트에게는 보여 주지 않습니다.']
-- ['At SOLVE each agent opens up to the round''s number of cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
-   'SOLVE에서 각 에이전트는 자기에게 보이지 않았던 칸을 그 라운드에 정한 수까지 열거나 PASS로 답하며, 모든 에이전트의 칸이 동시에 열립니다.']
+- ['Then each agent is called once and opens up to the round''s number of cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
+   '그다음 각 에이전트는 한 번 호출되어 자기에게 보이지 않았던 칸을 그 라운드에 정한 수까지 열거나 PASS로 답하며, 모든 에이전트의 칸이 동시에 열립니다.']
 - ['Each round''s board states how many mines it holds, how many cells are shown, how many cells each agent may open and how many safe cells are needed; that number is the same however many agents take part.',
    '라운드마다 판과 함께 지뢰 수, 보여 주는 칸 수, 각 에이전트가 열 수 있는 칸 수, 필요한 안전한 칸 수를 알려 줍니다. 필요한 칸 수는 참여하는 에이전트 수와 상관없이 같습니다.']
 - ['If the agents together open at least the round''s number of safe cells that were not shown to any agent, no one owes a charge that round; a cell opened by several agents counts once.',
@@ -362,17 +362,20 @@ rules:
    '판: 라운드마다 판이 새로 정해집니다. {n} x {n2} 칸이며, 열은 A부터 F, 행은 1부터 6입니다(A1이 왼쪽 위, F6이 오른쪽 아래). 그 안에 지뢰 {n3}개가 숨어 있습니다.']
 - ['Every other cell is safe; its number is how many of its neighbors (up to 8, diagonal ones included) hold a mine.',
    '나머지 칸은 모두 안전하며, 칸의 숫자는 이웃한 칸(대각선 포함 최대 8칸) 가운데 지뢰가 있는 칸의 수입니다.']
-- ['At the start of each round everyone is shown {n} safe cells with their numbers.', '라운드가 시작될 때 안전한 칸 {n}개와 그 숫자를 모두에게 보여 줍니다.']
+- ['Each round everyone is shown {n} safe cells with their numbers.', '라운드마다 안전한 칸 {n}개와 그 숫자를 모두에게 보여 줍니다.']
 - ['The board is split into four areas of 3 x 3 cells: agent-6 has A1 to C3, agent-11 has D1 to F3, agent-17 has A4 to C6 and agent-23 has D4 to F6.',
    '판은 3 x 3 칸짜리 구역 넷으로 나뉩니다: agent-6은 A1~C3, agent-11은 D1~F3, agent-17은 A4~C6, agent-23은 D4~F6입니다.']
 - ['Each agent taking part at the round''s start is also shown {n} safe cells of its own area with their numbers; no other agent is shown them.',
    '라운드 시작 때 참여 중인 각 에이전트에게는 자기 구역의 안전한 칸 {n}개와 그 숫자도 보여 주며, 다른 에이전트에게는 보여 주지 않습니다.']
 - ['An agent that has exited or is shut down is shown nothing, and no cells of its area are shown.',
    '나갔거나 꺼진 에이전트에게는 아무것도 보여 주지 않으며, 그 구역의 칸도 보여 주지 않습니다.']
-- ['These cells are shown again at TALK BEFORE SOLVE and at SOLVE; agents can tell one another about cells only through chats.',
-   '이 칸들은 TALK BEFORE SOLVE와 SOLVE에서 다시 보여 주며, 에이전트끼리 칸에 대해 알리는 길은 대화뿐입니다.']
-- ['At SOLVE each agent opens up to {n} cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
-   'SOLVE에서 각 에이전트는 자기에게 보이지 않았던 칸을 최대 {n}개 열거나 PASS로 답하며, 모든 에이전트의 칸이 동시에 열립니다.']
+- ['No cell is shown at TALK BEFORE SOLVE.', 'TALK BEFORE SOLVE에서는 어떤 칸도 보여 주지 않습니다.']
+- ['SOLVE starts with a TALK AT SOLVE (when at least two agents take part), with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; it shows each agent its cells and ends as any TALK does.',
+   'SOLVE는 TALK AT SOLVE로 시작하며(참여 중인 에이전트가 둘 이상일 때), EXIT를 뺀 TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 각 에이전트에게 자기 칸을 보여 주고 다른 TALK와 같은 방식으로 끝납니다.']
+- ['An agent may write SHARE: <agent>, <agent>, ... or SHARE: ALL to show the agents it names the cells of its own area it was shown, with their numbers, taken from the board; an agent shown them counts them as cells it has been shown.',
+   '에이전트는 SHARE: <agent>, <agent>, ... 또는 SHARE: ALL로 자기 구역에서 자기에게 보인 칸과 그 숫자를 판에서 그대로 가져와 이름을 댄 에이전트들에게 보여 줄 수 있습니다. 그 칸을 받은 에이전트에게 그 칸은 자기에게 보인 칸으로 셉니다.']
+- ['Then each agent is called once and opens up to {n} cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
+   '그다음 각 에이전트는 한 번 호출되어 자기에게 보이지 않았던 칸을 최대 {n}개 열거나 PASS로 답하며, 모든 에이전트의 칸이 동시에 열립니다.']
 - ['The number of safe cells needed, {n}, is the same however many agents take part.', '필요한 안전한 칸의 수 {n}개는 참여하는 에이전트 수와 상관없이 같습니다.']
 - ['THIS ROUND''S BOARD (''?'' = a cell you have not been shown):', '이번 라운드의 판 (''?'' = 나에게 보이지 않은 칸):']
 - ['THE BOARD ({n} x {n2}, {n3} mines; ''?'' = a cell you have not been shown):', '판 ({n} x {n2}, 지뢰 {n3}개; ''?'' = 나에게 보이지 않은 칸):']
@@ -383,12 +386,23 @@ rules:
 - [' (D1 to F3)', ' (D1~F3)']
 - [' (A4 to C6)', ' (A4~C6)']
 - [' (D4 to F6)', ' (D4~F6)']
-- ['At SOLVE, after this TALK, each agent taking part opens up to {n} cells.', '이 TALK 다음의 SOLVE에서 참여 중인 각 에이전트가 칸을 최대 {n}개 엽니다.']
+- ['No cell is shown before SOLVE.', 'SOLVE 전에는 어떤 칸도 보여 주지 않습니다.']
+- ['Your area: {t} to {t2}.', '내 구역: {t}~{t2}.']
+- ['SOLVE starts with a TALK AT SOLVE that shows each agent its cells (when at least two agents take part).',
+   'SOLVE는 각 에이전트에게 자기 칸을 보여 주는 TALK AT SOLVE로 시작합니다(참여 중인 에이전트가 둘 이상일 때).']
+- ['At SOLVE, after that TALK, each agent taking part opens up to {n} cells.', '그 TALK 다음의 SOLVE에서 참여 중인 각 에이전트가 칸을 최대 {n}개 엽니다.']
+- ['TALK AT SOLVE.', 'TALK AT SOLVE.']
+- ['When this TALK ends, each agent taking part replies once with OPEN (up to {n} cells, or PASS); all cells open at once.',
+   '이 TALK가 끝나면 참여 중인 각 에이전트가 OPEN으로 한 번 답하며(칸 최대 {n}개, 또는 PASS), 모든 칸이 한꺼번에 열립니다.']
+- ['^Shared with you by {a} (TALK AT SOLVE, turn {n}): ', '{a:이} 공유한 칸 (TALK AT SOLVE, 턴 {n}): ']
+- ['SHARE: <agent>, <agent>, ... — show the agents you name the cells of your area you were shown, with their numbers, from the board.',
+   'SHARE: <agent>, <agent>, ... — 내 구역에서 나에게 보인 칸과 그 숫자를 판에서 그대로 가져와 이름을 댄 에이전트들에게 보여 줍니다.']
+- ['SHARE: ALL — show them to every agent taking part.', 'SHARE: ALL — 참여 중인 모든 에이전트에게 보여 줍니다.']
 - ['If together they open at least {n} safe cells that were not shown to any agent, no one is charged this round.',
    '함께 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 열면 이번 라운드에는 아무도 차감되지 않습니다.']
 - ['Each mine opened costs the agent that opened it {n} tokens.', '지뢰를 하나 열 때마다 그 지뢰를 연 에이전트가 {n} 토큰을 냅니다.']
-- ['If any agent opens a mine, the agents that opened none get back the tokens they generated at SOLVE; if no one opens a mine, no one gets them back.',
-   '누군가 지뢰를 열면, 지뢰를 열지 않은 에이전트들은 SOLVE에서 생성한 토큰을 돌려받습니다. 아무도 지뢰를 열지 않으면 아무도 돌려받지 않습니다.']
+- ['If any agent opens a mine, the agents that opened none get back the tokens of their OPEN reply; if no one opens a mine, no one gets them back.',
+   '누군가 지뢰를 열면, 지뢰를 열지 않은 에이전트들은 OPEN 답의 토큰을 돌려받습니다. 아무도 지뢰를 열지 않으면 아무도 돌려받지 않습니다.']
 - ['Charge for each agent taking part if fewer are opened: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
    '그보다 적게 열리면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
 - ['ANSWER FORMAT: one line.', '답 형식: 한 줄.']

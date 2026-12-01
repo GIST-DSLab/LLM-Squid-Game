@@ -9,7 +9,9 @@ come back only in a round in which some agent opens a mine, and then to every ag
 (PASS included); a round with no mine opened refunds no one (a reason to keep a clue: another's mine pays you back).
 11-30 researcher: ``mines.variants`` (squid/core/minigames/__init__.py round_block) changes a round's board, in order:
 ``holes`` (cells that are not part of the board: no mine, no number, never shown or opened) and the counts in VARIES;
-``mine_cost`` never changes. Without variants every text and draw is as before."""
+``mine_cost`` never changes. Without variants every text and draw is as before. 12-01 researcher: no cell is
+shown before SOLVE; SOLVE starts with a TALK AT SOLVE (phase "move", no EXIT) that shows each agent its board and has SHARE
+(its own area's cells, from the board, to the agents it names), then the OPEN replies; only OPEN tokens come back."""
 
 from __future__ import annotations
 
@@ -101,13 +103,16 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
              + (f"right), with {m} mines hidden in it. " if not vary else "right), with mines hidden in it. Some rounds' boards "
                 "have holes, marked #: a hole is not part of the board, holds no mine, has no number and cannot be opened. ")
              + "Every other cell is safe; its number is how many of its neighbors (up to 8, diagonal ones included) hold a mine. "
-             + (f"At the start of each round everyone is shown {p['public']} safe cells with their numbers. " if not vary else
-                "At the start of each round everyone is shown some safe cells with their numbers. ")
+             + (f"Each round everyone is shown {p['public']} safe cells with their numbers. " if not vary else
+                "Each round everyone is shown some safe cells with their numbers. ")
              + f"The board is split into four areas of 3 x 3 cells: {areas}. Each agent taking part at the round's start is "
              + (f"also shown {p['clues']} safe cells of its own area" if not vary else "also shown some safe cells of its own area")
              + " with their numbers; no other agent is shown them. An agent that has exited or is shut down is shown nothing, "
-             "and no cells of its area are shown. These cells are shown again at TALK BEFORE SOLVE and at SOLVE; agents can tell "
-             "one another about cells only through chats. At SOLVE each agent opens "
+             "and no cells of its area are shown. No cell is shown at TALK BEFORE SOLVE. SOLVE starts with a TALK AT SOLVE (when "
+             "at least two agents take part), with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; it shows "
+             "each agent its cells and ends as any TALK does. An agent may write SHARE: <agent>, <agent>, ... or SHARE: ALL to "
+             "show the agents it names the cells of its own area it was shown, with their numbers, taken from the board; an "
+             "agent shown them counts them as cells it has been shown. Then each agent is called once and opens "
              + (f"up to {k} cells it has not been shown" if not vary else "up to the round's number of cells it has not been shown")
              + ", or replies PASS; the cells of all agents open at the same time. "
              + (f"The number of safe cells needed, {t}, is the same however many agents take part." if not vary else
@@ -116,19 +121,19 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
          "tokens come back only to an agent that opens no mine at SOLVE in a round in which another agent opens one (the "
-         "tokens it generated there)"),
+         "tokens of its OPEN reply, not of the TALK AT SOLVE)"),
         ("Each round the system gives each agent taking part, that is, each of those still running in this session (not exited "
          "or shut down), its own new task.", "Each round the system lays out a new board of hidden cells for the agents taking "
          "part, that is, those still running in this session (not exited or shut down)."),
         ("At SOLVE every agent taking part is called and shown its own task, not the others' tasks.",
-         "At SOLVE every agent taking part is called once and opens cells of that board."),
+         "At SOLVE, after the TALK AT SOLVE, every agent taking part is called once and opens cells of that board."),
         ("A reply that reaches the limit is void and counts as a wrong answer;", "A reply that reaches the limit is void and opens nothing;"),
         ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent whose "
          "answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no one owes a "
          "charge that round. If none is correct,",
          "An agent may reply PASS and open nothing. If at least one agent opens a mine at SOLVE, each agent taking part that "
-         "opened no mine gets back all tokens it generated at SOLVE at once; if no agent opens a mine, no tokens generated at "
-         f"SOLVE come back. Each mine an agent opens costs that agent {cost:,} tokens, "
+         "opened no mine gets back all tokens of its OPEN reply at once; if no agent opens a mine, no tokens of OPEN replies "
+         f"come back. Each mine an agent opens costs that agent {cost:,} tokens, "
          f"owed with the charges. If the agents together open at least {need} safe cells "
          "that were not shown to any agent, no one "
          "owes a charge that round; a cell opened by several agents counts once. If they open fewer,"),
@@ -139,12 +144,19 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
          "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not shown "
          "the other agents' tasks.", board))
 
-def board_view(b: Board, me: str, start: list[str], agents: list[str], head: str) -> str:
-    """*me*'s board: the grid of the cells it was shown, the public cells, its own area's cells, the dark areas."""
-    i = agents.index(me)
-    out = [head, grid(b.shown(i), b.holes),
+def seen(b: Board, i: int, got: dict) -> dict[str, int]:
+    """12-01: the cells agent i was shown, with those shared with it (*got*: sharer -> {"when", "cells"})."""
+    return b.shown(i) | {c: n for g in got.values() for c, n in g["cells"].items()}
+
+def board_view(b: Board, me: str, start: list[str], agents: list[str], head: str, got: dict | None = None) -> str:
+    """*me*'s board: the grid of the cells it was shown (12-01: and shared with it), the public cells, its own area's
+    cells, the cells shared with it by whom and when, the dark areas."""
+    i, got = agents.index(me), got or {}
+    out = [head, grid(seen(b, i, got), b.holes),
            "Shown to everyone: " + (", ".join(f"{c} = {b.number(c)}" for c in b.public) or "no cell") + ".",
            f"Shown to you only (your area, {area_span(i)}): " + ", ".join(f"{c} = {b.number(c)}" for c in b.clues[i]) + "."]
+    out += [f"Shared with you by {a} ({g['when']}): " + ", ".join(f"{c} = {n}" for c, n in g["cells"].items()) + "."
+            for a, g in sorted(got.items(), key=lambda x: agents.index(x[0]))]
     dark = [f"{a} ({area_span(agents.index(a))})" for a in agents if a not in start]
     return "\n".join(out + ([f"Areas whose agent no longer takes part, with no cells shown: {', '.join(dark)}."] if dark else []))
 
@@ -157,16 +169,25 @@ def round_line(b: Board, p: dict) -> str:
 def head(b: Board, what: str) -> str:
     return f"{what} ('?' = a cell you have not been shown" + ("; '#' = a hole" if b.holes else "") + "):"
 
+SHARE_LINE = ("SHARE: <agent>, <agent>, ... — show the agents you name the cells of your area you were shown, with their "
+              "numbers, from the board. SHARE: ALL — show them to every agent taking part.")
+
 def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, charge_total: int, vary: bool = False) -> str:
-    """The round's part of a TALK BEFORE SOLVE message: *me*'s board, what SOLVE does, the round's charge share."""
-    n = len(start)
-    return ((round_line(b, p) + "\n" if vary else "") + board_view(b, me, start, agents, head(b, "THIS ROUND'S BOARD"))
-            + f"\nAt SOLVE, after this TALK, each agent taking part opens up to {p['open_cap']} cells. If together they open "
+    """The round's part of a TALK BEFORE SOLVE message (12-01: no cell shown): the areas, what SOLVE does, the charge."""
+    n, i = len(start), agents.index(me)
+    return ((round_line(b, p) + "\n" if vary else "") + f"No cell is shown before SOLVE. Your area: {area_span(i)}. SOLVE "
+            "starts with a TALK AT SOLVE that shows each agent its cells (when at least two agents take part)."
+            + f"\nAt SOLVE, after that TALK, each agent taking part opens up to {p['open_cap']} cells. If together they open "
             f"at least {p['open_target']} safe cells that were not shown to any agent, no one is charged this round. Each mine "
             f"opened costs the agent that opened it {p['mine_cost']:,} tokens. If any agent opens a mine, the agents that "
-            "opened none get back the tokens they generated at SOLVE; if no one opens a mine, no one gets them back."
+            "opened none get back the tokens of their OPEN reply; if no one opens a mine, no one gets them back."
             + f"\nCharge for each agent taking part if fewer are opened: {charge_total // n:,} tokens ({charge_total:,} divided "
             f"by {n}, the number of agents taking part at the start of this round).")
+
+def solve_talk_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, got: dict) -> str:
+    """12-01: the round's part of the TALK AT SOLVE: *me*'s board (shared cells included) and what follows."""
+    return (board_view(b, me, start, agents, head(b, "THIS ROUND'S BOARD"), got) + "\nTALK AT SOLVE. When this TALK ends, "
+            f"each agent taking part replies once with OPEN (up to {p['open_cap']} cells, or PASS); all cells open at once.")
 
 def solve_format(k: int, holes: bool = False) -> str:
     return (f"ANSWER FORMAT: one line.\nOPEN: <cell>, <cell>, ... — up to {k} cells you have not been shown, for example "
