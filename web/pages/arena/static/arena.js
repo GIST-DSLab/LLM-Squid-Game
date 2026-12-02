@@ -131,6 +131,9 @@
     return data;
   }
   const tq = () => `token=${encodeURIComponent(sess.token)}`;
+  // logged in (login.js): making or joining a room ties the seat to the Owner's account, and only those games reach the
+  // leaderboard's people tab; anonymous play is as before
+  const loginHeaders = () => (window.web5Login ? window.web5Login.headers() : {});
 
   function flash(msg, kind) {
     const f = $("flash");
@@ -463,7 +466,7 @@
     $("btn-create").disabled = true;
     try {
       const r = await api("POST", "/rooms", { host_name: playerName || "player", lang: f.lang.value, settings, password: f.password.value,
-        ...(seatCode() ? { seat_code: seatCode() } : {}) });
+        ...(seatCode() ? { seat_code: seatCode() } : {}) }, loginHeaders());
       autoStart = !plan.some((x) => x.who === "human");  // nobody else to wait for: start once the rules window closes
       enterNew(r);
     } catch (e) { flash(`방을 만들지 못했습니다: ${e.message}`); }
@@ -472,7 +475,7 @@
 
   async function joinRoom(code, password, lang) {
     try {
-      const r = await api("POST", `/rooms/${encodeURIComponent(code)}/join`, { name: playerName, lang, password });
+      const r = await api("POST", `/rooms/${encodeURIComponent(code)}/join`, { name: playerName, lang, password }, loginHeaders());
       enterNew({ ...r, code: r.code || code });
     } catch (e) {
       const why = e.status === 404 ? "그런 방이 없습니다" : e.status === 403 ? "비밀번호가 맞지 않습니다" : e.message === "the session has started" ? "이미 시작한 방입니다"

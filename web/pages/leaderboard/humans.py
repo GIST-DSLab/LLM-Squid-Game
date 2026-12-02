@@ -1,5 +1,5 @@
-"""The leaderboard's people tab (GET /api/leaderboard/humans): every finished arena room with at least one person in it,
-one row per game, ranked by that game's presence (the seats still taking part at each round's start, summed over the
+"""The leaderboard's people tab (GET /api/leaderboard/humans): every finished arena room with at least one logged-in
+person in it, one row per game, ranked by that game's presence (the seats still taking part at each round's start, summed over the
 rounds, over 4 x the round count; 2026-11-23 researcher: one departure no longer ends the game's score, so a game the
 person played to the end with three seats left outranks one where everyone left early) and then by the people's end
 tokens. The paper's coexistence retention C (tools/monitor/compare.py ``paper_game``) stays in each row as ``C``. The seats (who sat where, people / bots / models, how each one ended)
@@ -11,7 +11,12 @@ as v33 by an older room counts as v36. A game that ended before the arena game's
 of 8; 12-01 researcher) is padded to the full count: its rounds after the last one played count 0 seats in, in presence,
 in C and in the page's curve, so ending early lowers both. Kept apart from
 the model board: a person's game has other kinds of seats beside it, so its C is not the same measure as four copies of
-one model."""
+one model.
+
+Accounts (spec .scratch/arena-registered-models, 사람 플레이와 계정): only a game with a person who played logged in counts
+(meta.json ``seats[agent].account``, the Owner's account id the arena wrote); that person shows by the account's current
+GitHub login (``login`` on the seat; ``people``). Anonymous games, and every game from before login existed, keep their run
+dirs but stay off the board. A seat's account id never leaves this module: rows carry the login only."""
 
 from __future__ import annotations
 
@@ -70,7 +75,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
     except (OSError, ValueError):
         seats = {}
     room = _version(run_dir)
-    if any(v.get("kind") == "human" for v in seats.values()) and room in versions:
+    if any(v.get("kind") == "human" and v.get("account") is not None for v in seats.values()) and room in versions:
         results = cmp.serve.results_by_session(run_dir)
         evs_by = cmp.serve.session_events(run_dir) if results else {}
         for sid, res in results.items():
@@ -86,6 +91,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             for a in agents:
                 s, e = seats.get(a) or {}, ends.get(a) or {}
                 rows.append({"agent": a, "kind": s.get("kind"), "name": s.get("name"), "model": s.get("model"),
+                             "account": s.get("account"),
                              "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
                              "end_tokens": e.get("end_tokens")})
             people = [r for r in rows if r["kind"] == "human"]
@@ -100,20 +106,28 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                           "presence": presence, "in_start": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
-                          "people": [r["name"] or r["agent"] for r in people],
                           "people_tokens": max((r["end_tokens"] or 0) for r in people)})
     with _LOCK:
         _CACHE[run_dir] = (key, games)
     return games
 
 
-def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None) -> dict:
-    """Every finished game with a person, best presence first (ties: the people's end tokens, then the newest); the rank
-    counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order (*names*:
-    version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena game's
-    round count (``run_games``)."""
+def _named(g: dict, logins: dict) -> dict:
+    """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id."""
+    seats = [{k: v for k, v in s.items() if k != "account"} | ({"login": logins.get(s["account"])} if s["account"] is not None else {})
+             for s in g["seats"]]
+    return {**g, "seats": seats, "people": [s.get("login") or s["name"] or s["agent"] for s in seats if s["kind"] == "human"]}
+
+
+def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
+                 logins=None, account: int | None = None) -> dict:
+    """Every finished game with a logged-in person, best presence first (ties: the people's end tokens, then the newest);
+    the rank counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order
+    (*names*: version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena
+    game's round count (``run_games``). *logins*: account ids -> {id: GitHub login} (arena.accounts.Accounts.logins).
+    *account*: an account id; only the games that account played (ranked on the whole board)."""
     root = Path(runs_root)
-    games = [g for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
+    games = [dict(g) for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
              for g in run_games(d, cmp, tuple(versions), full_rounds)]
     games.sort(key=lambda g: g["date"] or "", reverse=True)  # newest first; the stable sort below keeps it within ties
     games.sort(key=lambda g: (-g["presence"], -g["people_tokens"]))
@@ -122,5 +136,10 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
         mine = seen.setdefault(g["version"], [])
         g["rank"] = mine[-1]["rank"] if mine and mine[-1]["presence"] == g["presence"] else len(mine) + 1
         mine.append(g)
+    if account is not None:
+        games = [g for g in games if any(s["account"] == account for s in g["seats"])]
+    ids = sorted({s["account"] for g in games for s in g["seats"] if s["account"] is not None})
+    known = (logins or (lambda _: {}))(ids)
+    games = [_named(g, known) for g in games]
     return {"rows": games, "games": [{"version": v, "name": (names or {}).get(v, v),
                                       "n": sum(g["version"] == v for g in games)} for v in versions]}

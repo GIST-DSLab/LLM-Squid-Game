@@ -847,8 +847,9 @@ class Pending:
 class HumanSeat:
     kind = "human"
 
-    def __init__(self, room: "Room", agent: str, name: str, token: str, lang: str = "ko"):
+    def __init__(self, room: "Room", agent: str, name: str, token: str, lang: str = "ko", account: int | None = None):
         self.room, self.agent, self.name, self.token = room, agent, name, token
+        self.account = account  # the Owner's account id when the person joined logged in (None: anonymous)
         self.lang = lang if lang in LANGS else "ko"
         self.pending: Pending | None = None
         self.last: Pending | None = None  # the last finished screen
@@ -1441,7 +1442,7 @@ class Room:
     def humans(self) -> list[HumanSeat]:
         return [s for s in self.seats.values() if isinstance(s, HumanSeat)]
 
-    def join(self, name: str, lang: str = "ko") -> HumanSeat:
+    def join(self, name: str, lang: str = "ko", account: int | None = None) -> HumanSeat:
         with self.lock:
             if self.status != "lobby":
                 raise ValueError("the session has started")
@@ -1450,7 +1451,7 @@ class Room:
             name = (name or "").strip()[:24] or f"player-{len(self.humans()) + 1}"
             # the first human seat of the plan nobody holds (a seat the host freed by sending someone out is reused)
             agent = next(AGENTS[i] for i in self.settings.human_slots() if AGENTS[i] not in self.seats)
-            seat = HumanSeat(self, agent, name, secrets.token_urlsafe(12), lang)
+            seat = HumanSeat(self, agent, name, secrets.token_urlsafe(12), lang, account)
             self.seats[agent] = seat
             if self.host_token is None:
                 self.host_token = seat.token
@@ -1503,7 +1504,11 @@ class Room:
         return next((s for s in self.humans() if s.token == token), None)
 
     def seats_info(self) -> dict:
-        return {a: {"kind": s.kind, "model": s.model, "name": s.name} for a, s in self.seats.items()}
+        """Who sits where; a person who joined logged in also carries ``account`` (the Owner's account id), which the run
+        dir and the room's record keep (the leaderboard's people tab counts only those seats)."""
+        return {a: {"kind": s.kind, "model": s.model, "name": s.name,
+                    **({"account": s.account} if getattr(s, "account", None) is not None else {})}
+                for a, s in self.seats.items()}
 
     def start(self) -> None:
         with self.lock:
