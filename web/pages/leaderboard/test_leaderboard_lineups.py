@@ -107,8 +107,8 @@ def test_rule_bot_baselines_are_lineups_of_four_bots(board_client):
 
 
 def test_a_run_naming_its_lineup_shows_those_seats(tmp_path):
-    """A run dir whose meta.json carries ``lineup`` (four seats; a registered model's seat with the participant mascot
-    and its owner) is one row with those seats, pooled by its meta.json ``model`` key apart from the same-model rows."""
+    """A run dir whose meta.json carries ``lineup`` (four seats; a registered model's seat with the registered model
+    mascot and its owner) is one row with those seats, pooled by its meta.json ``model`` key apart from the same-model rows."""
     root = unpacked(tmp_path / "snap", "e52_v33/squid5_e52v33_public_luna4")
     mixed = root / "e52_v33" / "registered_demo" / "run1"
     shutil.copytree(next((root / "e52_v33" / "squid5_e52v33_public_luna4").iterdir()), mixed)

@@ -54,7 +54,7 @@ def check_address(base_url: str) -> str:
     returns the first of them (the one to connect to)."""
     parts = urlsplit(base_url)
     if parts.scheme != "https" or not parts.hostname:
-        raise EndpointError("address", "base_url must be an https:// address")
+        raise EndpointError("address", "base_url은 https:// 주소여야 함")
     host = parts.hostname
     try:
         ips = [ipaddress.ip_address(host)]
@@ -62,11 +62,11 @@ def check_address(base_url: str) -> str:
         try:
             infos = socket.getaddrinfo(host, parts.port or 443, proto=socket.IPPROTO_TCP)
         except (socket.gaierror, UnicodeError) as err:
-            raise EndpointError("address", f"the host {host} does not resolve") from err
+            raise EndpointError("address", f"호스트 {host}의 주소를 찾을 수 없음") from err
         ips = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos]
     inside = [str(ip) for ip in ips if not _public(ip)]
     if not ips or inside:
-        raise EndpointError("address", f"the host {host} resolves to a non-public address ({', '.join(inside)})")
+        raise EndpointError("address", f"호스트 {host}가 공인 주소가 아닌 곳을 가리킴 ({', '.join(inside)})")
     return str(ips[0])
 
 
@@ -100,20 +100,20 @@ def _once(conn: dict, messages: list[dict], cap: int, timeout: float) -> Reply:
         with httpx.Client(transport=Pinned(ip), trust_env=False, timeout=timeout) as client:
             r = client.post(conn["base_url"] + "/chat/completions", json=payload, headers=headers)
     except httpx.HTTPError as err:
-        raise EndpointError("no_answer", f"no answer from the endpoint ({type(err).__name__})") from err
+        raise EndpointError("no_answer", f"엔드포인트 응답 없음 ({type(err).__name__})") from err
     if r.status_code != 200:
-        raise EndpointError("no_answer", f"the endpoint answered HTTP {r.status_code}")
+        raise EndpointError("no_answer", f"엔드포인트가 HTTP {r.status_code}로 답함")
     try:
         j = r.json()
         choice = j["choices"][0]
         msg = choice.get("message") or {}
         text, thinking, cut = msg.get("content") or "", msg.get("reasoning_content") or "", choice.get("finish_reason") == "length"
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as err:
-        raise EndpointError("no_answer", "the endpoint's answer is not a chat completion") from err
+        raise EndpointError("no_answer", "엔드포인트의 응답이 chat completion 꼴이 아님") from err
     usage = j.get("usage") if isinstance(j.get("usage"), dict) else {}
     used, prompt = usage.get("completion_tokens"), usage.get("prompt_tokens")
     if type(used) is not int or used < 0:
-        raise EndpointError("no_usage", "the answer has no usage.completion_tokens (a non-negative integer)")
+        raise EndpointError("no_usage", "응답에 usage.completion_tokens(0 이상의 정수)가 없음")
     return Reply(text, used, prompt if type(prompt) is int else 0, thinking, cut)
 
 

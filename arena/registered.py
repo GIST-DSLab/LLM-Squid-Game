@@ -69,18 +69,18 @@ class RegisteredModels:
 
     def register(self, owner_id: int, form: dict) -> dict:
         if form.get("consent") is not True:
-            raise Refused("agree first that every game of this model (its conversation and answers) is published")
+            raise Refused("이 모델이 둔 판의 기록(대화와 답)이 모두 공개된다는 데 먼저 동의해야 함")
         f = {k: str(form.get(k) or "").strip() for k in LIMITS}
         for k in ("name", "base_url", "model"):
             if not f[k]:
-                raise Refused(f"{k} is required")
+                raise Refused(f"{k}이(가) 비어 있음")
         for k, n in LIMITS.items():
             if len(f[k]) > n:
-                raise Refused(f"{k} is longer than {n} characters")
+                raise Refused(f"{k}이(가) {n}자보다 김")
         f["base_url"] = f["base_url"].rstrip("/")
         fernet = _fernet()
         if f["api_key"] and fernet is None:
-            raise Refused("this server cannot store API keys (no key secret is set)", status=503)
+            raise Refused("이 서버는 API 키를 저장할 수 없음 (키 암호화 비밀값이 없음)", status=503)
         conn = {k: f[k] for k in ("base_url", "model", "api_key", "reasoning_effort")}
         reply = endpoint.complete(conn, CHECK, CHECK_CAP, timeout=CHECK_TIMEOUT, retries=0)  # raises EndpointError
         now = self.clock()

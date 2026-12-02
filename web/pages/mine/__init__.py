@@ -87,7 +87,7 @@ def mount(app: FastAPI, site: Site) -> None:
     def public(model_id: int):
         view = site.registered.public(model_id)
         if view is None:
-            raise HTTPException(404, "no such registered model")
+            raise HTTPException(404, "그런 등록 모델이 없음")
         return view
 
     @app.get("/api/difficulties")
@@ -107,7 +107,7 @@ def mount(app: FastAPI, site: Site) -> None:
     def evaluation(request_id: int, acct: dict = Depends(require_account)):
         view = next((v for v in site.evaluations.owned(acct["id"]) if v["id"] == request_id), None)
         if view is None:
-            raise HTTPException(404, "no such evaluation request of yours")
+            raise HTTPException(404, "내 평가 신청이 아님")
         return view
 
     @app.delete("/api/account")

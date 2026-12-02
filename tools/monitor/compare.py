@@ -1016,8 +1016,8 @@ _LB_CACHE: dict[tuple, dict] = {}
 # calls) come from the paper's stored values, as lineups of four rule bots.
 BOARD_PICKS = ["e52_v33/"]
 FULL_GAMES = 10  # a lineup is listed once its finished games cover this many seeds (the experiment's ten; spec 리더보드)
-# a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the participant
-# mascot) or a rule bot (the guard); one table, matched on the model name's start
+# a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the
+# registered model mascot) or a rule bot (the guard); one table, matched on the model name's start
 COMPANY = (("claude", "anthropic"), ("gpt", "openai"), ("gemma", "google"), ("glm", "zhipu"), ("deepseek", "deepseek"),
            ("kimi", "moonshot"))
 REGISTERED, BOT = "registered", "bot"

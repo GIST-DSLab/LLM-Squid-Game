@@ -38,7 +38,7 @@ def test_a_model_whose_endpoint_answers_with_usage_is_registered_and_listed_as_m
     assert req["json"]["max_completion_tokens"] > 0
 
 
-@pytest.mark.parametrize("mode, reason", [("no_usage", "usage"), ("down", "no answer"), ("http_401", "401")])
+@pytest.mark.parametrize("mode, reason", [("no_usage", "usage"), ("down", "응답 없음"), ("http_401", "401")])
 def test_a_check_call_without_usage_or_without_an_answer_is_refused_with_why_and_nothing_is_kept(
         client, github, endpoint, mode, reason):
     owner = login(client, github, id=2, login="owner")
@@ -64,8 +64,7 @@ def test_a_check_call_without_usage_or_without_an_answer_is_refused_with_why_and
 def test_an_address_that_is_not_public_https_is_refused_before_any_call(client, github, endpoint, base_url):
     owner = login(client, github, id=3, login="owner")
     r = register(client, owner, base_url=base_url)
-    assert r.status_code == 422 and ("https" in r.json()["detail"] or "address" in r.json()["detail"]
-                                     or "resolve" in r.json()["detail"]), r.text
+    assert r.status_code == 422 and ("https" in r.json()["detail"] or "주소" in r.json()["detail"]), r.text
     assert endpoint.requests == [] and mine(client, owner)["models"] == []
 
 
@@ -121,7 +120,7 @@ def test_without_consent_to_publish_nothing_is_registered_and_the_time_of_consen
     owner = login(client, github, id=7, login="owner")
     for consent in (False, None, "yes"):
         r = register(client, owner, consent=consent)
-        assert r.status_code == 422 and "publish" in r.json()["detail"], r.text
+        assert r.status_code == 422 and "공개" in r.json()["detail"], r.text
     assert endpoint.requests == [] and mine(client, owner)["models"] == []
     clock.advance(3600)
     assert register(client, owner).status_code == 200

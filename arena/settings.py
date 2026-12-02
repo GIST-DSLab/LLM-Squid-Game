@@ -1,7 +1,8 @@
 """The arena's numbers and lineup kinds in one place (spec: 평가 신청과 대기열): what a request plays and how many games
 run at once.
 
-    SLOTS        games played at the same time by the queue's worker (one game per slot); WEB5_EVAL_SLOTS, default 2
+    CONCURRENT_GAMES games played at the same time by the queue's worker (one thread each); WEB5_EVAL_CONCURRENCY,
+                 default 2
     GAMES        games per request (a lineup is on the leaderboard once it has all of them)
     SEEDS        their seeds: the v33 default-setup experiment's (squid/configs/e52v33_public_*4.yaml: seed0 4101, reps 10)
     EXPERIMENT   the folder under the arena's runs root where every registered model's games are written
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 import os
 
-SLOTS = int(os.environ.get("WEB5_EVAL_SLOTS") or 2)
+CONCURRENT_GAMES = int(os.environ.get("WEB5_EVAL_CONCURRENCY") or 2)
 GAMES = 10
 SEEDS = tuple(range(4101, 4101 + GAMES))
 EXPERIMENT = "e52_v33_registered"

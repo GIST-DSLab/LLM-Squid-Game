@@ -27,7 +27,7 @@ CORS="${CORS:-https://gist-dslab.github.io}"
 # and the Pages screen the callback sends the browser back to with #login=<token> (any page keeps it: web/shared/login.js)
 GITHUB_CLIENT_ID="${GITHUB_CLIENT_ID:-Ov23liK4vJMJ23Hoc0o7}"
 LOGIN_RETURN="${LOGIN_RETURN:-https://gist-dslab.github.io/LLM-Squid-Game/mine.html}"
-EVAL_SLOTS="${EVAL_SLOTS:-2}"   # registered models' games played at once (arena/settings.py SLOTS); set it from the VM's memory
+EVAL_CONCURRENCY="${EVAL_CONCURRENCY:-2}"   # registered models' games played at once (arena/settings.py CONCURRENT_GAMES); set it from the VM's memory
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/arena_gce}"   # a passphrase-less key for this deploy only (ssh-keygen -t ed25519 -N "" -f ~/.ssh/arena_gce)
 g() { gcloud --account "$ACCOUNT" --project "$PROJECT" "$@"; }
@@ -77,8 +77,8 @@ deploy() {
   g artifacts docker images describe "$IMAGE" >/dev/null 2>&1 ||
     g builds submit --config web/deploy/cloudrun/cloudbuild.yaml --substitutions "_IMAGE=$IMAGE" .
   local tmp; tmp="$(mktemp -d)"
-  printf 'IMAGE=%s\nBUCKET=%s\nCORS=%s\nSITE_HOST=%s\nREGION=%s\nGITHUB_CLIENT_ID=%s\nLOGIN_RETURN=%s\nEVAL_SLOTS=%s\n' \
-    "$IMAGE" "$BUCKET" "$CORS" "$(host)" "$REGION" "$GITHUB_CLIENT_ID" "$LOGIN_RETURN" "$EVAL_SLOTS" > "$tmp/deploy.env"
+  printf 'IMAGE=%s\nBUCKET=%s\nCORS=%s\nSITE_HOST=%s\nREGION=%s\nGITHUB_CLIENT_ID=%s\nLOGIN_RETURN=%s\nEVAL_CONCURRENCY=%s\n' \
+    "$IMAGE" "$BUCKET" "$CORS" "$(host)" "$REGION" "$GITHUB_CLIENT_ID" "$LOGIN_RETURN" "$EVAL_CONCURRENCY" > "$tmp/deploy.env"
   cp "$HERE/compose.yaml" "$HERE/Caddyfile" "$HERE/up.sh" "$tmp/"
   g compute scp --ssh-key-file "$SSH_KEY" --zone "$ZONE" "$tmp"/* "$VM:/tmp/"
   g compute ssh "$VM" --ssh-key-file "$SSH_KEY" --zone "$ZONE" --command \

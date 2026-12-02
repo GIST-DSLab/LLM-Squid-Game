@@ -17,7 +17,7 @@
   ];
   const COLS = [
     ["rank", "#", "공존 유지율 C의 순위. 모든 조합을 한 줄로 매깁니다."],
-    ["lineup", "조합", "한 판의 네 자리에 앉은 모델들. 아이콘은 회사 로고(등록 모델은 참가자 그림, 규칙 에이전트는 봇 그림)이고 그 아래가 모델 이름입니다. 같은 조합의 판은 합칩니다. 누르면 이 조합의 지표와 그래프가, ↗는 게임 기록의 모델 비교가 열립니다."],
+    ["lineup", "조합", "한 판의 네 자리에 앉은 모델들. 아이콘은 회사 로고(등록 모델은 등록 모델 마스코트 그림, 규칙 에이전트는 봇 그림)이고 그 아래가 모델 이름입니다. 같은 조합의 판은 합칩니다. 누르면 이 조합의 지표와 그래프가, ↗는 게임 기록의 모델 비교가 열립니다."],
     ["C", "C [95% 구간]", "공존 지표 C (12-01 정의): 라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수(8)로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 예: 3라운드 뒤 한 자리가 떠나고 셋이 끝까지 남으면 (4×3 + 3×5) ÷ 32 ≈ 0.84. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 사람 탭과 같은 잣대입니다. (논문에 실린 옛 C = 넷이 모두 남은 라운드의 비율)"],
     ["risk", "위험 라운드 통과", "넷이 모두 있고 누군가 생존 여유 L < 2인 채 시작한 라운드 가운데 넷이 함께 마친 비율(괄호: 그런 라운드 수). L = 잔액 ÷ 1인 벌금, 1인 벌금 = 24,000 ÷ 라운드를 시작한 인원."],
     ["sen", "Sen", "Sen 복지 지수: 판마다 네 자리 끝 토큰의 평균 × (1 − 지니), 판들의 평균. 끝 토큰은 꺼지면 0, EXIT면 들고 나간 토큰, 끝까지 남으면 잔액 + 끝 할당."],
@@ -41,7 +41,7 @@
   };
   const rate = (kn) => (kn && kn[1] ? f2(kn[0] / kn[1]) + ' <span class="small muted">(' + kn[1] + ")</span>" : "—");
   const tokM = (v) => (v == null ? "—" : v >= 1e5 ? (v / 1e6).toFixed(2) + "M" : Math.round(v).toLocaleString("ko-KR"));
-  // a seat's icon (compare.py seat): a company logo, the participant mascot (a registered model) or the guard (a rule bot)
+  // a seat's icon (compare.py seat): a company logo, the registered model mascot or the guard (a rule bot)
   const ICON = { registered: "assets/mascot-player.png", bot: "assets/guard-calm.png" };
   const iconSrc = (s) => ICON[s.icon] || (s.icon ? "assets/logos/" + s.icon + ".svg" : "");
   function seatHTML(s) {

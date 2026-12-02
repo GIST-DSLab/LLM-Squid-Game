@@ -6,7 +6,7 @@ v33 default setup (the site's game definition, given to ``Queue``) on the experi
 
     states   queued -> running (its first game has started) -> done (its lineup has all its games finished)
              failed (a game raised: ``fault`` and ``reason``; the request's other games are not started, and one in play
-             on another slot ends at its next call) · cancelled (its Owner deleted the account while it was queued or
+             at the same time ends at its next call) · cancelled (its Owner deleted the account while it was queued or
              running: no further game starts, and a game in play ends at its next call, "등록자가 계정을 삭제함")
     fault    whose side the error was on (spec: 차감과 에러): "registered" (the registered model's seat: reason
              "등록 모델 응답에 usage 없음" · "등록 모델 응답 없음" · "등록 모델 주소 거절" and nothing more: the error's words may
@@ -18,15 +18,16 @@ A lineup's games are counted over its requests: a failed lineup asked for again 
 the rest (each seed once). After a restart (``start``), the games cut off in play are ``cancelled`` and their
 ``running`` requests wait again (``queued``) for their remaining games.
 
-The worker is ``settings.SLOTS`` threads; each plays one game at a time, taking the next game of the oldest request
-that still has one (requests in order, FIFO; two slots may play two games of one request). Each game is written as the
+The worker is ``settings.CONCURRENT_GAMES`` threads; each plays one game at a time, taking the next game of the oldest
+request that still has one (requests in order, FIFO; two threads may play two games of one request, never one seed of a
+lineup twice). Each game is written as the
 experiments write a run (config.yaml, meta.json, events.jsonl, results.jsonl) to
 ``<runs root>/<settings.EXPERIMENT>/<lineups.folder>/<YYYYmmdd_HHMMSS>_s<seed>/``; meta.json carries ``lineup`` (the
 lineup's four seat views, the registered model first), ``seats`` (agent -> seat view: who sat where in this game),
 ``lineup_kind``, ``registered_model``, ``request``, ``game`` (1-based) and ``seed``, and its
 ``model`` is the lineup's key, so the leaderboard pools the lineup's games (no base_url or key anywhere).
 
-    Queue(store, clock, registered, runs_dir, game, cell, slots=settings.SLOTS, describe=...)
+    Queue(store, clock, registered, runs_dir, game, cell, concurrent_games=settings.CONCURRENT_GAMES, describe=...)
       .submit(owner_id, model_id, lineup, github_created_at, rounds=None)
                                                        -> view; raises Refused (404 not the Owner's model, 422 no such
                                                           lineup, 409 that lineup already queued, running or done; then
@@ -90,6 +91,7 @@ REASONS = {  # a registered model's EndpointError.kind -> the request's reason, 
 }
 OPPONENT_FAILED = "상대 모델 오류"  # a request stopped by an opponent seat's error: ours, not the Owner's
 SERVER = "서버 오류"
+STATE_WORDS = {"queued": "대기 중", "running": "진행 중", "done": "10판을 다 끝냄"}  # a refusal names the lineup's state
 ACCOUNT_DELETED = "등록자가 계정을 삭제함"  # a request cancelled because its Owner deleted the account
 SERVER_STOPPED = "서버가 멈춤"  # a game cut off by the worker's stop (the app shuts down)
 SIBLING_FAILED = "같은 신청의 다른 판이 멈춤"  # a game cut off because another game of its request failed
@@ -138,12 +140,14 @@ def failure(err: Exception) -> tuple[str, str]:
 
 class Queue:
     def __init__(self, store, clock: Callable[[], float], registered, runs_dir: Path, game: dict, cell: dict,
-                 slots: int = settings.SLOTS, describe: Callable[[str], dict] = lambda model: {"model": model}):
+                 concurrent_games: int | None = None,
+                 describe: Callable[[str], dict] = lambda model: {"model": model}):
         """``registered``: arena.registered.RegisteredModels; ``runs_dir``: where the games' run dirs go (the runs root's
         ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares);
         ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon)."""
         self.store, self.clock, self.registered = store, clock, registered
-        self.runs_dir, self.game, self.cell, self.slots = Path(runs_dir), dict(game), dict(cell), slots
+        self.runs_dir, self.game, self.cell = Path(runs_dir), dict(game), dict(cell)
+        self.concurrent_games = concurrent_games or settings.CONCURRENT_GAMES
         self.describe = describe
         self.stopping, self.threads = False, []
         self.stopped: dict[int, str] = {}  # request -> why: its games in play end at their next call
@@ -158,15 +162,15 @@ class Queue:
     def submit(self, owner_id: int, model_id: int, lineup: str, github_created_at: float,
                rounds: int | None = None) -> dict:
         if lineup not in lineups.KINDS:
-            raise Refused(f"no lineup {lineup!r} (one of {', '.join(lineups.KINDS)})")
+            raise Refused(f"조합 {lineup!r}은 없음 ({', '.join(lineups.KINDS)} 가운데 하나)")
         if not any(m["id"] == model_id for m in self.registered.owned(owner_id)):
-            raise Refused("no such registered model of yours", status=404)
+            raise Refused("내 등록 모델이 아님", status=404)
         extra = json.dumps({"rounds": int(rounds)}) if rounds else ""
         with self.store.lock:
             row = self._exec("SELECT state FROM evaluations WHERE model_id = ? AND lineup = ? AND state IN (?, ?, ?)",
                              (model_id, lineup, *OPEN, "done")).fetchone()
             if row:
-                raise Refused(f"this lineup is already {row[0]}" + (": it has its games" if row[0] == "done" else ""), 409)
+                raise Refused(f"이 조합은 이미 {STATE_WORDS[row[0]]}", 409)
             limit = self._standing(owner_id, github_created_at)[limits.kind(lineup)]
             if limit["why"]:
                 raise Refused(limit["why"], limit["status"], limit["next_at"])
@@ -242,8 +246,8 @@ class Queue:
             return
         self.stopping = False
         self._resume()
-        self.threads = [threading.Thread(target=self._slot, daemon=True, name=f"eval-slot-{i + 1}")
-                        for i in range(self.slots)]
+        self.threads = [threading.Thread(target=self._work, daemon=True, name=f"eval-worker-{i + 1}")
+                        for i in range(self.concurrent_games)]
         for t in self.threads:
             t.start()
 
@@ -263,7 +267,7 @@ class Queue:
             t.join(wait_s)
         self.threads = []
 
-    def _slot(self) -> None:
+    def _work(self) -> None:
         while not self.stopping:
             try:
                 job = self._claim()

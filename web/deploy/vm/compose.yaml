@@ -27,7 +27,7 @@ services:
       WEB5_LOGIN_RETURN: ${LOGIN_RETURN}
       # registered models' games at once (arena/settings.py); a difficulty game runs codex/claude CLIs beside the app
       # (relay 127.0.0.1:18781 in the image, SQUID5_CLAUDE_OAUTH_TOKEN, the codex login above), so watch memory
-      WEB5_EVAL_SLOTS: ${EVAL_SLOTS:-2}
+      WEB5_EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-2}
     volumes: ["/opt/arena/data:/data", "/opt/arena/data/runs:/app/monitor/web"]
     expose: ["8600"]
   caddy:

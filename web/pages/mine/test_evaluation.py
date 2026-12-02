@@ -50,7 +50,7 @@ def owner_with_model(client, github, gid, name="My Model", login_name="owner") -
 def test_a_self_play_request_waits_its_turn_then_plays_its_ten_games(client, github, endpoint):
     first, m1 = owner_with_model(client, github, 1)
     second, m2 = owner_with_model(client, github, 2, login_name="second")
-    endpoint.gate.clear()  # the first request's games hold both slots
+    endpoint.gate.clear()  # the first request's games hold both of the worker's games at once
     r = ask(client, first, m1)
     assert r.status_code == 200, r.text
     a = r.json()
@@ -159,7 +159,7 @@ def test_a_lineup_already_asked_for_or_done_is_refused_and_only_the_owner_asks_f
     assert client.get(f"/api/evaluations/{a['id']}", headers=other).status_code == 404
     assert wait(client, owner, a["id"])["state"] == "done"
     again = ask(client, owner, model_id)
-    assert again.status_code == 409 and "done" in again.json()["detail"], again.text
+    assert again.status_code == 409 and "다 끝냄" in again.json()["detail"], again.text
     (only,) = client.get("/api/mine", headers=owner).json()["evaluations"]
     assert (only["id"], only["state"], only["games_done"]) == (a["id"], "done", 10)
 
