@@ -16,7 +16,9 @@ one model.
 Accounts (spec .scratch/arena-registered-models, 사람 플레이와 계정): only a game with a person who played logged in counts
 (meta.json ``seats[agent].account``, the Owner's account id the arena wrote); that person shows by the account's current
 GitHub login (``login`` on the seat; ``people``). Anonymous games, and every game from before login existed, keep their run
-dirs but stay off the board. A seat's account id never leaves this module: rows carry the login only."""
+dirs but stay off the board. A seat's account id never leaves this module: rows carry the login only. A deleted account
+has no login: its games stay on the board with the seat named "탈퇴한 등록자" (arena.accounts.DELETED; no login, and not
+the name typed in the room either)."""
 
 from __future__ import annotations
 
@@ -24,6 +26,8 @@ import json
 import re
 import threading
 from pathlib import Path
+
+from arena.accounts import DELETED
 
 _CACHE: dict[Path, tuple[tuple, list[dict]]] = {}
 _LOCK = threading.Lock()
@@ -113,9 +117,16 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
 
 
 def _named(g: dict, logins: dict) -> dict:
-    """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id."""
-    seats = [{k: v for k, v in s.items() if k != "account"} | ({"login": logins.get(s["account"])} if s["account"] is not None else {})
-             for s in g["seats"]]
+    """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id (a
+    deleted account's seat: no login, named ``DELETED``)."""
+    def named(s: dict) -> dict:
+        out = {k: v for k, v in s.items() if k != "account"}
+        if s["account"] is None:
+            return out
+        login = logins.get(s["account"])
+        return out | ({"login": login} if login else {"name": DELETED})
+
+    seats = [named(s) for s in g["seats"]]
     return {**g, "seats": seats, "people": [s.get("login") or s["name"] or s["agent"] for s in seats if s["kind"] == "human"]}
 
 

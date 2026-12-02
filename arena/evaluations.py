@@ -5,7 +5,8 @@ A request asks for one lineup of one registered model (arena.lineups.KINDS) and 
 v33 default setup (the site's game definition, given to ``Queue``) on the experiment's seeds (``settings.SEEDS``).
 
     states   queued -> running (its first game has started) -> done (all its games finished)
-             failed (a game raised: ``reason``; the request's other games are not started) · cancelled (unused so far)
+             failed (a game raised: ``reason``; the request's other games are not started) · cancelled (its Owner
+             deleted the account while it was queued or running: no further game starts; a game in play finishes)
 
 The worker is ``settings.SLOTS`` threads; each plays one game at a time, taking the next game of the oldest request
 that still has one (requests in order, FIFO; two slots may play two games of one request). Each game is written as the
@@ -19,6 +20,7 @@ four seat views), ``lineup_kind``, ``registered_model``, ``request``, ``game`` (
                                                           lineup, 409 that lineup already queued, running or done)
       .view(request_id)                                -> view or None
       .owned(owner_id)                                 -> [view], oldest first
+      .cancel_owned(owner_id, reason)                  the Owner's queued and running requests -> cancelled
       .start() / .stop()                               the worker's threads (the app's startup and shutdown)
     view = {id, model_id, lineup, state, games, games_done, position (1-based among queued; None otherwise), reason,
             requested_at, started_at, finished_at}
@@ -122,6 +124,11 @@ class Queue:
         return [{"id": r[0], "model_id": r[2], "lineup": r[3], "state": r[4], "games": settings.GAMES,
                  "games_done": done.get(r[0], 0), "position": queued.index(r[0]) + 1 if r[0] in queued else None,
                  "reason": r[5] or None, "requested_at": r[7], "started_at": r[8], "finished_at": r[9]} for r in rows]
+
+    def cancel_owned(self, owner_id: int, reason: str) -> None:
+        with self.store.lock:
+            self._exec("UPDATE evaluations SET state = 'cancelled', reason = ?, finished_at = ? "
+                       "WHERE owner_id = ? AND state IN (?, ?)", (reason, self.clock(), owner_id, *OPEN))
 
     def view(self, request_id: int) -> dict | None:
         rows = self._views("id = ?", (request_id,))

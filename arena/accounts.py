@@ -12,6 +12,7 @@ import secrets
 from typing import Callable
 
 TOKEN_DAYS = 30
+DELETED = "탈퇴한 등록자"  # the name a deleted account's games and leaderboard rows go by
 STATE_S = 600  # from pressing the button to GitHub's callback
 
 SCHEMA = [
@@ -85,6 +86,15 @@ class Accounts:
             rows = self._exec(f"SELECT id, github_login FROM accounts WHERE id IN ({', '.join('?' * len(ids))})",
                               tuple(ids)).fetchall()
         return {r[0]: r[1] for r in rows}
+
+    def delete(self, account_id: int) -> None:
+        """Delete an account: its login tokens and its GitHub id, login and creation time go; the row stays (``deleted``)
+        so the games and leaderboard rows that point at it keep pointing at "탈퇴한 등록자" (``DELETED``). Signing in again
+        with the same GitHub account makes a new account."""
+        with self.store.lock:
+            self._exec("DELETE FROM login_tokens WHERE account_id = ?", (account_id,))
+            self._exec("UPDATE accounts SET github_id = NULL, github_login = NULL, github_created_at = NULL, deleted = 1 "
+                       "WHERE id = ?", (account_id,))
 
     def log_out(self, token: str) -> None:
         with self.store.lock:

@@ -13,7 +13,9 @@ The API key is stored encrypted (Fernet) with a key made from ``WEB5_MODEL_KEY_S
       .owned(owner_id)            -> [Owner's view]          {id, name, model, base_url, reasoning_effort, has_key,
                                                               consented_at, registered_at}
       .public(model_id)           -> public view or None     {id, name, model, reasoning_effort, owner, registered_at}
+                                                             (owner: the current GitHub login, or accounts.DELETED)
       .connection(model_id)       -> {base_url, model, api_key, reasoning_effort} for arena.endpoint.complete (key decrypted)
+      .forget_keys(owner_id)      the Owner's stored API keys go (the account is deleted); the models stay
 """
 
 from __future__ import annotations
@@ -108,8 +110,12 @@ class RegisteredModels:
                              (model_id,)).fetchone()
         if not row:
             return None
-        return {"id": row[0], "name": row[1], "model": row[2], "reasoning_effort": row[3], "owner": row[4],
-                "registered_at": row[5]}
+        return {"id": row[0], "name": row[1], "model": row[2], "reasoning_effort": row[3],
+                "owner": row[4] or accounts.DELETED, "registered_at": row[5]}  # no login: the Owner deleted the account
+
+    def forget_keys(self, owner_id: int) -> None:
+        with self.store.lock:
+            self._exec("UPDATE registered_models SET api_key_enc = '' WHERE owner_id = ?", (owner_id,))
 
     def connection(self, model_id: int) -> dict | None:
         with self.store.lock:

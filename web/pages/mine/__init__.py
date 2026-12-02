@@ -16,6 +16,10 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
                                          (client_settings)
     GET  /api/evaluations/{id}           the Owner's own request (404 for anyone else's)
     ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first).
+    DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
+                                         Its queued and running evaluation requests are cancelled ("account deleted"),
+                                         its stored API keys, login tokens and GitHub id and login go; the account row,
+                                         its models, games and leaderboard rows stay, named "탈퇴한 등록자"
 
 No answer ever carries an API key; ``base_url`` is only in the Owner's own ``/api/mine``.
 """
@@ -69,5 +73,12 @@ def mount(app: FastAPI, site: Site) -> None:
         if view is None:
             raise HTTPException(404, "no such evaluation request of yours")
         return view
+
+    @app.delete("/api/account")
+    def delete_account(acct: dict = Depends(require_account)):
+        site.evaluations.cancel_owned(acct["id"], "account deleted")  # before its key goes: nothing calls with no key
+        site.registered.forget_keys(acct["id"])
+        site.accounts.delete(acct["id"])
+        return {"deleted": True}
 
     serve_static(app, Path(__file__).parent / "static")

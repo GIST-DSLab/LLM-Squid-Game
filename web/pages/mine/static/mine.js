@@ -1,5 +1,6 @@
 // My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/registered-models
-// to register one, POST /api/evaluations to ask for a lineup's ten games (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
+// to register one, POST /api/evaluations to ask for a lineup's ten games, DELETE /api/account to delete the account
+// (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
   const $ = (id) => document.getElementById(id);
@@ -141,8 +142,33 @@
     box.textContent = text;
   }
 
+  function deleteAccount() {
+    const sure = ko()
+      ? "계정을 삭제할까요? 로그인 · 저장된 API 키 · GitHub id와 login이 지워지고, 판 기록과 리더보드 행은 \"탈퇴한 등록자\"로 남습니다. 되돌릴 수 없습니다."
+      : "Delete your account? Your logins, stored API keys and GitHub id and login go; your games and leaderboard rows stay, named \"탈퇴한 등록자\". This cannot be undone.";
+    if (!window.confirm(sure)) return;
+    const box = $("mine-delete-result");
+    $("mine-delete").disabled = true;
+    fetch(api("/api/account"), { method: "DELETE", headers: window.web5Login.headers() })
+      .then(function (r) {
+        box.hidden = false;
+        if (!r.ok) throw new Error(String(r.status));
+        try { localStorage.removeItem("web5-login"); } catch (_) { /* storage blocked */ }  // web/shared/login.js's key
+        box.className = "flash info";
+        box.textContent = ko() ? "계정을 삭제했습니다." : "Your account is deleted.";
+        setTimeout(function () { location.reload(); }, 1500);
+      })
+      .catch(function () {
+        box.hidden = false;
+        box.className = "flash";
+        box.textContent = ko() ? "삭제하지 못했습니다. 다시 시도해 주세요." : "Not deleted. Please try again.";
+        $("mine-delete").disabled = false;
+      });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     load().catch(function () { $("mine-login").hidden = false; });
+    $("mine-delete").addEventListener("click", deleteAccount);
     $("mine-form").addEventListener("submit", function (ev) {
       ev.preventDefault();
       const f = ev.target, el = f.elements;  // not f.name: a form's own name
