@@ -9,7 +9,8 @@ v33 default setup (the site's game definition, given to ``Queue``) on the experi
              on another slot ends at its next call) · cancelled (its Owner deleted the account while it was queued or
              running: no further game starts; a game in play finishes)
     fault    whose side the error was on (spec: 차감과 에러): "registered" (the registered model's seat: reason
-             "등록 모델 응답에 usage 없음" · "등록 모델 응답 없음" · "등록 모델 주소 거절", then the error's words),
+             "등록 모델 응답에 usage 없음" · "등록 모델 응답 없음" · "등록 모델 주소 거절" and nothing more: the error's words may
+             name the endpoint's host, and the game records are public),
              "opponent" (an opponent seat: its view has no ``registered_model``, or it raised lineups.OpponentError:
              "상대 모델 오류") or "server" ("서버 오류")
 
@@ -77,7 +78,8 @@ SCHEMA = (
 )
 COLUMNS = "id, owner_id, model_id, lineup, state, reason, settings, requested_at, started_at, finished_at, fault"
 OPEN = ("queued", "running")
-REASONS = {  # a registered model's EndpointError.kind -> the request's reason (the error's own words follow it)
+REASONS = {  # a registered model's EndpointError.kind -> the request's reason, as it is (the error's own words may name
+    # the endpoint's host or addresses, which no record, log line or answer carries: the game records are public)
     "no_usage": "등록 모델 응답에 usage 없음",
     "no_answer": "등록 모델 응답 없음",
     "address": "등록 모델 주소 거절",
@@ -117,7 +119,7 @@ def failure(err: Exception) -> tuple[str, str]:
     """(fault, reason) of the error that stopped a game: whose side failed and why, in the Owner's words."""
     fault = getattr(err, "fault", "server")
     if fault == "registered" and isinstance(err, EndpointError):
-        return fault, f"{REASONS.get(err.kind, REASONS['no_answer'])} ({err})"
+        return fault, REASONS.get(err.kind, REASONS["no_answer"])
     if fault == "opponent" or isinstance(err, lineups.OpponentError):
         return "opponent", OPPONENT_FAILED
     return "server", SERVER
@@ -244,7 +246,10 @@ class Queue:
                 except Stopped:
                     pass
                 except Exception as err:  # noqa: BLE001 - the worker never dies with a game
-                    log.exception("evaluation %s game %s failed", job["request"], job["game"] + 1)
+                    if getattr(err, "fault", None) == "registered":  # its words may name the endpoint: the reason only
+                        log.warning("evaluation %s game %s stopped: %s", job["request"], job["game"] + 1, failure(err)[1])
+                    else:
+                        log.exception("evaluation %s game %s failed", job["request"], job["game"] + 1)
                     self._fail(job, err)
             except Exception:  # noqa: BLE001 - e.g. the store went away; try again later
                 log.exception("evaluation worker")
@@ -344,8 +349,7 @@ class Queue:
                 res = g.run()
             except Exception as err:  # the game stops here: its record so far, and why (as a crashed unit's)
                 why = "stopped: the server stopped" if isinstance(err, Stopped) else (
-                    "cancelled: another game of the request failed" if isinstance(err, Cancelled) else
-                    f"{failure(err)[1]}: {err!r}")
+                    "cancelled: another game of the request failed" if isinstance(err, Cancelled) else failure(err)[1])
                 emit({"event": "unit_error", "key": ["talk", seed], "error": why, "fault": getattr(err, "fault", None)})
                 raise
         with (out / "results.jsonl").open("a") as f:

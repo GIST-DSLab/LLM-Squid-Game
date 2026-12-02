@@ -117,3 +117,26 @@ def test_after_a_restart_a_running_request_goes_on_from_its_remaining_games(stor
 def test_the_my_records_page_shows_why_a_request_stopped_and_asks_for_it_again(client):
     js = client.get("/mine.js").text
     assert "e.reason" in js and "다시 신청" in js and 'e.state === "failed"' in js
+
+
+def test_an_endpoint_whose_host_turns_inside_stops_the_request_and_no_record_names_the_host(client, github, endpoint,
+                                                                                            runs_root, caplog):
+    """The game records and /monitor/ are public: a refused address is told by its fixed reason, never by the host or
+    the addresses it resolved to (nor in the server's log)."""
+    owner, model_id = owner_with_model(client, github, 15)
+    endpoint.dns["models.example.com"] = ["10.0.0.5"]  # after registering, the host turns to an inside address
+    a = ask(client, owner, model_id).json()
+    s = wait(client, owner, a["id"])
+    assert (s["state"], s["fault"], s["reason"]) == ("failed", "registered", "등록 모델 주소 거절")
+    dirs = settled(endpoint, runs_root)
+    assert dirs and endpoint.game_calls == 0  # refused before any call
+    seen = [client.get(f"/api/evaluations/{a['id']}", headers=owner).text, client.get("/monitor/api/runs").text,
+            caplog.text]
+    for d in dirs:
+        rel = d.relative_to(runs_root.parent).as_posix()
+        seen.append((d / "events.jsonl").read_text())
+        for sess in client.get("/monitor/api/sessions", params={"run": rel}).json()["sessions"]:
+            seen.append(client.get("/monitor/api/events", params={"run": rel, "session": sess["id"]}).text)
+        assert json.loads((d / "events.jsonl").read_text().splitlines()[-1])["error"] == "등록 모델 주소 거절"
+    for text in seen:
+        assert "models.example.com" not in text and "10.0.0.5" not in text
