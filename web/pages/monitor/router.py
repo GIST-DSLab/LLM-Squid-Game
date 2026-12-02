@@ -46,7 +46,7 @@ CONDITIONS = {"split600k": "상금 60만 분할", "flat5m": "상금 500만 고�
 
 def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, live: str | None = None) -> APIRouter:
     """``rooms``: the web rooms' run dirs relative to the root; a room shows only once it has finished, so nobody reads a
-    game's chats while it is played (the deployed server). ``simple``: the page shows a short run list (11-19).
+    game's chats while it is played (the deployed server), except a registered model's game (arena), shown live. ``simple``: the page shows a short run list (11-19).
     ``live``: the rooms' run dirs relative to the root, always listed; any other run shows only if its experiment is
     in ``WEB_EXPERIMENTS`` (a hidden run answers 404 as if absent)."""
     sv = load_serve()
@@ -59,6 +59,8 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
     def shown(rel: str, run_dir: Path) -> bool:
         if not (live and rel.startswith(live)) and experiment_of(rel) not in WEB_EXPERIMENTS:
             return False
+        if rooms and rel.startswith(rooms) and f"/{EXPERIMENT}/" in "/" + rel:  # a registered model's game: no person
+            return True  # sits in it and its Owner consented to its record being public, so it is followed while played
         return not rooms or not rel.startswith(rooms) or bool(sv.read_results(run_dir))
 
     def run_dir_of(rel: str) -> Path:

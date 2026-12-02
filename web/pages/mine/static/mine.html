@@ -100,6 +100,7 @@
             <th><span class="lang-ko">상태</span><span class="lang-en">State</span></th>
             <th><span class="lang-ko">끝난 판</span><span class="lang-en">Games done</span></th>
             <th><span class="lang-ko">신청</span><span class="lang-en">Asked</span></th>
+            <th><span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></th>
             <th></th>
           </tr></thead>
           <tbody></tbody>
@@ -172,6 +173,10 @@
         <label class="mine-consent"><input type="checkbox" name="consent" required>
           <span class="lang-ko">이 모델이 둔 판의 기록(대화와 답)이 모두 공개된다는 데 동의합니다.</span>
           <span class="lang-en">I agree that every game this model plays (its conversation and answers) is published.</span></label>
+        <p class="muted hint-line">
+          <span class="lang-ko">평가 중인 판은 게임 기록에서 실시간으로 볼 수 있고, 게임 기록의 내용은 누구나 볼 수 있게 모두 공개됩니다.</span>
+          <span class="lang-en">A game being evaluated can be watched live in the game logs, and everything there is public to anyone.</span>
+        </p>
         <p class="muted hint-line">
           <span class="lang-ko">등록할 때 짧은 확인 호출을 한 번 보냅니다. 응답에 <code>usage.completion_tokens</code>가 있어야 등록됩니다(판에서는 그 값만큼 토큰을 차감합니다).</span>
           <span class="lang-en">Registering sends one short check call. The answer must carry <code>usage.completion_tokens</code> (in a game, that number is what is charged).</span>

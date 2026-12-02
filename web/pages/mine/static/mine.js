@@ -65,6 +65,31 @@
     return td;
   }
 
+  // a request's games in the game-log viewer (e.runs: its games in play and finished, each with its link): the game in
+  // play first ("지금 진행 중인 판 보기", followed live there), then each finished game by its number
+  function gamesCell(e) {
+    const td = document.createElement("td");
+    const link = window.WEB5_LINK || ((p) => p);
+    const runs = (e.runs || []).filter(function (g) { return g.link; });
+    const playing = runs.filter(function (g) { return g.state === "running"; });
+    playing.forEach(function (g) {
+      const a = document.createElement("a");
+      a.href = link(g.link);
+      a.className = "mine-live";
+      a.textContent = (ko() ? "지금 진행 중인 판 보기" : "Watch the game in play") + (playing.length > 1 ? " (" + g.game + ")" : "") + " ↗";
+      td.appendChild(a);
+    });
+    runs.filter(function (g) { return g.state === "done"; }).forEach(function (g) {
+      const a = document.createElement("a");
+      a.href = link(g.link);
+      a.className = "mine-game";
+      a.title = ko() ? g.game + "번째 판" : "game " + g.game;
+      a.textContent = g.game;
+      td.appendChild(a);
+    });
+    return td;
+  }
+
   // the picked difficulty's three opponents (GET /api/difficulties): each one's company logo and name
   function paintOpponents() {
     const box = $("mine-opponents");
@@ -95,7 +120,8 @@
       if (e.reason) state += " · " + e.reason;
       const tr = document.createElement("tr");
       tr.append(cell(names[e.model_id] || "#" + e.model_id), cell(word(LINEUPS[e.lineup], e.lineup)), cell(state),
-                cell(e.games_done + " / " + e.games, "mono"), cell(when(e.requested_at), "small"), againButton(e, data.evaluations));
+                cell(e.games_done + " / " + e.games, "mono"), cell(when(e.requested_at), "small"), gamesCell(e),
+                againButton(e, data.evaluations));
       body.appendChild(tr);
     });
     $("mine-evals").hidden = !data.evaluations.length;

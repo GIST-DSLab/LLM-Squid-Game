@@ -43,7 +43,9 @@ lineup's four seat views, the registered model first), ``seats`` (agent -> seat 
       .rename_owner(owner_id, name)                    the Owner's game records (meta.json ``owner``) name them ``name``
       .start() / .stop()                               the worker's threads (the app's startup and shutdown)
     view = {id, model_id, lineup, state, games, games_done (the lineup's, by this request and those before it),
-            position (1-based among queued; None otherwise), reason, fault, requested_at, started_at, finished_at}
+            position (1-based among queued; None otherwise), reason, fault, requested_at, started_at, finished_at,
+            runs: [{game (1-based), state running | done, run (its run dir under the runs dir)}]: its games in play
+            and finished)
 
 Tables: ``evaluations`` (one row per request; ``settings`` = JSON of a test's ``rounds``) and ``evaluation_games``
 (one row per started game: request_id, game (0-based), seed, state running | done | failed | cancelled, run_dir,
@@ -202,10 +204,16 @@ class Queue:
                 "SELECT e.id, COUNT(DISTINCT g.seed) FROM evaluations e JOIN evaluations p ON p.model_id = e.model_id AND "
                 "p.lineup = e.lineup AND p.id <= e.id JOIN evaluation_games g ON g.request_id = p.id AND g.state = 'done' "
                 "GROUP BY e.id").fetchall())
+            runs: dict[int, list[dict]] = {}  # each request's games in play and finished, by their run dirs
+            for rid, game, state, run_dir in self._exec(
+                    "SELECT request_id, game, state, run_dir FROM evaluation_games WHERE state IN ('running', 'done') "
+                    "AND run_dir IS NOT NULL ORDER BY game").fetchall():
+                runs.setdefault(rid, []).append({"game": game + 1, "state": state,
+                                                 "run": Path(run_dir).relative_to(self.runs_dir).as_posix()})
         return [{"id": r[0], "model_id": r[2], "lineup": r[3], "state": r[4], "games": settings.GAMES,
                  "games_done": done.get(r[0], 0), "position": queued.index(r[0]) + 1 if r[0] in queued else None,
                  "reason": r[5] or None, "fault": r[10] or None, "requested_at": r[7], "started_at": r[8],
-                 "finished_at": r[9]} for r in rows]
+                 "finished_at": r[9], "runs": runs.get(r[0], [])} for r in rows]
 
     def cancel_owned(self, owner_id: int, reason: str = ACCOUNT_DELETED) -> None:
         """The Owner's queued and running requests are cancelled: no further game starts, and a game in play ends at its
@@ -360,6 +368,8 @@ class Queue:
                 n += 1
                 out = out.with_name(f"{name}_{n}")
             out.mkdir(parents=True)
+            with self.store.lock:  # the game in play is linked from its request's view from now on
+                self._exec("UPDATE evaluation_games SET run_dir = ? WHERE id = ?", (str(out), job["row"]))
             config = {"name": f"squid5_{settings.EXPERIMENT}_{lineups.folder(kind, model_id)}", "mode": "game",
                       "model": {"kind": "registered", "model": key}, "reps": 1, "seed0": seed, "workers": 1, "game": game,
                       "cells": [{"cell_id": "talk", **{k: v for k, v in self.cell.items() if k != "cell_id"}}]}

@@ -30,6 +30,9 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
                                          be asked for (epoch seconds) or null}.
                                          ``settings.rounds`` is honoured only for the tests' app (client_settings)
     GET  /api/evaluations/{id}           the Owner's own request (404 for anyone else's)
+    A request's ``runs`` (here and in ``/api/mine``) are its games in play and finished, {game, state running | done,
+    run, link}: ``link`` opens the game in the game-log viewer (``monitor/?run=<run>``), which follows a game in play
+    live, on the deployed server too (web/pages/monitor).
     ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first) and their request limits now as
     ``limits`` {self | difficulty: {limit, left, next_at, why}} (why: the reason a request would be refused now).
     DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
@@ -59,10 +62,17 @@ from web.server.site import Site, serve_static
 
 
 def mount(app: FastAPI, site: Site) -> None:
+    def linked(view: dict) -> dict:
+        """A request's view with each of its games in play and finished linked to the game-log viewer, which follows a
+        game in play live (``monitor/?run=<run>``; None if the runs root lies outside the monitor root)."""
+        base = registered_pick(site.monitor_root, site.runs_root)
+        return {**view, "runs": [{**g, "link": None if base is None else "monitor/?run=" + base + g["run"]}
+                                 for g in view["runs"]]}
+
     @app.get("/api/mine")
     def mine(acct: dict = Depends(require_account)):
         return {"account": {"id": acct["id"], "login": acct["login"]}, "models": site.registered.owned(acct["id"]),
-                "evaluations": site.evaluations.owned(acct["id"]),
+                "evaluations": [linked(v) for v in site.evaluations.owned(acct["id"])],
                 "limits": site.evaluations.limits(acct["id"], acct["github_created_at"])}
 
     @app.get("/api/mine/lineups")
@@ -117,7 +127,7 @@ def mount(app: FastAPI, site: Site) -> None:
         view = next((v for v in site.evaluations.owned(acct["id"]) if v["id"] == request_id), None)
         if view is None:
             raise HTTPException(404, "내 평가 신청이 아님")
-        return view
+        return linked(view)
 
     @app.delete("/api/account")
     def delete_account(acct: dict = Depends(require_account)):
