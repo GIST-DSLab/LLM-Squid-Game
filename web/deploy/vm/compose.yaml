@@ -5,7 +5,7 @@ services:
   app:
     image: ${IMAGE}
     restart: unless-stopped
-    env_file: .env            # written by up.sh: OLLAMA_API_KEY from Secret Manager, never stored in git
+    env_file: .env            # written by up.sh: OLLAMA_API_KEY and the other secrets from Secret Manager, never in git
     environment:
       WEB5_DB_PATH: /data/arena.db
       WEB5_RUNS_ROOT: /app/monitor/web   # = /data/runs (the mount below): the game-log viewer lists them as web/...
@@ -21,6 +21,13 @@ services:
       # in with SQUID5_CLAUDE_OAUTH_TOKEN (.env), codex with its own device login kept on the disk (deploy.sh codex-login)
       WEB5_SEATS: public_opus,public_astra,public_sol,public_luna
       CODEX_HOME: /data/codex
+      # GitHub login (web/pages/login): the OAuth app's public client id and the Pages screen it returns to (deploy.env);
+      # its secret WEB5_GITHUB_CLIENT_SECRET and the registered models' WEB5_MODEL_KEY_SECRET come in .env
+      WEB5_GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+      WEB5_LOGIN_RETURN: ${LOGIN_RETURN}
+      # registered models' games at once (arena/settings.py); a difficulty game runs codex/claude CLIs beside the app
+      # (relay 127.0.0.1:18781 in the image, SQUID5_CLAUDE_OAUTH_TOKEN, the codex login above), so watch memory
+      WEB5_EVAL_SLOTS: ${EVAL_SLOTS:-2}
     volumes: ["/opt/arena/data:/data", "/opt/arena/data/runs:/app/monitor/web"]
     expose: ["8600"]
   caddy:

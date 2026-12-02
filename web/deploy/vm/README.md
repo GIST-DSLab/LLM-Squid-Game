@@ -5,7 +5,7 @@
 
 ## 구성
 
-- VM `arena-vm` (`e2-small`, Debian 12, 디스크 30 GB, 고정 IP `arena-ip`) 위의 Docker Compose(`compose.yaml`):
+- VM `arena-vm` (`e2-medium`, 2026-12-02부터; 전에는 `e2-small`. Debian 12, 디스크 30 GB, 고정 IP `arena-ip`) 위의 Docker Compose(`compose.yaml`):
   - `app`: `web/deploy/Dockerfile` 이미지 그대로. 이벤트는 SQLite `/opt/arena/data/arena.db`, 진행 중 런 폴더는
     `/opt/arena/data/runs/`(모두 VM의 영구 디스크라 재시작해도 남음).
   - `caddy`: HTTPS. 주소는 `https://<IP를 -로 이은 것>.sslip.io` (연구실 도메인이 생기면 `SITE_HOST`만 바꾼다).
@@ -42,7 +42,42 @@ PROJECT=<ID> bash web/deploy/vm/deploy.sh codex-login   # VM 안에서 codex 기
 - codex 로그인은 노트북의 `~/.codex/auth.json`을 복사하지 않고 VM에서 따로 한다. 갱신 토큰은 한 번 쓰면 바뀌므로 두 곳이
   같은 것을 쓰면 한쪽이 끊긴다. 엔진은 호출 뒤 갱신된 `auth.json`을 원본에 다시 쓴다(`CodexCLI._keep_login`).
 - 로그인이 없으면 로비가 그 자리를 끄고 이유를 붙인다(`seat_ready`).
-- 메모리: `e2-small`(2 GB)에서 Claude CLI(node)를 여러 자리가 동시에 띄우면 빠듯하다. 느리거나 OOM이면 `e2-medium`으로.
+- 메모리: `e2-small`(2 GB)에서 Claude CLI(node)를 여러 자리가 동시에 띄우면 빠듯하다. 2026-12-02부터 기본 `e2-medium`(4 GB).
+
+## 등록 모델: GitHub 로그인 · 모델 등록 · 평가 대기열 (2026-12-02)
+
+`arena/` 패키지(이미지에 들어 있음)와 `web/pages/{login,mine}`. 환경변수 넷과 손잡이 하나:
+
+| 변수 | 어디서 | 값 |
+|---|---|---|
+| `WEB5_GITHUB_CLIENT_ID` | `deploy.sh`의 `GITHUB_CLIENT_ID` → `deploy.env` → compose | `Ov23liK4vJMJ23Hoc0o7` (공개 값) |
+| `WEB5_GITHUB_CLIENT_SECRET` | Secret Manager `arena-github-client-secret` → `up.sh` → `.env` | OAuth 앱의 client secret |
+| `WEB5_LOGIN_RETURN` | `deploy.sh`의 `LOGIN_RETURN` → compose | `https://gist-dslab.github.io/LLM-Squid-Game/mine.html` (어느 화면이든 `#login=`을 받지만, 로그인 뒤 할 일인 모델 등록 화면으로) |
+| `WEB5_MODEL_KEY_SECRET` | Secret Manager `arena-model-key-secret` → `up.sh` → `.env` | 아무 긴 무작위 문자열(Fernet 키 = sha256의 urlsafe base64, `arena/registered.py`). **한 번만 만든다**: 바꾸면 저장된 API 키를 못 읽는다(`deploy.sh secret`이 거절함) |
+| `WEB5_EVAL_SLOTS` | `deploy.sh`의 `EVAL_SLOTS`(기본 2) → compose | 대기열이 동시에 돌리는 판 수 |
+
+GitHub OAuth 앱(사람이 브라우저에서, github.com/settings/developers 또는 조직 설정): Homepage
+`https://gist-dslab.github.io/LLM-Squid-Game/`, Authorization callback URL `https://34-22-73-222.sslip.io/api/login/github/callback`
+(`deploy.sh url` + `/api/login/github/callback`). 화면(`mine.html`, `login.js`)은 `main`에 합쳐 Pages가 다시 배포돼야 보인다.
+
+```bash
+P=llm-squid-arena
+pbpaste | PROJECT=$P bash web/deploy/vm/deploy.sh secret arena-github-client-secret   # 앱의 client secret을 복사해 둔 채로
+openssl rand -base64 32 | PROJECT=$P bash web/deploy/vm/deploy.sh secret arena-model-key-secret   # 값은 화면에 안 나옴
+PROJECT=$P bash web/deploy/vm/deploy.sh resize        # e2-small -> e2-medium (VM을 멈췄다 켬; 진행 중 판은 끊김)
+PROJECT=$P bash web/deploy/vm/deploy.sh deploy        # 새 이미지 + .env에 두 비밀값
+curl -s https://34-22-73-222.sslip.io/api/health
+curl -s -o /dev/null -w '%{http_code}\n' https://34-22-73-222.sslip.io/api/login/github   # 302 (503이면 비밀값이 안 들어감)
+curl -s https://34-22-73-222.sslip.io/api/difficulties
+```
+
+난이도 판의 상대(`arena/settings.py` `DIFFICULTIES`)는 `squid/configs/e52v33_public_{astra,sol,luna,opus,fable}4.yaml`의
+`model` 절을 그대로 읽는다(`WEB5_SEATS`와 상관없음). codex 자리(astra · sol · luna)는 위 `codex-login`의
+`/opt/arena/data/codex/auth.json`, claude 자리(opus · fable)는 `seats`의 `claude-oauth-token`과 이미지 안의 중계기
+`127.0.0.1:18781`을 쓴다. 둘 중 하나가 없으면 그 난이도의 신청이 "상대 모델 오류"로 멈춘다. 확인:
+`deploy.sh ssh` 뒤 `sudo docker compose -f /opt/arena/compose.yaml exec app sh -c 'ls $CODEX_HOME/auth.json; test -n "$SQUID5_CLAUDE_OAUTH_TOKEN" && echo claude-ok'`.
+메모리는 난이도 판 하나를 도는 동안 VM에서 `sudo docker stats --no-stream`과 `free -m`으로 재고, 동시 판 수는
+`EVAL_SLOTS=<n> PROJECT=$P bash web/deploy/vm/deploy.sh deploy`로 바꾼다.
 
 ## 데이터
 
@@ -53,5 +88,5 @@ PROJECT=<ID> bash web/deploy/vm/deploy.sh ssh   # VM 안: /opt/arena/data/arena.
 
 ## 비용 (대략, 확인 필요)
 
-`e2-small` 상시 + 디스크 30 GB + 고정 IP + 스냅숏 + 버킷: 월 $20~30. 느리면 `MACHINE=e2-medium`(월 +$15 안팎)으로
-VM을 멈추고 `gcloud compute instances set-machine-type`로 바꾼다.
+`e2-medium` 상시 + 디스크 30 GB + 고정 IP + 스냅숏 + 버킷: 월 $35~45(`e2-small`이면 $15 안팎 적음). 사양은
+`MACHINE=<형식> PROJECT=<ID> bash web/deploy/vm/deploy.sh resize`로 바꾼다.
