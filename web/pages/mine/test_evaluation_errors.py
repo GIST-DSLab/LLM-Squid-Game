@@ -137,6 +137,7 @@ def test_an_endpoint_whose_host_turns_inside_stops_the_request_and_no_record_nam
         seen.append((d / "events.jsonl").read_text())
         for sess in client.get("/monitor/api/sessions", params={"run": rel}).json()["sessions"]:
             seen.append(client.get("/monitor/api/events", params={"run": rel, "session": sess["id"]}).text)
-        assert json.loads((d / "events.jsonl").read_text().splitlines()[-1])["error"] == "등록 모델 주소 거절"
+    ends = [json.loads((d / "events.jsonl").read_text().splitlines()[-1])["error"] for d in dirs]
+    assert "등록 모델 주소 거절" in ends and set(ends) <= {"등록 모델 주소 거절", "같은 신청의 다른 판이 멈춤"}, ends
     for text in seen:
         assert "models.example.com" not in text and "10.0.0.5" not in text

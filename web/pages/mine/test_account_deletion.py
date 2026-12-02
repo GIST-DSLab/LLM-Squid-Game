@@ -4,9 +4,11 @@ GitHub and the Owner's endpoint are faked by intercepting httpx and the DNS look
 
 from __future__ import annotations
 
+import json
 import time
 
-from web.pages.mine.test_evaluation import ask, lineup_rows, owner_with_model, wait
+from web.pages.mine.test_evaluation import ask, lineup_rows, owner_with_model, run_dirs, wait
+from web.pages.mine.test_evaluation_errors import settled
 from web.pages.mine.test_register_model import register
 from web.testing import basic, login, make_room, needs_arena, play, start
 
@@ -64,7 +66,8 @@ def test_logging_in_again_with_the_same_github_account_makes_a_new_account(clien
     assert mine["models"] == [] and mine["evaluations"] == []
 
 
-def test_a_deleted_owners_lineup_stays_on_the_model_tab_with_its_values_named_deleted(client, github, endpoint):
+def test_a_deleted_owners_lineup_stays_on_the_model_tab_with_its_values_named_deleted(client, github, endpoint,
+                                                                                        runs_root):
     owner, model_id = owner_with_model(client, github, 31, name="Octo", login_name="octocat")
     a = ask(client, owner, model_id).json()
     assert wait(client, owner, a["id"])["state"] == "done"
@@ -78,6 +81,7 @@ def test_a_deleted_owners_lineup_stays_on_the_model_tab_with_its_values_named_de
     assert {k: v for k, v in after.items() if k != "seats"} == {k: v for k, v in before.items() if k != "seats"}
     assert client.get(f"/api/registered-models/{model_id}").json()["owner"] == DELETED
     assert "octocat" not in client.get("/api/leaderboard/v33").text
+    assert "octocat" not in "".join(f.read_text() for f in runs_root.rglob("*") if f.is_file())  # nor any game record
 
 
 @needs_arena
@@ -101,28 +105,32 @@ def test_a_deleted_owners_games_stay_on_the_people_tab_with_their_values_named_d
     assert "octocat" not in client.get("/api/leaderboard/humans").text
 
 
-def test_a_deleted_owners_open_evaluation_requests_are_cancelled(client, github, endpoint):
-    """Not in the ticket: a request still queued or running has no Owner and no key to call with any more, so deleting the
-    account cancels it; a game already in play finishes and is written, and no further game starts."""
-    first, m1 = owner_with_model(client, github, 41)
-    second, m2 = owner_with_model(client, github, 42, login_name="second")
-    endpoint.gate.clear()  # the first request's games hold both slots
+def test_deleting_the_account_stops_its_games_in_play_and_no_game_record_keeps_its_login(client, github, endpoint,
+                                                                                        runs_root):
+    """A request still queued or running has no Owner and no key to call with any more: deleting the account cancels it,
+    a game in play stops at its next call (its record so far stays, ended by why), and no further game starts. The game
+    records (public in /monitor/) name the Owner "탈퇴한 등록자" from then on."""
+    first, m1 = owner_with_model(client, github, 41, login_name="octocat-first")
+    second, m2 = owner_with_model(client, github, 42, login_name="octocat-second")
+    endpoint.gate.clear()  # the first request's games hold both of the worker's games at once
     a = ask(client, first, m1).json()
     wait(client, first, a["id"], states=("running",))
-    b = ask(client, second, m2).json()
-    assert b["state"] == "queued"
+    while len(run_dirs(runs_root)) < 2:
+        time.sleep(0.05)
+    assert ask(client, second, m2).json()["state"] == "queued"
+    assert "octocat-first" in "".join((d / "meta.json").read_text() for d in run_dirs(runs_root))
 
     assert delete(client, first).status_code == 200 and delete(client, second).status_code == 200
-    queue = client.app_state.site.evaluations
-    assert [(queue.view(r)["state"], queue.view(r)["reason"]) for r in (a["id"], b["id"])] == \
-        [("cancelled", "account deleted")] * 2
     endpoint.gate.set()
-    end = time.time() + 30
-    while queue.view(a["id"])["games_done"] < 2 and time.time() < end:
-        time.sleep(0.05)
-    time.sleep(1.5)  # the worker's slots wake at least once a second
-    assert queue.view(a["id"])["games_done"] == 2 and queue.view(b["id"])["games_done"] == 0
-    assert queue.view(a["id"])["state"] == queue.view(b["id"])["state"] == "cancelled"
+    dirs = settled(endpoint, runs_root)
+    assert len(dirs) == 2  # the two games in play; none started after
+    for d in dirs:
+        assert not (d / "results.jsonl").read_text().strip()  # stopped, not finished
+        assert json.loads((d / "events.jsonl").read_text().splitlines()[-1])["error"] == "등록자가 계정을 삭제함"
+        meta = json.loads((d / "meta.json").read_text())
+        assert {s["owner"] for s in meta["lineup"]} == {s["owner"] for s in meta["seats"].values()} == {DELETED}
+    records = "".join(f.read_text() for f in runs_root.rglob("*") if f.is_file()) + client.get("/monitor/api/runs").text
+    assert "octocat" not in records
 
 
 def test_the_my_records_page_says_what_goes_and_what_stays_and_asks_before_deleting(client):

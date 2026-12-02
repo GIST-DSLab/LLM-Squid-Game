@@ -41,6 +41,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 from arena import lineups, settings
+from arena.accounts import DELETED
 from arena.endpoint import EndpointError
 from arena.registered import Refused
 from web.server.auth import require_account
@@ -92,9 +93,10 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.delete("/api/account")
     def delete_account(acct: dict = Depends(require_account)):
-        site.evaluations.cancel_owned(acct["id"], "account deleted")  # before its key goes: nothing calls with no key
+        site.evaluations.cancel_owned(acct["id"])  # before its key goes: nothing calls with no key
         site.registered.forget_keys(acct["id"])
         site.accounts.delete(acct["id"])
+        site.evaluations.rename_owner(acct["id"], DELETED)  # the game records (public in /monitor/) drop the login
         return {"deleted": True}
 
     serve_static(app, Path(__file__).parent / "static")

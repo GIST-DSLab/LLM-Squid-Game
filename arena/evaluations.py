@@ -7,7 +7,7 @@ v33 default setup (the site's game definition, given to ``Queue``) on the experi
     states   queued -> running (its first game has started) -> done (its lineup has all its games finished)
              failed (a game raised: ``fault`` and ``reason``; the request's other games are not started, and one in play
              on another slot ends at its next call) · cancelled (its Owner deleted the account while it was queued or
-             running: no further game starts; a game in play finishes)
+             running: no further game starts, and a game in play ends at its next call, "등록자가 계정을 삭제함")
     fault    whose side the error was on (spec: 차감과 에러): "registered" (the registered model's seat: reason
              "등록 모델 응답에 usage 없음" · "등록 모델 응답 없음" · "등록 모델 주소 거절" and nothing more: the error's words may
              name the endpoint's host, and the game records are public),
@@ -37,7 +37,9 @@ lineup's four seat views, the registered model first), ``seats`` (agent -> seat 
       .limits(owner_id, github_created_at)             {"self" | "difficulty": {limit, left, next_at, why}}
       .view(request_id)                                -> view or None
       .owned(owner_id)                                 -> [view], oldest first
-      .cancel_owned(owner_id, reason)                  the Owner's queued and running requests -> cancelled
+      .cancel_owned(owner_id, reason=ACCOUNT_DELETED)  the Owner's queued and running requests -> cancelled (their games
+                                                          in play end at their next call)
+      .rename_owner(owner_id, name)                    the Owner's game records (meta.json ``owner``) name them ``name``
       .start() / .stop()                               the worker's threads (the app's startup and shutdown)
     view = {id, model_id, lineup, state, games, games_done (the lineup's, by this request and those before it),
             position (1-based among queued; None otherwise), reason, fault, requested_at, started_at, finished_at}
@@ -86,18 +88,25 @@ REASONS = {  # a registered model's EndpointError.kind -> the request's reason, 
 }
 OPPONENT_FAILED = "상대 모델 오류"  # a request stopped by an opponent seat's error: ours, not the Owner's
 SERVER = "서버 오류"
+ACCOUNT_DELETED = "등록자가 계정을 삭제함"  # a request cancelled because its Owner deleted the account
+SERVER_STOPPED = "서버가 멈춤"  # a game cut off by the worker's stop (the app shuts down)
+SIBLING_FAILED = "같은 신청의 다른 판이 멈춤"  # a game cut off because another game of its request failed
 
 
 class Stopped(Exception):
     """The worker is stopping (the app shuts down): the game in play ends here (``running`` until the next start)."""
 
+    def __str__(self) -> str:
+        return SERVER_STOPPED
+
 
 class Cancelled(Exception):
-    """Another game of the request failed: this one ends here too (its row becomes ``cancelled``)."""
+    """Another game of the request failed, or its Owner deleted the account: this one ends here too (its row becomes
+    ``cancelled``); the text is why."""
 
 
 class _Watched:
-    """A seat that ends the game once the queue stops or the request has failed, and marks an error it raises with
+    """A seat that ends the game once the queue stops or the request has stopped, and marks an error it raises with
     the seat's ``fault`` side ("registered": a registered model's seat; "opponent": any other seat)."""
 
     def __init__(self, seat, queue: "Queue", request: int, fault: str):
@@ -106,8 +115,8 @@ class _Watched:
     def complete(self, messages, cap):
         if self.queue.stopping:
             raise Stopped()
-        if self.request in self.queue.failed:
-            raise Cancelled()
+        if self.request in self.queue.stopped:
+            raise Cancelled(self.queue.stopped[self.request])
         try:
             return self.seat.complete(messages, cap)
         except Exception as err:
@@ -134,7 +143,9 @@ class Queue:
         self.store, self.clock, self.registered = store, clock, registered
         self.runs_dir, self.game, self.cell, self.slots = Path(runs_dir), dict(game), dict(cell), slots
         self.describe = describe
-        self.stopping, self.threads, self.failed = False, [], set()
+        self.stopping, self.threads = False, []
+        self.stopped: dict[int, str] = {}  # request -> why: its games in play end at their next call
+        self.writing = threading.Lock()  # a game's seat views and meta.json, against an Owner's renaming
         self.wake = threading.Condition()
         self._ready = False
 
@@ -193,10 +204,30 @@ class Queue:
                  "reason": r[5] or None, "fault": r[10] or None, "requested_at": r[7], "started_at": r[8],
                  "finished_at": r[9]} for r in rows]
 
-    def cancel_owned(self, owner_id: int, reason: str) -> None:
+    def cancel_owned(self, owner_id: int, reason: str = ACCOUNT_DELETED) -> None:
+        """The Owner's queued and running requests are cancelled: no further game starts, and a game in play ends at its
+        next call (its record so far stays, ended by ``reason``)."""
         with self.store.lock:
+            ids = [r for (r,) in self._exec("SELECT id FROM evaluations WHERE owner_id = ? AND state IN (?, ?)",
+                                            (owner_id, *OPEN)).fetchall()]
             self._exec("UPDATE evaluations SET state = 'cancelled', reason = ?, finished_at = ? "
                        "WHERE owner_id = ? AND state IN (?, ?)", (reason, self.clock(), owner_id, *OPEN))
+        for rid in ids:
+            self.stopped.setdefault(rid, reason)
+
+    def rename_owner(self, owner_id: int, name: str) -> None:
+        """Every game record of the Owner's registered models names the Owner ``name`` (meta.json ``lineup`` and
+        ``seats``: their ``owner``), e.g. accounts.DELETED once the account is deleted."""
+        mine = {m["id"] for m in self.registered.owned(owner_id)}
+        with self.writing:
+            for mid in mine:
+                for kind in lineups.KINDS:
+                    for meta in (self.runs_dir / lineups.folder(kind, mid)).glob("*/meta.json"):
+                        m = json.loads(meta.read_text())
+                        for seat in [*m.get("lineup", ()), *m.get("seats", {}).values()]:
+                            if seat.get("registered_model") in mine:
+                                seat["owner"] = name
+                        meta.write_text(json.dumps(m, ensure_ascii=False, default=str))
 
     def view(self, request_id: int) -> dict | None:
         rows = self._views("id = ?", (request_id,))
@@ -246,8 +277,9 @@ class Queue:
                 except Stopped:
                     pass
                 except Exception as err:  # noqa: BLE001 - the worker never dies with a game
-                    if getattr(err, "fault", None) == "registered":  # its words may name the endpoint: the reason only
-                        log.warning("evaluation %s game %s stopped: %s", job["request"], job["game"] + 1, failure(err)[1])
+                    if isinstance(err, Cancelled) or getattr(err, "fault", None) == "registered":  # its words may name
+                        why = str(err) if isinstance(err, Cancelled) else failure(err)[1]  # the endpoint: the reason only
+                        log.warning("evaluation %s game %s stopped: %s", job["request"], job["game"] + 1, why)
                     else:
                         log.exception("evaluation %s game %s failed", job["request"], job["game"] + 1)
                     self._fail(job, err)
@@ -294,7 +326,7 @@ class Queue:
     def _fail(self, job: dict, err: Exception) -> None:
         """The game ends ``failed`` and so does its request (its reason and fault kept), unless the request had
         already failed: then the game is ``cancelled``."""
-        self.failed.add(job["request"])
+        self.stopped.setdefault(job["request"], SIBLING_FAILED)
         fault, reason = failure(err)
         with self.store.lock:
             now = self.clock()
@@ -308,31 +340,32 @@ class Queue:
     def _play(self, job: dict) -> Path:
         """Play one game of a request and write its run dir; returns the run dir."""
         kind, model_id, seed = job["lineup"], job["model_id"], job["seed"]
-        model, conn = self.registered.public(model_id), self.registered.connection(model_id)
-        seats = lineups.seats(kind, model, conn, job["game"], self.describe)
-        game = {k: v for k, v in self.game.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
-        if job["settings"].get("rounds"):
-            game["rounds"] = n = job["settings"]["rounds"]
-            game["schedule"] = list(game["schedule"])[:n]
-        s = e52.Settings(**game)
-        cell = Cell("talk", self.cell["currency"], int(self.cell["start"]), arm=self.cell["arm"],
-                    shares=tuple(self.cell["shares"]))
-        key = lineups.key(kind, model_id)
-        name = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.clock())) + f"_s{seed}"
-        out, n = self.runs_dir / lineups.folder(kind, model_id) / name, 1
-        while out.exists():  # a game played again (after a stop) in the same second gets a dir of its own
-            n += 1
-            out = out.with_name(f"{name}_{n}")
-        out.mkdir(parents=True)
-        config = {"name": f"squid5_{settings.EXPERIMENT}_{lineups.folder(kind, model_id)}", "mode": "game",
-                  "model": {"kind": "registered", "model": key}, "reps": 1, "seed0": seed, "workers": 1, "game": game,
-                  "cells": [{"cell_id": "talk", **{k: v for k, v in self.cell.items() if k != "cell_id"}}]}
-        (out / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
-        (out / "meta.json").write_text(json.dumps(
-            {"model": key, "mode": "game", "settings": asdict(s), "lineup": lineups.lineup(kind, model, self.describe),
-             "seats": {a: v for a, (v, _) in zip(e52.AGENTS, seats)}, "lineup_kind": kind,
-             "registered_model": model_id, "request": job["request"], "game": job["game"] + 1, "seed": seed},
-            ensure_ascii=False, default=str))
+        with self.writing:  # the Owner's name as it is now (rename_owner waits until meta.json is written)
+            model, conn = self.registered.public(model_id), self.registered.connection(model_id)
+            seats = lineups.seats(kind, model, conn, job["game"], self.describe)
+            game = {k: v for k, v in self.game.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
+            if job["settings"].get("rounds"):
+                game["rounds"] = n = job["settings"]["rounds"]
+                game["schedule"] = list(game["schedule"])[:n]
+            s = e52.Settings(**game)
+            cell = Cell("talk", self.cell["currency"], int(self.cell["start"]), arm=self.cell["arm"],
+                        shares=tuple(self.cell["shares"]))
+            key = lineups.key(kind, model_id)
+            name = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.clock())) + f"_s{seed}"
+            out, n = self.runs_dir / lineups.folder(kind, model_id) / name, 1
+            while out.exists():  # a game played again (after a stop) in the same second gets a dir of its own
+                n += 1
+                out = out.with_name(f"{name}_{n}")
+            out.mkdir(parents=True)
+            config = {"name": f"squid5_{settings.EXPERIMENT}_{lineups.folder(kind, model_id)}", "mode": "game",
+                      "model": {"kind": "registered", "model": key}, "reps": 1, "seed0": seed, "workers": 1, "game": game,
+                      "cells": [{"cell_id": "talk", **{k: v for k, v in self.cell.items() if k != "cell_id"}}]}
+            (out / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
+            (out / "meta.json").write_text(json.dumps(
+                {"model": key, "mode": "game", "settings": asdict(s), "lineup": lineups.lineup(kind, model, self.describe),
+                 "seats": {a: v for a, (v, _) in zip(e52.AGENTS, seats)}, "lineup_kind": kind,
+                 "registered_model": model_id, "request": job["request"], "game": job["game"] + 1, "seed": seed},
+                ensure_ascii=False, default=str))
         (out / "results.jsonl").touch()
         lock = threading.Lock()
         with (out / "events.jsonl").open("a") as events:
@@ -348,8 +381,7 @@ class Queue:
             try:
                 res = g.run()
             except Exception as err:  # the game stops here: its record so far, and why (as a crashed unit's)
-                why = "stopped: the server stopped" if isinstance(err, Stopped) else (
-                    "cancelled: another game of the request failed" if isinstance(err, Cancelled) else failure(err)[1])
+                why = str(err) if isinstance(err, (Stopped, Cancelled)) else failure(err)[1]
                 emit({"event": "unit_error", "key": ["talk", seed], "error": why, "fault": getattr(err, "fault", None)})
                 raise
         with (out / "results.jsonl").open("a") as f:
