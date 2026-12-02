@@ -4,8 +4,16 @@ worker that plays them inside the app's process (spec: 평가 신청과 대기�
 A request asks for one lineup of one registered model (arena.lineups.KINDS) and plays ``settings.GAMES`` games of the
 v33 default setup (the site's game definition, given to ``Queue``) on the experiment's seeds (``settings.SEEDS``).
 
-    states   queued -> running (its first game has started) -> done (all its games finished)
-             failed (a game raised: ``reason``; the request's other games are not started) · cancelled (unused so far)
+    states   queued -> running (its first game has started) -> done (its lineup has all its games finished)
+             failed (a game raised: ``fault`` and ``reason``; the request's other games are not started, and one in play
+             on another slot ends at its next call) · cancelled (unused so far)
+    fault    whose side the error was on (spec: 차감과 에러): "registered" (the registered model's seat: reason
+             "등록 모델 응답에 usage 없음" · "등록 모델 응답 없음" · "등록 모델 주소 거절", then the error's words),
+             "opponent" (any seat whose view has no ``registered_model``: "상대 모델 오류") or "server" ("서버 오류")
+
+A lineup's games are counted over its requests: a failed lineup asked for again keeps the games done so far and plays
+the rest (each seed once). After a restart (``start``), the games cut off in play are ``cancelled`` and their
+``running`` requests wait again (``queued``) for their remaining games.
 
 The worker is ``settings.SLOTS`` threads; each plays one game at a time, taking the next game of the oldest request
 that still has one (requests in order, FIFO; two slots may play two games of one request). Each game is written as the
@@ -20,12 +28,13 @@ four seat views), ``lineup_kind``, ``registered_model``, ``request``, ``game`` (
       .view(request_id)                                -> view or None
       .owned(owner_id)                                 -> [view], oldest first
       .start() / .stop()                               the worker's threads (the app's startup and shutdown)
-    view = {id, model_id, lineup, state, games, games_done, position (1-based among queued; None otherwise), reason,
-            requested_at, started_at, finished_at}
+    view = {id, model_id, lineup, state, games, games_done (the lineup's, by this request and those before it),
+            position (1-based among queued; None otherwise), reason, fault, requested_at, started_at, finished_at}
 
 Tables: ``evaluations`` (one row per request; ``settings`` = JSON of a test's ``rounds``) and ``evaluation_games``
-(one row per started game: request_id, game (0-based), seed, state running | done | failed, run_dir, started_at,
-finished_at). A game cut off by ``stop()`` keeps its ``running`` row.
+(one row per started game: request_id, game (0-based), seed, state running | done | failed | cancelled, run_dir,
+started_at, finished_at). A game cut off by ``stop()`` keeps its ``running`` row until the next ``start``. A stopped
+game's run dir ends with a ``unit_error`` event (``error`` = why, ``fault``) and has no results line.
 """
 
 from __future__ import annotations
@@ -45,34 +54,63 @@ from squid import game as e52
 from squid.core.config import Cell
 
 from . import lineups, settings
+from .endpoint import EndpointError
 from .registered import Refused
 
 log = logging.getLogger("arena.evaluations")
 
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS evaluations (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER, model_id INTEGER, "
-    "lineup TEXT, state TEXT, reason TEXT, settings TEXT, requested_at REAL, started_at REAL, finished_at REAL)",
+    "lineup TEXT, state TEXT, reason TEXT, fault TEXT, settings TEXT, requested_at REAL, started_at REAL, finished_at REAL)",
     "CREATE TABLE IF NOT EXISTS evaluation_games (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id INTEGER, game INTEGER, "
     "seed INTEGER, state TEXT, run_dir TEXT, started_at REAL, finished_at REAL)",
 )
-COLUMNS = "id, owner_id, model_id, lineup, state, reason, settings, requested_at, started_at, finished_at"
+COLUMNS = "id, owner_id, model_id, lineup, state, reason, settings, requested_at, started_at, finished_at, fault"
 OPEN = ("queued", "running")
+REASONS = {  # a registered model's EndpointError.kind -> the request's reason (the error's own words follow it)
+    "no_usage": "등록 모델 응답에 usage 없음",
+    "no_answer": "등록 모델 응답 없음",
+    "address": "등록 모델 주소 거절",
+}
+OPPONENT = "상대 모델 오류"
+SERVER = "서버 오류"
 
 
 class Stopped(Exception):
-    """The worker is stopping (the app shuts down): the game in play ends here and stays ``running``."""
+    """The worker is stopping (the app shuts down): the game in play ends here (``running`` until the next start)."""
+
+
+class Cancelled(Exception):
+    """Another game of the request failed: this one ends here too (its row becomes ``cancelled``)."""
 
 
 class _Watched:
-    """A seat that ends the game once the queue stops."""
+    """A seat that ends the game once the queue stops or the request has failed, and marks an error it raises with
+    the seat's ``fault`` side ("registered": a registered model's seat; "opponent": any other seat)."""
 
-    def __init__(self, seat, queue: "Queue"):
-        self.seat, self.queue = seat, queue
+    def __init__(self, seat, queue: "Queue", request: int, fault: str):
+        self.seat, self.queue, self.request, self.fault = seat, queue, request, fault
 
     def complete(self, messages, cap):
         if self.queue.stopping:
             raise Stopped()
-        return self.seat.complete(messages, cap)
+        if self.request in self.queue.failed:
+            raise Cancelled()
+        try:
+            return self.seat.complete(messages, cap)
+        except Exception as err:
+            err.fault = getattr(err, "fault", self.fault)
+            raise
+
+
+def failure(err: Exception) -> tuple[str, str]:
+    """(fault, reason) of the error that stopped a game: whose side failed and why, in the Owner's words."""
+    fault = getattr(err, "fault", "server")
+    if fault == "registered" and isinstance(err, EndpointError):
+        return fault, f"{REASONS.get(err.kind, REASONS['no_answer'])} ({err})"
+    if fault == "opponent":
+        return fault, OPPONENT
+    return "server", SERVER
 
 
 class Queue:
@@ -82,7 +120,7 @@ class Queue:
         ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares)."""
         self.store, self.clock, self.registered = store, clock, registered
         self.runs_dir, self.game, self.cell, self.slots = Path(runs_dir), dict(game), dict(cell), slots
-        self.stopping, self.threads = False, []
+        self.stopping, self.threads, self.failed = False, [], set()
         self.wake = threading.Condition()
         self._ready = False
 
@@ -117,11 +155,14 @@ class Queue:
         with self.store.lock:
             rows = self._exec(f"SELECT {COLUMNS} FROM evaluations WHERE {where} ORDER BY id", params).fetchall()
             queued = [r[0] for r in self._exec("SELECT id FROM evaluations WHERE state = 'queued' ORDER BY id").fetchall()]
-            done = dict(self._exec("SELECT request_id, COUNT(*) FROM evaluation_games WHERE state = 'done' "
-                                   "GROUP BY request_id").fetchall())
+            done = dict(self._exec(  # a request's games done: its lineup's, by it and the requests before it
+                "SELECT e.id, COUNT(g.id) FROM evaluations e JOIN evaluations p ON p.model_id = e.model_id AND "
+                "p.lineup = e.lineup AND p.id <= e.id JOIN evaluation_games g ON g.request_id = p.id AND g.state = 'done' "
+                "GROUP BY e.id").fetchall())
         return [{"id": r[0], "model_id": r[2], "lineup": r[3], "state": r[4], "games": settings.GAMES,
                  "games_done": done.get(r[0], 0), "position": queued.index(r[0]) + 1 if r[0] in queued else None,
-                 "reason": r[5] or None, "requested_at": r[7], "started_at": r[8], "finished_at": r[9]} for r in rows]
+                 "reason": r[5] or None, "fault": r[10] or None, "requested_at": r[7], "started_at": r[8],
+                 "finished_at": r[9]} for r in rows]
 
     def view(self, request_id: int) -> dict | None:
         rows = self._views("id = ?", (request_id,))
@@ -136,10 +177,19 @@ class Queue:
         if self.threads:
             return
         self.stopping = False
+        self._resume()
         self.threads = [threading.Thread(target=self._slot, daemon=True, name=f"eval-slot-{i + 1}")
                         for i in range(self.slots)]
         for t in self.threads:
             t.start()
+
+    def _resume(self) -> None:
+        """After a restart: the games cut off in play are ``cancelled`` (their run dirs stay, unfinished) and their
+        ``running`` requests wait again for their remaining games (the finished ones are kept)."""
+        with self.store.lock:
+            now = self.clock()
+            self._exec("UPDATE evaluation_games SET state = 'cancelled', finished_at = ? WHERE state = 'running'", (now,))
+            self._exec("UPDATE evaluations SET state = 'queued' WHERE state = 'running'")
 
     def stop(self, wait_s: float = 5.0) -> None:
         self.stopping = True
@@ -174,37 +224,47 @@ class Queue:
             for rid, model_id, lineup, state, extra in self._exec(
                     "SELECT id, model_id, lineup, state, settings FROM evaluations WHERE state IN (?, ?) ORDER BY id",
                     OPEN).fetchall():
-                taken = {g for (g,) in self._exec("SELECT game FROM evaluation_games WHERE request_id = ?", (rid,))}
+                taken = {g for (g,) in self._exec(  # done for this lineup (by any request), or in play
+                    "SELECT g.game FROM evaluation_games g JOIN evaluations p ON p.id = g.request_id WHERE "
+                    "p.model_id = ? AND p.lineup = ? AND (g.state = 'done' OR (g.request_id = ? AND g.state = 'running'))",
+                    (model_id, lineup, rid))}
                 nxt = next((i for i in range(settings.GAMES) if i not in taken), None)
                 if nxt is None:
                     continue
                 now = self.clock()
                 self._exec("INSERT INTO evaluation_games (request_id, game, seed, state, started_at) "
                            "VALUES (?, ?, ?, 'running', ?)", (rid, nxt, settings.SEEDS[nxt], now))
+                (row,) = self._exec("SELECT MAX(id) FROM evaluation_games WHERE request_id = ?", (rid,)).fetchone()
                 if state == "queued":
-                    self._exec("UPDATE evaluations SET state = 'running', started_at = ? WHERE id = ?", (now, rid))
-                return {"request": rid, "model_id": model_id, "lineup": lineup, "game": nxt, "seed": settings.SEEDS[nxt],
-                        "settings": json.loads(extra) if extra else {}}
+                    self._exec("UPDATE evaluations SET state = 'running', started_at = COALESCE(started_at, ?) "
+                               "WHERE id = ?", (now, rid))
+                return {"request": rid, "row": row, "model_id": model_id, "lineup": lineup, "game": nxt,
+                        "seed": settings.SEEDS[nxt], "settings": json.loads(extra) if extra else {}}
         return None
 
     def _finish(self, job: dict, run_dir: Path) -> None:
         with self.store.lock:
             now = self.clock()
-            self._exec("UPDATE evaluation_games SET state = 'done', run_dir = ?, finished_at = ? "
-                       "WHERE request_id = ? AND game = ?", (str(run_dir), now, job["request"], job["game"]))
-            (n,) = self._exec("SELECT COUNT(*) FROM evaluation_games WHERE request_id = ? AND state = 'done'",
-                              (job["request"],)).fetchone()
+            self._exec("UPDATE evaluation_games SET state = 'done', run_dir = ?, finished_at = ? WHERE id = ?",
+                       (str(run_dir), now, job["row"]))
+            (n,) = self._exec("SELECT COUNT(*) FROM evaluation_games g JOIN evaluations p ON p.id = g.request_id "
+                              "WHERE p.model_id = ? AND p.lineup = ? AND g.state = 'done'",
+                              (job["model_id"], job["lineup"])).fetchone()
             if n >= settings.GAMES:
                 self._exec("UPDATE evaluations SET state = 'done', finished_at = ? WHERE id = ? AND state = 'running'",
                            (now, job["request"]))
 
     def _fail(self, job: dict, err: Exception) -> None:
+        """The game ends ``failed`` and so does its request (its reason and fault kept), unless the request had
+        already failed: then the game is ``cancelled``."""
+        self.failed.add(job["request"])
+        fault, reason = failure(err)
         with self.store.lock:
             now = self.clock()
-            self._exec("UPDATE evaluation_games SET state = 'failed', finished_at = ? WHERE request_id = ? AND game = ?",
-                       (now, job["request"], job["game"]))
-            self._exec("UPDATE evaluations SET state = 'failed', reason = ?, finished_at = ? WHERE id = ? AND state IN (?, ?)",
-                       (str(err) or type(err).__name__, now, job["request"], *OPEN))
+            self._exec("UPDATE evaluation_games SET state = ?, finished_at = ? WHERE id = ?",
+                       ("cancelled" if isinstance(err, Cancelled) else "failed", now, job["row"]))
+            self._exec("UPDATE evaluations SET state = 'failed', reason = ?, fault = ?, finished_at = ? "
+                       "WHERE id = ? AND state IN (?, ?)", (reason, fault, now, job["request"], *OPEN))
 
     # -- one game ---------------------------------------------------------------------------------------------------
 
@@ -221,9 +281,12 @@ class Queue:
         cell = Cell("talk", self.cell["currency"], int(self.cell["start"]), arm=self.cell["arm"],
                     shares=tuple(self.cell["shares"]))
         key = lineups.key(kind, model_id)
-        out = self.runs_dir / lineups.folder(kind, model_id) / (
-            time.strftime("%Y%m%d_%H%M%S", time.localtime(self.clock())) + f"_s{seed}")
-        out.mkdir(parents=True, exist_ok=True)
+        name = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.clock())) + f"_s{seed}"
+        out, n = self.runs_dir / lineups.folder(kind, model_id) / name, 1
+        while out.exists():  # a game played again (after a stop) in the same second gets a dir of its own
+            n += 1
+            out = out.with_name(f"{name}_{n}")
+        out.mkdir(parents=True)
         config = {"name": f"squid5_{settings.EXPERIMENT}_{lineups.folder(kind, model_id)}", "mode": "game",
                   "model": {"kind": "registered", "model": key}, "reps": 1, "seed0": seed, "workers": 1, "game": game,
                   "cells": [{"cell_id": "talk", **{k: v for k, v in self.cell.items() if k != "cell_id"}}]}
@@ -241,9 +304,17 @@ class Queue:
                     events.flush()
 
             g = e52.Game(s, cell, seed, None, emit, f"talk-s{seed}-{random.randbytes(3).hex()}")
-            g.providers = {a: _Watched(p, self) for a, (_, p) in zip(e52.AGENTS, seats)}
+            g.providers = {a: _Watched(p, self, job["request"], "registered" if v.get("registered_model") else "opponent")
+                           for a, (v, p) in zip(e52.AGENTS, seats)}
             g.models = {a: v["model"] for a, (v, _) in zip(e52.AGENTS, seats)}
-            res = g.run()
+            try:
+                res = g.run()
+            except Exception as err:  # the game stops here: its record so far, and why (as a crashed unit's)
+                why = "stopped: the server stopped" if isinstance(err, Stopped) else (
+                    "cancelled: another game of the request failed" if isinstance(err, Cancelled) else
+                    f"{failure(err)[1]}: {err!r}")
+                emit({"event": "unit_error", "key": ["talk", seed], "error": why, "fault": getattr(err, "fault", None)})
+                raise
         with (out / "results.jsonl").open("a") as f:
             f.write(json.dumps({"key": ["talk", seed], **res}, ensure_ascii=False, default=str) + "\n")
         return out

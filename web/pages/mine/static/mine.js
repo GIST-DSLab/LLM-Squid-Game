@@ -35,6 +35,22 @@
     return td;
   }
 
+  // a stopped request (state failed: e.reason says whose side and why) can be asked for again; the lineup's games
+  // already done are kept and the new request plays the rest
+  function againButton(e, evals) {
+    const td = document.createElement("td");
+    const later = evals.some(function (x) { return x.id > e.id && x.model_id === e.model_id && x.lineup === e.lineup; });
+    if (e.state === "failed" && !later) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "small";
+      b.textContent = ko() ? "다시 신청" : "Ask again";
+      b.addEventListener("click", function () { ask(e.model_id, e.lineup, b); });
+      td.appendChild(b);
+    }
+    return td;
+  }
+
   function paintEvals(data) {
     const names = {};
     data.models.forEach(function (m) { names[m.id] = m.name; });
@@ -46,7 +62,7 @@
       if (e.reason) state += " · " + e.reason;
       const tr = document.createElement("tr");
       tr.append(cell(names[e.model_id] || "#" + e.model_id), cell(word(LINEUPS[e.lineup], e.lineup)), cell(state),
-                cell(e.games_done + " / " + e.games, "mono"), cell(when(e.requested_at), "small"));
+                cell(e.games_done + " / " + e.games, "mono"), cell(when(e.requested_at), "small"), againButton(e, data.evaluations));
       body.appendChild(tr);
     });
     $("mine-evals").hidden = !data.evaluations.length;

@@ -10,9 +10,10 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
     GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at}
     POST /api/evaluations                {model_id, lineup: "self"} -> the request (arena/evaluations.py view: id, model_id,
                                          lineup, state queued | running | done | failed | cancelled, games, games_done,
-                                         position, reason, requested_at, started_at, finished_at); 401 if not logged in,
+                                         position, reason, fault registered | opponent | server, requested_at,
+                                         started_at, finished_at); 401 if not logged in,
                                          404 not the Owner's model, 422 no such lineup, 409 that lineup already queued,
-                                         running or done. ``settings.rounds`` is honoured only for the tests' app
+                                         running or done (a failed one may be asked for again: its games done are kept). ``settings.rounds`` is honoured only for the tests' app
                                          (client_settings)
     GET  /api/evaluations/{id}           the Owner's own request (404 for anyone else's)
     ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first).
