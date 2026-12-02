@@ -12,7 +12,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from web.pages.mine.test_evaluation import ask, lineup_rows, owner_with_model, run_dirs, status, wait
+from web.pages.mine.test_evaluation import ask, lineup_rows, my_lineups, owner_with_model, run_dirs, status, wait
 from web.server.app import make_app
 from web.testing import CHECK_CAP
 
@@ -71,6 +71,8 @@ def test_a_stopped_lineup_asked_for_again_fills_its_ten_games_and_joins_the_boar
     settled(endpoint, runs_root)
     kept = stopped["games_done"]
     assert kept >= 1
+    (partial,) = my_lineups(client, owner)  # the Owner sees the games finished so far (not yet on the board)
+    assert (partial["lineup"], partial["games"]) == ("self", kept)
 
     endpoint.break_at = None  # the Owner fixed their endpoint
     again = ask(client, owner, model_id)

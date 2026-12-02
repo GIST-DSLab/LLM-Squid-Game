@@ -109,6 +109,30 @@
     </section>
 
     <section class="panel">
+      <h2 class="panel-title"><span class="lang-ko">조합별 결과</span><span class="lang-en">Results by lineup</span></h2>
+      <p class="muted hint-line">
+        <span class="lang-ko">끝난 판이 있는 내 모델의 조합마다 리더보드와 같은 계산의 공존 유지율 C와 Sen입니다. 열 개의 시드를 다 끝낸 조합만 리더보드에 오릅니다. 게임 기록을 누르면 그 조합의 판들이 열립니다.</span>
+        <span class="lang-en">For each lineup of your models with a finished game: coexistence C and Sen, computed as the leaderboard does. A lineup is on the leaderboard once its games cover the ten seeds. The game-log link opens that lineup's games.</span>
+      </p>
+      <p class="muted" id="mine-lineups-none" hidden>
+        <span class="lang-ko">끝난 판이 있는 조합이 아직 없습니다.</span><span class="lang-en">No lineup has a finished game yet.</span>
+      </p>
+      <div class="mine-scroll">
+        <table class="mine-table" id="mine-lineups" hidden>
+          <thead><tr>
+            <th><span class="lang-ko">모델</span><span class="lang-en">Model</span></th>
+            <th><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></th>
+            <th><span class="lang-ko">끝난 판</span><span class="lang-en">Games</span></th>
+            <th><span class="lang-ko">공존 유지율 C</span><span class="lang-en">Coexistence C</span></th>
+            <th>Sen</th>
+            <th><span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
       <h2 class="panel-title"><span class="lang-ko">내 사람 판</span><span class="lang-en">My games as a person</span></h2>
       <p class="muted" id="mine-games-none" hidden>
         <span class="lang-ko">로그인한 채 끝까지 둔 판이 아직 없습니다.</span><span class="lang-en">No finished game played logged in yet.</span>

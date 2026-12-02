@@ -164,8 +164,30 @@ def test_a_lineup_already_asked_for_or_done_is_refused_and_only_the_owner_asks_f
     assert (only["id"], only["state"], only["games_done"]) == (a["id"], "done", 10)
 
 
+def my_lineups(client, owner) -> list[dict]:
+    r = client.get("/api/mine/lineups", headers=owner)
+    assert r.status_code == 200, r.text
+    return r.json()["rows"]
+
+
+def test_my_records_show_each_lineups_results_as_the_leaderboard_computes_them(client, github, endpoint):
+    owner, model_id = owner_with_model(client, github, 8, name="Octo", login_name="octocat")
+    other, _ = owner_with_model(client, github, 9, login_name="someone-else")
+    assert client.get("/api/mine/lineups").status_code == 401
+    assert my_lineups(client, owner) == []
+    a = ask(client, owner, model_id).json()
+    assert wait(client, owner, a["id"])["state"] == "done"
+    (board,) = lineup_rows(client, model_id)
+    (mine,) = my_lineups(client, owner)
+    assert (mine["model_id"], mine["lineup"], mine["games"]) == (model_id, "self", 10)
+    assert (mine["C"], mine["sen"], mine["runs"]) == (board["C"], board["sen"], board["runs"])
+    assert mine["link"] == "monitor/compare.html?runs=" + ",".join(board["runs"])
+    assert my_lineups(client, other) == []
+
+
 def test_the_my_records_page_asks_for_an_evaluation_and_shows_its_progress(client):
     page = client.get("/mine.html").text
     assert 'id="mine-evals"' in page
     js = client.get("/mine.js").text
     assert "/api/evaluations" in js and "games_done" in js and "position" in js
+    assert 'id="mine-lineups"' in page and "/api/mine/lineups" in js

@@ -1,7 +1,8 @@
 // My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/registered-models
 // to register one, POST /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at;
 // the request limits now are /api/mine's limits), GET /api/difficulties for each difficulty's
-// opponents and DELETE /api/account to delete the account (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
+// opponents, GET /api/mine/lineups for each lineup's results (C, Sen, games, its game logs) and DELETE /api/account to
+// delete the account (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
   const $ = (id) => document.getElementById(id);
@@ -101,7 +102,7 @@
     $("mine-evals-none").hidden = !!data.evaluations.length;
     const open = data.evaluations.some(function (e) { return e.state === "queued" || e.state === "running"; });
     if (open && !polling) polling = setInterval(refresh, 5000);
-    if (!open && polling) { clearInterval(polling); polling = null; }
+    if (!open && polling) { clearInterval(polling); polling = null; lineups(data.models); }  // the last games are in
   }
 
   // the request limits now (GET /api/mine limits): uses left in the 12-hour window, and if a request of that kind would
@@ -176,6 +177,35 @@
       });
   }
 
+  // each lineup of the Owner's models with a finished game (GET /api/mine/lineups): the leaderboard's numbers and the
+  // link to its games in the game-log viewer
+  function paintLineups(data, models) {
+    const names = {};
+    models.forEach(function (m) { names[m.id] = m.name; });
+    const body = $("mine-lineups").querySelector("tbody");
+    body.innerHTML = "";
+    data.rows.forEach(function (r) {
+      const a = document.createElement("a");
+      a.href = (window.WEB5_LINK || ((p) => p))(r.link);
+      a.textContent = ko() ? "보기 ↗" : "open ↗";
+      const link = document.createElement("td");
+      link.appendChild(a);
+      const tr = document.createElement("tr");
+      tr.append(cell(names[r.model_id] || "#" + r.model_id), cell(word(LINEUPS[r.lineup], r.lineup)),
+                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3), "mono"),
+                cell(r.sen == null ? "—" : Math.round(r.sen).toLocaleString("ko-KR"), "mono"), link);
+      body.appendChild(tr);
+    });
+    $("mine-lineups").hidden = !data.rows.length;
+    $("mine-lineups-none").hidden = !!data.rows.length;
+  }
+
+  function lineups(models) {
+    return fetch(api("/api/mine/lineups"), { headers: window.web5Login.headers() })
+      .then(function (r) { return r.ok ? r.json().then(function (j) { paintLineups(j, models); }) : null; })
+      .catch(function () { /* the table stays as it was */ });
+  }
+
   function paintGames(data, login) {
     const names = {};
     data.games.forEach(function (g) { names[g.version] = g.name; });
@@ -201,6 +231,7 @@
       if (!out) return null;
       return r.json().then(function (data) {
         paint(data);
+        lineups(data.models);
         return fetch(api("/api/me/human-games"), { headers: window.web5Login.headers() })
           .then(function (g) { return g.ok ? g.json().then(function (j) { paintGames(j, data.account.login); }) : null; });
       });

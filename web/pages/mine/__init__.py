@@ -45,6 +45,7 @@ from arena.accounts import DELETED
 from arena.endpoint import EndpointError
 from arena.registered import Refused
 from web.server.auth import require_account
+from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
 
@@ -54,6 +55,24 @@ def mount(app: FastAPI, site: Site) -> None:
         return {"account": {"id": acct["id"], "login": acct["login"]}, "models": site.registered.owned(acct["id"]),
                 "evaluations": site.evaluations.owned(acct["id"]),
                 "limits": site.evaluations.limits(acct["id"], acct["github_created_at"])}
+
+    @app.get("/api/mine/lineups")
+    def my_lineups(acct: dict = Depends(require_account)):
+        """Each lineup of the Owner's registered models that has a finished game, with the leaderboard's own numbers
+        (tools/monitor/compare.py ``lineup_rows``, here from one finished game on; the board lists a lineup once its
+        games cover the ten seeds) and the link to its games in the game-log viewer."""
+        base = registered_pick(site.monitor_root, site.runs_root)
+        where = {f"{base}{lineups.folder(kind, m['id'])}/": (m["id"], kind)
+                 for m in site.registered.owned(acct["id"]) for kind in lineups.KINDS} if base else {}
+        rows = load_compare().lineup_rows(site.monitor_root, list(where), full=1) if where else []
+        out = []
+        for r in rows:
+            mid, kind = next(v for p, v in where.items() if r["runs"][0].startswith(p))
+            out.append({"model_id": mid, "lineup": kind, "games": r["games"], "C": r["C"], "C_ci": r["C_ci"],
+                        "sen": r["sen"], "total": r["total"], "runs": r["runs"],
+                        "link": "monitor/compare.html?runs=" + ",".join(r["runs"])})
+        order = list(where.values())
+        return {"rows": sorted(out, key=lambda x: order.index((x["model_id"], x["lineup"])))}
 
     @app.post("/api/registered-models")
     def register(body: dict = Body(...), acct: dict = Depends(require_account)):

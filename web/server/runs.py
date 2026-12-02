@@ -68,3 +68,12 @@ def run_rel(root: Path, run_dir: Path | None) -> str | None:
         return Path(run_dir).resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:
         return None
+
+
+def registered_pick(monitor_root: Path, runs_root: Path) -> str | None:
+    """The registered models' games (arena.settings.EXPERIMENT under the runs root) as a pick of tools/monitor/compare.py
+    (a path prefix relative to the monitor root), or None if the runs root lies outside the monitor root."""
+    from arena.settings import EXPERIMENT
+
+    live = run_rel(monitor_root, runs_root)
+    return None if live is None else ("" if live == "." else live + "/") + EXPERIMENT + "/"

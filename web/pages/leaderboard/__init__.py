@@ -10,10 +10,9 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 
-from arena.settings import EXPERIMENT
 from web.server.auth import require_account
 from web.server.game import GAME_LIST, GAMES, VERSIONS
-from web.server.runs import load_compare, run_rel
+from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
 from .humans import humans_board
@@ -21,8 +20,8 @@ from .humans import humans_board
 
 def mount(app: FastAPI, site: Site) -> None:
     runs, mon_root = site.runs_root, site.monitor_root
-    live = run_rel(mon_root, runs)  # the registered models' lineups (arena/evaluations.py) live under the runs root
-    registered = () if live is None else (("" if live == "." else live + "/") + EXPERIMENT + "/",)
+    pick = registered_pick(mon_root, runs)  # the registered models' lineups (arena/evaluations.py), under the runs root
+    registered = () if pick is None else (pick,)
 
     @app.get("/api/leaderboard")
     def leaderboard(runs: str = Query("e52_v33/"), csv: bool = Query(False)):
