@@ -13,6 +13,8 @@ COPY tools/relay.py /app/tools/relay.py
 # the arena runs the experiment engine itself (web/pages/arena/engine.py imports squid from the repo root = /app); its game
 # definitions and seats come from squid/configs (web/server/game.py reads them at import time)
 COPY squid /app/squid
+# the web arena's server side without screens (Owner accounts and GitHub login, ...), called by web/pages
+COPY arena /app/arena
 COPY web/server /app/web/server
 COPY web/shared /app/web/shared
 # pages that can come and go (web/pages/<page>: routes + static files), mounted by web/server/app.py
@@ -42,5 +44,7 @@ ENV WEB5_PUBLIC=1
 # (squid/core/providers.py in_container); codex's login is the container's own CODEX_HOME (compose.yaml)
 ENV SQUID5_SANDBOXED=1
 ENV WEB5_MODELS=gpt-oss:120b
+# GitHub login: WEB5_GITHUB_CLIENT_ID, WEB5_GITHUB_CLIENT_SECRET (the OAuth app) and WEB5_LOGIN_RETURN (the page address the
+# login callback sends the browser back to) come from the platform's secret store (web/pages/login).
 # WEB5_DSN / WEB5_CORS_ORIGINS come from the platform; without WEB5_DSN events go to a SQLite file on the container disk.
 CMD ["sh", "-c", "python tools/relay.py 18781 & exec python -m uvicorn web.server.app:app --host 0.0.0.0 --port ${PORT}"]

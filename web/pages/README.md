@@ -10,6 +10,7 @@
 | `minigames/` | 미니 게임 소개 | `/minigames.html` | 카드 다섯 장(그림 + 이름), 누르면 설명. 플레이와 API는 없음. 숫자는 `squid/configs`의 각 설정을 따름 |
 | `leaderboard/` | 리더보드 | `/leaderboard.html`, `/api/leaderboard*` | 모델 탭의 한 줄 = 조합(ADR 0003; 회사 로고 `web/shared/assets/logos/`). 사람 탭은 아레나 방의 run dir을 읽는다 |
 | `results/` | 결과 | `/results.html` | 끝난 아레나 판에서 모델이 한 말 그대로 고른 장면(`static/scenes.json`, 손으로 고침). API 없음. 띠와 장면의 인용은 `web.testing.assert_quote_verbatim`이 판 원문과 대조한다 |
+| `login/` | GitHub 로그인 | `/api/login/github`, `/api/login/github/callback`, `/api/logout`, `/api/me` | 화면 없음: 모든 페이지 위쪽의 로그인 버튼은 `web/shared/login.js`. 계정과 토큰은 `arena/accounts.py`, 로그인 확인은 `web/server/auth.py` |
 | `monitor/` | 게임 기록 | `/monitor/...` | 화면 파일은 `tools/monitor`의 것(`static/` 없음) |
 | `probe/` | 5.1 생존 동기 설문 | `/probe.html`, `/api/probe` | 짝 실험 `experiments/refill/`. 11-26부터 쓰지 않음: 모든 페이지에서 링크를 뺌(주소로만 열림) |
 

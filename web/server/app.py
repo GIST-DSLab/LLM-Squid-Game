@@ -63,10 +63,13 @@ import importlib
 import os
 import time
 from pathlib import Path
+from typing import Callable
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+
+from arena.accounts import Accounts
 
 from .runs import default_monitor_root, default_runs_root
 from .site import Site
@@ -79,10 +82,12 @@ PAGES = Path(__file__).resolve().parents[1] / "pages"  # one folder per page: mo
 
 
 def make_app(store: Store | None = None, export_root: Path | None = None, runs_root: Path | None = None,
-             monitor_root: Path | None = None, client_settings: bool = False) -> FastAPI:
+             monitor_root: Path | None = None, client_settings: bool = False,
+             clock: Callable[[], float] = time.time) -> FastAPI:
     """Every folder of web/pages adds its routes and files (none is named here, so deleting a folder drops that page and
     nothing else), then web/shared is served at the root. ``client_settings`` (tests only): a client may set the
-    server's own room settings (a fixed seed, a fast clock)."""
+    server's own room settings (a fixed seed, a fast clock). ``clock`` (now, in epoch seconds): what login expiry and the
+    arena's request limits go by; tests pass their own."""
     app = FastAPI(title="squid5 web5", version="0.1")
     origins = [o.strip() for o in os.environ.get("WEB5_CORS_ORIGINS", "").split(",") if o.strip()] or DEFAULT_CORS
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
@@ -90,7 +95,8 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     site = Site(store=store or Store(), runs_root=runs,
                 monitor_root=Path(monitor_root or default_monitor_root(runs)).expanduser(),
                 export_root=export_root or Path(os.environ.get("WEB5_EXPORT_ROOT") or (REPO / "outputs" / "web5" / "runs")),
-                client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1")
+                client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1", clock=clock)
+    site.accounts = Accounts(site.store, clock)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}
 
     @app.get("/api/health")
