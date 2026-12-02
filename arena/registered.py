@@ -1,0 +1,120 @@
+"""Registered models (등록 모델), kept in the web store's database (table made on first use). Spec: 등록 모델.
+
+A registered model is an Owner's OpenAI-compatible endpoint with its settings: display name, ``base_url``, model name,
+an optional API key, an optional ``reasoning_effort``, and when the Owner agreed that its games are published. It is
+registered only after one check call answers with ``usage.completion_tokens`` (arena.endpoint), and never changes
+afterwards (other settings = a new registered model).
+
+The API key is stored encrypted (Fernet) with a key made from ``WEB5_MODEL_KEY_SECRET``; no view below carries it, and
+``base_url`` is only in the Owner's own view.
+
+    RegisteredModels(store, clock)
+      .register(owner_id, form)   -> the Owner's view + {"check": {text, completion_tokens}}; raises Refused / EndpointError
+      .owned(owner_id)            -> [Owner's view]          {id, name, model, base_url, reasoning_effort, has_key,
+                                                              consented_at, registered_at}
+      .public(model_id)           -> public view or None     {id, name, model, reasoning_effort, owner, registered_at}
+      .connection(model_id)       -> {base_url, model, api_key, reasoning_effort} for arena.endpoint.complete (key decrypted)
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+from typing import Callable
+
+from cryptography.fernet import Fernet
+
+from . import accounts, endpoint
+
+SECRET_ENV = "WEB5_MODEL_KEY_SECRET"
+CHECK = [{"role": "user", "content": "Reply with the word OK."}]
+CHECK_CAP, CHECK_TIMEOUT = 64, 60.0  # one try: the Owner is waiting on the page
+LIMITS = {"name": 40, "base_url": 500, "model": 200, "api_key": 500, "reasoning_effort": 20}
+
+SCHEMA = ("CREATE TABLE IF NOT EXISTS registered_models (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER, "
+          "name TEXT, base_url TEXT, model TEXT, api_key_enc TEXT, reasoning_effort TEXT, consented_at REAL, "
+          "registered_at REAL)")
+COLUMNS = "id, owner_id, name, base_url, model, api_key_enc, reasoning_effort, consented_at, registered_at"
+
+
+class Refused(Exception):
+    """The form cannot be registered (``status``: the HTTP status the page gets)."""
+
+    def __init__(self, why: str, status: int = 422):
+        super().__init__(why)
+        self.status = status
+
+
+def _fernet() -> Fernet | None:
+    secret = os.environ.get(SECRET_ENV, "")
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())) if secret else None
+
+
+def _owner_view(row) -> dict:
+    return {"id": row[0], "name": row[2], "base_url": row[3], "model": row[4], "has_key": bool(row[5]),
+            "reasoning_effort": row[6], "consented_at": row[7], "registered_at": row[8]}
+
+
+class RegisteredModels:
+    def __init__(self, store, clock: Callable[[], float]):
+        """``store``: web.server.store.Store; ``clock``: now, in epoch seconds."""
+        self.store, self.clock = store, clock
+        self._ready = False
+
+    def _exec(self, sql: str, params: tuple = ()):  # callers hold store.lock
+        if not self._ready:
+            for s in (*accounts.SCHEMA, SCHEMA):  # the public view joins the Owner's login
+                self.store._exec(s)
+            self._ready = True
+        return self.store._exec(sql, params)
+
+    def register(self, owner_id: int, form: dict) -> dict:
+        if form.get("consent") is not True:
+            raise Refused("agree first that every game of this model (its conversation and answers) is published")
+        f = {k: str(form.get(k) or "").strip() for k in LIMITS}
+        for k in ("name", "base_url", "model"):
+            if not f[k]:
+                raise Refused(f"{k} is required")
+        for k, n in LIMITS.items():
+            if len(f[k]) > n:
+                raise Refused(f"{k} is longer than {n} characters")
+        f["base_url"] = f["base_url"].rstrip("/")
+        fernet = _fernet()
+        if f["api_key"] and fernet is None:
+            raise Refused("this server cannot store API keys (no key secret is set)", status=503)
+        conn = {k: f[k] for k in ("base_url", "model", "api_key", "reasoning_effort")}
+        reply = endpoint.complete(conn, CHECK, CHECK_CAP, timeout=CHECK_TIMEOUT, retries=0)  # raises EndpointError
+        now = self.clock()
+        enc = fernet.encrypt(f["api_key"].encode()).decode() if f["api_key"] else ""
+        with self.store.lock:
+            self._exec("INSERT INTO registered_models (owner_id, name, base_url, model, api_key_enc, reasoning_effort, "
+                       "consented_at, registered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (owner_id, f["name"], f["base_url"], f["model"], enc, f["reasoning_effort"], now, now))
+            row = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE owner_id = ? ORDER BY id DESC LIMIT 1",
+                             (owner_id,)).fetchone()
+        return _owner_view(row) | {"check": {"text": reply.text, "completion_tokens": reply.out_tokens}}
+
+    def owned(self, owner_id: int) -> list[dict]:
+        with self.store.lock:
+            rows = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE owner_id = ? ORDER BY id",
+                              (owner_id,)).fetchall()
+        return [_owner_view(r) for r in rows]
+
+    def public(self, model_id: int) -> dict | None:
+        with self.store.lock:
+            row = self._exec("SELECT m.id, m.name, m.model, m.reasoning_effort, a.github_login, m.registered_at "
+                             "FROM registered_models m LEFT JOIN accounts a ON a.id = m.owner_id WHERE m.id = ?",
+                             (model_id,)).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "name": row[1], "model": row[2], "reasoning_effort": row[3], "owner": row[4],
+                "registered_at": row[5]}
+
+    def connection(self, model_id: int) -> dict | None:
+        with self.store.lock:
+            row = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE id = ?", (model_id,)).fetchone()
+        if not row:
+            return None
+        key = _fernet().decrypt(row[5].encode()).decode() if row[5] else ""
+        return {"base_url": row[3], "model": row[4], "api_key": key, "reasoning_effort": row[6]}

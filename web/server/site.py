@@ -27,6 +27,7 @@ class Site:
     public: bool = False  # the deployed server (WEB5_PUBLIC=1): pages show less (the arena's own switches: engine.py)
     clock: Callable[[], float] = time.time  # now, in epoch seconds: login expiry, request limits, account age (tests set it)
     accounts: object = field(default=None)  # arena.accounts.Accounts over this store and clock (made by make_app)
+    registered: object = field(default=None)  # arena.registered.RegisteredModels over this store and clock (make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

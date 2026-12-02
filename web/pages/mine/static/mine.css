@@ -1,0 +1,11 @@
+/* mine.html — my records. Builds on styles.css / web5.css / arena.css (lobby hero, panel, fields, flash). */
+html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display: none; }
+.mine-page { word-break: keep-all; }
+.mine-page .panel { margin-bottom: 18px; }
+.mine-scroll { overflow-x: auto; }
+.mine-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.mine-table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--text-dim); padding: 6px 10px 8px 0; border-bottom: 1px solid var(--border); }
+.mine-table td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.mine-table td.small { font-size: 12.5px; }
+.web5 label.mine-consent { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 8px; font-size: 14px; line-height: 1.5; }
+.mine-consent input { margin-top: 3px; flex: none; }

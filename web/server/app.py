@@ -69,6 +69,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from arena.accounts import Accounts
+from arena.registered import RegisteredModels
 
 from .runs import default_monitor_root, default_runs_root
 from .site import Site
@@ -96,6 +97,7 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
                 export_root=export_root or Path(os.environ.get("WEB5_EXPORT_ROOT") or (REPO / "outputs" / "web5" / "runs")),
                 client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1", clock=clock)
     site.accounts = Accounts(site.store, clock)
+    site.registered = RegisteredModels(site.store, clock)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}
 
     @app.get("/api/health")

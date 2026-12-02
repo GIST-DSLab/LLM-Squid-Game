@@ -1,3 +1,3 @@
 """Fixtures for every web test (web/tests, web/pages/*): web/testing.py holds them with the arena-playing helpers."""
 
-from web.testing import client, clock, runs_root, store  # noqa: F401
+from web.testing import client, clock, github, runs_root, store  # noqa: F401

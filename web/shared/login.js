@@ -28,9 +28,11 @@
 
   function paint(box, me) {
     if (me) {
-      box.innerHTML = '<span class="who"></span><button type="button">' +
+      box.innerHTML = '<a class="who" href="mine.html"></a><button type="button">' +
         '<span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
-      box.querySelector(".who").textContent = "@" + me.login;
+      const who = box.querySelector(".who");
+      who.textContent = "@" + me.login;  // my records (web/pages/mine); plain text while that page is gone
+      fetch("mine.html", { method: "HEAD" }).then(function (r) { if (!r.ok) who.removeAttribute("href"); }).catch(function () {});
       box.querySelector("button").addEventListener("click", function () {
         fetch(api("/api/logout"), { method: "POST", headers: headers() }).catch(function () { /* offline */ })
           .finally(function () { store.set(""); paint(box, null); });

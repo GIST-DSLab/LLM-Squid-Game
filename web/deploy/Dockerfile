@@ -1,7 +1,7 @@
 # squid5 web5 API. Build from the repo root:  docker build -f web/deploy/Dockerfile -t squid5-web5 .
 FROM python:3.12-slim
 WORKDIR /app
-RUN pip install --no-cache-dir fastapi "uvicorn[standard]" httpx pyyaml numpy matplotlib "psycopg[binary]" google-cloud-storage
+RUN pip install --no-cache-dir fastapi "uvicorn[standard]" httpx pyyaml numpy matplotlib "psycopg[binary]" google-cloud-storage cryptography
 # the researchers' experiment seats (WEB5_SEATS, behind WEB5_SEAT_CODE): Claude Code and Codex at the versions the
 # experiment's CLI image pins (squid/docker/agent-cli.Dockerfile), node from the official image; the relay that drops the
 # Claude CLI's own token note (the claude seats' base_url http://127.0.0.1:18781) runs beside the app
@@ -46,5 +46,7 @@ ENV SQUID5_SANDBOXED=1
 ENV WEB5_MODELS=gpt-oss:120b
 # GitHub login: WEB5_GITHUB_CLIENT_ID, WEB5_GITHUB_CLIENT_SECRET (the OAuth app) and WEB5_LOGIN_RETURN (the page address the
 # login callback sends the browser back to) come from the platform's secret store (web/pages/login).
+# Registered models' API keys are stored encrypted with WEB5_MODEL_KEY_SECRET (any long random string; the same
+# platform secret store; arena/registered.py). Changing it makes the stored keys unreadable.
 # WEB5_DSN / WEB5_CORS_ORIGINS come from the platform; without WEB5_DSN events go to a SQLite file on the container disk.
 CMD ["sh", "-c", "python tools/relay.py 18781 & exec python -m uvicorn web.server.app:app --host 0.0.0.0 --port ${PORT}"]

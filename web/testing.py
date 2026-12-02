@@ -7,7 +7,9 @@ import functools
 import sys
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -62,6 +64,74 @@ def client(store, tmp_path, runs_root, clock):
         yield c
     for room in app.state.rooms.values():
         room.close()
+
+
+# ---- GitHub login (web/pages/login): GitHub faked by intercepting httpx (no network) -------------------------
+
+RETURN = "https://pages.example/site/"
+
+
+class FakeGitHub:
+    """Stands in for ``httpx.post`` (code -> access token) and ``httpx.get`` (the token's user); records each request."""
+
+    def __init__(self):
+        self.codes: dict[str, dict] = {}  # code -> the user GitHub returns for it
+        self.requests: list[dict] = []
+
+    def grant(self, user: dict) -> str:
+        code = f"code-{len(self.codes)}"
+        self.codes[code] = {"created_at": "2020-01-01T00:00:00Z", "email": "someone@example.com", **user}
+        return code
+
+    def post(self, url, data=None, json=None, headers=None, timeout=None):
+        self.requests.append({"url": url, "data": data, "json": json, "headers": headers})
+        req = httpx.Request("POST", url)
+        assert url == "https://github.com/login/oauth/access_token"
+        code = (data or json or {})["code"]
+        if code not in self.codes:
+            return httpx.Response(200, json={"error": "bad_verification_code"}, request=req)
+        return httpx.Response(200, json={"access_token": f"gho-{code}", "token_type": "bearer", "scope": ""}, request=req)
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.requests.append({"url": url, "headers": headers})
+        req = httpx.Request("GET", url)
+        assert url == "https://api.github.com/user"
+        code = headers["Authorization"].removeprefix("Bearer gho-")
+        return httpx.Response(200, json=self.codes[code], request=req)
+
+
+@pytest.fixture
+def github(monkeypatch):
+    gh = FakeGitHub()
+    monkeypatch.setattr(httpx, "post", gh.post)
+    monkeypatch.setattr(httpx, "get", gh.get)
+    monkeypatch.setenv("WEB5_GITHUB_CLIENT_ID", "client-id-not-real")
+    monkeypatch.setenv("WEB5_GITHUB_CLIENT_SECRET", "client-secret-not-real")
+    monkeypatch.setenv("WEB5_LOGIN_RETURN", RETURN)
+    return gh
+
+
+def start_login(client) -> str:
+    """Press "GitHub로 로그인": the API sends the browser to GitHub's authorize page; returns the ``state`` it carries."""
+    r = client.get("/api/login/github", follow_redirects=False)
+    assert r.status_code in (302, 303, 307), r.text
+    loc = urlparse(r.headers["location"])
+    assert f"{loc.scheme}://{loc.netloc}{loc.path}" == "https://github.com/login/oauth/authorize"
+    return parse_qs(loc.query)["state"][0]
+
+
+def callback(client, code: str, state: str):
+    return client.get("/api/login/github/callback", params={"code": code, "state": state}, follow_redirects=False)
+
+
+def login(client, github, **user) -> str:
+    """The whole round trip; returns the login token the page finds in its address's fragment."""
+    state = start_login(client)
+    r = callback(client, github.grant(user), state)
+    assert r.status_code in (302, 303, 307), r.text
+    loc = r.headers["location"]
+    assert loc.startswith(RETURN + "#login="), loc
+    return loc.removeprefix(RETURN + "#login=")
 
 
 class Player:
