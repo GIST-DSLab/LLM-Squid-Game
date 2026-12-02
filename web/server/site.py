@@ -6,8 +6,10 @@ the site root next to the shared ones (web/shared), as GitHub Pages lays them ou
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
@@ -23,6 +25,8 @@ class Site:
     export_root: Path  # where a room's export goes
     client_settings: bool = False  # tests only: a client may set the server's own room settings (seed, clocks)
     public: bool = False  # the deployed server (WEB5_PUBLIC=1): pages show less (the arena's own switches: engine.py)
+    clock: Callable[[], float] = time.time  # now, in epoch seconds: login expiry, request limits, account age (tests set it)
+    accounts: object = field(default=None)  # arena.accounts.Accounts over this store and clock (made by make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

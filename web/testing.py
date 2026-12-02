@@ -23,6 +23,24 @@ from web.server.store import Store  # noqa: E402
 # the arena page folder is gone, the one place one page's tests lean on another page
 needs_arena = pytest.mark.skipif(not (PAGES / "arena").is_dir(), reason="plays arena rooms; web/pages/arena is gone")
 
+class Clock:
+    """The app's clock in tests (``make_app(clock=...)``): starts at the real now and moves only by ``advance``."""
+
+    def __init__(self, now: float | None = None):
+        self.now = time.time() if now is None else now
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
 @pytest.fixture
 def store(tmp_path):
     st = Store(tmp_path / "arena.db")
@@ -36,8 +54,9 @@ def runs_root(tmp_path):
 
 
 @pytest.fixture
-def client(store, tmp_path, runs_root):
-    app = make_app(store, export_root=tmp_path / "runs", runs_root=runs_root, client_settings=True)  # fixed seeds, fast clocks
+def client(store, tmp_path, runs_root, clock):
+    app = make_app(store, export_root=tmp_path / "runs", runs_root=runs_root, client_settings=True,  # fixed seeds, fast clocks
+                   clock=clock)
     with TestClient(app) as c:
         c.app_state = app.state
         yield c
