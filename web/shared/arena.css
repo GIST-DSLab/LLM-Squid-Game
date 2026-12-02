@@ -86,6 +86,17 @@ main.arena { max-width: 1320px; overflow-x: clip; }
 }
 .flash.info { background: var(--panel-alt); border-color: var(--border); border-left-color: var(--teal-bright); }
 
+/* ---- a room left unfinished (arena.js checkUnfinished): a small strip over the page, above the invitation card ---- */
+.unfinished {
+  position: sticky; top: 8px; z-index: 1100; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--warn);
+  border-radius: 6px; padding: 7px 12px; margin: 0 0 12px; font-size: 13px;
+}
+.unfinished .uf-btns { display: flex; gap: 6px; }
+.unfinished.pulse { animation: uf-pulse 0.9s ease-out 2; }
+@keyframes uf-pulse { 50% { border-color: var(--warn); box-shadow: 0 0 0 3px rgba(227, 178, 60, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .unfinished.pulse { animation: none; } }
+
 /* ---- forms ------------------------------------------------------------------------------------------------------ */
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-bottom: 12px; }
 .fields.fields-1 { grid-template-columns: 1fr; }

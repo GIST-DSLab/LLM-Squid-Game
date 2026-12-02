@@ -1722,8 +1722,14 @@ class Room:
     def stop(self, seat: HumanSeat) -> None:
         """A person whose seat is out (shut down, EXITed, or given up) ends the room instead of watching the models play
         on. Only when no other person still takes part. Every seat's next call raises ``RoomStopped``; the status
-        becomes "stopped" (the run directory keeps the events so far, no results)."""
+        becomes "stopped" (the run directory keeps the events so far, no results). A room still in the lobby: only its
+        host closes it, and nobody joins or starts it afterwards."""
         with self.lock:
+            if self.status == "lobby":
+                if seat.token != self.host_token:
+                    raise ValueError("only the host closes a room that has not started")
+                self.status, self.stopped = "stopped", True
+                return
             if self.status != "running" or self.session is None:
                 raise ValueError("the room is not running")
             gone = self.session.stopped

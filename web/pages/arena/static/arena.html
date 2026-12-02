@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="web5.css">
-<link rel="stylesheet" href="arena.css?v=20261201b">
+<link rel="stylesheet" href="arena.css?v=20261203a">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261126c">
@@ -38,6 +38,11 @@
 </header>
 
 <main class="arena">
+  <!-- a room this browser left while it still runs (12-03): back into it or end it; no other room until then -->
+  <div id="unfinished" class="unfinished hidden" role="status">
+    <span class="uf-text">하던 방(<b class="mono" id="uf-code"></b>)이 아직 <span id="uf-what">진행 중</span>입니다. 이어서 할까요, 끝낼까요?</span>
+    <span class="uf-btns"><button type="button" class="primary tiny" id="uf-resume">이어하기</button><button type="button" class="ghost tiny danger" id="uf-end">끝내기</button></span>
+  </div>
   <!-- status strip while in a room -->
   <div id="roombar" class="roombar hidden">
     <div class="rb-left">
@@ -51,7 +56,7 @@
       </div>
       <button id="btn-rules" class="ghost" type="button">규칙</button>
       <button id="btn-forfeit" class="ghost danger hidden" type="button" title="게임을 그만둡니다 (EXIT)">중도 포기</button>
-      <button id="btn-leave" class="ghost" type="button" title="이 브라우저에서 방 정보를 지우고 로비로 갑니다">방 나가기</button>
+      <button id="btn-leave" class="ghost" type="button" title="로비로 갑니다. 게임은 계속되고, 로비 위쪽 안내에서 다시 들어오거나 끝낼 수 있습니다">방 나가기</button>
     </div>
   </div>
 
@@ -367,6 +372,6 @@
 <script src="vplayer.js"></script>
 <script src="tutorial.js?v=20261201c"></script>
 <script src="invite.js?v=20261130b"></script>
-<script src="arena.js?v=20261201c"></script>
+<script src="arena.js?v=20261203a"></script>
 </body>
 </html>

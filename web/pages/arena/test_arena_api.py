@@ -232,6 +232,17 @@ def test_a_seat_that_is_out_can_stop_the_room_and_sees_its_chats(client):
     assert client.post(f"/api/rooms/{ps[0].code}/stop", params={"token": ps[0].token}).status_code == 409
 
 
+def test_the_host_closes_a_room_that_has_not_started(client):
+    ps = make_room(client, 2)
+    code = ps[0].code
+    assert client.post(f"/api/rooms/{code}/stop", params={"token": ps[1].token}).status_code == 409  # only the host
+    assert client.post(f"/api/rooms/{code}/stop", params={"token": ps[0].token}).json()["ok"]
+    assert ps[0].state()["status"] == "stopped"
+    assert client.post(f"/api/rooms/{code}/start", params={"token": ps[0].token}).status_code == 409
+    assert client.post(f"/api/rooms/{code}/join", json={"name": "x"}).status_code == 409
+    assert code not in [r["code"] for r in client.get("/api/rooms").json() if r["open"]]
+
+
 def test_a_seat_that_is_out_watches_every_room_in_full():
     from types import SimpleNamespace
     from web.pages.arena.engine import rooms_of

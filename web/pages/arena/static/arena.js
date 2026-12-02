@@ -310,7 +310,7 @@
   });
   $("view-lobby").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-step]");
-    if (b) lobbyStep(b.dataset.step);
+    if (b && (b.dataset.step === "choice" || !blockedByUnfinished())) lobbyStep(b.dataset.step);
   });
   function useName(name) {  // the name given on the invitation; no field changes it afterwards
     if (!name) return;
@@ -331,6 +331,7 @@
     if (invitedHere || !window.arenaInvite) lobbyStep(next);
     else invite(next);
     loadModels();
+    checkUnfinished();
   }
   function invite(next) {
     lobbyStep("");  // nothing behind the card until it is answered
@@ -461,6 +462,7 @@
     ev.preventDefault();
     const f = ev.target;
     if (planProblem()) return createHint();
+    if (blockedByUnfinished()) return;
     // one language for me and the models (11-30 researcher); the rounds are the server's (8), not the player's
     const settings = { plan: planForServer(), model_lang: f.lang.value, game: f.game.value };
     $("btn-create").disabled = true;
@@ -474,6 +476,7 @@
   });
 
   async function joinRoom(code, password, lang) {
+    if (blockedByUnfinished()) return;
     try {
       const r = await api("POST", `/rooms/${encodeURIComponent(code)}/join`, { name: playerName, lang, password }, loginHeaders());
       enterNew({ ...r, code: r.code || code });
@@ -489,6 +492,69 @@
     if (code) joinRoom(code, f.password.value, f.lang.value);
   });
 
+  // --- a room this browser left unfinished (12-03 researcher) ---------------------------------------------------------
+  // Coming back to the arena page, or 나가기 from a room, keeps that room in this browser while it is in its lobby or
+  // running: a small strip over the page offers to go back in or end it, and making or joining another room waits until
+  // it has ended (a model room left running still holds one of the server's few model-room places).
+  let unfinished = null;  // the saved {code, token, name, agent} while its room is in its lobby or running
+  async function checkUnfinished() {
+    const u = loadSess();
+    unfinished = null;
+    show("unfinished", false);
+    if (!u || !u.code || !u.token) return;
+    let s;
+    try { s = await api("GET", `/rooms/${encodeURIComponent(u.code)}/state?token=${encodeURIComponent(u.token)}`); }
+    catch (e) { if (e.status === 404 || e.status === 403) clearSess(); return; }  // a network error keeps it for later
+    if (!s.you || s.kicked || !["lobby", "running"].includes(s.status)) { clearSess(); return; }
+    unfinished = u;
+    $("uf-code").textContent = u.code;
+    $("uf-what").textContent = s.status === "lobby" ? "시작 전" : "진행 중";
+    show("unfinished", true);
+  }
+  function blockedByUnfinished() {
+    if (!unfinished) return false;
+    flash("진행 중인 게임이 끝나야 새 방을 만들거나 다른 방에 참가할 수 있습니다. 위에서 이어하거나 끝내세요.");
+    const el = $("unfinished");
+    el.classList.remove("pulse");
+    void el.offsetWidth;  // restart the animation
+    el.classList.add("pulse");
+    return true;
+  }
+  $("uf-resume").addEventListener("click", () => {
+    if (!unfinished) return;
+    sess = unfinished;
+    unfinished = null;
+    show("unfinished", false);
+    history.replaceState(null, "", `?room=${sess.code}`);
+    enterRoom();
+  });
+  // ending it: a seat still playing gives up first (forfeit), then the room stops; a room not started yet is closed by
+  // its host. When another person still plays, the room goes on without this seat and this browser forgets it.
+  $("uf-end").addEventListener("click", async () => {
+    const u = unfinished;
+    if (!u || !confirm(`방 ${u.code}의 게임을 끝낼까요? 지금까지의 기록은 남고, 되돌릴 수 없습니다.`)) return;
+    const path = (what) => `/rooms/${encodeURIComponent(u.code)}/${what}?token=${encodeURIComponent(u.token)}`;
+    let msg = "게임을 끝냈습니다.";
+    try {
+      const s = await api("GET", path("state"));
+      if (s.status === "running" && (s.you.status || "in") === "in" && !s.you.forfeited) await api("POST", path("forfeit"));
+      if (s.status === "lobby" && !s.is_host) msg = "시작 전 방이라 이 브라우저에서만 지웠습니다(방장이 방을 닫거나 시작합니다).";
+      else if (["lobby", "running"].includes(s.status)) {
+        try { await api("POST", path("stop")); }
+        catch (e) {
+          if (e.status !== 409) throw e;
+          msg = "다른 사람이 아직 플레이 중이라 방은 계속됩니다. 내 자리는 중도 포기로 빠졌습니다.";
+        }
+      }
+    } catch (e) {
+      if (e.status !== 404 && e.status !== 403) return flash(`끝내지 못했습니다: ${e.message}`);
+    }
+    clearSess();
+    unfinished = null;
+    show("unfinished", false);
+    flash(msg, "info");
+  });
+
   // --- room loop ----------------------------------------------------------------------------------------------------
   function enterRoom() {
     endRendered = false; watching = false; shownKey = null; htmlCache.clear(); warnSeen = -1;
@@ -502,9 +568,9 @@
   }
   function stopLoops() { clearInterval(pollTimer); clearInterval(tickTimer); pollTimer = tickTimer = null; }
 
-  function leaveRoom(msg) {
+  function leaveRoom(msg, keep) {  // keep: the room goes on; the lobby offers it back (checkUnfinished)
     stopLoops();
-    clearSess();
+    if (!keep) clearSess();
     sess = null; st = null;
     history.replaceState(null, "", location.pathname);
     initLobby("");
@@ -664,8 +730,10 @@
     poll();
   });
   $("btn-leave").addEventListener("click", () => {
-    if (st && st.status === "running" && !confirm("이 브라우저에서 방 정보를 지웁니다. 에이전트는 세션에 남고, 결정 화면은 제한 시간이 지나면 빈 답으로 처리됩니다. 나갈까요?")) return;
-    leaveRoom("");
+    const going = st && (st.status === "running" || st.status === "lobby");
+    if (st && st.status === "running" && !confirm("방에서 나가도 게임은 계속됩니다. 에이전트는 세션에 남고, 결정 화면은 제한 시간이 지나면 빈 답으로 처리됩니다. " +
+      "아레나 첫 화면 위쪽에서 다시 들어오거나 끝낼 수 있습니다. 나갈까요?")) return;
+    leaveRoom("", going);
   });
 
   // --- seats, names ---------------------------------------------------------------------------------------------------
@@ -3034,6 +3102,6 @@
   // --- boot ------------------------------------------------------------------------------------------------------------
   $("api-base").textContent = window.WEB5_API || location.origin;
   const roomParam = (new URLSearchParams(location.search).get("room") || "").trim().toUpperCase();
-  if (sess && sess.code && sess.token && (!roomParam || roomParam === sess.code)) enterRoom();
-  else initLobby(roomParam);
+  if (sess && sess.code && sess.token && roomParam === sess.code) enterRoom();
+  else { sess = null; initLobby(roomParam); }  // a saved room comes back as the strip over the lobby (checkUnfinished)
 })();
