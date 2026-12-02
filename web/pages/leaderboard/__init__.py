@@ -47,9 +47,25 @@ def mount(app: FastAPI, site: Site) -> None:
         agents as lineups of four bots (tools/monitor/compare.py ``v33_board``, ADR 0003). The registered models'
         lineups (the runs root's ``arena.settings.EXPERIMENT``) join once they have their ten games."""
         try:
-            return load_compare().v33_board(mon_root, registered)
+            return owned(load_compare().v33_board(mon_root, registered))
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
+
+    def owned(board: dict) -> dict:
+        """The board with each registered model's seat named by its Owner as they are now (the run dirs keep the login
+        of the day the games were played): a renamed GitHub login follows, a deleted account reads "탈퇴한 등록자"."""
+        owners: dict = {}
+
+        def named(s: dict) -> dict:
+            mid = s.get("registered_model")
+            if mid is None:
+                return s
+            if mid not in owners:
+                view = site.registered.public(mid)
+                owners[mid] = view["owner"] if view else s.get("owner")  # a model this server does not know: as written
+            return {**s, "owner": owners[mid]}
+
+        return {**board, "rows": [{**r, "seats": [named(s) for s in r["seats"]]} for r in board["rows"]]}
 
     @app.get("/api/leaderboard/humans")
     def leaderboard_humans() -> dict:

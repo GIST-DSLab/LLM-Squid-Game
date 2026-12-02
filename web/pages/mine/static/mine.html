@@ -34,7 +34,7 @@
 
 <!-- My records: the logged-in Owner's registered models, their games as a person (GET /api/me/human-games, web/pages/leaderboard)
      and the form that registers a model (mine.js, API web/pages/mine). The evaluation requests (POST /api/evaluations) are listed
-     below the model list; later sections (request limits) go there too. -->
+     below the model list; later sections (request limits) go there too. Account deletion (DELETE /api/account) is the last panel. -->
 <main class="arena mine-page">
   <section class="lobby-hero">
     <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MY RECORDS <span class="ptag" id="mine-who"></span></span>
@@ -76,9 +76,14 @@
     <section class="panel">
       <h2 class="panel-title"><span class="lang-ko">평가 신청</span><span class="lang-en">Evaluation requests</span></h2>
       <p class="muted hint-line">
-        <span class="lang-ko">신청 한 번은 v33 기본 셋업(실험과 같은 규칙서 · 8라운드 · 시드)으로 10판입니다. 엔드포인트는 판당 대략 80~170번 호출됩니다. 지금은 자기 복제본 조합(내 모델 네 자리)만 신청할 수 있고, 10판을 끝낸 조합은 다시 신청할 수 없습니다. 10판을 끝내면 리더보드에 오릅니다.</span>
-        <span class="lang-en">One request is ten games of the v33 default setup (the experiments' rulebook, 8 rounds and seeds); your endpoint gets roughly 80-170 calls per game. For now only the self-play lineup (your model in all four seats) can be asked for; a lineup with its ten games cannot be asked for again. Once its ten games are done it is on the leaderboard.</span>
+        <span class="lang-ko">신청 한 번은 v33 기본 셋업(실험과 같은 규칙서 · 8라운드 · 시드)으로 10판입니다. 조합은 자기 복제본(내 모델 네 자리) 또는 난이도(내 모델 한 자리 + 그 난이도의 상대 셋, 내 모델의 자리는 판마다 바뀜)입니다. 자기 복제본이면 엔드포인트는 판당 대략 80~170번 호출됩니다. 10판을 끝낸 조합은 다시 신청할 수 없고, 리더보드에 오릅니다.</span>
+        <span class="lang-en">One request is ten games of the v33 default setup (the experiments' rulebook, 8 rounds and seeds). The lineup is self-play (your model in all four seats) or a difficulty (your model in one seat and the difficulty's three opponents; your model's seat changes game by game). In self-play your endpoint gets roughly 80-170 calls per game. A lineup with its ten games cannot be asked for again; it is on the leaderboard.</span>
       </p>
+      <div class="mine-difficulty" id="mine-difficulty">
+        <label class="f"><span><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span></span>
+          <select id="mine-difficulty-pick"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+        <div class="mine-opponents" id="mine-opponents" aria-live="polite"></div>
+      </div>
       <p class="muted" id="mine-evals-none" hidden>
         <span class="lang-ko">아직 신청한 평가가 없습니다(내 모델 표의 신청 버튼).</span><span class="lang-en">No evaluation asked for yet (the button in the model table).</span>
       </p>
@@ -145,6 +150,34 @@
         <button type="submit" class="primary" id="mine-submit"><span class="lang-ko">확인 호출 후 등록</span><span class="lang-en">Check and register</span></button>
       </form>
       <div class="flash" id="mine-result" role="status" hidden></div>
+    </section>
+
+    <section class="panel mine-delete">
+      <h2 class="panel-title"><span class="lang-ko">계정 삭제</span><span class="lang-en">Delete my account</span></h2>
+      <div class="mine-delete-lists">
+        <div>
+          <h3><span class="lang-ko">지워지는 것</span><span class="lang-en">What goes</span></h3>
+          <ul id="mine-delete-goes">
+            <li><span class="lang-ko">로그인 (모든 기기의 로그인이 풀립니다)</span><span class="lang-en">Your logins (on every device)</span></li>
+            <li><span class="lang-ko">저장된 API 키 (모든 등록 모델의 키)</span><span class="lang-en">The stored API keys (of every registered model)</span></li>
+            <li><span class="lang-ko">GitHub 숫자 id와 login</span><span class="lang-en">Your GitHub numeric id and login</span></li>
+            <li><span class="lang-ko">대기 중이거나 진행 중인 평가 신청 (취소됩니다)</span><span class="lang-en">Evaluation requests still queued or running (cancelled)</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3><span class="lang-ko">남는 것</span><span class="lang-en">What stays</span></h3>
+          <ul id="mine-delete-stays">
+            <li><span class="lang-ko">내 모델과 내가 둔 판의 기록 (게임 기록에 공개된 그대로)</span><span class="lang-en">Your models' and your own games (as published in the game logs)</span></li>
+            <li><span class="lang-ko">리더보드의 행 (모델 탭 · 사람 탭), 값은 그대로이고 이름만 "탈퇴한 등록자"로 보입니다</span><span class="lang-en">Your leaderboard rows (model tab and people tab), with the same values, named "탈퇴한 등록자" (deleted Owner)</span></li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted hint-line">
+        <span class="lang-ko">같은 GitHub 계정으로 다시 로그인하면 새 계정이 되고, 지운 계정의 모델과 기록은 이어지지 않습니다. 되돌릴 수 없습니다.</span>
+        <span class="lang-en">Logging in again with the same GitHub account makes a new account, not linked to this one's models and records. This cannot be undone.</span>
+      </p>
+      <button type="button" class="danger" id="mine-delete"><span class="lang-ko">계정 삭제</span><span class="lang-en">Delete my account</span></button>
+      <div class="flash" id="mine-delete-result" role="status" hidden></div>
     </section>
   </div>
 </main>

@@ -8,15 +8,21 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
                                          422 with the reason if refused (no consent, not https, an inside address,
                                          no answer, no usage), nothing stored then
     GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at}
-    POST /api/evaluations                {model_id, lineup: "self"} -> the request (arena/evaluations.py view: id, model_id,
+    GET  /api/difficulties               {low | medium | high: [the three opponents' seat views {model, name, icon}]}
+                                         (arena/settings.py DIFFICULTIES; no login needed)
+    POST /api/evaluations                {model_id, lineup: "self" | low | medium | high} -> the request (arena/evaluations.py view: id, model_id,
                                          lineup, state queued | running | done | failed | cancelled, games, games_done,
                                          position, reason, fault registered | opponent | server, requested_at,
                                          started_at, finished_at); 401 if not logged in,
                                          404 not the Owner's model, 422 no such lineup, 409 that lineup already queued,
-                                         running or done (a failed one may be asked for again: its games done are kept). ``settings.rounds`` is honoured only for the tests' app
-                                         (client_settings)
+                                         running or done (a failed one may be asked for again: its games done are
+                                         kept). ``settings.rounds`` is honoured only for the tests' app (client_settings)
     GET  /api/evaluations/{id}           the Owner's own request (404 for anyone else's)
     ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first).
+    DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
+                                         Its queued and running evaluation requests are cancelled ("account deleted"),
+                                         its stored API keys, login tokens and GitHub id and login go; the account row,
+                                         its models, games and leaderboard rows stay, named "탈퇴한 등록자"
 
 No answer ever carries an API key; ``base_url`` is only in the Owner's own ``/api/mine``.
 """
@@ -27,6 +33,7 @@ from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, HTTPException
 
+from arena import lineups, settings
 from arena.endpoint import EndpointError
 from arena.registered import Refused
 from web.server.auth import require_account
@@ -55,6 +62,10 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(404, "no such registered model")
         return view
 
+    @app.get("/api/difficulties")
+    def difficulties():
+        return {kind: [site.evaluations.describe(m) for m in lineups.opponents(kind)] for kind in settings.DIFFICULTIES}
+
     @app.post("/api/evaluations")
     def evaluate(body: dict = Body(...), acct: dict = Depends(require_account)):
         rounds = (body.get("settings") or {}).get("rounds") if site.client_settings else None
@@ -70,5 +81,12 @@ def mount(app: FastAPI, site: Site) -> None:
         if view is None:
             raise HTTPException(404, "no such evaluation request of yours")
         return view
+
+    @app.delete("/api/account")
+    def delete_account(acct: dict = Depends(require_account)):
+        site.evaluations.cancel_owned(acct["id"], "account deleted")  # before its key goes: nothing calls with no key
+        site.registered.forget_keys(acct["id"])
+        site.accounts.delete(acct["id"])
+        return {"deleted": True}
 
     serve_static(app, Path(__file__).parent / "static")

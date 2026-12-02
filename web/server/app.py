@@ -76,7 +76,7 @@ from arena.evaluations import Queue
 from arena.registered import RegisteredModels
 
 from . import game as site_game
-from .runs import default_monitor_root, default_runs_root
+from .runs import default_monitor_root, default_runs_root, load_compare
 from .site import Site
 from .store import REPO, Store
 
@@ -113,7 +113,7 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     site.accounts = Accounts(site.store, clock)
     site.registered = RegisteredModels(site.store, clock)
     site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
-                             site_game.GAME, site_game.CELL)
+                             site_game.GAME, site_game.CELL, describe=load_compare().seat)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}
 
     @app.get("/api/health")

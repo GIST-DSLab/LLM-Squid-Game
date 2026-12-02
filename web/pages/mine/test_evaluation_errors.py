@@ -131,8 +131,8 @@ def test_an_opponent_seats_error_is_told_apart_from_the_registered_models(client
 
     real = lineups.seats
 
-    def with_a_broken_opponent(kind, model, conn, game):
-        four = real(kind, model, conn, game)
+    def with_a_broken_opponent(*args):
+        four = real(*args)
         return four[:3] + [({"model": "gpt-6-astra", "name": "GPT-6 Astra", "icon": "openai"}, BrokenOpponent())]
 
     monkeypatch.setattr(lineups, "seats", with_a_broken_opponent)

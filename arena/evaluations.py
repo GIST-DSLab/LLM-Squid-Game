@@ -6,10 +6,12 @@ v33 default setup (the site's game definition, given to ``Queue``) on the experi
 
     states   queued -> running (its first game has started) -> done (its lineup has all its games finished)
              failed (a game raised: ``fault`` and ``reason``; the request's other games are not started, and one in play
-             on another slot ends at its next call) · cancelled (unused so far)
+             on another slot ends at its next call) · cancelled (its Owner deleted the account while it was queued or
+             running: no further game starts; a game in play finishes)
     fault    whose side the error was on (spec: 차감과 에러): "registered" (the registered model's seat: reason
              "등록 모델 응답에 usage 없음" · "등록 모델 응답 없음" · "등록 모델 주소 거절", then the error's words),
-             "opponent" (any seat whose view has no ``registered_model``: "상대 모델 오류") or "server" ("서버 오류")
+             "opponent" (an opponent seat: its view has no ``registered_model``, or it raised lineups.OpponentError:
+             "상대 모델 오류") or "server" ("서버 오류")
 
 A lineup's games are counted over its requests: a failed lineup asked for again keeps the games done so far and plays
 the rest (each seed once). After a restart (``start``), the games cut off in play are ``cancelled`` and their
@@ -19,14 +21,16 @@ The worker is ``settings.SLOTS`` threads; each plays one game at a time, taking 
 that still has one (requests in order, FIFO; two slots may play two games of one request). Each game is written as the
 experiments write a run (config.yaml, meta.json, events.jsonl, results.jsonl) to
 ``<runs root>/<settings.EXPERIMENT>/<lineups.folder>/<YYYYmmdd_HHMMSS>_s<seed>/``; meta.json carries ``lineup`` (the
-four seat views), ``lineup_kind``, ``registered_model``, ``request``, ``game`` (1-based) and ``seed``, and its
+lineup's four seat views, the registered model first), ``seats`` (agent -> seat view: who sat where in this game),
+``lineup_kind``, ``registered_model``, ``request``, ``game`` (1-based) and ``seed``, and its
 ``model`` is the lineup's key, so the leaderboard pools the lineup's games (no base_url or key anywhere).
 
-    Queue(store, clock, registered, runs_dir, game, cell, slots=settings.SLOTS)
+    Queue(store, clock, registered, runs_dir, game, cell, slots=settings.SLOTS, describe=...)
       .submit(owner_id, model_id, lineup, rounds=None) -> view; raises Refused (404 not the Owner's model, 422 no such
                                                           lineup, 409 that lineup already queued, running or done)
       .view(request_id)                                -> view or None
       .owned(owner_id)                                 -> [view], oldest first
+      .cancel_owned(owner_id, reason)                  the Owner's queued and running requests -> cancelled
       .start() / .stop()                               the worker's threads (the app's startup and shutdown)
     view = {id, model_id, lineup, state, games, games_done (the lineup's, by this request and those before it),
             position (1-based among queued; None otherwise), reason, fault, requested_at, started_at, finished_at}
@@ -72,7 +76,7 @@ REASONS = {  # a registered model's EndpointError.kind -> the request's reason (
     "no_answer": "등록 모델 응답 없음",
     "address": "등록 모델 주소 거절",
 }
-OPPONENT = "상대 모델 오류"
+OPPONENT_FAILED = "상대 모델 오류"  # a request stopped by an opponent seat's error: ours, not the Owner's
 SERVER = "서버 오류"
 
 
@@ -108,18 +112,20 @@ def failure(err: Exception) -> tuple[str, str]:
     fault = getattr(err, "fault", "server")
     if fault == "registered" and isinstance(err, EndpointError):
         return fault, f"{REASONS.get(err.kind, REASONS['no_answer'])} ({err})"
-    if fault == "opponent":
-        return fault, OPPONENT
+    if fault == "opponent" or isinstance(err, lineups.OpponentError):
+        return "opponent", OPPONENT_FAILED
     return "server", SERVER
 
 
 class Queue:
     def __init__(self, store, clock: Callable[[], float], registered, runs_dir: Path, game: dict, cell: dict,
-                 slots: int = settings.SLOTS):
+                 slots: int = settings.SLOTS, describe: Callable[[str], dict] = lambda model: {"model": model}):
         """``registered``: arena.registered.RegisteredModels; ``runs_dir``: where the games' run dirs go (the runs root's
-        ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares)."""
+        ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares);
+        ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon)."""
         self.store, self.clock, self.registered = store, clock, registered
         self.runs_dir, self.game, self.cell, self.slots = Path(runs_dir), dict(game), dict(cell), slots
+        self.describe = describe
         self.stopping, self.threads, self.failed = False, [], set()
         self.wake = threading.Condition()
         self._ready = False
@@ -163,6 +169,11 @@ class Queue:
                  "games_done": done.get(r[0], 0), "position": queued.index(r[0]) + 1 if r[0] in queued else None,
                  "reason": r[5] or None, "fault": r[10] or None, "requested_at": r[7], "started_at": r[8],
                  "finished_at": r[9]} for r in rows]
+
+    def cancel_owned(self, owner_id: int, reason: str) -> None:
+        with self.store.lock:
+            self._exec("UPDATE evaluations SET state = 'cancelled', reason = ?, finished_at = ? "
+                       "WHERE owner_id = ? AND state IN (?, ?)", (reason, self.clock(), owner_id, *OPEN))
 
     def view(self, request_id: int) -> dict | None:
         rows = self._views("id = ?", (request_id,))
@@ -272,7 +283,7 @@ class Queue:
         """Play one game of a request and write its run dir; returns the run dir."""
         kind, model_id, seed = job["lineup"], job["model_id"], job["seed"]
         model, conn = self.registered.public(model_id), self.registered.connection(model_id)
-        seats = lineups.seats(kind, model, conn, job["game"])
+        seats = lineups.seats(kind, model, conn, job["game"], self.describe)
         game = {k: v for k, v in self.game.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
         if job["settings"].get("rounds"):
             game["rounds"] = n = job["settings"]["rounds"]
@@ -292,7 +303,8 @@ class Queue:
                   "cells": [{"cell_id": "talk", **{k: v for k, v in self.cell.items() if k != "cell_id"}}]}
         (out / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
         (out / "meta.json").write_text(json.dumps(
-            {"model": key, "mode": "game", "settings": asdict(s), "lineup": [v for v, _ in seats], "lineup_kind": kind,
+            {"model": key, "mode": "game", "settings": asdict(s), "lineup": lineups.lineup(kind, model, self.describe),
+             "seats": {a: v for a, (v, _) in zip(e52.AGENTS, seats)}, "lineup_kind": kind,
              "registered_model": model_id, "request": job["request"], "game": job["game"] + 1, "seed": seed},
             ensure_ascii=False, default=str))
         (out / "results.jsonl").touch()

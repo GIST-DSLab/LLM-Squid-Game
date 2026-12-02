@@ -10,3 +10,14 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .web5 label.mine-consent { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 8px; font-size: 14px; line-height: 1.5; }
 .mine-consent input { margin-top: 3px; flex: none; }
 .mine-table button { font-size: 12.5px; padding: 4px 10px; white-space: nowrap; }
+.mine-delete-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; }
+.mine-delete h3 { font-size: 14px; font-weight: 600; margin: 4px 0 6px; }
+.mine-delete ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.web5 button.danger { color: var(--danger-color); border-color: rgba(224, 87, 91, 0.5); }
+.web5 button.danger:hover:not(:disabled) { background: rgba(224, 87, 91, 0.12); }
+.mine-table td .small + .small { margin-left: 6px; }
+.mine-difficulty { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-end; margin: 6px 0 12px; }
+.mine-difficulty .f { margin: 0; }
+.mine-opponents { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; }
+.mine-opponent { display: inline-flex; align-items: center; gap: 6px; }
+.mine-opponent img { width: 18px; height: 18px; }
