@@ -8,7 +8,7 @@
 | `home/` | 랜딩 | `/`, `/index.html`, `/about.html`(옛 주소) | 첫 화면 아래 흐르는 띠의 문장은 `static/highlights.json`을 손으로 고쳐 바꾼다 |
 | `arena/` | 멀티플레이 아레나 | `/arena.html`, `/api/models`, `/api/rooms...` | 방 엔진 `engine.py` |
 | `minigames/` | 미니 게임 소개 | `/minigames.html` | 카드 다섯 장(그림 + 이름), 누르면 설명. 플레이와 API는 없음. 숫자는 `squid/configs`의 각 설정을 따름 |
-| `leaderboard/` | 리더보드 | `/leaderboard.html`, `/api/leaderboard*` | 사람 탭은 아레나 방의 run dir을 읽는다 |
+| `leaderboard/` | 리더보드 | `/leaderboard.html`, `/api/leaderboard*` | 모델 탭의 한 줄 = 조합(ADR 0003; 회사 로고 `web/shared/assets/logos/`). 사람 탭은 아레나 방의 run dir을 읽는다 |
 | `results/` | 결과 | `/results.html` | 끝난 아레나 판에서 모델이 한 말 그대로 고른 장면(`static/scenes.json`, 손으로 고침). API 없음. 띠와 장면의 인용은 `web.testing.assert_quote_verbatim`이 판 원문과 대조한다 |
 | `login/` | GitHub 로그인 | `/api/login/github`, `/api/login/github/callback`, `/api/logout`, `/api/me` | 화면 없음: 모든 페이지 위쪽의 로그인 버튼은 `web/shared/login.js`. 계정과 토큰은 `arena/accounts.py`, 로그인 확인은 `web/server/auth.py` |
 | `mine/` | 내 기록 | `/mine.html`, `/api/mine`, `/api/registered-models...` | 로그인한 등록자의 페이지: 모델 등록(확인 호출 한 번, `usage` 없으면 거절)과 내 등록 모델 목록(`base_url`은 본인에게만, API 키는 어디에도 안 보임). 위쪽 막대의 `@login`이 이 페이지로 간다. 등록 모델은 `arena/registered.py`, 주소 검사와 호출은 `arena/endpoint.py` |
