@@ -8,6 +8,14 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
                                          422 with the reason if refused (no consent, not https, an inside address,
                                          no answer, no usage), nothing stored then
     GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at}
+    POST /api/evaluations                {model_id, lineup: "self"} -> the request (arena/evaluations.py view: id, model_id,
+                                         lineup, state queued | running | done | failed | cancelled, games, games_done,
+                                         position, reason, requested_at, started_at, finished_at); 401 if not logged in,
+                                         404 not the Owner's model, 422 no such lineup, 409 that lineup already queued,
+                                         running or done. ``settings.rounds`` is honoured only for the tests' app
+                                         (client_settings)
+    GET  /api/evaluations/{id}           the Owner's own request (404 for anyone else's)
+    ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first).
 
 No answer ever carries an API key; ``base_url`` is only in the Owner's own ``/api/mine``.
 """
@@ -27,7 +35,8 @@ from web.server.site import Site, serve_static
 def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/mine")
     def mine(acct: dict = Depends(require_account)):
-        return {"account": {"id": acct["id"], "login": acct["login"]}, "models": site.registered.owned(acct["id"])}
+        return {"account": {"id": acct["id"], "login": acct["login"]}, "models": site.registered.owned(acct["id"]),
+                "evaluations": site.evaluations.owned(acct["id"])}
 
     @app.post("/api/registered-models")
     def register(body: dict = Body(...), acct: dict = Depends(require_account)):
@@ -43,6 +52,22 @@ def mount(app: FastAPI, site: Site) -> None:
         view = site.registered.public(model_id)
         if view is None:
             raise HTTPException(404, "no such registered model")
+        return view
+
+    @app.post("/api/evaluations")
+    def evaluate(body: dict = Body(...), acct: dict = Depends(require_account)):
+        rounds = (body.get("settings") or {}).get("rounds") if site.client_settings else None
+        try:
+            return site.evaluations.submit(acct["id"], int(body.get("model_id") or 0), str(body.get("lineup") or ""),
+                                           rounds=rounds)
+        except Refused as err:
+            raise HTTPException(err.status, str(err)) from err
+
+    @app.get("/api/evaluations/{request_id}")
+    def evaluation(request_id: int, acct: dict = Depends(require_account)):
+        view = next((v for v in site.evaluations.owned(acct["id"]) if v["id"] == request_id), None)
+        if view is None:
+            raise HTTPException(404, "no such evaluation request of yours")
         return view
 
     serve_static(app, Path(__file__).parent / "static")

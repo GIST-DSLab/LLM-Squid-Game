@@ -1,5 +1,5 @@
-// My records (mine.html): GET /api/mine for the logged-in Owner's models, POST /api/registered-models to register one
-// (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
+// My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/registered-models
+// to register one, POST /api/evaluations to ask for a lineup's ten games (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
   const $ = (id) => document.getElementById(id);
@@ -13,18 +13,94 @@
     return td;
   }
 
+  const STATES = {
+    queued: ["대기", "queued"], running: ["진행 중", "running"], done: ["끝남", "done"], failed: ["멈춤", "stopped"],
+    cancelled: ["취소", "cancelled"],
+  };
+  const LINEUPS = { self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"] };
+  const word = (pair, key) => (pair ? pair[ko() ? 0 : 1] : key);
+  let polling = null;
+
+  function evalButton(m, evals) {
+    const td = document.createElement("td");
+    const taken = evals.find(function (e) { return e.model_id === m.id && e.lineup === "self" && e.state !== "failed" && e.state !== "cancelled"; });
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "small";
+    b.textContent = ko() ? "자기 복제본 평가 신청" : "Ask for self-play";
+    b.disabled = !!taken;
+    b.title = taken ? (ko() ? "이미 신청한 조합입니다" : "already asked for") : "";
+    b.addEventListener("click", function () { ask(m.id, "self", b); });
+    td.appendChild(b);
+    return td;
+  }
+
+  function paintEvals(data) {
+    const names = {};
+    data.models.forEach(function (m) { names[m.id] = m.name; });
+    const body = $("mine-evals").querySelector("tbody");
+    body.innerHTML = "";
+    data.evaluations.slice().reverse().forEach(function (e) {
+      let state = word(STATES[e.state], e.state);
+      if (e.state === "queued" && e.position) state += ko() ? " · " + e.position + "번째" : " · #" + e.position;
+      if (e.reason) state += " · " + e.reason;
+      const tr = document.createElement("tr");
+      tr.append(cell(names[e.model_id] || "#" + e.model_id), cell(word(LINEUPS[e.lineup], e.lineup)), cell(state),
+                cell(e.games_done + " / " + e.games, "mono"), cell(when(e.requested_at), "small"));
+      body.appendChild(tr);
+    });
+    $("mine-evals").hidden = !data.evaluations.length;
+    $("mine-evals-none").hidden = !!data.evaluations.length;
+    const open = data.evaluations.some(function (e) { return e.state === "queued" || e.state === "running"; });
+    if (open && !polling) polling = setInterval(refresh, 5000);
+    if (!open && polling) { clearInterval(polling); polling = null; }
+  }
+
   function paint(data) {
     $("mine-who").textContent = "@" + data.account.login;
+    const evals = data.evaluations || [];
     const body = $("mine-models").querySelector("tbody");
     body.innerHTML = "";
     data.models.forEach(function (m) {
       const tr = document.createElement("tr");
       tr.append(cell(m.name), cell(m.model, "mono"), cell(m.base_url, "mono small"), cell(m.reasoning_effort || "—"),
-                cell(m.has_key ? (ko() ? "있음" : "set") : "—"), cell(when(m.registered_at)));
+                cell(m.has_key ? (ko() ? "있음" : "set") : "—"), cell(when(m.registered_at)), evalButton(m, evals));
       body.appendChild(tr);
     });
     $("mine-models").hidden = !data.models.length;
     $("mine-none").hidden = !!data.models.length;
+    paintEvals({ models: data.models, evaluations: evals });
+  }
+
+  function refresh() {
+    return fetch(api("/api/mine"), { headers: window.web5Login.headers() })
+      .then(function (r) { return r.ok ? r.json().then(paint) : null; })
+      .catch(function () { /* the next poll tries again */ });
+  }
+
+  function ask(modelId, lineup, button) {
+    const box = $("mine-eval-result");
+    button.disabled = true;
+    fetch(api("/api/evaluations"), {
+      method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, window.web5Login.headers()),
+      body: JSON.stringify({ model_id: modelId, lineup: lineup }),
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        box.hidden = false;
+        box.className = res.ok ? "flash info" : "flash";
+        box.textContent = res.ok
+          ? (ko() ? "신청했습니다. 대기 순번 " : "Asked. Place in the queue: ") + (res.j.position || "—")
+          : (ko() ? "신청하지 못했습니다: " : "Not asked: ") + (res.j.detail || "?");
+        if (!res.ok) button.disabled = false;
+        return refresh();
+      })
+      .catch(function () {
+        box.hidden = false;
+        box.className = "flash";
+        box.textContent = ko() ? "서버에 닿지 못했습니다." : "Could not reach the server.";
+        button.disabled = false;
+      });
   }
 
   function paintGames(data, login) {

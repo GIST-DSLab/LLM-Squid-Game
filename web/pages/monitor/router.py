@@ -40,6 +40,7 @@ def experiment_of(rel: str) -> str:
     return parts[0] if parts else ""
 
 
+REGISTERED = "e52_v33_registered"  # arena.settings.EXPERIMENT: the registered models' games, under the rooms' runs root
 CONDITIONS = {"split600k": "상금 60만 분할", "flat5m": "상금 500만 고정", "flat150k": "상금 15만 고정", "stayon": "stay_on"}
 
 
@@ -77,6 +78,8 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
         joint = "v36 공동 SOLVE" if x.get("joint") else ""
         d = re.search(r"/(20\d\d)(\d\d)(\d\d)_", "/" + rel)  # the run folder's date (a snapshot's file times are its unpack's)
         date = "-".join(d.groups()) if d else x["date"]
+        if rooms and rel.startswith(rooms) and f"/{REGISTERED}/" in "/" + rel:  # a registered model's game (arena)
+            return {"kind": "등록 모델", "date": date, "label": " · ".join(y for y in ("등록 모델", date, model) if y)}
         if rooms and rel.startswith(rooms):
             return {"kind": "웹 플레이", "date": date, "label": " · ".join(y for y in ("웹 플레이", joint, date, model) if y)}
         part = rel.split("/")[1] if "/" in rel else rel

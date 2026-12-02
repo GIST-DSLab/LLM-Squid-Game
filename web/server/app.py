@@ -59,6 +59,7 @@ Config
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import os
 import time
@@ -69,9 +70,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from arena import settings as arena_settings
 from arena.accounts import Accounts
+from arena.evaluations import Queue
 from arena.registered import RegisteredModels
 
+from . import game as site_game
 from .runs import default_monitor_root, default_runs_root
 from .site import Site
 from .store import REPO, Store
@@ -88,8 +92,17 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     """Every folder of web/pages adds its routes and files (none is named here, so deleting a folder drops that page and
     nothing else), then web/shared is served at the root. ``client_settings`` (tests only): a client may set the
     server's own room settings (a fixed seed, a fast clock). ``clock`` (now, in epoch seconds): what login expiry and the
-    arena's request limits go by; tests pass their own."""
-    app = FastAPI(title="squid5 web5", version="0.1")
+    arena's request limits go by; tests pass their own. The evaluation queue's worker (arena/evaluations.py) runs while
+    the app is served (its lifespan)."""
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.site.evaluations.start()
+        try:
+            yield
+        finally:
+            app.state.site.evaluations.stop()
+
+    app = FastAPI(title="squid5 web5", version="0.1", lifespan=lifespan)
     origins = [o.strip() for o in os.environ.get("WEB5_CORS_ORIGINS", "").split(",") if o.strip()] or DEFAULT_CORS
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
     runs = runs_root or default_runs_root()
@@ -99,6 +112,8 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
                 client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1", clock=clock)
     site.accounts = Accounts(site.store, clock)
     site.registered = RegisteredModels(site.store, clock)
+    site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
+                             site_game.GAME, site_game.CELL)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}
 
     @app.get("/api/health")

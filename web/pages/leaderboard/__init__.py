@@ -10,9 +10,10 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 
+from arena.settings import EXPERIMENT
 from web.server.auth import require_account
 from web.server.game import GAME_LIST, GAMES, VERSIONS
-from web.server.runs import load_compare
+from web.server.runs import load_compare, run_rel
 from web.server.site import Site, serve_static
 
 from .humans import humans_board
@@ -20,6 +21,8 @@ from .humans import humans_board
 
 def mount(app: FastAPI, site: Site) -> None:
     runs, mon_root = site.runs_root, site.monitor_root
+    live = run_rel(mon_root, runs)  # the registered models' lineups (arena/evaluations.py) live under the runs root
+    registered = () if live is None else (("" if live == "." else live + "/") + EXPERIMENT + "/",)
 
     @app.get("/api/leaderboard")
     def leaderboard(runs: str = Query("e52_v33/"), csv: bool = Query(False)):
@@ -41,9 +44,10 @@ def mount(app: FastAPI, site: Site) -> None:
     def leaderboard_v33() -> dict:
         """The model tab: the v33 default setup's lineups, one row each (four seats with a model name and an icon kind,
         games, C, Sen, total tokens and the paper's Table 1 columns) ranked by C in one list, and the simulated rule
-        agents as lineups of four bots (tools/monitor/compare.py ``v33_board``, ADR 0003)."""
+        agents as lineups of four bots (tools/monitor/compare.py ``v33_board``, ADR 0003). The registered models'
+        lineups (the runs root's ``arena.settings.EXPERIMENT``) join once they have their ten games."""
         try:
-            return load_compare().v33_board(mon_root)
+            return load_compare().v33_board(mon_root, registered)
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
 
@@ -69,6 +73,6 @@ def mount(app: FastAPI, site: Site) -> None:
                             {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account)
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it
-        threading.Thread(target=lambda: load_compare().v33_board(mon_root), daemon=True, name="v33-board-warm").start()
+        threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered), daemon=True, name="v33-board-warm").start()
 
     serve_static(app, Path(__file__).parent / "static")

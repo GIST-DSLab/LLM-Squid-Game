@@ -28,6 +28,7 @@ class Site:
     clock: Callable[[], float] = time.time  # now, in epoch seconds: login expiry, request limits, account age (tests set it)
     accounts: object = field(default=None)  # arena.accounts.Accounts over this store and clock (made by make_app)
     registered: object = field(default=None)  # arena.registered.RegisteredModels over this store and clock (make_app)
+    evaluations: object = field(default=None)  # arena.evaluations.Queue: evaluation requests and their worker (make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

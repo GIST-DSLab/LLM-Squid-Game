@@ -9,3 +9,4 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mine-table td.small { font-size: 12.5px; }
 .web5 label.mine-consent { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 8px; font-size: 14px; line-height: 1.5; }
 .mine-consent input { margin-top: 3px; flex: none; }
+.mine-table button { font-size: 12.5px; padding: 4px 10px; white-space: nowrap; }

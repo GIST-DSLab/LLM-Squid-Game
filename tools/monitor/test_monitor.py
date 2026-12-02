@@ -3022,8 +3022,9 @@ def test_v36_runs_are_never_pooled_with_v33(tmp_path):
     assert "stub-model (v36)" in compare.chart_csv(data, "table1") and "\nstub-model," in compare.chart_csv(data, "table1")
     lb = compare.leaderboard(root, ["e52_v33/", "e52_v36/"])
     assert sorted((r["version"] or "", r["paper_games"], r["rank"]) for r in lb["rows"]) == [("", 1, 1), ("v36", 2, 1)]
-    board = compare.v33_board(root)
-    assert [(r["seats"][0]["model"], r["games"]) for r in board["rows"]] == [("stub-model", 1)]  # the misfiled v36 run is out
+    rows = compare.lineup_rows(root, compare.BOARD_PICKS, full=1)
+    assert [(r["seats"][0]["model"], r["games"]) for r in rows] == [("stub-model", 1)]  # the misfiled v36 run is out
+    assert compare.v33_board(root)["rows"] == []  # one game: not a lineup's ten
     # the people tab: a joint-SOLVE room never counts on a v33 board, even when its config says web.version v33
     from web.pages.leaderboard import humans
     room = root / "web5_arena" / "runs" / "room1"

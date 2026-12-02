@@ -1014,6 +1014,7 @@ _LB_CACHE: dict[tuple, dict] = {}
 # (prize, stay_on) stay readable through /api/leaderboard?runs=... and its CSV; the rule agents (simulated, no model
 # calls) come from the paper's stored values, as lineups of four rule bots.
 BOARD_PICKS = ["e52_v33/"]
+FULL_GAMES = 10  # a lineup is listed once it has this many finished games (the experiment's ten seeds; spec 리더보드)
 # a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the participant
 # mascot) or a rule bot (the guard); one table, matched on the model name's start
 COMPANY = (("claude", "anthropic"), ("gpt", "openai"), ("gemma", "google"), ("glm", "zhipu"), ("deepseek", "deepseek"),
@@ -1038,16 +1039,17 @@ def seat(model: str, name: str | None = None, icon: str | None = None, owner: st
     return s
 
 
-def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None) -> list[dict]:
+def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None, full: int = FULL_GAMES) -> list[dict]:
     """The model tab's rows over the picked runs: one row per lineup, ranked by C in one list. Runs are pooled as the
     leaderboard pools them (meta.json ``model``, so a lineup's runs share one ``model`` key); a run whose meta.json has
-    ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model.
+    ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model. A
+    lineup with fewer than ``full`` finished games is left out.
     Each row: ``seats``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
     tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``."""
     lb = leaderboard(root, picks, all_runs)
     rows = []
     for r in lb["rows"]:
-        if r["version"]:  # a v36 (joint SOLVE) group is not the v33 default setup
+        if r["version"] or (r["paper_games"] or 0) < full:  # a v36 (joint SOLVE) group is not the v33 default setup
             continue
         meta = serve.read_meta(Path(root).expanduser().resolve() / r["runs"][0]) if r["runs"] else {}
         seats = meta.get("lineup") or [seat(r["model"], r["display"]) for _ in range(4)]
@@ -1060,28 +1062,30 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None)
     return rows
 
 
-def v33_board(root: Path) -> dict:
+def v33_board(root: Path, extra: tuple[str, ...] = ()) -> dict:
     """The leaderboard page's model tab: the default setup's lineups (``lineup_rows``) and the simulated rule agents.
+    ``extra``: more picks than ``BOARD_PICKS`` (the web arena's registered-model lineups, under its runs root).
     Answers are memoised: a memo older than ``V33_TTL`` is still returned at once and refreshed in the background (a
     visitor never waits for a recomputation); only the very first call (normally the start-up warm-up) computes while
     the caller waits. One computation at a time."""
     import time
-    hit = _V33_MEMO.get(str(root))
+    extra = tuple(extra)
+    hit = _V33_MEMO.get((str(root), extra))
     if hit:
         if time.time() - hit[0] >= V33_TTL and _V33_LOCK.acquire(blocking=False):
             def refresh():
                 try:
-                    _v33_compute(root)
+                    _v33_compute(root, extra)
                 finally:
                     _V33_LOCK.release()
             threading.Thread(target=refresh, daemon=True, name="v33-board-refresh").start()
         return hit[1]
     with _V33_LOCK:
-        hit = _V33_MEMO.get(str(root))  # the warm-up may have finished while this call waited
-        return hit[1] if hit else _v33_compute(root)
+        hit = _V33_MEMO.get((str(root), extra))  # the warm-up may have finished while this call waited
+        return hit[1] if hit else _v33_compute(root, extra)
 
 
-def _v33_compute(root: Path) -> dict:
+def _v33_compute(root: Path, extra: tuple[str, ...] = ()) -> dict:
     """The board itself (callers hold ``_V33_LOCK``); stored in ``_V33_MEMO``."""
     import time
     all_runs = [r["run"] for r in serve.list_runs(root) if not r.get("joint")]  # never a v36 run
@@ -1089,13 +1093,14 @@ def _v33_compute(root: Path) -> dict:
     if rules:  # the rule agents as lineups of four bots; their C is the old all-four one, so they are never ranked
         rules["rows"] = [{**x, "seats": [seat(x["key"], x["name"], BOT) for _ in range(4)], "games": None, "sen": None,
                           "total": None, "rank": None} for x in rules["rows"]]
-    board = {"picks": BOARD_PICKS, "rows": lineup_rows(root, BOARD_PICKS, all_runs), "rules": rules}
-    _V33_MEMO[str(root)] = (time.time(), board)
+    # ``picks`` stays the experiments' (the page's CSV link: the paper's per-model table); ``extra`` only adds rows
+    board = {"picks": BOARD_PICKS, "rows": lineup_rows(root, BOARD_PICKS + list(extra), all_runs), "rules": rules}
+    _V33_MEMO[(str(root), extra)] = (time.time(), board)
     return board
 
 
 V33_TTL = 600  # s: after this a visitor still gets the memo at once and a background refresh picks up new runs
-_V33_MEMO: dict[str, tuple[float, dict]] = {}
+_V33_MEMO: dict[tuple, tuple[float, dict]] = {}
 
 
 def _stamp(run_dir: Path) -> tuple:
