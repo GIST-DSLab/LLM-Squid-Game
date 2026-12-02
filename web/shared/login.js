@@ -1,4 +1,4 @@
-// GitHub login in every page's top bar (spec: .scratch/arena-registered-models, 로그인). No cookies: the API's login
+// GitHub login in every page's top bar (spec: docs/history/plans/2026-12-02-arena-registered-models.md, 로그인). No cookies: the API's login
 // callback sends the browser back here with the login token in the address's fragment (#login=<token>); this script keeps
 // it in localStorage and sends it as "Authorization: Bearer" (window.web5Login.headers()). The button shows only while the
 // API has the login page (web/pages/login: GET /api/me answers 401 or 200, not 404).

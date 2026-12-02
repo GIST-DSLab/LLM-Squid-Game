@@ -13,7 +13,7 @@ in C and in the page's curve, so ending early lowers both. Kept apart from
 the model board: a person's game has other kinds of seats beside it, so its C is not the same measure as four copies of
 one model.
 
-Accounts (spec .scratch/arena-registered-models, 사람 플레이와 계정): only a game with a person who played logged in counts
+Accounts (spec docs/history/plans/2026-12-02-arena-registered-models.md, 사람 플레이와 계정): only a game with a person who played logged in counts
 (meta.json ``seats[agent].account``, the Owner's account id the arena wrote); that person shows by the account's current
 GitHub login (``login`` on the seat; ``people``). Anonymous games, and every game from before login existed, keep their run
 dirs but stay off the board. A seat's account id never leaves this module: rows carry the login only. A deleted account

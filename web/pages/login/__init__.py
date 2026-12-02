@@ -1,4 +1,4 @@
-"""GitHub login (spec: .scratch/arena-registered-models, 로그인): sign-up and login in one button, no cookies.
+"""GitHub login (spec: docs/history/plans/2026-12-02-arena-registered-models.md, 로그인): sign-up and login in one button, no cookies.
 
 The page's button opens ``/api/login/github``; the API makes a ``state`` and sends the browser to GitHub; GitHub returns to
 the callback, which trades the code for the GitHub user (numeric id, login, created_at; public profile only), finds or

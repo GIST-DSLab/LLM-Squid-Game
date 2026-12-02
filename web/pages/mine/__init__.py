@@ -1,8 +1,15 @@
-"""My records (내 기록, mine.html): a logged-in Owner's own page. It registers models and lists them; later sections
-(evaluation requests, request limits, the Owner's human games) are added to ``GET /api/mine``. The registered models
-themselves are arena/registered.py, the endpoint check and call arena/endpoint.py.
+"""My records (내 기록, mine.html; spec docs/history/plans/2026-12-02-arena-registered-models.md): a logged-in
+Owner's own page. It registers models and lists them, asks for evaluations and shows their state, the request limits,
+each lineup's results (as the leaderboard computes them), the Owner's games as a person (web/pages/leaderboard:
+/api/me/human-games) and deletes the account. The registered models themselves are arena/registered.py, the endpoint check and call
+arena/endpoint.py, the requests and their queue arena/evaluations.py.
 
-    GET  /api/mine                       {account{id, login}, models[the Owner's view, with base_url]}; 401 if not logged in
+    GET  /api/mine                       {account{id, login}, models[the Owner's view, with base_url], evaluations,
+                                         limits}; 401 if not logged in
+    GET  /api/mine/lineups               {rows: [{model_id, lineup, games, C, C_ci, sen, total, runs, link}]}: each
+                                         lineup of the Owner's models with a finished game, tools/monitor/compare.py
+                                         ``lineup_rows`` (the leaderboard's numbers; the board lists a lineup once its
+                                         games cover the ten seeds); ``link``: its games in the game-log viewer
     POST /api/registered-models          {name, base_url, model, api_key?, reasoning_effort?, consent: true}
                                          -> the Owner's view + check{text, completion_tokens}; 401 if not logged in,
                                          422 with the reason if refused (no consent, not https, an inside address,
@@ -26,9 +33,11 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
     ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first) and their request limits now as
     ``limits`` {self | difficulty: {limit, left, next_at, why}} (why: the reason a request would be refused now).
     DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
-                                         Its queued and running evaluation requests are cancelled ("account deleted"),
-                                         its stored API keys, login tokens and GitHub id and login go; the account row,
-                                         its models, games and leaderboard rows stay, named "탈퇴한 등록자"
+                                         Its queued and running evaluation requests are cancelled and its games in play
+                                         stop at their next call ("등록자가 계정을 삭제함"); its stored API keys, login
+                                         tokens and GitHub id and login go, and every game record of its models
+                                         (meta.json ``owner``) names it "탈퇴한 등록자"; the account row, its models,
+                                         games and leaderboard rows stay, named so
 
 No answer ever carries an API key; ``base_url`` is only in the Owner's own ``/api/mine``.
 """
