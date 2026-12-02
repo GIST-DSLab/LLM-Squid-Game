@@ -16,9 +16,15 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
                                          started_at, finished_at); 401 if not logged in,
                                          404 not the Owner's model, 422 no such lineup, 409 that lineup already queued,
                                          running or done (a failed one may be asked for again: its games done are
-                                         kept). ``settings.rounds`` is honoured only for the tests' app (client_settings)
+                                         kept); then the request limits (arena/limits.py, numbers in arena/settings.py):
+                                         409 a request of the Owner's is queued or running, 429 the 12-hour window's
+                                         uses are spent (difficulty 1, self-play 2), 403 the GitHub account is younger
+                                         than 30 days (difficulty only). A refusal is {detail: why, next_at: when it can
+                                         be asked for (epoch seconds) or null}.
+                                         ``settings.rounds`` is honoured only for the tests' app (client_settings)
     GET  /api/evaluations/{id}           the Owner's own request (404 for anyone else's)
-    ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first).
+    ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first) and their request limits now as
+    ``limits`` {self | difficulty: {limit, left, next_at, why}} (why: the reason a request would be refused now).
     DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
                                          Its queued and running evaluation requests are cancelled ("account deleted"),
                                          its stored API keys, login tokens and GitHub id and login go; the account row,
@@ -32,6 +38,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 
 from arena import lineups, settings
 from arena.endpoint import EndpointError
@@ -44,7 +51,8 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/mine")
     def mine(acct: dict = Depends(require_account)):
         return {"account": {"id": acct["id"], "login": acct["login"]}, "models": site.registered.owned(acct["id"]),
-                "evaluations": site.evaluations.owned(acct["id"])}
+                "evaluations": site.evaluations.owned(acct["id"]),
+                "limits": site.evaluations.limits(acct["id"], acct["github_created_at"])}
 
     @app.post("/api/registered-models")
     def register(body: dict = Body(...), acct: dict = Depends(require_account)):
@@ -71,9 +79,9 @@ def mount(app: FastAPI, site: Site) -> None:
         rounds = (body.get("settings") or {}).get("rounds") if site.client_settings else None
         try:
             return site.evaluations.submit(acct["id"], int(body.get("model_id") or 0), str(body.get("lineup") or ""),
-                                           rounds=rounds)
+                                           acct["github_created_at"], rounds=rounds)
         except Refused as err:
-            raise HTTPException(err.status, str(err)) from err
+            return JSONResponse({"detail": str(err), "next_at": err.next_at}, status_code=err.status)
 
     @app.get("/api/evaluations/{request_id}")
     def evaluation(request_id: int, acct: dict = Depends(require_account)):

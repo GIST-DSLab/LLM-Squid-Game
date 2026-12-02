@@ -41,11 +41,12 @@ COLUMNS = "id, owner_id, name, base_url, model, api_key_enc, reasoning_effort, c
 
 
 class Refused(Exception):
-    """The form cannot be registered (``status``: the HTTP status the page gets)."""
+    """The form cannot be registered (``status``: the HTTP status the page gets; ``next_at``: when a refused evaluation
+    request can be asked for, if known)."""
 
-    def __init__(self, why: str, status: int = 422):
+    def __init__(self, why: str, status: int = 422, next_at: float | None = None):
         super().__init__(why)
-        self.status = status
+        self.status, self.next_at = status, next_at
 
 
 def _fernet() -> Fernet | None:

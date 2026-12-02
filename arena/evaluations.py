@@ -26,8 +26,14 @@ lineup's four seat views, the registered model first), ``seats`` (agent -> seat 
 ``model`` is the lineup's key, so the leaderboard pools the lineup's games (no base_url or key anywhere).
 
     Queue(store, clock, registered, runs_dir, game, cell, slots=settings.SLOTS, describe=...)
-      .submit(owner_id, model_id, lineup, rounds=None) -> view; raises Refused (404 not the Owner's model, 422 no such
-                                                          lineup, 409 that lineup already queued, running or done)
+      .submit(owner_id, model_id, lineup, github_created_at, rounds=None)
+                                                       -> view; raises Refused (404 not the Owner's model, 422 no such
+                                                          lineup, 409 that lineup already queued, running or done; then
+                                                          the request limits, arena/limits.py: 409 the Owner has a
+                                                          request queued or running, 429 the window's uses are spent,
+                                                          403 the GitHub account is too young for a difficulty; with
+                                                          ``next_at``)
+      .limits(owner_id, github_created_at)             {"self" | "difficulty": {limit, left, next_at, why}}
       .view(request_id)                                -> view or None
       .owned(owner_id)                                 -> [view], oldest first
       .cancel_owned(owner_id, reason)                  the Owner's queued and running requests -> cancelled
@@ -57,7 +63,7 @@ import yaml
 from squid import game as e52
 from squid.core.config import Cell
 
-from . import lineups, settings
+from . import limits, lineups, settings
 from .endpoint import EndpointError
 from .registered import Refused
 
@@ -139,7 +145,8 @@ class Queue:
             self._ready = True
         return self.store._exec(sql, params)
 
-    def submit(self, owner_id: int, model_id: int, lineup: str, rounds: int | None = None) -> dict:
+    def submit(self, owner_id: int, model_id: int, lineup: str, github_created_at: float,
+               rounds: int | None = None) -> dict:
         if lineup not in lineups.KINDS:
             raise Refused(f"no lineup {lineup!r} (one of {', '.join(lineups.KINDS)})")
         if not any(m["id"] == model_id for m in self.registered.owned(owner_id)):
@@ -150,12 +157,26 @@ class Queue:
                              (model_id, lineup, *OPEN, "done")).fetchone()
             if row:
                 raise Refused(f"this lineup is already {row[0]}" + (": it has its games" if row[0] == "done" else ""), 409)
+            limit = self._standing(owner_id, github_created_at)[limits.kind(lineup)]
+            if limit["why"]:
+                raise Refused(limit["why"], limit["status"], limit["next_at"])
             self._exec("INSERT INTO evaluations (owner_id, model_id, lineup, state, reason, settings, requested_at) "
                        "VALUES (?, ?, ?, 'queued', '', ?, ?)", (owner_id, model_id, lineup, extra, self.clock()))
             rid = self._exec("SELECT MAX(id) FROM evaluations WHERE owner_id = ?", (owner_id,)).fetchone()[0]
         with self.wake:
             self.wake.notify_all()
         return self.view(rid)
+
+    def _standing(self, owner_id: int, github_created_at: float) -> dict:  # callers hold store.lock
+        rows = self._exec("SELECT lineup, state, fault, requested_at FROM evaluations WHERE owner_id = ?",
+                          (owner_id,)).fetchall()
+        return limits.standing(rows, self.clock(), github_created_at)
+
+    def limits(self, owner_id: int, github_created_at: float) -> dict:
+        """The Owner's request limits now: {"self" | "difficulty": {limit, left, next_at, why}} (arena/limits.py)."""
+        with self.store.lock:
+            out = self._standing(owner_id, github_created_at)
+        return {k: {f: v[f] for f in ("limit", "left", "next_at", "why")} for k, v in out.items()}
 
     def _views(self, where: str, params: tuple) -> list[dict]:
         with self.store.lock:
