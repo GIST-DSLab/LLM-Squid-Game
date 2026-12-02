@@ -1,6 +1,6 @@
 // My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/registered-models
-// to register one, POST /api/evaluations to ask for a lineup's ten games, DELETE /api/account to delete the account
-// (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
+// to register one, POST /api/evaluations to ask for a lineup's ten games, GET /api/difficulties for each difficulty's
+// opponents and DELETE /api/account to delete the account (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
   const $ = (id) => document.getElementById(id);
@@ -18,22 +18,52 @@
     queued: ["대기", "queued"], running: ["진행 중", "running"], done: ["끝남", "done"], failed: ["멈춤", "stopped"],
     cancelled: ["취소", "cancelled"],
   };
-  const LINEUPS = { self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"] };
+  const LINEUPS = {
+    self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"], low: ["난이도 low", "Difficulty low"],
+    medium: ["난이도 medium", "Difficulty medium"], high: ["난이도 high", "Difficulty high"],
+  };
+  const difficulty = () => $("mine-difficulty-pick").value;
+  let opponents = {};
   const word = (pair, key) => (pair ? pair[ko() ? 0 : 1] : key);
   let polling = null;
 
-  function evalButton(m, evals) {
-    const td = document.createElement("td");
-    const taken = evals.find(function (e) { return e.model_id === m.id && e.lineup === "self" && e.state !== "failed" && e.state !== "cancelled"; });
+  function lineupButton(m, evals, lineup, label) {
+    const taken = evals.find(function (e) { return e.model_id === m.id && e.lineup === lineup && e.state !== "failed" && e.state !== "cancelled"; });
     const b = document.createElement("button");
     b.type = "button";
     b.className = "small";
-    b.textContent = ko() ? "자기 복제본 평가 신청" : "Ask for self-play";
+    b.textContent = label;
     b.disabled = !!taken;
     b.title = taken ? (ko() ? "이미 신청한 조합입니다" : "already asked for") : "";
-    b.addEventListener("click", function () { ask(m.id, "self", b); });
-    td.appendChild(b);
+    b.addEventListener("click", function () { ask(m.id, lineup, b); });
+    return b;
+  }
+
+  function evalButton(m, evals) {
+    const td = document.createElement("td");
+    const d = difficulty();
+    td.append(lineupButton(m, evals, "self", ko() ? "자기 복제본 평가 신청" : "Ask for self-play"),
+              lineupButton(m, evals, d, ko() ? "난이도 " + d + " 평가 신청" : "Ask for difficulty " + d));
     return td;
+  }
+
+  // the picked difficulty's three opponents (GET /api/difficulties): each one's company logo and name
+  function paintOpponents() {
+    const box = $("mine-opponents");
+    box.innerHTML = "";
+    (opponents[difficulty()] || []).forEach(function (s) {
+      const span = document.createElement("span");
+      span.className = "mine-opponent";
+      span.title = s.model;
+      if (s.icon) {
+        const img = document.createElement("img");
+        img.src = "assets/logos/" + s.icon + ".svg";
+        img.alt = "";
+        span.appendChild(img);
+      }
+      span.appendChild(document.createTextNode(s.name));
+      box.appendChild(span);
+    });
   }
 
   function paintEvals(data) {
@@ -57,7 +87,10 @@
     if (!open && polling) { clearInterval(polling); polling = null; }
   }
 
+  let last = null;
+
   function paint(data) {
+    last = data;
     $("mine-who").textContent = "@" + data.account.login;
     const evals = data.evaluations || [];
     const body = $("mine-models").querySelector("tbody");
@@ -169,6 +202,14 @@
   document.addEventListener("DOMContentLoaded", function () {
     load().catch(function () { $("mine-login").hidden = false; });
     $("mine-delete").addEventListener("click", deleteAccount);
+    fetch(api("/api/difficulties"))
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (j) { opponents = j; paintOpponents(); })
+      .catch(function () { /* the preview stays empty */ });
+    $("mine-difficulty-pick").addEventListener("change", function () {
+      paintOpponents();
+      if (last) paint(last);
+    });
     $("mine-form").addEventListener("submit", function (ev) {
       ev.preventDefault();
       const f = ev.target, el = f.elements;  // not f.name: a form's own name
