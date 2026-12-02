@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections import Counter
 import time
 
 import pytest
@@ -54,9 +55,10 @@ def test_an_answer_without_usage_or_no_answer_stops_the_request_and_its_remainin
         assert events[0]["event"] == "session_start"
         assert events[-1]["event"] == "unit_error" and events[-1]["key"][1] == json.loads((d / "meta.json").read_text())["seed"]
     assert lineup_rows(client, model_id) == []  # its finished games are the Owner's record, not a board row
-    if broken == "down":  # retried twice before giving up
-        last = [r for r in endpoint.requests if r["json"]["max_completion_tokens"] > CHECK_CAP][-3:]
-        assert len({json.dumps(r["json"]["messages"]) for r in last}) == 1
+    if broken == "down":  # each call retried twice before giving up (the seats' calls run side by side)
+        tries = Counter(json.dumps(r["json"]["messages"]) for r in endpoint.requests
+                        if r["json"]["max_completion_tokens"] > CHECK_CAP)
+        assert max(tries.values()) == 3, tries.most_common(2)
 
 
 def test_a_stopped_lineup_asked_for_again_fills_its_ten_games_and_joins_the_board(client, github, endpoint,

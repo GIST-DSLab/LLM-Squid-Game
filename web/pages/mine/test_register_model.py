@@ -69,6 +69,19 @@ def test_an_address_that_is_not_public_https_is_refused_before_any_call(client, 
     assert endpoint.requests == [] and mine(client, owner)["models"] == []
 
 
+def test_the_call_goes_to_the_address_that_passed_the_check_even_if_the_host_then_resolves_inside(client, github,
+                                                                                                   endpoint):
+    """DNS rebinding: the host answers a public address to the check, then an inside one. The call connects to the
+    checked address, still asking for the host by name (TLS server name and Host header)."""
+    owner = login(client, github, id=9, login="owner")
+    endpoint.rebind["models.example.com"] = ["10.0.0.5"]
+    r = register(client, owner)
+    assert r.status_code == 200, r.text
+    (req,) = endpoint.requests
+    assert (req["ip"], req["sni"], req["url"]) == (
+        "93.184.216.34", "models.example.com", "https://models.example.com/v1/chat/completions")
+
+
 def test_without_a_login_token_nothing_is_registered(client, github, endpoint):
     assert client.post("/api/registered-models", json=form()).status_code == 401
     assert client.post("/api/registered-models", json=form(), headers={"Authorization": "Bearer not-a-token"}).status_code == 401

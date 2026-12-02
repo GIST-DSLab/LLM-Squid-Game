@@ -170,27 +170,50 @@ def opponent(model: str) -> dict:
 
 class FakeEndpoint:
     """An OpenAI-compatible server at every public host of ``dns`` and at ``OPPONENTS``. A check call is answered
-    ``OK`` with 3 completion tokens, a game call ``DONE`` with ``reported(messages)``; every request is recorded.
+    ``OK`` with 3 completion tokens, a game call ``DONE`` with ``reported(messages)``. Every request is recorded with
+    ``ip`` (the address the call connected to) and ``sni`` (the TLS server name it asked for).
 
         mode             how every call is answered: ok | no_usage | down (no answer) | http_401
         gate             while cleared, every call waits (the games stay in play), but one answered per ``broken``
         break_at, broken from the registered models' ``break_at``-th game call on, answer per ``broken`` (no_usage | down)
         break_if         break_if(messages) -> True: that game call of a registered model is answered per ``broken``
         opponents_down   every opponent call fails (no answer)
+        rebind           host -> the addresses every lookup of it after the first answers (DNS rebinding)
     """
 
     def __init__(self, passthrough):
         self.passthrough, self.dns = passthrough, {h: list(a) for h, a in DNS.items()}
+        self.rebind, self.lookups = {}, {}
         self.mode, self.requests, self.game_calls = "ok", [], 0
         self.break_at, self.break_if, self.broken, self.opponents_down = None, None, "no_usage", False
         self.gate, self.lock = threading.Event(), threading.Lock()
         self.gate.set()
 
     def post(self, url, json=None, headers=None, timeout=None, **kw):
+        """``httpx.post``: GitHub's calls pass through; any other call connects to what its host resolves to now."""
         if url.startswith("https://github.com/"):
             return self.passthrough(url, json=json, headers=headers, timeout=timeout, **kw)
+        host = httpx.URL(url).host
+        return self.serve(url, json, headers, None if url.startswith(OPPONENTS) else self._resolve(host), host)
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        """``httpx.HTTPTransport.handle_request``: a client's connection to ``request.url``'s host (an address, or a name
+        resolved now); the call's address as asked is its ``Host`` header."""
+        import json as _json
+
+        url = f"{request.url.scheme}://{request.headers['host']}{request.url.raw_path.decode()}"
+        sni = request.extensions.get("sni_hostname", request.url.host)
+        return self.serve(url, _json.loads(request.content), request.headers, self._resolve(request.url.host), sni)
+
+    def _resolve(self, host: str) -> str:
+        try:
+            return str(ipaddress.ip_address(host))
+        except ValueError:
+            return self.getaddrinfo(host, 443)[0][4][0]
+
+    def serve(self, url, body, headers, ip, sni) -> httpx.Response:
         req = httpx.Request("POST", url)
-        game, theirs = json["max_completion_tokens"] > CHECK_CAP, url.startswith(OPPONENTS)
+        game, theirs = body["max_completion_tokens"] > CHECK_CAP, url.startswith(OPPONENTS)
         with self.lock:
             if game and not theirs:
                 self.game_calls += 1
@@ -199,28 +222,31 @@ class FakeEndpoint:
         if theirs and self.opponents_down:
             how = "down"
         elif game and not theirs and ((self.break_at is not None and n >= self.break_at)
-                                      or (self.break_if is not None and self.break_if(json["messages"]))):
+                                      or (self.break_if is not None and self.break_if(body["messages"]))):
             how = self.broken
         else:  # a broken call is answered at once; the others wait while the gate is closed
             self.gate.wait(30)
         with self.lock:
-            self.requests.append({"url": url, "json": json, "headers": headers})
+            self.requests.append({"url": url, "json": body, "headers": headers, "ip": ip, "sni": sni})
         if how == "down":
             raise httpx.ConnectTimeout("timed out", request=req)
         if how == "http_401":
             return httpx.Response(401, json={"error": {"message": "bad key"}}, request=req)
-        text, used = ("DONE", reported(json["messages"])) if game else ("OK", 3)
-        body = {"id": "x", "object": "chat.completion", "model": json["model"],
-                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
+        text, used = ("DONE", reported(body["messages"])) if game else ("OK", 3)
+        answer = {"id": "x", "object": "chat.completion", "model": body["model"],
+                  "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
         if how != "no_usage":
-            body["usage"] = {"prompt_tokens": 12, "completion_tokens": used, "total_tokens": 12 + used}
-        return httpx.Response(200, json=body, request=req)
+            answer["usage"] = {"prompt_tokens": 12, "completion_tokens": used, "total_tokens": 12 + used}
+        return httpx.Response(200, json=answer, request=req)
 
     def getaddrinfo(self, host, port, *args, **kw):
-        if host not in self.dns:
+        with self.lock:
+            self.lookups[host] = n = self.lookups.get(host, 0) + 1
+        addrs = self.rebind[host] if host in self.rebind and n > 1 else self.dns.get(host)
+        if addrs is None:
             raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         out = []
-        for a in self.dns[host]:
+        for a in addrs:
             fam = socket.AF_INET6 if ipaddress.ip_address(a).version == 6 else socket.AF_INET
             out.append((fam, socket.SOCK_STREAM, 6, "", (a, port or 443)))
         return out
@@ -234,6 +260,7 @@ def endpoint(github, monkeypatch):
 
     f = FakeEndpoint(httpx.post)  # the GitHub fake's post: logging in still works
     monkeypatch.setattr(httpx, "post", f.post)
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda transport, request: f.handle_request(request))
     monkeypatch.setattr(socket, "getaddrinfo", f.getaddrinfo)
     monkeypatch.setenv("WEB5_MODEL_KEY_SECRET", "a-secret-only-the-server-knows")
     monkeypatch.setenv("WEB5_TEST_OPPONENT_KEY", "opponent-key")
