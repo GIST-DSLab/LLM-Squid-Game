@@ -7,6 +7,10 @@
     DIFFICULTIES each difficulty's three opponents (spec: 조합과 난이도): an experiment seat's name (its run config
                  squid/configs/e52v33_<name>4.yaml, whose ``model`` section is the seat's provider, think level and time
                  limit, as the arena's experiment seats use it), or a provider's settings written out (the tests' fakes)
+    WINDOW_S     the request limits' window (신청 제한): an Owner's requests asked for within the last WINDOW_S count
+    PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
+                 high together); a request stopped by an opponent's or the server's error does not count
+    ACCOUNT_AGE_S how old the Owner's GitHub account must be to ask for a difficulty
 """
 
 from __future__ import annotations
@@ -22,3 +26,6 @@ DIFFICULTIES = {
     "medium": ("public_sol", "public_sol", "public_opus"),
     "high": ("public_luna", "public_luna", "public_luna"),
 }
+WINDOW_S = 12 * 3600
+PER_WINDOW = {"self": 2, "difficulty": 1}
+ACCOUNT_AGE_S = 30 * 24 * 3600

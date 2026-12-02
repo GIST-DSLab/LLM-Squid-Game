@@ -1,5 +1,6 @@
 // My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/registered-models
-// to register one, POST /api/evaluations to ask for a lineup's ten games, GET /api/difficulties for each difficulty's
+// to register one, POST /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at;
+// the request limits now are /api/mine's limits), GET /api/difficulties for each difficulty's
 // opponents and DELETE /api/account to delete the account (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
@@ -103,6 +104,26 @@
     if (!open && polling) { clearInterval(polling); polling = null; }
   }
 
+  // the request limits now (GET /api/mine limits): uses left in the 12-hour window, and if a request of that kind would
+  // be refused now, why and from when it can be asked for (next_at)
+  function paintLimits(limits) {
+    const box = $("mine-limits");
+    box.innerHTML = "";
+    [["self", ["자기 복제본", "Self-play"]], ["difficulty", ["난이도", "Difficulty"]]].forEach(function (k) {
+      const l = limits[k[0]];
+      if (!l) return;
+      const li = document.createElement("li");
+      li.textContent = word(k[1]) + (ko() ? " 신청: 남은 횟수 " : " requests: ") + l.left + " / " + l.limit + (ko() ? "" : " left");
+      if (l.why) {
+        const why = document.createElement("span");
+        why.className = "why";
+        why.textContent = " · " + l.why + (l.next_at ? (ko() ? " · 다음 신청 가능: " : " · next: ") + when(l.next_at) : "");
+        li.appendChild(why);
+      }
+      box.appendChild(li);
+    });
+  }
+
   let last = null;
 
   function paint(data) {
@@ -120,6 +141,7 @@
     $("mine-models").hidden = !data.models.length;
     $("mine-none").hidden = !!data.models.length;
     paintEvals({ models: data.models, evaluations: evals });
+    paintLimits(data.limits || {});
   }
 
   function refresh() {
@@ -141,7 +163,8 @@
         box.className = res.ok ? "flash info" : "flash";
         box.textContent = res.ok
           ? (ko() ? "신청했습니다. 대기 순번 " : "Asked. Place in the queue: ") + (res.j.position || "—")
-          : (ko() ? "신청하지 못했습니다: " : "Not asked: ") + (res.j.detail || "?");
+          : (ko() ? "신청하지 못했습니다: " : "Not asked: ") + (res.j.detail || "?")
+            + (res.j.next_at ? (ko() ? " · 다음 신청 가능: " : " · next: ") + when(res.j.next_at) : "");
         if (!res.ok) button.disabled = false;
         return refresh();
       })
