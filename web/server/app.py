@@ -48,7 +48,8 @@ Leaderboard (leaderboard.html)
     GET  /api/leaderboard?runs=e52_v33/[&csv=1]   the paper's body table (CogSci 2027 KO Table 1) per model: coexistence
                                             retention C (the rank, closed and open-weight models apart), risk rounds
                                             passed, shut-down seats, talk cost, accuracy, exit rate, kept share R
-    GET  /api/leaderboard/v33               the leaderboard page: every v33 condition in sections + the rule agents
+    GET  /api/leaderboard/v33               the leaderboard page's model tab: one row per lineup (four seats, each a model
+                                            name and an icon kind) by C in one list + the rule agents (ADR 0003)
     GET  /api/leaderboard/humans            the page's people tab: finished rooms with a person, one row per game by C
 Config
     WEB5_CORS_ORIGINS (comma-separated; default localhost dev origins + GitHub Pages), WEB5_DSN (Postgres) or

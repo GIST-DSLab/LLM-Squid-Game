@@ -12,7 +12,8 @@
 .lb-tbl th { white-space: normal; vertical-align: bottom; cursor: help; }
 .lb-tbl td { vertical-align: top; }
 .lb-tbl th.c-rank, .lb-tbl td.c-rank { width: 32px; text-align: center; font-family: var(--font-display); font-size: 18px; }
-.lb-tbl td.c-model, .lb-tbl th.c-model { position: sticky; left: 0; background: var(--panel); z-index: 1; min-width: 150px; }
+.lb-tbl td.c-lineup, .lb-tbl th.c-lineup { min-width: 290px; }
+@media (min-width: 760px) { .lb-tbl td.c-lineup, .lb-tbl th.c-lineup { position: sticky; left: 0; background: var(--panel); z-index: 1; } }
 .lb-tbl td.c-score b { font-family: var(--font-display); font-size: 17px; color: var(--accent); }
 .lb-tbl tr.pending td { opacity: .75; }
 .lb-q { display: inline-block; width: 14px; height: 14px; line-height: 14px; text-align: center; border-radius: 50%; border: 1px solid var(--border); font-size: 10px; color: var(--text-dim); }
@@ -36,7 +37,6 @@ html[data-theme="light"] body.lb { --bg: #f7f6f2; --panel: #ffffff; --panel-alt:
 .lb-sec-head .panel-title { margin: 0; }
 .lb-sec-head .lb-dl { margin-left: auto; padding: 4px 10px; font-size: 12px; }
 /* 2026-11-13: per-metric charts, the prize panel and the model window */
-.lb-model { background: none; border: 0; padding: 0; color: var(--teal-bright, #4fd1b0); cursor: pointer; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .lb-ext { font-size: 12px; text-decoration: none; opacity: .7; }
 .lb-charts { margin-top: 12px; }
 .lb-charts summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
@@ -165,3 +165,17 @@ body.lb-noscroll { overflow: hidden; }
 @keyframes lbp-spark { 0%, 100% { transform: scale(.4); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lbp-swing, .lbp-jump, .lbp-walk, .lbp-shadow, .lbp-spark { animation: none; } .lbp-spark { opacity: .8; } }
 @media (max-width: 560px) { .lb-prize { flex-basis: 100%; } }
+/* 12-02: a row is a lineup (ADR 0003): four seats, each an icon on a light disc (company logos are dark or coloured, so
+   the disc keeps them visible on the dark and the light theme) with the model's name under it */
+.lb-lineup-cell { display: flex; align-items: flex-start; gap: 4px; }
+.web5 .lb-lineup-btn { display: block; padding: 4px 4px 2px; margin: -4px 0 0 -4px; border: 1px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 400; white-space: normal; cursor: pointer; text-align: left; }
+.web5 .lb-lineup-btn:hover:not(:disabled) { border-color: var(--border); background: var(--panel-alt); filter: none; }
+.lb-lineup-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lb-lineup { display: inline-flex; gap: 4px; }
+.lb-seat { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 64px; }
+.lb-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 1px solid var(--border); overflow: hidden; color: #1d1b20; font-weight: 700; }
+.lb-ico img { width: 22px; height: 22px; object-fit: contain; }
+.lb-ico-registered img, .lb-ico-bot img { width: 32px; height: 32px; }
+.lb-nm { font-size: 10.5px; line-height: 1.2; text-align: center; color: var(--text); overflow-wrap: anywhere; }
+.lb-owner { font: 9.5px var(--mono, monospace); color: var(--text-dim); text-align: center; overflow-wrap: anywhere; }
+#lb-modal-body > .lb-lineup { margin: 10px 0 4px; }

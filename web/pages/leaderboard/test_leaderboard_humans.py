@@ -124,10 +124,9 @@ def test_a_game_closed_after_round_3_is_padded_to_8_rounds_with_zeros():
 
 
 def test_the_board_api(client):
-    """The paper's Table 1 per model (empty over no runs) and the page's every-v33-condition board with the rule agents."""
+    """The paper's Table 1 per model (empty over no runs) and the page's lineup board with the rule agents."""
     lb = client.get("/api/leaderboard", params={"runs": "nope/"})
     assert lb.status_code == 200 and lb.json()["rows"] == [] and "자가 대국" in lb.json()["note"]
     assert client.get("/api/leaderboard", params={"runs": "nope/", "csv": 1}).text.lstrip("\ufeff").startswith("rank,model")
-    board = client.get("/api/leaderboard/v33").json()  # the page: every v33 condition + the rule agents
-    assert [s["key"] for s in board["sections"]] == ["base", "split600k", "flat5m", "flat150k", "stayon"]
-    assert all(s["title"] and s["note"] and s["picks"] for s in board["sections"]) and len(board["rules"]["rows"]) == 7
+    board = client.get("/api/leaderboard/v33").json()  # the page: the default setup's lineups + the rule agents
+    assert board["rows"] == [] and board["picks"] == ["e52_v33/"] and len(board["rules"]["rows"]) == 7

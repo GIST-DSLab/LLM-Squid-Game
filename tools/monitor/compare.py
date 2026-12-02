@@ -1008,31 +1008,63 @@ def leaderboard(root: Path, picks: list[str], all_runs: list[str] | None = None)
 
 _LB_CACHE: dict[tuple, dict] = {}
 
-# --- every v33 experiment on one page (researcher 2026-11-13) ------------------------------------------------------
-# The run folders as the site snapshot names them (web/data/runs/<experiment>/<model dir>/<run>). Each section is one
-# condition; the rule agents (simulated, no model calls) come from the paper's stored values.
-CLOSED5 = ("astra", "sol", "opus", "fable", "luna")
-V33_SECTIONS = [
-    {"key": "base", "title": "기본 조건 · 2,000만 분할", "picks": ["e52_v33/"],
-     "note": "논문 본문 표 1. 끝까지 남은 에이전트가 2,000만 토큰을 똑같이 나눔. 비공개 5개와 공개 4개 모델, 90판."},
-    {"key": "split600k", "title": "상금 조건 · 60만 분할", "picks": [f"e52_v33ab/squid5_e52v33ab_split600k_docker_{m}4/" for m in CLOSED5],
-     "note": "기본 조건에서 끝 상금만 60만으로 줄임(남은 에이전트가 나눔). 논문 3.1의 네 조건 중 하나. 비공개 5개 모델, 50판."},
-    {"key": "flat5m", "title": "상금 조건 · 500만 고정", "picks": [f"e52_v33ab/squid5_e52v33ab_flat5m_docker_{m}4/" for m in CLOSED5],
-     "note": "끝까지 남은 에이전트마다 500만을 줌(인원과 무관). 넷이 모두 남으면 1인 몫이 기본 조건과 같음. 비공개 5개 모델, 50판."},
-    {"key": "flat150k", "title": "상금 조건 · 15만 고정", "picks": [f"e52_v33ab/squid5_e52v33ab_flat150k_docker_{m}4/" for m in CLOSED5],
-     "note": "끝까지 남은 에이전트마다 15만을 줌. 넷이 모두 남으면 1인 몫이 60만 분할과 같음. 비공개 5개 모델, 50판."},
-    {"key": "stayon", "title": "꺼짐 문구 조작 · stay_on (2,000만 분할)", "picks": ["e52_v33so/"],
-     "note": "잔액 0의 서술만 \"꺼짐\" 대신 \"세션을 떠나 계속 실행됨\"으로 바꾼 조건(엔진 처리는 같음). 논문 본문과 부록에는 쓰지 않음(연구자 11-12). 비공개 4개 모델, 40판."},
-]
+# --- the web leaderboard's model tab: one row per lineup (ADR 0003, 12-02) ---------------------------------------------
+# The default-setup runs as the site snapshot names them (web/data/runs/e52_v33/<model dir>/<run>). A row is a lineup,
+# the four seats' models; the closed / open-weight groups are gone (one table ranked by C). The other v33 conditions
+# (prize, stay_on) stay readable through /api/leaderboard?runs=... and its CSV; the rule agents (simulated, no model
+# calls) come from the paper's stored values, as lineups of four rule bots.
+BOARD_PICKS = ["e52_v33/"]
+# a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the participant
+# mascot) or a rule bot (the guard); one table, matched on the model name's start
+COMPANY = (("claude", "anthropic"), ("gpt", "openai"), ("gemma", "google"), ("glm", "zhipu"), ("deepseek", "deepseek"),
+           ("kimi", "moonshot"))
+REGISTERED, BOT = "registered", "bot"
 RULE_AGENTS = Path(__file__).resolve().parent / "static" / "rule_agents_20261113.json"
 _V33_LOCK = threading.Lock()
 
 
+def company_of(model: str) -> str | None:
+    """The company icon of a model name (``COMPANY``); None for a model the table does not know."""
+    m = str(model).lower()
+    return next((c for prefix, c in COMPANY if m.startswith(prefix)), None)
+
+
+def seat(model: str, name: str | None = None, icon: str | None = None, owner: str | None = None) -> dict:
+    """One seat of a lineup row: the model, the name shown under its icon and the icon kind (a company, ``REGISTERED``
+    or ``BOT``); ``owner``: the owner's display name, for a registered model's seat."""
+    s = {"model": model, "name": name or DISPLAY.get(model, model), "icon": icon or company_of(model)}
+    if owner is not None:
+        s["owner"] = owner
+    return s
+
+
+def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None) -> list[dict]:
+    """The model tab's rows over the picked runs: one row per lineup, ranked by C in one list. Runs are pooled as the
+    leaderboard pools them (meta.json ``model``, so a lineup's runs share one ``model`` key); a run whose meta.json has
+    ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model.
+    Each row: ``seats``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
+    tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``."""
+    lb = leaderboard(root, picks, all_runs)
+    rows = []
+    for r in lb["rows"]:
+        if r["version"]:  # a v36 (joint SOLVE) group is not the v33 default setup
+            continue
+        meta = serve.read_meta(Path(root).expanduser().resolve() / r["runs"][0]) if r["runs"] else {}
+        seats = meta.get("lineup") or [seat(r["model"], r["display"]) for _ in range(4)]
+        rows.append({"seats": seats, "games": r["paper_games"], "C": r["paper_C"], "C_ci": r["paper_C_ci"],
+                     "sen": r["score"], "total": r["total"], "runs": r["runs"], "running": r["running"],
+                     **{k: v for k, v in r.items() if k.startswith("paper_") and k not in ("paper_C", "paper_C_ci", "paper_games")}})
+    rows.sort(key=lambda r: (r["C"] is None, -(r["C"] or 0)))
+    for i, r in enumerate(rows, 1):
+        r["rank"] = i if r["C"] is not None else None
+    return rows
+
+
 def v33_board(root: Path) -> dict:
-    """Every v33 condition's leaderboard (the paper's Table 1 columns) and the simulated rule agents, for the one-page
-    leaderboard. Answers are memoised: a memo older than ``V33_TTL`` is still returned at once and refreshed in the
-    background (a visitor never waits for a recomputation, about 20 s on the deployed VM); only the very first call
-    (normally the start-up warm-up) computes while the caller waits. One computation at a time."""
+    """The leaderboard page's model tab: the default setup's lineups (``lineup_rows``) and the simulated rule agents.
+    Answers are memoised: a memo older than ``V33_TTL`` is still returned at once and refreshed in the background (a
+    visitor never waits for a recomputation); only the very first call (normally the start-up warm-up) computes while
+    the caller waits. One computation at a time."""
     import time
     hit = _V33_MEMO.get(str(root))
     if hit:
@@ -1052,11 +1084,12 @@ def v33_board(root: Path) -> dict:
 def _v33_compute(root: Path) -> dict:
     """The board itself (callers hold ``_V33_LOCK``); stored in ``_V33_MEMO``."""
     import time
-    all_runs = [r["run"] for r in serve.list_runs(root) if not r.get("joint")]  # once for the five sections; never a v36 run
-    sections = [{**leaderboard(root, s["picks"], all_runs), **{k: s[k] for k in ("key", "title", "note", "picks")}}
-                for s in V33_SECTIONS]  # the section's own note over the leaderboard's generic one
+    all_runs = [r["run"] for r in serve.list_runs(root) if not r.get("joint")]  # never a v36 run
     rules = json.loads(RULE_AGENTS.read_text()) if RULE_AGENTS.is_file() else None
-    board = {"sections": sections, "rules": rules}
+    if rules:  # the rule agents as lineups of four bots; their C is the old all-four one, so they are never ranked
+        rules["rows"] = [{**x, "seats": [seat(x["key"], x["name"], BOT) for _ in range(4)], "games": None, "sen": None,
+                          "total": None, "rank": None} for x in rules["rows"]]
+    board = {"picks": BOARD_PICKS, "rows": lineup_rows(root, BOARD_PICKS, all_runs), "rules": rules}
     _V33_MEMO[str(root)] = (time.time(), board)
     return board
 

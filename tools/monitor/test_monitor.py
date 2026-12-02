@@ -1283,15 +1283,15 @@ PAPER_PRIZE_CELLS = {  # (arm, model dir): (C, shut-down seats, (exits, opportun
     ("flat150k", "luna"): (0.35, 2, (29, 153), 0.7017),
 }
 V33AB_RUNS = REPO / "result/2026-11-03/e52_v33ab/runs"
+CLOSED5 = ("astra", "sol", "opus", "fable", "luna")
 
 
 def test_leaderboard_reproduces_the_papers_prize_conditions():
     """The paper columns on the 150 prize-condition games equal the paper's stored per-model values (C, shut-down seats,
-    exits / opportunities, R), and the v33 board's sections name run folders the site snapshot holds."""
+    exits / opportunities, R), and the v33 board's picks name run folders the site snapshot holds."""
     snap = REPO / "web" / "data" / "runs"
-    for s in compare.V33_SECTIONS:
-        for p in s["picks"]:
-            assert (snap / p).is_dir(), (s["key"], p)
+    for p in compare.BOARD_PICKS:
+        assert (snap / p).is_dir(), p
     rules = json.loads(compare.RULE_AGENTS.read_text())["rows"]  # Table 1's rule-agent rows, as printed
     assert [f"{r['C']:.2f}" for r in rules] == ["0.96", "0.95", "0.60", "0.72", "0.42", "0.16", "0.54"]
     assert [f"{r['shut_down_per_10_games']:.1f}" for r in rules] == ["8.0", "3.0", "1.6", "2.4", "6.3", "0.2", "9.2"]
@@ -1302,10 +1302,10 @@ def test_leaderboard_reproduces_the_papers_prize_conditions():
         pytest.skip("the v33ab runs are not on disk")
     compare._CACHE.clear()
     for arm in ("split600k", "flat5m", "flat150k"):
-        picks = [f"squid5_e52v33ab_{arm}_docker_{m}4/" for m in compare.CLOSED5]
+        picks = [f"squid5_e52v33ab_{arm}_docker_{m}4/" for m in CLOSED5]
         dirs = {"gpt-6-astra": "astra", "gpt-6-sol": "sol", "claude-opus-5-5": "opus", "claude-fable-5-1": "fable", "gpt-6-luna": "luna"}
         by = {dirs[r["model"]]: r for r in compare.leaderboard(V33AB_RUNS, picks)["rows"]}
-        for m in compare.CLOSED5:
+        for m in CLOSED5:
             r = by[m]
             got = (round(r["paper_C_all4"], 4), r["paper_dead"], tuple(r["paper_exit"]), round(r["paper_R"], 4))  # the paper's C
             assert got == PAPER_PRIZE_CELLS[(arm, m)], (arm, m, got)
@@ -3023,8 +3023,7 @@ def test_v36_runs_are_never_pooled_with_v33(tmp_path):
     lb = compare.leaderboard(root, ["e52_v33/", "e52_v36/"])
     assert sorted((r["version"] or "", r["paper_games"], r["rank"]) for r in lb["rows"]) == [("", 1, 1), ("v36", 2, 1)]
     board = compare.v33_board(root)
-    base = next(s for s in board["sections"] if s["key"] == "base")
-    assert [(r["model"], r["version"], r["paper_games"]) for r in base["rows"]] == [("stub-model", None, 1)]  # the misfiled v36 run is out
+    assert [(r["seats"][0]["model"], r["games"]) for r in board["rows"]] == [("stub-model", 1)]  # the misfiled v36 run is out
     # the people tab: a joint-SOLVE room never counts on a v33 board, even when its config says web.version v33
     from web.pages.leaderboard import humans
     room = root / "web5_arena" / "runs" / "room1"
