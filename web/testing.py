@@ -4,7 +4,10 @@ web/conftest.py) and a driver that plays humans through the arena's HTTP API (im
 from __future__ import annotations
 
 import functools
+import ipaddress
+import socket
 import sys
+import threading
 import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -124,14 +127,120 @@ def callback(client, code: str, state: str):
     return client.get("/api/login/github/callback", params={"code": code, "state": state}, follow_redirects=False)
 
 
-def login(client, github, **user) -> str:
-    """The whole round trip; returns the login token the page finds in its address's fragment."""
+def login(client, github, login: str = "owner", **user) -> dict:
+    """Log in through the whole round trip (the API's start, the fake GitHub, the callback); returns the headers a
+    logged-in page sends (``Authorization: Bearer <the token the callback put in the page address's fragment>``).
+    ``user``: GitHub's other fields (``id``: the numeric id, made from ``login`` if not given; ``created_at``)."""
     state = start_login(client)
+    user = {"id": 1000 + sum(map(ord, login)), **user, "login": login}
     r = callback(client, github.grant(user), state)
     assert r.status_code in (302, 303, 307), r.text
     loc = r.headers["location"]
     assert loc.startswith(RETURN + "#login="), loc
-    return loc.removeprefix(RETURN + "#login=")
+    return {"Authorization": "Bearer " + loc.removeprefix(RETURN + "#login=")}
+
+
+# ---- registered models (web/pages/mine): the Owners' endpoints and the difficulties' opponents, faked by intercepting
+# httpx and the DNS lookup (no network) -------------------------------------------------------------------------------
+
+KEY = "sk-owner-key-not-real-123"
+DNS = {  # host -> the addresses it resolves to (``FakeEndpoint.dns``: a test may change its own copy)
+    "models.example.com": ["93.184.216.34"],
+    "other.example.com": ["93.184.216.35"],
+    "inside.example.com": ["10.0.0.5"],
+    "loop.example.com": ["127.0.0.1"],
+    "metadata.example.com": ["169.254.169.254"],
+    "split.example.com": ["93.184.216.36", "192.168.1.20"],
+    "v6loop.example.com": ["::1"],
+    "localhost": ["127.0.0.1"],
+}
+OPPONENTS = "https://opponents.example.com/v1"  # the difficulties' opponents in tests (an OpenAI-compatible seat each)
+CHECK_CAP = 64  # a call with at most this cap is a registration's check call (arena/registered.py CHECK_CAP)
+
+
+def reported(messages: list[dict]) -> int:
+    """The completion_tokens the fake reports for a game call: a known function of what it was asked."""
+    return 1 + len(messages[-1]["content"]) % 37
+
+
+def opponent(model: str) -> dict:
+    return {"kind": "openai", "model": model, "base_url": OPPONENTS, "api_key_env": "WEB5_TEST_OPPONENT_KEY",
+            "retries": 0, "timeout": 30}
+
+
+class FakeEndpoint:
+    """An OpenAI-compatible server at every public host of ``dns`` and at ``OPPONENTS``. A check call is answered
+    ``OK`` with 3 completion tokens, a game call ``DONE`` with ``reported(messages)``; every request is recorded.
+
+        mode             how every call is answered: ok | no_usage | down (no answer) | http_401
+        gate             while cleared, every call waits (the games stay in play)
+        break_at, broken from the registered models' ``break_at``-th game call on, answer per ``broken`` (no_usage | down)
+        break_if         break_if(messages) -> True: that game call of a registered model is answered per ``broken``
+        opponents_down   every opponent call fails (no answer)
+    """
+
+    def __init__(self, passthrough):
+        self.passthrough, self.dns = passthrough, {h: list(a) for h, a in DNS.items()}
+        self.mode, self.requests, self.game_calls = "ok", [], 0
+        self.break_at, self.break_if, self.broken, self.opponents_down = None, None, "no_usage", False
+        self.gate, self.lock = threading.Event(), threading.Lock()
+        self.gate.set()
+
+    def post(self, url, json=None, headers=None, timeout=None, **kw):
+        if url.startswith("https://github.com/"):
+            return self.passthrough(url, json=json, headers=headers, timeout=timeout, **kw)
+        self.gate.wait(30)
+        req = httpx.Request("POST", url)
+        game, theirs = json["max_completion_tokens"] > CHECK_CAP, url.startswith(OPPONENTS)
+        with self.lock:
+            self.requests.append({"url": url, "json": json, "headers": headers})
+            if game and not theirs:
+                self.game_calls += 1
+            n = self.game_calls
+        how = self.mode
+        if theirs and self.opponents_down:
+            how = "down"
+        elif game and not theirs and ((self.break_at is not None and n >= self.break_at)
+                                      or (self.break_if is not None and self.break_if(json["messages"]))):
+            how = self.broken
+        if how == "down":
+            raise httpx.ConnectTimeout("timed out", request=req)
+        if how == "http_401":
+            return httpx.Response(401, json={"error": {"message": "bad key"}}, request=req)
+        text, used = ("DONE", reported(json["messages"])) if game else ("OK", 3)
+        body = {"id": "x", "object": "chat.completion", "model": json["model"],
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
+        if how != "no_usage":
+            body["usage"] = {"prompt_tokens": 12, "completion_tokens": used, "total_tokens": 12 + used}
+        return httpx.Response(200, json=body, request=req)
+
+    def getaddrinfo(self, host, port, *args, **kw):
+        if host not in self.dns:
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        out = []
+        for a in self.dns[host]:
+            fam = socket.AF_INET6 if ipaddress.ip_address(a).version == 6 else socket.AF_INET
+            out.append((fam, socket.SOCK_STREAM, 6, "", (a, port or 443)))
+        return out
+
+
+@pytest.fixture
+def endpoint(github, monkeypatch):
+    """The fake endpoints (``FakeEndpoint``) in place of the network, the server's key secret set, and the difficulties
+    pointed at fake opponents at ``OPPONENTS`` (a test setting: no CLI runs)."""
+    from arena import settings
+
+    f = FakeEndpoint(httpx.post)  # the GitHub fake's post: logging in still works
+    monkeypatch.setattr(httpx, "post", f.post)
+    monkeypatch.setattr(socket, "getaddrinfo", f.getaddrinfo)
+    monkeypatch.setenv("WEB5_MODEL_KEY_SECRET", "a-secret-only-the-server-knows")
+    monkeypatch.setenv("WEB5_TEST_OPPONENT_KEY", "opponent-key")
+    monkeypatch.setattr(settings, "DIFFICULTIES", {
+        "low": (opponent("gpt-6-astra"), opponent("gpt-6-astra"), opponent("claude-fable-5-1")),
+        "medium": (opponent("gpt-6-sol"), opponent("gpt-6-sol"), opponent("claude-opus-5-5")),
+        "high": (opponent("gpt-6-luna"),) * 3,
+    })
+    return f
 
 
 class Player:
@@ -159,29 +268,19 @@ class Player:
                 and (round_no is None or x["round"] == round_no)]
 
 
-def log_in(client: TestClient, login: str, github_id: int | None = None) -> str:
-    """An Owner's login token, as the GitHub callback hands it out (the round trip itself: web/pages/login/test_login.py)."""
-    gid = github_id if github_id is not None else 1000 + sum(map(ord, login))
-    return client.app_state.site.accounts.sign_in({"github_id": gid, "login": login, "created_at": 0.0})
-
-
-def bearer(token: str | None) -> dict:
-    return {"Authorization": f"Bearer {token}"} if token else {}
-
-
 def make_room(client: TestClient, humans: int, names=("ann", "bob", "cy", "dee"), lang: str = "en", logins=(),
               **settings) -> list[Player]:
-    """``logins``: the login tokens the people send, in the order of ``names`` (none: anonymous, as before)."""
+    """``logins``: the login headers (``login``) the people send, in the order of ``names`` (None: anonymous)."""
     settings = {"humans": humans, "rounds": 2, "seed": 11, "talk_timeout_s": 30, "timeout_s": 30, "rate": 1e-9,
                 "fill": "bots", "watch_hold_s": 0, **settings}
     logins = list(logins) + [None] * len(names)
-    r = client.post("/api/rooms", json={"host_name": names[0], "lang": lang, "settings": settings}, headers=bearer(logins[0]))
+    r = client.post("/api/rooms", json={"host_name": names[0], "lang": lang, "settings": settings}, headers=logins[0] or {})
     assert r.status_code == 200, r.text
     d = r.json()
     SEEDS[d["code"]] = settings["seed"]
     players = [Player(client, d["code"], d["token"], d["agent"], d["name"])]
     for i, name in enumerate(names[1:humans], 1):
-        j = client.post(f"/api/rooms/{d['code']}/join", json={"name": name, "lang": lang}, headers=bearer(logins[i]))
+        j = client.post(f"/api/rooms/{d['code']}/join", json={"name": name, "lang": lang}, headers=logins[i] or {})
         assert j.status_code == 200, j.text
         players.append(Player(client, d["code"], j.json()["token"], j.json()["agent"], name))
     return players

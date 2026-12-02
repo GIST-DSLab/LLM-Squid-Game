@@ -7,8 +7,8 @@ from urllib.parse import parse_qs, urlparse
 from web.testing import RETURN, callback, login, start_login
 
 
-def me(client, token: str):
-    return client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+def me(client, owner: dict):
+    return client.get("/api/me", headers=owner)
 
 
 def test_the_callback_hands_the_page_a_token_that_says_who_i_am(client, github):
@@ -37,7 +37,8 @@ def test_a_renamed_github_account_is_the_same_owner_with_its_new_login(client, g
 
 def test_the_server_keeps_only_a_hash_of_the_token_and_it_lasts_thirty_days(client, github, clock, store):
     token = login(client, github, id=5, login="kim")
-    assert token and token.encode() not in store.path.read_bytes()
+    raw = token["Authorization"].removeprefix("Bearer ")
+    assert raw and raw.encode() not in store.path.read_bytes()
     clock.advance(29 * 86400)
     assert me(client, token).status_code == 200
     clock.advance(2 * 86400)
@@ -47,10 +48,10 @@ def test_the_server_keeps_only_a_hash_of_the_token_and_it_lasts_thirty_days(clie
 
 def test_a_logged_out_token_is_refused(client, github):
     token, other = login(client, github, id=6, login="lee"), login(client, github, id=6, login="lee")
-    assert client.post("/api/logout", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert client.post("/api/logout", headers=token).status_code == 200
     assert me(client, token).status_code == 401
     assert me(client, other).status_code == 200  # the same Owner's other browser stays logged in
-    assert client.get("/api/me").status_code == 401 and me(client, "not-a-token").status_code == 401
+    assert client.get("/api/me").status_code == 401 and me(client, {"Authorization": "Bearer not-a-token"}).status_code == 401
 
 
 def test_no_email_is_asked_for_or_kept(client, github, store):
