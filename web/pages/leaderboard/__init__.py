@@ -1,5 +1,5 @@
-"""The leaderboard (leaderboard.html): the paper's Table 1 per model over the run dirs (tools/monitor/compare.py) and
-the people tab (humans.py: the arena rooms with a person in them)."""
+"""The leaderboard (leaderboard.html): the model tab's lineups and the paper's Table 1 per model over the run dirs
+(tools/monitor/compare.py) and the people tab (humans.py: the arena rooms with a person in them)."""
 
 from __future__ import annotations
 
@@ -37,8 +37,9 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/leaderboard/v33")
     def leaderboard_v33() -> dict:
-        """Every v33 condition (base, the three prize conditions, stay_on) with the paper's Table 1 columns, and the
-        simulated rule agents (tools/monitor/compare.py ``v33_board``): the leaderboard page shows all of it."""
+        """The model tab: the v33 default setup's lineups, one row each (four seats with a model name and an icon kind,
+        games, C, Sen, total tokens and the paper's Table 1 columns) ranked by C in one list, and the simulated rule
+        agents as lineups of four bots (tools/monitor/compare.py ``v33_board``, ADR 0003)."""
         try:
             return load_compare().v33_board(mon_root)
         except Exception as err:  # noqa: BLE001
