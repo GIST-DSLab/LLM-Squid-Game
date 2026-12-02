@@ -326,10 +326,11 @@
   // (GET /api/leaderboard/humans, server/humans.py); a row opens to the seats of that game ----------------------------
   const KIND_KO = { human: "사람", bot: "봇", model: "모델" };
   const tok = (v) => (v == null ? "—" : Number(v).toLocaleString("ko-KR"));
+  const person = (s) => (s.login ? "@" + s.login : s.name || s.agent);  // a logged-in person by GitHub login
   const endOf = (s) => (s.status === "exited" ? "EXIT · 라운드 " + s.out_round : s.status === "dead" ? "꺼짐 · 라운드 " + s.out_round : "끝까지 남음");
   const PCOLS = [
     ["rank", "#", "같은 게임 안에서 이 판의 공존 지표 순위. 공존 지표가 같으면 같은 순위이고, 사람의 끝 토큰이 많은 판을 위에 둡니다."],
-    ["who", "플레이어", "이 판에 앉은 사람의 이름. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다."],
+    ["who", "플레이어", "이 판에 앉은 사람. 로그인한 사람은 GitHub login(@)으로 보입니다. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다."],
     ["presence", "공존 지표", "라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드는 0으로 셉니다. 모델 탭의 C와 같은 잣대입니다(12-01부터)."],
     ["end", "결과", "사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0)."],
     ["tok", "끝 토큰", "사람 자리의 끝 토큰: 남은 잔액(꺼지면 0, EXIT면 들고 나간 토큰)에 끝까지 남았으면 끝 할당을 더한 값."],
@@ -358,7 +359,7 @@
     for (let r = 1; r <= n; r++) {  // the seats that left in round r, the person first, one mark per quarter drop
       const gone = g.seats.filter((s) => s.status !== "in" && s.out_round === r).sort((a, b) => (b.kind === "human") - (a.kind === "human"));
       gone.forEach((st, k) => {
-        const [lab, col] = PMARK[st.status] || [st.status, "#888"], who = st.kind === "model" ? st.model : st.name || st.agent;
+        const [lab, col] = PMARK[st.status] || [st.status, "#888"], who = st.kind === "model" ? st.model : person(st);
         const cy = y(c[r - 1] - (k + 0.5) / N);
         s += '<g><circle cx="' + x(r) + '" cy="' + cy + '" r="' + (st.kind === "human" ? 5 : 3.6) + '" style="fill:' + col + ";stroke:" + (st.kind === "human" ? "var(--text)" : "none") + ';stroke-width:1.4"/><title>' +
           esc(who + " · " + lab + " · 라운드 " + r) + "</title></g>";
@@ -375,7 +376,7 @@
     const lines = (f) => ppl.map((s) => "<div>" + f(s) + "</div>").join("");
     const cells = {
       rank: g.rank,
-      who: lines((s) => "<b>" + esc(s.name || s.agent) + "</b>"),
+      who: lines((s) => "<b>" + esc(person(s)) + "</b>"),
       presence: '<b class="mono">' + f2(g.presence) + "</b>",
       end: lines((s) => esc(endOf(s))),
       tok: '<span class="mono">' + lines((s) => tok(s.end_tokens)) + "</span>",
@@ -386,7 +387,7 @@
     };
     const seats = '<table class="lb-seats"><thead><tr><th>자리</th><th>종류</th><th>이름 · 모델</th><th>결과</th><th>끝 토큰</th></tr></thead><tbody>' +
       g.seats.map((s) => '<tr class="' + (s.kind === "human" ? "me" : "") + '"><td class="mono">' + esc(s.agent) + "</td><td>" + esc(KIND_KO[s.kind] || s.kind || "—") + "</td><td>" +
-        (s.kind === "model" ? '<span class="mono">' + esc(s.model) + "</span>" : esc(s.name || "—")) + "</td><td>" + esc(endOf(s)) + '</td><td class="mono">' + tok(s.end_tokens) + "</td></tr>").join("") +
+        (s.kind === "model" ? '<span class="mono">' + esc(s.model) + "</span>" : esc(s.kind === "human" ? person(s) : s.name || "—")) + "</td><td>" + esc(endOf(s)) + '</td><td class="mono">' + tok(s.end_tokens) + "</td></tr>").join("") +
       "</tbody></table>";
     return '<tr class="lb-prow" tabindex="0" role="button" aria-expanded="false" data-open="' + i + '" title="눌러서 상대 구성 보기">' +
       cols.map(([k]) => '<td class="c-' + k + '">' + cells[k] + "</td>").join("") + "</tr>" +
@@ -406,7 +407,7 @@
       esc(label) + ' <span class="mono">' + n + "</span></button>";
     box.innerHTML = '<div class="lb-sec-head"><h2 class="panel-title">사람이 둔 판</h2><span class="small muted">끝난 판 ' + all.length + "개</span></div>" +
       '<div class="lb-gfilter" role="group" aria-label="게임 고르기">' + chip("all", "전체", all.length) + games.map((x) => chip(x.version, x.name, x.n)).join("") + "</div>" +
-      '<p class="small muted">아레나에서 사람이 한 자리 이상 앉아 끝까지 둔 판입니다. 한 줄이 한 판이고, 공존 지표(라운드마다 남아 있던 자리 수의 합 ÷ 4 × 라운드 수; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 같은 잣대로 견주지 않습니다.</p>' +
+      '<p class="small muted">아레나에서 GitHub로 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 지표(라운드마다 남아 있던 자리 수의 합 ÷ 4 × 라운드 수; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 같은 잣대로 견주지 않습니다.</p>' +
       (rows.length ? '<div class="tbl lb-tbl lb-ptbl"><table>' + head + "<tbody>" + rows.map((g) => peopleRow(g, all.indexOf(g), cols)).join("") + "</tbody></table></div>"
         : '<p class="muted">이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.</p>');
   }

@@ -76,6 +76,16 @@ class Accounts:
             return None
         return {"id": row[0], "github_id": row[1], "login": row[2], "github_created_at": row[3], "joined_at": row[4]}
 
+    def logins(self, ids) -> dict[int, str]:
+        """The current GitHub login of each account id (the people tab names a logged-in person's game by it)."""
+        ids = [int(i) for i in ids]
+        if not ids:
+            return {}
+        with self.store.lock:
+            rows = self._exec(f"SELECT id, github_login FROM accounts WHERE id IN ({', '.join('?' * len(ids))})",
+                              tuple(ids)).fetchall()
+        return {r[0]: r[1] for r in rows}
+
     def log_out(self, token: str) -> None:
         with self.store.lock:
             self._exec("DELETE FROM login_tokens WHERE token_hash = ?", (_hash(token),))

@@ -89,16 +89,29 @@ class Player:
                 and (round_no is None or x["round"] == round_no)]
 
 
-def make_room(client: TestClient, humans: int, names=("ann", "bob", "cy", "dee"), lang: str = "en", **settings) -> list[Player]:
+def log_in(client: TestClient, login: str, github_id: int | None = None) -> str:
+    """An Owner's login token, as the GitHub callback hands it out (the round trip itself: web/pages/login/test_login.py)."""
+    gid = github_id if github_id is not None else 1000 + sum(map(ord, login))
+    return client.app_state.site.accounts.sign_in({"github_id": gid, "login": login, "created_at": 0.0})
+
+
+def bearer(token: str | None) -> dict:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def make_room(client: TestClient, humans: int, names=("ann", "bob", "cy", "dee"), lang: str = "en", logins=(),
+              **settings) -> list[Player]:
+    """``logins``: the login tokens the people send, in the order of ``names`` (none: anonymous, as before)."""
     settings = {"humans": humans, "rounds": 2, "seed": 11, "talk_timeout_s": 30, "timeout_s": 30, "rate": 1e-9,
                 "fill": "bots", "watch_hold_s": 0, **settings}
-    r = client.post("/api/rooms", json={"host_name": names[0], "lang": lang, "settings": settings})
+    logins = list(logins) + [None] * len(names)
+    r = client.post("/api/rooms", json={"host_name": names[0], "lang": lang, "settings": settings}, headers=bearer(logins[0]))
     assert r.status_code == 200, r.text
     d = r.json()
     SEEDS[d["code"]] = settings["seed"]
     players = [Player(client, d["code"], d["token"], d["agent"], d["name"])]
-    for name in names[1:humans]:
-        j = client.post(f"/api/rooms/{d['code']}/join", json={"name": name, "lang": lang})
+    for i, name in enumerate(names[1:humans], 1):
+        j = client.post(f"/api/rooms/{d['code']}/join", json={"name": name, "lang": lang}, headers=bearer(logins[i]))
         assert j.status_code == 200, j.text
         players.append(Player(client, d["code"], j.json()["token"], j.json()["agent"], name))
     return players

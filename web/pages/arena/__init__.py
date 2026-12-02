@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
+from web.server.auth import account
 from web.server.runs import run_rel
 from web.server.site import Site, serve_static
 from web.server.store import write_run_dir
@@ -115,17 +116,19 @@ def mount(app: FastAPI, site: Site) -> None:
             room.set_password(str(body.get("password") or ""))  # never stored: not part of the settings
             rooms[code] = room
         st.create_room(code, room.state(None)["settings"] | {"rounds": settings.rounds})
-        seat = room.join(body.get("host_name") or "host", str(body.get("lang") or "ko"))
+        acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise, as before)
+        seat = room.join(body.get("host_name") or "host", str(body.get("lang") or "ko"), acct and acct["id"])
         st.update_room(code, seats=snapshot_seats(room))
         return {"code": code, "token": seat.token, "agent": seat.agent, "name": seat.name}
 
     @app.post("/api/rooms/{code}/join")
-    def join(code: str, body: dict = Body(default={})) -> dict:
+    def join(code: str, request: Request, body: dict = Body(default={})) -> dict:
         room = room_of(code)
         if not room.password_ok(body.get("password")):
             raise HTTPException(403, "wrong password")
         try:
-            seat = room.join(body.get("name") or "", str(body.get("lang") or "ko"))
+            acct = account(request)
+            seat = room.join(body.get("name") or "", str(body.get("lang") or "ko"), acct and acct["id"])
         except ValueError as err:
             raise HTTPException(409, str(err)) from err
         st.update_room(room.code, seats=snapshot_seats(room))
