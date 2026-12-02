@@ -116,7 +116,7 @@ def lineup_rows(client, model_id) -> list[dict]:
     return [r for r in rows if any(s.get("registered_model") == model_id for s in r["seats"])]
 
 
-def test_a_done_lineup_is_one_leaderboard_row_and_one_with_fewer_games_is_none(client, github, endpoint, runs_root,
+def test_a_done_lineup_is_one_leaderboard_row_and_one_with_fewer_seeds_is_none(client, github, endpoint, runs_root,
                                                                                tmp_path, store):
     owner, model_id = owner_with_model(client, github, 5, name="Octo", login_name="octocat")
     a = ask(client, owner, model_id).json()
@@ -134,6 +134,15 @@ def test_a_done_lineup_is_one_leaderboard_row_and_one_with_fewer_games_is_none(c
         shutil.copytree(d, nine / "e52_v33_registered" / folder.name / d.name)
     with TestClient(make_app(store, export_root=tmp_path / "nine" / "runs", runs_root=nine)) as other:
         assert len(other.get("/monitor/api/runs").json()["runs"]) == 9
+        assert lineup_rows(other, model_id) == []
+
+    # ... and with one of those nine seeds played twice: ten finished games, nine seeds, still not on the board
+    twice = tmp_path / "twice" / "live"
+    shutil.copytree(nine, twice)
+    one = sorted(folder.iterdir())[0]
+    shutil.copytree(one, twice / "e52_v33_registered" / folder.name / (one.name + "_2"))
+    with TestClient(make_app(store, export_root=tmp_path / "twice" / "runs", runs_root=twice)) as other:
+        assert len(other.get("/monitor/api/runs").json()["runs"]) == 10
         assert lineup_rows(other, model_id) == []
 
 

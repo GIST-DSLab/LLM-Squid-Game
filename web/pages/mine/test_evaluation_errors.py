@@ -141,3 +141,40 @@ def test_an_endpoint_whose_host_turns_inside_stops_the_request_and_no_record_nam
     assert "등록 모델 주소 거절" in ends and set(ends) <= {"등록 모델 주소 거절", "같은 신청의 다른 판이 멈춤"}, ends
     for text in seen:
         assert "models.example.com" not in text and "10.0.0.5" not in text
+
+
+def first_call_of_seed_4102(messages: list[dict]) -> bool:
+    """A seat's first call in the game on seed 4102 (the lineup's game 2): each seat's start there (shares 60/40/20/10%
+    of 100,000 as the engine deals them for that seed) tells it from game 1's on seed 4101."""
+    starts = {"agent-6": "20,000", "agent-11": "10,000", "agent-17": "60,000", "agent-23": "40,000"}
+    user = messages[-1]["content"]
+    return user.startswith("Round 1.") and "tick 1 (" in user and any(
+        messages[0]["content"].startswith(f"You are {a},") and f"Your tokens left: {n} " in user for a, n in starts.items())
+
+
+def test_a_lineup_asked_for_again_never_plays_a_seed_still_in_play_and_counts_each_seed_once(client, github, endpoint,
+                                                                                               runs_root):
+    """The first request fails on its second game (seed 4102) while its first (seed 4101) is still in play on the other
+    of the worker's games; the Owner asks for the lineup again at once. The new request must not start seed 4101 beside
+    the game still playing it: each seed is played and counted once per lineup."""
+    owner, model_id = owner_with_model(client, github, 16)
+    endpoint.gate.clear()  # every call waits ...
+    endpoint.break_if = first_call_of_seed_4102  # ... but seed 4102's first calls, answered without usage
+    first = ask(client, owner, model_id).json()
+    assert wait(client, owner, first["id"])["state"] == "failed"
+    endpoint.break_if = None
+    again = ask(client, owner, model_id)
+    assert again.status_code == 200, again.text
+    end = time.time() + 30
+    while len(run_dirs(runs_root)) < 3 and time.time() < end:
+        time.sleep(0.05)
+    seeds = sorted(json.loads((d / "meta.json").read_text())["seed"] for d in run_dirs(runs_root))
+    assert seeds == [4101, 4102, 4102], seeds  # seed 4101 is still in play: the new request takes the next seed
+
+    endpoint.gate.set()
+    done = wait(client, owner, again.json()["id"])
+    assert (done["state"], done["games_done"]) == ("done", 10)
+    finished_seeds = sorted(json.loads((d / "meta.json").read_text())["seed"] for d in run_dirs(runs_root) if finished(d))
+    assert finished_seeds == list(range(4101, 4111))
+    (row,) = lineup_rows(client, model_id)
+    assert row["games"] == 10

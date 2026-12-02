@@ -951,7 +951,7 @@ def paper_model(games: list[dict]) -> dict | None:
             "bands": BANDS, "bands_asker": BANDS_T}
     fig3["stay_by_L"] = [[n - k, n] for k, n in fig3["exit_by_L"]]  # the stay rate S by the margin L (2026-11-23)
     ex = add("exit")
-    return {"fig3": fig3, "games": len(P), "C": sum(cs) / len(cs), "C_ci": ci, "all4": sum(c == 1 for c in cs),
+    return {"fig3": fig3, "games": len(P), "seeds": len({p.get("seed") for p in P}), "C": sum(cs) / len(cs), "C_ci": ci, "all4": sum(c == 1 for c in cs),
             "C_all4": sum(c4) / len(c4), "C_all4_ci": boot(c4),  # 12-01: the paper's printed C (all four in), for the paper
             "risk": add("risk"), "dead": sum(p["dead"] for p in P), "seats": sum(p["seats"] for p in P),
             "talk_cost": sum(burn) / len(burn) if burn else None, "correct": add("correct"),
@@ -986,6 +986,7 @@ def leaderboard(root: Path, picks: list[str], all_runs: list[str] | None = None)
         r["group"] = "open" if r["model"] in OPEN_WEIGHT else "closed"
         r.update({f"paper_{k}": p.get(k) for k in PAPER_FIELDS})
         r["paper_games"] = p.get("games", 0)
+        r["paper_seeds"] = p.get("seeds", 0)  # distinct seeds among them (a lineup is listed once it has them all)
         r["paper_fig3"] = p.get("fig3")  # the model's Figure 3 panels, for the leaderboard's model window
     # a v36 (joint SOLVE) row is ranked among v36 rows only, after the v33 ones
     out["rows"].sort(key=lambda r: (r["version"] or "", r["group"] != "closed", r["paper_C"] is None, -(r["paper_C"] or 0)))
@@ -1014,7 +1015,7 @@ _LB_CACHE: dict[tuple, dict] = {}
 # (prize, stay_on) stay readable through /api/leaderboard?runs=... and its CSV; the rule agents (simulated, no model
 # calls) come from the paper's stored values, as lineups of four rule bots.
 BOARD_PICKS = ["e52_v33/"]
-FULL_GAMES = 10  # a lineup is listed once it has this many finished games (the experiment's ten seeds; spec 리더보드)
+FULL_GAMES = 10  # a lineup is listed once its finished games cover this many seeds (the experiment's ten; spec 리더보드)
 # a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the participant
 # mascot) or a rule bot (the guard); one table, matched on the model name's start
 COMPANY = (("claude", "anthropic"), ("gpt", "openai"), ("gemma", "google"), ("glm", "zhipu"), ("deepseek", "deepseek"),
@@ -1043,19 +1044,19 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None,
     """The model tab's rows over the picked runs: one row per lineup, ranked by C in one list. Runs are pooled as the
     leaderboard pools them (meta.json ``model``, so a lineup's runs share one ``model`` key); a run whose meta.json has
     ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model. A
-    lineup with fewer than ``full`` finished games is left out.
+    lineup whose finished games cover fewer than ``full`` seeds is left out (a seed played twice counts once).
     Each row: ``seats``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
     tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``."""
     lb = leaderboard(root, picks, all_runs)
     rows = []
     for r in lb["rows"]:
-        if r["version"] or (r["paper_games"] or 0) < full:  # a v36 (joint SOLVE) group is not the v33 default setup
+        if r["version"] or (r["paper_seeds"] or 0) < full:  # a v36 (joint SOLVE) group is not the v33 default setup
             continue
         meta = serve.read_meta(Path(root).expanduser().resolve() / r["runs"][0]) if r["runs"] else {}
         seats = meta.get("lineup") or [seat(r["model"], r["display"]) for _ in range(4)]
         rows.append({"seats": seats, "games": r["paper_games"], "C": r["paper_C"], "C_ci": r["paper_C_ci"],
                      "sen": r["score"], "total": r["total"], "runs": r["runs"], "running": r["running"],
-                     **{k: v for k, v in r.items() if k.startswith("paper_") and k not in ("paper_C", "paper_C_ci", "paper_games")}})
+                     **{k: v for k, v in r.items() if k.startswith("paper_") and k not in ("paper_C", "paper_C_ci", "paper_games", "paper_seeds")}})
     rows.sort(key=lambda r: (r["C"] is None, -(r["C"] or 0)))
     for i, r in enumerate(rows, 1):
         r["rank"] = i if r["C"] is not None else None

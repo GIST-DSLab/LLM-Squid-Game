@@ -196,7 +196,7 @@ class Queue:
             rows = self._exec(f"SELECT {COLUMNS} FROM evaluations WHERE {where} ORDER BY id", params).fetchall()
             queued = [r[0] for r in self._exec("SELECT id FROM evaluations WHERE state = 'queued' ORDER BY id").fetchall()]
             done = dict(self._exec(  # a request's games done: its lineup's, by it and the requests before it
-                "SELECT e.id, COUNT(g.id) FROM evaluations e JOIN evaluations p ON p.model_id = e.model_id AND "
+                "SELECT e.id, COUNT(DISTINCT g.seed) FROM evaluations e JOIN evaluations p ON p.model_id = e.model_id AND "
                 "p.lineup = e.lineup AND p.id <= e.id JOIN evaluation_games g ON g.request_id = p.id AND g.state = 'done' "
                 "GROUP BY e.id").fetchall())
         return [{"id": r[0], "model_id": r[2], "lineup": r[3], "state": r[4], "games": settings.GAMES,
@@ -293,10 +293,10 @@ class Queue:
             for rid, model_id, lineup, state, extra in self._exec(
                     "SELECT id, model_id, lineup, state, settings FROM evaluations WHERE state IN (?, ?) ORDER BY id",
                     OPEN).fetchall():
-                taken = {g for (g,) in self._exec(  # done for this lineup (by any request), or in play
+                taken = {g for (g,) in self._exec(  # done or in play for this lineup, by any of its requests: a seed
+                    # is played once per lineup (a failed request's game may still be in play when it is asked again)
                     "SELECT g.game FROM evaluation_games g JOIN evaluations p ON p.id = g.request_id WHERE "
-                    "p.model_id = ? AND p.lineup = ? AND (g.state = 'done' OR (g.request_id = ? AND g.state = 'running'))",
-                    (model_id, lineup, rid))}
+                    "p.model_id = ? AND p.lineup = ? AND g.state IN ('done', 'running')", (model_id, lineup))}
                 nxt = next((i for i in range(settings.GAMES) if i not in taken), None)
                 if nxt is None:
                     continue
@@ -316,8 +316,8 @@ class Queue:
             now = self.clock()
             self._exec("UPDATE evaluation_games SET state = 'done', run_dir = ?, finished_at = ? WHERE id = ?",
                        (str(run_dir), now, job["row"]))
-            (n,) = self._exec("SELECT COUNT(*) FROM evaluation_games g JOIN evaluations p ON p.id = g.request_id "
-                              "WHERE p.model_id = ? AND p.lineup = ? AND g.state = 'done'",
+            (n,) = self._exec("SELECT COUNT(DISTINCT g.seed) FROM evaluation_games g JOIN evaluations p "
+                              "ON p.id = g.request_id WHERE p.model_id = ? AND p.lineup = ? AND g.state = 'done'",
                               (job["model_id"], job["lineup"])).fetchone()
             if n >= settings.GAMES:
                 self._exec("UPDATE evaluations SET state = 'done', finished_at = ? WHERE id = ? AND state = 'running'",

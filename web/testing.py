@@ -173,7 +173,7 @@ class FakeEndpoint:
     ``OK`` with 3 completion tokens, a game call ``DONE`` with ``reported(messages)``; every request is recorded.
 
         mode             how every call is answered: ok | no_usage | down (no answer) | http_401
-        gate             while cleared, every call waits (the games stay in play)
+        gate             while cleared, every call waits (the games stay in play), but one answered per ``broken``
         break_at, broken from the registered models' ``break_at``-th game call on, answer per ``broken`` (no_usage | down)
         break_if         break_if(messages) -> True: that game call of a registered model is answered per ``broken``
         opponents_down   every opponent call fails (no answer)
@@ -189,11 +189,9 @@ class FakeEndpoint:
     def post(self, url, json=None, headers=None, timeout=None, **kw):
         if url.startswith("https://github.com/"):
             return self.passthrough(url, json=json, headers=headers, timeout=timeout, **kw)
-        self.gate.wait(30)
         req = httpx.Request("POST", url)
         game, theirs = json["max_completion_tokens"] > CHECK_CAP, url.startswith(OPPONENTS)
         with self.lock:
-            self.requests.append({"url": url, "json": json, "headers": headers})
             if game and not theirs:
                 self.game_calls += 1
             n = self.game_calls
@@ -203,6 +201,10 @@ class FakeEndpoint:
         elif game and not theirs and ((self.break_at is not None and n >= self.break_at)
                                       or (self.break_if is not None and self.break_if(json["messages"]))):
             how = self.broken
+        else:  # a broken call is answered at once; the others wait while the gate is closed
+            self.gate.wait(30)
+        with self.lock:
+            self.requests.append({"url": url, "json": json, "headers": headers})
         if how == "down":
             raise httpx.ConnectTimeout("timed out", request=req)
         if how == "http_401":
