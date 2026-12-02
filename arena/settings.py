@@ -4,6 +4,9 @@
     GAMES        games per request (a lineup is on the leaderboard once it has all of them)
     SEEDS        their seeds: the v33 default-setup experiment's (squid/configs/e52v33_public_*4.yaml: seed0 4101, reps 10)
     EXPERIMENT   the folder under the arena's runs root where every registered model's games are written
+    DIFFICULTIES each difficulty's three opponents (spec: 조합과 난이도): an experiment seat's name (its run config
+                 squid/configs/e52v33_<name>4.yaml, whose ``model`` section is the seat's provider, think level and time
+                 limit, as the arena's experiment seats use it), or a provider's settings written out (the tests' fakes)
 """
 
 from __future__ import annotations
@@ -14,3 +17,8 @@ SLOTS = int(os.environ.get("WEB5_EVAL_SLOTS") or 2)
 GAMES = 10
 SEEDS = tuple(range(4101, 4101 + GAMES))
 EXPERIMENT = "e52_v33_registered"
+DIFFICULTIES = {
+    "low": ("public_astra", "public_astra", "public_fable"),
+    "medium": ("public_sol", "public_sol", "public_opus"),
+    "high": ("public_luna", "public_luna", "public_luna"),
+}

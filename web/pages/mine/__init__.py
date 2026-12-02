@@ -8,7 +8,9 @@ themselves are arena/registered.py, the endpoint check and call arena/endpoint.p
                                          422 with the reason if refused (no consent, not https, an inside address,
                                          no answer, no usage), nothing stored then
     GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at}
-    POST /api/evaluations                {model_id, lineup: "self"} -> the request (arena/evaluations.py view: id, model_id,
+    GET  /api/difficulties               {low | medium | high: [the three opponents' seat views {model, name, icon}]}
+                                         (arena/settings.py DIFFICULTIES; no login needed)
+    POST /api/evaluations                {model_id, lineup: "self" | low | medium | high} -> the request (arena/evaluations.py view: id, model_id,
                                          lineup, state queued | running | done | failed | cancelled, games, games_done,
                                          position, reason, requested_at, started_at, finished_at); 401 if not logged in,
                                          404 not the Owner's model, 422 no such lineup, 409 that lineup already queued,
@@ -26,6 +28,7 @@ from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, HTTPException
 
+from arena import lineups, settings
 from arena.endpoint import EndpointError
 from arena.registered import Refused
 from web.server.auth import require_account
@@ -53,6 +56,10 @@ def mount(app: FastAPI, site: Site) -> None:
         if view is None:
             raise HTTPException(404, "no such registered model")
         return view
+
+    @app.get("/api/difficulties")
+    def difficulties():
+        return {kind: [site.evaluations.describe(m) for m in lineups.opponents(kind)] for kind in settings.DIFFICULTIES}
 
     @app.post("/api/evaluations")
     def evaluate(body: dict = Body(...), acct: dict = Depends(require_account)):

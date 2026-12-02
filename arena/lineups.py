@@ -1,25 +1,43 @@
 """The lineups (조합) a registered model is evaluated in (spec: 조합과 난이도): which model sits in each of the four seats
 and how that seat is called.
 
-    KINDS                       the lineup kinds a request may name: "self" (the registered model in all four seats);
-                                the difficulties (registered model x1 + three configured opponents) are added here
+    KINDS                       the lineup kinds a request may name: "self" (the registered model in all four seats) and
+                                the difficulties (arena.settings.DIFFICULTIES: the registered model x1 + three opponents)
     key(kind, model_id)         the lineup's run key (meta.json ``model``: the leaderboard pools a lineup's runs on it)
     folder(kind, model_id)      its folder under the registered models' experiment (arena.settings.EXPERIMENT)
-    seats(kind, model, conn, game)
-                                the four seats of a request's game (0-based ``game``: a difficulty rotates the registered
-                                model's seat over the games) as [(seat as the leaderboard shows it, its caller)]
+    opponents(kind)             a difficulty's three opponent models (their model names), for the request screen
+    lineup(kind, model, describe)
+                                the lineup's four seat views, the registered model first (meta.json ``lineup``: the
+                                leaderboard row shows these)
+    seats(kind, model, conn, game, describe)
+                                the four seats of a request's game (0-based ``game``) as [(seat view, its caller)] in
+                                seat order; at a difficulty the registered model sits at ``at(game)``
 
 A registered model's seat is called strictly (arena.endpoint.complete) and charged its reported completion_tokens
 (ADR 0002); its seat view names the model, its display name, the participant mascot icon, the registered model's id and
-its Owner's GitHub login, and never its base_url or key.
+its Owner's GitHub login, and never its base_url or key. An opponent's seat is the experiment seat's provider
+(squid.core.providers); its view is ``describe(model name)`` (the leaderboard's seat: display name and company icon).
+Whatever an opponent's call raises comes out as ``OpponentError`` (a request stopped by it fails as "상대 모델 오류").
 """
 
 from __future__ import annotations
 
-from . import endpoint
+from pathlib import Path
+from typing import Callable
 
-KINDS = ("self",)
+import yaml
+
+from squid.core.providers import ProviderConfig, make_provider
+
+from . import endpoint, settings
+
+KINDS = ("self", *settings.DIFFICULTIES)
 REGISTERED = "registered"  # the seat icon of a registered model (tools/monitor/compare.py REGISTERED)
+CONFIGS = Path(__file__).resolve().parent.parent / "squid" / "configs"  # the experiment seats' run configs
+
+
+class OpponentError(RuntimeError):
+    """An opponent's call failed (its text keeps the provider's, so the engine still reads a safety refusal as one)."""
 
 
 class RegisteredSeat:
@@ -32,6 +50,19 @@ class RegisteredSeat:
         return endpoint.complete(self.conn, messages, cap)
 
 
+class OpponentSeat:
+    """A difficulty's opponent seat: the experiment seat's provider."""
+
+    def __init__(self, cfg: ProviderConfig):
+        self.provider = make_provider(cfg)
+
+    def complete(self, messages: list[dict], cap: int):
+        try:
+            return self.provider.complete(messages, cap)
+        except Exception as err:  # noqa: BLE001 - every opponent failure is ours, not the Owner's
+            raise OpponentError(str(err) or type(err).__name__) from err
+
+
 def key(kind: str, model_id: int) -> str:
     return f"registered:{model_id}:{kind}"
 
@@ -40,11 +71,43 @@ def folder(kind: str, model_id: int) -> str:
     return f"registered{model_id}_{kind}"
 
 
-def seats(kind: str, model: dict, conn: dict, game: int) -> list[tuple[dict, object]]:
+def _config(seat) -> ProviderConfig:
+    """An opponent of ``settings.DIFFICULTIES``: an experiment seat's name or provider settings written out."""
+    if isinstance(seat, str):
+        seat = yaml.safe_load((CONFIGS / f"e52v33_{seat}4.yaml").read_text())["model"]
+    return ProviderConfig(**{k: v for k, v in seat.items() if k in ProviderConfig.__dataclass_fields__})
+
+
+def opponents(kind: str) -> list[str]:
+    return [_config(s).model for s in settings.DIFFICULTIES[kind]]
+
+
+def at(game: int) -> int:
+    """The registered model's seat in a difficulty's 0-based ``game``: a new seat every game, each seat 2-3 times over
+    ten games; with the seeds' run of one per game (settings.SEEDS) the start share the engine gives that seat
+    (``shares[(seat + seed) % 4]``) also takes each of its four values 2-3 times."""
+    return (game + game // 2) % 4
+
+
+def _me(model: dict) -> dict:
     """``model``: the registered model's public view (arena.registered.RegisteredModels.public)."""
-    me = {"model": model["model"], "name": model["name"], "icon": REGISTERED, "owner": model["owner"],
-          "registered_model": model["id"]}
+    return {"model": model["model"], "name": model["name"], "icon": REGISTERED, "owner": model["owner"],
+            "registered_model": model["id"]}
+
+
+def lineup(kind: str, model: dict, describe: Callable[[str], dict]) -> list[dict]:
+    if kind == "self":
+        return [_me(model)] * 4
+    if kind in settings.DIFFICULTIES:
+        return [_me(model), *(describe(m) for m in opponents(kind))]
+    raise ValueError(f"no lineup {kind!r}")
+
+
+def seats(kind: str, model: dict, conn: dict, game: int, describe: Callable[[str], dict]) -> list[tuple[dict, object]]:
+    views = lineup(kind, model, describe)
     if kind == "self":
         seat = RegisteredSeat(conn)
-        return [(me, seat) for _ in range(4)]
-    raise ValueError(f"no lineup {kind!r}")
+        return [(v, seat) for v in views]
+    others = [(v, OpponentSeat(_config(s))) for v, s in zip(views[1:], settings.DIFFICULTIES[kind])]
+    others.insert(at(game), (views[0], RegisteredSeat(conn)))
+    return others
