@@ -2,7 +2,7 @@
 
 Every engine event of a room is appended in the same shape as ``events.jsonl`` (one JSON document per row, in order),
 so a room can be exported as a squid5 run directory later. An experiment page may add its own table
-(web/pages/probe: probes).
+(web/pages/probe: probes); the arena's tables (arena/) are made on first use through ``execute``.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ class Store:
         self.lock = threading.Lock()
         self.seq: dict[str, int] = {}
         self._conn = None
+        self._made: set[str] = set()  # the ``execute`` schema statements already run
         self.q = lambda sql: sql
 
     @property
@@ -70,6 +71,15 @@ class Store:
         if not self.dsn:
             self.conn.commit()
         return cur
+
+    def execute(self, sql: str, params: tuple = (), schema: tuple[str, ...] = ()):
+        """One statement for a page's or the arena's own tables (callers hold ``lock``), after the ``schema`` statements
+        that make those tables on first use (each runs once per store)."""
+        for s in schema:
+            if s not in self._made:
+                self._exec(s)
+                self._made.add(s)
+        return self._exec(sql, params)
 
     # rooms ---------------------------------------------------------------------------------------------------------
     def create_room(self, code: str, settings: dict) -> None:

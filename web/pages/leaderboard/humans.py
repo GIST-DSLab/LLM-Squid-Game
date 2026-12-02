@@ -27,7 +27,7 @@ import re
 import threading
 from pathlib import Path
 
-from arena.accounts import DELETED
+from arena.accounts import shown
 
 _CACHE: dict[Path, tuple[tuple, list[dict]]] = {}
 _LOCK = threading.Lock()
@@ -118,13 +118,13 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
 
 def _named(g: dict, logins: dict) -> dict:
     """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id (a
-    deleted account's seat: no login, named ``DELETED``)."""
+    deleted account's seat: no login, named as accounts.shown names it)."""
     def named(s: dict) -> dict:
         out = {k: v for k, v in s.items() if k != "account"}
         if s["account"] is None:
             return out
         login = logins.get(s["account"])
-        return out | ({"login": login} if login else {"name": DELETED})
+        return out | ({"login": login} if login else {"name": shown(login)})
 
     seats = [named(s) for s in g["seats"]]
     return {**g, "seats": seats, "people": [s.get("login") or s["name"] or s["agent"] for s in seats if s["kind"] == "human"]}

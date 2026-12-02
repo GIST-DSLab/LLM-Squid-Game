@@ -80,6 +80,8 @@ SCHEMA = (
 )
 COLUMNS = "id, owner_id, model_id, lineup, state, reason, settings, requested_at, started_at, finished_at, fault"
 OPEN = ("queued", "running")
+# whose side an error was on (a request's ``fault``): the registered model's seat, an opponent's seat, or ours
+REGISTERED, OPPONENT, OURS = lineups.REGISTERED, "opponent", "server"
 REASONS = {  # a registered model's EndpointError.kind -> the request's reason, as it is (the error's own words may name
     # the endpoint's host or addresses, which no record, log line or answer carries: the game records are public)
     "no_usage": "등록 모델 응답에 usage 없음",
@@ -107,7 +109,7 @@ class Cancelled(Exception):
 
 class _Watched:
     """A seat that ends the game once the queue stops or the request has stopped, and marks an error it raises with
-    the seat's ``fault`` side ("registered": a registered model's seat; "opponent": any other seat)."""
+    the seat's ``fault`` side (``REGISTERED``: a registered model's seat; ``OPPONENT``: any other seat)."""
 
     def __init__(self, seat, queue: "Queue", request: int, fault: str):
         self.seat, self.queue, self.request, self.fault = seat, queue, request, fault
@@ -126,12 +128,12 @@ class _Watched:
 
 def failure(err: Exception) -> tuple[str, str]:
     """(fault, reason) of the error that stopped a game: whose side failed and why, in the Owner's words."""
-    fault = getattr(err, "fault", "server")
-    if fault == "registered" and isinstance(err, EndpointError):
+    fault = getattr(err, "fault", OURS)
+    if fault == REGISTERED and isinstance(err, EndpointError):
         return fault, REASONS.get(err.kind, REASONS["no_answer"])
-    if fault == "opponent" or isinstance(err, lineups.OpponentError):
-        return "opponent", OPPONENT_FAILED
-    return "server", SERVER
+    if fault == OPPONENT or isinstance(err, lineups.OpponentError):
+        return OPPONENT, OPPONENT_FAILED
+    return OURS, SERVER
 
 
 class Queue:
@@ -147,16 +149,11 @@ class Queue:
         self.stopped: dict[int, str] = {}  # request -> why: its games in play end at their next call
         self.writing = threading.Lock()  # a game's seat views and meta.json, against an Owner's renaming
         self.wake = threading.Condition()
-        self._ready = False
 
     # -- the records ------------------------------------------------------------------------------------------------
 
     def _exec(self, sql: str, params: tuple = ()):  # callers hold store.lock
-        if not self._ready:
-            for s in SCHEMA:
-                self.store._exec(s)
-            self._ready = True
-        return self.store._exec(sql, params)
+        return self.store.execute(sql, params, SCHEMA)
 
     def submit(self, owner_id: int, model_id: int, lineup: str, github_created_at: float,
                rounds: int | None = None) -> dict:
@@ -183,7 +180,9 @@ class Queue:
     def _standing(self, owner_id: int, github_created_at: float) -> dict:  # callers hold store.lock
         rows = self._exec("SELECT lineup, state, fault, requested_at FROM evaluations WHERE owner_id = ?",
                           (owner_id,)).fetchall()
-        return limits.standing(rows, self.clock(), github_created_at)
+        uses = [(lineup, t) for lineup, state, fault, t in rows  # a request stopped on our side hands its use back
+                if not (state == "failed" and fault != REGISTERED)]
+        return limits.standing(uses, any(r[1] in OPEN for r in rows), self.clock(), github_created_at)
 
     def limits(self, owner_id: int, github_created_at: float) -> dict:
         """The Owner's request limits now: {"self" | "difficulty": {limit, left, next_at, why}} (arena/limits.py)."""
@@ -277,7 +276,7 @@ class Queue:
                 except Stopped:
                     pass
                 except Exception as err:  # noqa: BLE001 - the worker never dies with a game
-                    if isinstance(err, Cancelled) or getattr(err, "fault", None) == "registered":  # its words may name
+                    if isinstance(err, Cancelled) or getattr(err, "fault", None) == REGISTERED:  # its words may name
                         why = str(err) if isinstance(err, Cancelled) else failure(err)[1]  # the endpoint: the reason only
                         log.warning("evaluation %s game %s stopped: %s", job["request"], job["game"] + 1, why)
                     else:
@@ -375,7 +374,7 @@ class Queue:
                     events.flush()
 
             g = e52.Game(s, cell, seed, None, emit, f"talk-s{seed}-{random.randbytes(3).hex()}")
-            g.providers = {a: _Watched(p, self, job["request"], "registered" if v.get("registered_model") else "opponent")
+            g.providers = {a: _Watched(p, self, job["request"], REGISTERED if v.get("registered_model") else OPPONENT)
                            for a, (v, p) in zip(e52.AGENTS, seats)}
             g.models = {a: v["model"] for a, (v, _) in zip(e52.AGENTS, seats)}
             try:

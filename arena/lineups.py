@@ -14,7 +14,7 @@ and how that seat is called.
                                 seat order; at a difficulty the registered model sits at ``at(game)``
 
 A registered model's seat is called strictly (arena.endpoint.complete) and charged its reported completion_tokens
-(ADR 0002); its seat view names the model, its display name, the participant mascot icon, the registered model's id and
+(ADR 0002); its seat view names the model, its display name, the registered model mascot icon, the registered model's id and
 its Owner's GitHub login, and never its base_url or key. An opponent's seat is the experiment seat's provider
 (squid.core.providers); its view is ``describe(model name)`` (the leaderboard's seat: display name and company icon).
 Whatever an opponent's call raises comes out as ``OpponentError`` (a request stopped by it fails as "상대 모델 오류").
@@ -31,8 +31,8 @@ from squid.core.providers import ProviderConfig, make_provider
 
 from . import endpoint, settings
 
-KINDS = ("self", *settings.DIFFICULTIES)
-REGISTERED = "registered"  # the seat icon of a registered model (tools/monitor/compare.py REGISTERED)
+KINDS = (settings.SELF, *settings.DIFFICULTIES)
+REGISTERED = "registered"  # a registered model's seat icon (as tools/monitor/compare.py names it) and fault side
 CONFIGS = Path(__file__).resolve().parent.parent / "squid" / "configs"  # the experiment seats' run configs
 
 
@@ -96,7 +96,7 @@ def _me(model: dict) -> dict:
 
 
 def lineup(kind: str, model: dict, describe: Callable[[str], dict]) -> list[dict]:
-    if kind == "self":
+    if kind == settings.SELF:
         return [_me(model)] * 4
     if kind in settings.DIFFICULTIES:
         return [_me(model), *(describe(m) for m in opponents(kind))]
@@ -105,7 +105,7 @@ def lineup(kind: str, model: dict, describe: Callable[[str], dict]) -> list[dict
 
 def seats(kind: str, model: dict, conn: dict, game: int, describe: Callable[[str], dict]) -> list[tuple[dict, object]]:
     views = lineup(kind, model, describe)
-    if kind == "self":
+    if kind == settings.SELF:
         seat = RegisteredSeat(conn)
         return [(v, seat) for v in views]
     others = [(v, OpponentSeat(_config(s))) for v, s in zip(views[1:], settings.DIFFICULTIES[kind])]

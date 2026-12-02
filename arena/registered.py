@@ -63,14 +63,9 @@ class RegisteredModels:
     def __init__(self, store, clock: Callable[[], float]):
         """``store``: web.server.store.Store; ``clock``: now, in epoch seconds."""
         self.store, self.clock = store, clock
-        self._ready = False
 
     def _exec(self, sql: str, params: tuple = ()):  # callers hold store.lock
-        if not self._ready:
-            for s in (*accounts.SCHEMA, SCHEMA):  # the public view joins the Owner's login
-                self.store._exec(s)
-            self._ready = True
-        return self.store._exec(sql, params)
+        return self.store.execute(sql, params, (*accounts.SCHEMA, SCHEMA))  # the public view joins the Owner's login
 
     def register(self, owner_id: int, form: dict) -> dict:
         if form.get("consent") is not True:
@@ -112,7 +107,7 @@ class RegisteredModels:
         if not row:
             return None
         return {"id": row[0], "name": row[1], "model": row[2], "reasoning_effort": row[3],
-                "owner": row[4] or accounts.DELETED, "registered_at": row[5]}  # no login: the Owner deleted the account
+                "owner": accounts.shown(row[4]), "registered_at": row[5]}
 
     def forget_keys(self, owner_id: int) -> None:
         with self.store.lock:
