@@ -25,3 +25,10 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mine-limits .why { color: var(--text-dim); }
 .mine-table a.mine-live { display: block; white-space: nowrap; font-weight: 500; margin-bottom: 4px; }
 .mine-table a.mine-game { display: inline-block; min-width: 1.4em; margin-right: 6px; font-family: var(--mono, monospace); font-size: 12.5px; }
+/* submit.html */
+.submit-steps, .submit-reqs { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
+.submit-steps li + li, .submit-reqs li + li { margin-top: 4px; }
+.submit-example { margin: 12px 0 6px; font-size: 14px; }
+.submit-example summary { cursor: pointer; color: var(--text-dim); }
+.submit-example pre { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; overflow-x: auto; white-space: pre; }
+.submit-page #sub-pick button { align-self: flex-end; }

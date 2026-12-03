@@ -78,7 +78,7 @@ def test_the_request_screen_shows_each_difficultys_opponents_as_the_researchers_
         "medium": [sol, sol, {"model": "claude-opus-5-5", "name": "Claude Opus 5.5", "icon": "anthropic"}],
         "high": [luna, luna, luna],
     }
-    page = client.get("/mine.html").text
-    assert 'id="mine-difficulty"' in page
-    js = client.get("/mine.js").text
+    page = client.get("/submit.html").text  # new requests are asked for on the submit page (12-03)
+    assert 'id="sub-opponents"' in page
+    js = client.get("/submit.js").text
     assert "/api/difficulties" in js
