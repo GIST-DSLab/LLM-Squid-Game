@@ -8,6 +8,7 @@ import time
 
 from fastapi.testclient import TestClient
 
+from arena.settings import CONCURRENT_GAMES
 from web.pages.mine.test_evaluation import ask, owner_with_model, status, wait
 from web.server.app import make_app
 from web.testing import KEY
@@ -17,7 +18,7 @@ def games_in_play(client, owner, request_id, max_s=30) -> list[dict]:
     end = time.time() + max_s
     while time.time() < end:
         playing = [g for g in status(client, owner, request_id)["runs"] if g["state"] == "running"]
-        if playing:
+        if len(playing) == CONCURRENT_GAMES:  # every slot taken: no game starts later and changes the list
             return playing
         time.sleep(0.05)
     raise AssertionError("no game in play")
