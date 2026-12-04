@@ -30,4 +30,4 @@ jobs:
       # Separate run: web/tests has its own conftest module, which would shadow tests/conftest
       # (`from web.testing import stub`) in a shared session. `python -m` so the --with packages are on the path.
       - name: Web suite (web/)
-        run: uv run --extra dev --with fastapi --with uvicorn python -m pytest -q web/tests web/pages
+        run: uv run --extra dev --with fastapi --with uvicorn --with cryptography python -m pytest -q web/tests web/pages
