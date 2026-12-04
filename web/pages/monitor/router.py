@@ -45,8 +45,9 @@ CONDITIONS = {"split600k": "상금 60만 분할", "flat5m": "상금 500만 고�
 
 
 def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, live: str | None = None) -> APIRouter:
-    """``rooms``: the web rooms' run dirs relative to the root; a room shows only once it has finished, so nobody reads a
-    game's chats while it is played (the deployed server), except a registered model's game (arena), shown live. ``simple``: the page shows a short run list (11-19).
+    """``rooms``: the web rooms' run dirs relative to the root (the deployed server), named "웹 플레이" or "등록 모델" in the
+    short list; every room shows while it is played (12-04 researcher: all games live, like a registered model's, though
+    a person in the room could read the others' 1:1 chats there). ``simple``: the page shows a short run list (11-19).
     ``live``: the rooms' run dirs relative to the root, always listed; any other run shows only if its experiment is
     in ``WEB_EXPERIMENTS`` (a hidden run answers 404 as if absent)."""
     sv = load_serve()
@@ -57,16 +58,12 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
     live = live.rstrip("/") + "/" if live else None
 
     def shown(rel: str, run_dir: Path) -> bool:
-        if not (live and rel.startswith(live)) and experiment_of(rel) not in WEB_EXPERIMENTS:
-            return False
-        if rooms and rel.startswith(rooms) and f"/{EXPERIMENT}/" in "/" + rel:  # a registered model's game: no person
-            return True  # sits in it and its Owner consented to its record being public, so it is followed while played
-        return not rooms or not rel.startswith(rooms) or bool(sv.read_results(run_dir))
+        return bool(live and rel.startswith(live)) or experiment_of(rel) in WEB_EXPERIMENTS
 
     def run_dir_of(rel: str) -> Path:
         d = sv.run_dir_of(root, rel)
         if not shown(d.relative_to(root).as_posix(), d):
-            raise sv.NotFound("that game is still being played")
+            raise sv.NotFound("no such run")
         return d
 
     def runs() -> list[dict]:

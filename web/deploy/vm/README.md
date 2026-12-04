@@ -32,6 +32,14 @@ curl "$(PROJECT=<ID> bash web/deploy/vm/deploy.sh url)/api/health"
 (`compose.yaml`의 `WEB5_SEATS`; 코드는 `/api/models`의 헤더 `X-Seat-Code`와 방 만들기 본문의 `seat_code`로만 오가고 저장되지 않는다).
 구독 로그인으로 부르므로 그 구독의 사용량 한도를 함께 쓴다.
 
+2026-12-04 연구자: `public_luna`는 코드 없이 누구에게나 연다(`compose.yaml`의 `WEB5_OPEN_SEATS`). 다른 모델 방과 같은 제한
+(`WEB5_MAX_MODEL_ROOMS` · `WEB5_ROOMS_PER_IP_HOUR` · `WEB5_DAILY_TOKENS`) 안에서만 돌고, 나머지 자리는 여전히 코드가 있어야 한다.
+되돌리려면 그 줄을 지우고 다시 배포한다.
+
+같은 날: 로비 첫 화면의 두 카드 위에 서버에서 진행 중인 판(아레나 방 · 등록 모델 평가 판)이 늘 뜨고, 누구나 게임 기록 뷰어로
+실시간 관전한다. 사람이 있는 방도 진행 중에 1:1 대화까지 보인다(같은 방 사람이 엿볼 수 있음을 받아들임). `WEB5_ADMINS`
+(GitHub 숫자 id, 쉼표로 구분)에 든 계정으로 로그인하면 아레나 방을 안에 사람이 있어도 강제로 끝낼 수 있다.
+
 ```bash
 claude setup-token                                    # 이 컴퓨터에서, 자리에 쓸 Claude 계정으로 (1년짜리 토큰을 출력)
 CLAUDE_SETUP_TOKEN=<출력값> PROJECT=<ID> bash web/deploy/vm/deploy.sh seats   # 토큰 + 연구자 코드를 Secret Manager로 (코드를 한 번 출력)

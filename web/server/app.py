@@ -18,6 +18,10 @@ Rooms (part 2)
                                                                                   -> {charged, seconds, outcome, void}
     POST /api/rooms/{code}/watched?token=   {round}: this person is done watching the LLM solver's SOLVE
     POST /api/rooms/{code}/forfeit?token=   give up: EXIT: YES at the next TALK before SOLVE that allows it; else DONE
+    POST /api/rooms/{code}/force-stop       admins only (WEB5_ADMINS): end the room whoever still takes part
+    GET  /api/live                          the games in play: arena rooms {code, game, host, seats, round, watch} and
+                                            registered models' evaluation games {model, owner, lineup, game, link};
+                                            ``admin``: the asker may force-stop
     POST /api/rooms/{code}/export           write a squid5 run dir under outputs/web5/runs/<code>/ -> {dir}
     GET  /api/rooms/{code}/events           the event log: in full once the game has ended; before that with no task,
                                             answers, seed, token amounts, chats, moves or anything an agent wrote

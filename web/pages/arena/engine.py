@@ -185,16 +185,23 @@ def _seats() -> dict[str, dict]:
 
 # The deployed server offers only the experiment seats named in WEB5_SEATS (CLIs logged in on that VM: Claude Code with
 # its setup token, Codex with its own device login), and only to a room maker who gives WEB5_SEAT_CODE (the researchers);
-# without the code it offers none, as before.
+# without the code it offers none, as before. The seats named in WEB5_OPEN_SEATS (12-04 researcher: public_luna) are
+# offered to everyone, code or not, within the same model-room limits (LIMITS).
 SEAT_CODE = os.environ.get("WEB5_SEAT_CODE", "").strip()
 _PUBLIC_SEATS = {s.strip() for s in os.environ.get("WEB5_SEATS", "").split(",") if s.strip()}
-SEATS: dict[str, dict] = ({n: d for n, d in _seats().items() if n in _PUBLIC_SEATS} if SEAT_CODE else {}) if PUBLIC \
-    else _seats()
+OPEN_SEATS = {s.strip() for s in os.environ.get("WEB5_OPEN_SEATS", "").split(",") if s.strip()}
+SEATS: dict[str, dict] = {n: d for n, d in _seats().items() if n in (_PUBLIC_SEATS if SEAT_CODE else set()) | OPEN_SEATS} \
+    if PUBLIC else _seats()
 
 
 def seat_code_ok(given) -> bool:
     """Whether *given* is this server's seat code (always true off the deployed server)."""
     return not PUBLIC or bool(SEAT_CODE) and hmac.compare_digest(str(given or "").encode(), SEAT_CODE.encode())
+
+
+def seat_open(name: str) -> bool:
+    """Whether the experiment seat *name* needs no seat code (every seat off the deployed server)."""
+    return not PUBLIC or name in OPEN_SEATS
 
 
 def seat_config(name: str, think: str | None = None) -> ProviderConfig:
@@ -1741,6 +1748,19 @@ class Room:
             self.stopped = True
             self.live = {**(self.live or {}), "stage": "stopped"}
         self.emit_extra({"event": "stopped", "agent": seat.agent, "round": (self.live or {}).get("round")})
+
+    def force_stop(self) -> None:
+        """An admin ends the room whoever still takes part (12-04 researcher): like ``stop`` without its checks. Every
+        seat's next call (a person's open screen too) raises ``RoomStopped``; the status becomes "stopped"."""
+        with self.lock:
+            if self.status not in ("lobby", "running"):
+                raise ValueError("the room has already ended")
+            self.stopped = True
+            if self.status == "lobby" or self.session is None:
+                self.status = "stopped"
+                return
+            self.live = {**(self.live or {}), "stage": "stopped"}
+        self.emit_extra({"event": "stopped", "agent": None, "by": "admin", "round": (self.live or {}).get("round")})
 
     def close(self, wait: float = 2.0) -> None:
         self.stopped = True

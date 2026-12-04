@@ -83,9 +83,9 @@ def test_paths_outside_the_root_are_refused(tmp_path):
 
 
 @needs_arena
-def test_the_deployed_viewer_lists_short_labels_and_a_web_game_only_once_it_ends(tmp_path, monkeypatch):
+def test_the_deployed_viewer_lists_short_labels_and_follows_a_web_game_while_played(tmp_path, monkeypatch):
     """WEB5_PUBLIC=1: runs named by a short label (실험 · model · condition · date / 웹 플레이 · date), and a web room's
-    log is listed and served only once its game has finished (nobody reads a game's chats while it is played)."""
+    log is listed and served while its game is played (12-04 researcher: every game live) and after it ends."""
     import json
 
     from web.pages.arena import engine
@@ -104,9 +104,10 @@ def test_the_deployed_viewer_lists_short_labels_and_a_web_game_only_once_it_ends
         start(c, ps)
         st = play(ps, lambda p, pend: None, until=lambda st: st["pending"] is not None)
         runs = c.get("/monitor/api/runs").json()
-        assert runs["simple"] and [r["label"] for r in runs["runs"]] == ["실험 · claude-opus-5-5 · 상금 500만 고정 · 2026-11-05"]
         live = next(f"web/{d.name}" for d in (root / "web").iterdir())
-        assert c.get("/monitor/api/sessions", params={"run": live}).status_code == 404  # still being played
+        assert runs["simple"] and "실험 · claude-opus-5-5 · 상금 500만 고정 · 2026-11-05" in [r["label"] for r in runs["runs"]]
+        assert [r["run"] for r in runs["runs"] if r["kind"] == "웹 플레이"] == [live]
+        assert c.get("/monitor/api/sessions", params={"run": live}).status_code == 200  # 12-04: followed while played
         s = play(ps, lambda p, pend: {"actions": answers_for(5, pend["round"])} if pend["kind"] == "solve" else {"text": "DONE"})
         assert s["status"] == "finished", s["error"]
         web = [r for r in c.get("/monitor/api/runs").json()["runs"] if r["kind"] == "웹 플레이"]

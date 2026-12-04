@@ -54,6 +54,20 @@
   </div>
 
   <div id="mine-body" hidden>
+    <!-- 12-04: the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) -->
+    <section class="panel mine-name">
+      <h2 class="panel-title"><span class="lang-ko">보이는 이름</span><span class="lang-en">Shown name</span></h2>
+      <p class="muted small">
+        <span class="lang-ko">위쪽 메뉴, 리더보드, 내 모델이 둔 판의 기록에 GitHub login 대신 이 이름이 보입니다. 비우고 저장하면 다시 GitHub login(<span class="mono" id="mine-login-name"></span>)이 보입니다.</span>
+        <span class="lang-en">Shown instead of your GitHub login in the top bar, on the leaderboard and in your models' game records. Save it empty to show your GitHub login (<span class="mono" id="mine-login-name-en"></span>) again.</span>
+      </p>
+      <form id="mine-name-form" class="row" autocomplete="off">
+        <input id="mine-name" name="name" maxlength="40" aria-label="보이는 이름">
+        <button type="submit" class="primary"><span class="lang-ko">저장</span><span class="lang-en">Save</span></button>
+        <span class="small" id="mine-name-result" role="status"></span>
+      </form>
+    </section>
+
     <section class="panel">
       <h2 class="panel-title"><span class="lang-ko">내 모델</span><span class="lang-en">My models</span></h2>
       <p class="muted" id="mine-none" hidden>

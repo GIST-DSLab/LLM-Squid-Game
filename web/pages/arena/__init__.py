@@ -13,8 +13,8 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
-from web.server.auth import account
-from web.server.runs import run_rel
+from web.server.auth import account, is_admin, require_admin
+from web.server.runs import registered_pick, run_rel
 from web.server.site import Site, serve_static
 from web.server.store import write_run_dir
 
@@ -57,13 +57,15 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/models")
     def models(request: Request) -> dict:
         """What the lobby offers for model seats; ``available`` says whether the server holds the key (never its value).
-        The deployed server lists its experiment seats only to a request with the seat code (header X-Seat-Code)."""
+        The deployed server lists its experiment seats only to a request with the seat code (header X-Seat-Code), except
+        the open ones (WEB5_OPEN_SEATS), listed to everyone."""
         d = RoomSettings()
         why = d.models_ready()
-        seats = experiment_seats() if _eng.seat_code_ok(request.headers.get("x-seat-code")) else []
+        code_ok = _eng.seat_code_ok(request.headers.get("x-seat-code"))
+        seats = [s for s in experiment_seats() if code_ok or _eng.seat_open(s["seat"])]
         return {"kind": d.kind, "kinds": list(API_KINDS), "model": d.model, "base_url": d.base_url or "https://ollama.com",
                 "think": d.think, "think_levels": list(THINK_LEVELS), "api_key_env": API_KINDS[d.kind], "available": not why,
-                "why": why, "timeout": d.model_timeout, "seat_code": bool(_eng.PUBLIC and _eng.SEATS),
+                "why": why, "timeout": d.model_timeout, "seat_code": bool(_eng.PUBLIC and set(_eng.SEATS) - _eng.OPEN_SEATS), "seat_code_ok": code_ok,
                 "langs": list(LANGS), "version": VERSION, "versions": list(VERSIONS), "seats": seats,
                 "joint": {v: int(GAMES[v].get("solve_quota", 1)) for v in VERSIONS if GAMES[v].get("joint_solve")},  # v36 / v37: its quota
                 "maze": [v for v in VERSIONS if GAMES[v].get("maze")],  # v39: the invisible-wall maze
@@ -100,9 +102,9 @@ def mount(app: FastAPI, site: Site) -> None:
             settings = RoomSettings(**asked)
         except (TypeError, ValueError) as err:
             raise HTTPException(400, f"bad settings: {err}") from err
-        uses_seat = settings.fill == "models" and settings.humans < 4 and (
-            settings.seat or any("seat" in x for x in settings.models or []))
-        if uses_seat and not _eng.seat_code_ok(body.get("seat_code")):  # never stored: not part of the settings
+        used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
+        uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
+        if uses_seat and not all(map(_eng.seat_open, used)) and not _eng.seat_code_ok(body.get("seat_code")):  # never stored
             raise HTTPException(403, "실험 모델 자리는 연구자 코드가 있어야 고를 수 있습니다.")
         try:
             settings.check_models()
@@ -227,6 +229,43 @@ def mount(app: FastAPI, site: Site) -> None:
         except ValueError as err:
             raise HTTPException(409, str(err)) from err
         return {"ok": True}
+
+    @app.post("/api/rooms/{code}/force-stop")
+    def force_stop(code: str, request: Request) -> dict:
+        """An admin (WEB5_ADMINS) ends a room in the lobby or in play, whoever still takes part (12-04 researcher)."""
+        require_admin(request)
+        room = room_of(code)
+        try:
+            room.force_stop()
+        except ValueError as err:
+            raise HTTPException(409, str(err)) from err
+        if room.status == "stopped":  # a lobby room ends now; a game in play when its session sees it (state() records it)
+            st.update_room(room.code, status="stopped")
+        return {"ok": True}
+
+    @app.get("/api/live")
+    def live_games(request: Request) -> dict:
+        """The games in play on this server, for the lobby's list over its two cards (12-04 researcher): every arena room
+        in play (``watch``: its run dir and session in the game-log viewer, which follows it live) and every registered
+        model's evaluation game in play (``link``: the same viewer). ``admin``: the asker may force-stop a room."""
+        out = []
+        for r in sorted(list(rooms.values()), key=lambda x: x.created_at):
+            if r.status != "running":
+                continue
+            host = next((h for h in r.humans() if h.token == r.host_token), None)
+            rel, lv = run_rel(mon_root, r.run_dir), r.live or {}
+            out.append({"code": r.code, "game": r.settings.game or r.settings.version, "host": host.name if host else "",
+                        "seats": [{"agent": a, "kind": x.kind, "name": x.name, "model": x.model} for a, x in r.seats.items()],
+                        "round": lv.get("round"), "rounds": r.settings.rounds, "stage": lv.get("stage"),
+                        "created_at": r.created_at,
+                        "watch": {"run": rel, "session": r.session.sid} if rel is not None and r.session else None})
+        base = registered_pick(site.monitor_root, site.runs_root)
+        evals = []
+        for g in (site.evaluations.playing() if site.evaluations else []):
+            m = site.registered.public(g["model_id"]) if site.registered else None
+            evals.append({**{k: g[k] for k in ("lineup", "game", "started_at")}, "model": m and m["name"],
+                          "owner": m and m["owner"], "link": None if base is None else "monitor/?run=" + base + g["run"]})
+        return {"rooms": out, "evaluations": evals, "admin": is_admin(account(request))}
 
     @app.get("/api/rooms/{code}/events")
     def events(code: str) -> list[dict]:

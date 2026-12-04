@@ -93,7 +93,7 @@
 
   function paint(data, pick) {
     last = data;
-    $("sub-who").textContent = "@" + data.account.login;
+    $("sub-who").textContent = data.account.name || "@" + data.account.login;
     const sel = $("sub-model");
     const keep = pick || sel.value;
     sel.innerHTML = "";

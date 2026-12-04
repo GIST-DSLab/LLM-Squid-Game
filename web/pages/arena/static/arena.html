@@ -89,6 +89,13 @@
 
     <!-- after the invitation: make a room (left) or join one by code (right); a pick opens that form (arena.js lobbyStep) -->
     <div id="lobby-choice" class="lobby-choice hidden">
+      <!-- 12-04: the games in play on this server (GET /api/live), over the two cards: watch any of them live in the
+           game-log viewer; an admin (WEB5_ADMINS) may force-stop an arena room (arena.js loadLive) -->
+      <section class="live-games" id="live-games" style="grid-column: 1 / -1" aria-labelledby="live-h">
+        <div class="room-list-head"><h3 class="live-h" id="live-h">지금 진행 중인 게임 <span class="small muted" id="live-note">읽는 중…</span></h3>
+          <button type="button" class="ghost tiny" id="btn-live">새로고침</button></div>
+        <div id="live-list" class="room-list"></div>
+      </section>
       <button type="button" class="lc-card lc-create" data-step="create">
         <span class="lc-shape" aria-hidden="true">&#9675;</span>
         <b class="lc-title">방 만들기</b>

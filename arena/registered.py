@@ -101,8 +101,9 @@ class RegisteredModels:
 
     def public(self, model_id: int) -> dict | None:
         with self.store.lock:
-            row = self._exec("SELECT m.id, m.name, m.model, m.reasoning_effort, a.github_login, m.registered_at "
-                             "FROM registered_models m LEFT JOIN accounts a ON a.id = m.owner_id WHERE m.id = ?",
+            row = self._exec(f"SELECT m.id, m.name, m.model, m.reasoning_effort, {accounts.SHOWN}, m.registered_at "
+                             f"FROM registered_models m LEFT JOIN accounts a ON a.id = m.owner_id {accounts.NAMED} "
+                             "WHERE m.id = ?",
                              (model_id,)).fetchone()
         if not row:
             return None

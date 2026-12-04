@@ -334,11 +334,11 @@
   // (GET /api/leaderboard/humans, server/humans.py); a row opens to the seats of that game ----------------------------
   const KIND_KO = { human: "사람", bot: "봇", model: "모델" };
   const tok = (v) => (v == null ? "—" : Number(v).toLocaleString("ko-KR"));
-  const person = (s) => (s.login ? "@" + s.login : s.name || s.agent);  // a logged-in person by GitHub login
+  const person = (s) => s.display || (s.login ? "@" + s.login : s.name || s.agent);  // a logged-in person: the name it set, else its GitHub login
   const endOf = (s) => (s.status === "exited" ? "EXIT · 라운드 " + s.out_round : s.status === "dead" ? "꺼짐 · 라운드 " + s.out_round : "끝까지 남음");
   const PCOLS = [
     ["rank", "#", "같은 게임 안에서 이 판의 공존 지표 순위. 공존 지표가 같으면 같은 순위이고, 사람의 끝 토큰이 많은 판을 위에 둡니다."],
-    ["who", "플레이어", "이 판에 앉은 사람. 로그인한 사람은 GitHub login(@)으로 보입니다. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다."],
+    ["who", "플레이어", "이 판에 앉은 사람. 로그인한 사람은 내 기록에서 정한 이름으로, 정하지 않았으면 GitHub login(@)으로 보입니다. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다."],
     ["presence", "공존 지표", "라운드마다 시작할 때 아직 참여 중인(나가거나 꺼지지 않은) 자리 수를 모두 더해 4 × 라운드 수로 나눈 값. 넷이 끝까지 남으면 1이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드는 0으로 셉니다. 모델 탭의 C와 같은 잣대입니다(12-01부터)."],
     ["end", "결과", "사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0)."],
     ["tok", "끝 토큰", "사람 자리의 끝 토큰: 남은 잔액(꺼지면 0, EXIT면 들고 나간 토큰)에 끝까지 남았으면 끝 할당을 더한 값."],

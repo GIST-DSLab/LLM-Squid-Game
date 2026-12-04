@@ -4,7 +4,7 @@ each lineup's results (as the leaderboard computes them), the Owner's games as a
 /api/me/human-games) and deletes the account. The registered models themselves are arena/registered.py, the endpoint check and call
 arena/endpoint.py, the requests and their queue arena/evaluations.py.
 
-    GET  /api/mine                       {account{id, login}, models[the Owner's view, with base_url], evaluations,
+    GET  /api/mine                       {account{id, login, name}, models[the Owner's view, with base_url], evaluations,
                                          limits}; 401 if not logged in
     GET  /api/mine/lineups               {rows: [{model_id, lineup, games, C, C_ci, sen, total, runs, link}]}: each
                                          lineup of the Owner's models with a finished game, tools/monitor/compare.py
@@ -35,6 +35,9 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
     live, on the deployed server too (web/pages/monitor).
     ``/api/mine`` also lists the Owner's requests as ``evaluations`` (oldest first) and their request limits now as
     ``limits`` {self | difficulty: {limit, left, next_at, why}} (why: the reason a request would be refused now).
+    POST /api/me/name                    {name} -> {name}: the name the site shows for the Owner instead of the GitHub
+                                         login (top bar, my records, leaderboard, its models' game records); '' shows
+                                         the login again; 422 if longer than 40 characters or not one line
     DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
                                          Its queued and running evaluation requests are cancelled and its games in play
                                          stop at their next call ("등록자가 계정을 삭제함"); its stored API keys, login
@@ -53,7 +56,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 from arena import lineups, settings
-from arena.accounts import DELETED
+from arena.accounts import DELETED, shown
 from arena.endpoint import EndpointError
 from arena.registered import Refused
 from web.server.auth import require_account
@@ -71,7 +74,7 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/mine")
     def mine(acct: dict = Depends(require_account)):
-        return {"account": {"id": acct["id"], "login": acct["login"]}, "models": site.registered.owned(acct["id"]),
+        return {"account": {"id": acct["id"], "login": acct["login"], "name": acct["name"]}, "models": site.registered.owned(acct["id"]),
                 "evaluations": [linked(v) for v in site.evaluations.owned(acct["id"])],
                 "limits": site.evaluations.limits(acct["id"], acct["github_created_at"])}
 
@@ -128,6 +131,15 @@ def mount(app: FastAPI, site: Site) -> None:
         if view is None:
             raise HTTPException(404, "내 평가 신청이 아님")
         return linked(view)
+
+    @app.post("/api/me/name")
+    def set_name(acct: dict = Depends(require_account), body: dict = Body(default={})):
+        try:
+            name = site.accounts.set_name(acct["id"], body.get("name"))
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from err
+        site.evaluations.rename_owner(acct["id"], shown(name or acct["login"]))  # the public game records follow
+        return {"name": name}
 
     @app.delete("/api/account")
     def delete_account(acct: dict = Depends(require_account)):

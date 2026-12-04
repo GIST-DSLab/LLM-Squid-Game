@@ -1,7 +1,7 @@
 // My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/evaluations to
 // ask again for a stopped request's lineup (a refusal says why and from when: next_at; registering a model and asking for a
 // new lineup are on submit.html, submit.js), GET /api/mine/lineups for each lineup's results (C, Sen, games, its game logs) and DELETE /api/account to
-// delete the account (web/pages/mine), GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
+// delete the account (web/pages/mine), POST /api/me/name for the name shown instead of the GitHub login, GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
   const $ = (id) => document.getElementById(id);
@@ -100,7 +100,9 @@
   }
 
   function paint(data) {
-    $("mine-who").textContent = "@" + data.account.login;
+    $("mine-who").textContent = data.account.name || "@" + data.account.login;
+    $("mine-login-name").textContent = $("mine-login-name-en").textContent = "@" + data.account.login;
+    if (document.activeElement !== $("mine-name")) $("mine-name").value = data.account.name || "";
     const evals = data.evaluations || [];
     const body = $("mine-models").querySelector("tbody");
     body.innerHTML = "";
@@ -208,6 +210,23 @@
     });
   }
 
+  function saveName(ev) {
+    ev.preventDefault();
+    const out = $("mine-name-result");
+    out.textContent = "";
+    fetch(api("/api/me/name"), { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, window.web5Login.headers()),
+                                 body: JSON.stringify({ name: $("mine-name").value }) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : String(r.status));
+          $("mine-name").value = j.name;
+          out.textContent = ko() ? "저장했습니다. 페이지를 새로 열면 위쪽 메뉴에도 보입니다." : "Saved. The top bar shows it on the next page load.";
+          $("mine-who").textContent = j.name || $("mine-login-name").textContent;
+        });
+      })
+      .catch(function (e) { out.textContent = (ko() ? "저장하지 못했습니다: " : "Not saved: ") + e.message; });
+  }
+
   function deleteAccount() {
     const sure = ko()
       ? "계정을 삭제할까요? 로그인 · 저장된 API 키 · GitHub id와 login이 지워지고, 판 기록과 리더보드 행은 \"탈퇴한 등록자\"로 남습니다. 되돌릴 수 없습니다."
@@ -235,5 +254,6 @@
   document.addEventListener("DOMContentLoaded", function () {
     load().catch(function () { $("mine-login").hidden = false; });
     $("mine-delete").addEventListener("click", deleteAccount);
+    $("mine-name-form").addEventListener("submit", saveName);
   });
 })();

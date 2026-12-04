@@ -116,27 +116,29 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
     return games
 
 
-def _named(g: dict, logins: dict) -> dict:
-    """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id (a
-    deleted account's seat: no login, named as accounts.shown names it)."""
+def _named(g: dict, logins: dict, shown_names: dict | None = None) -> dict:
+    """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id, and
+    ``display``, the name the account set, if any (a deleted account's seat: no login, named as accounts.shown names it)."""
     def named(s: dict) -> dict:
         out = {k: v for k, v in s.items() if k != "account"}
         if s["account"] is None:
             return out
-        login = logins.get(s["account"])
-        return out | ({"login": login} if login else {"name": shown(login)})
+        login, display = logins.get(s["account"]), (shown_names or {}).get(s["account"])
+        return out | ({"login": login, **({"display": display} if display else {})} if login else {"name": shown(login)})
 
     seats = [named(s) for s in g["seats"]]
-    return {**g, "seats": seats, "people": [s.get("login") or s["name"] or s["agent"] for s in seats if s["kind"] == "human"]}
+    return {**g, "seats": seats, "people": [s.get("display") or s.get("login") or s["name"] or s["agent"]
+                                            for s in seats if s["kind"] == "human"]}
 
 
 def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
-                 logins=None, account: int | None = None) -> dict:
+                 logins=None, account: int | None = None, shown_names=None) -> dict:
     """Every finished game with a logged-in person, best presence first (ties: the people's end tokens, then the newest);
     the rank counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order
     (*names*: version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena
     game's round count (``run_games``). *logins*: account ids -> {id: GitHub login} (arena.accounts.Accounts.logins).
-    *account*: an account id; only the games that account played (ranked on the whole board)."""
+    *account*: an account id; only the games that account played (ranked on the whole board). *shown_names*: account ids
+    -> {id: the name it set} (arena.accounts.Accounts.names)."""
     root = Path(runs_root)
     games = [dict(g) for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
              for g in run_games(d, cmp, tuple(versions), full_rounds)]
@@ -151,6 +153,7 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
         games = [g for g in games if any(s["account"] == account for s in g["seats"])]
     ids = sorted({s["account"] for g in games for s in g["seats"] if s["account"] is not None})
     known = (logins or (lambda _: {}))(ids)
-    games = [_named(g, known) for g in games]
+    display = (shown_names or (lambda _: {}))(ids)
+    games = [_named(g, known, display) for g in games]
     return {"rows": games, "games": [{"version": v, "name": (names or {}).get(v, v),
                                       "n": sum(g["version"] == v for g in games)} for v in versions]}

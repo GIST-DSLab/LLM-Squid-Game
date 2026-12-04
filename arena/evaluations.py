@@ -38,6 +38,8 @@ lineup's four seat views, the registered model first), ``seats`` (agent -> seat 
       .limits(owner_id, github_created_at)             {"self" | "difficulty": {limit, left, next_at, why}}
       .view(request_id)                                -> view or None
       .owned(owner_id)                                 -> [view], oldest first
+      .playing()                                       the games in play now: [{request, model_id, lineup, game
+                                                          (1-based), run (its run dir under the runs dir), started_at}]
       .cancel_owned(owner_id, reason=ACCOUNT_DELETED)  the Owner's queued and running requests -> cancelled (their games
                                                           in play end at their next call)
       .rename_owner(owner_id, name)                    the Owner's game records (meta.json ``owner``) name them ``name``
@@ -246,6 +248,16 @@ class Queue:
 
     def owned(self, owner_id: int) -> list[dict]:
         return self._views("owner_id = ?", (owner_id,))
+
+    def playing(self) -> list[dict]:
+        """The games in play now (the arena's list of games in progress), oldest first."""
+        with self.store.lock:
+            rows = self._exec("SELECT g.request_id, e.model_id, e.lineup, g.game, g.run_dir, g.started_at "
+                              "FROM evaluation_games g JOIN evaluations e ON e.id = g.request_id "
+                              "WHERE g.state = 'running' AND e.state = 'running' AND g.run_dir IS NOT NULL "
+                              "ORDER BY g.started_at").fetchall()
+        return [{"request": r[0], "model_id": r[1], "lineup": r[2], "game": r[3] + 1,
+                 "run": Path(r[4]).relative_to(self.runs_dir).as_posix(), "started_at": r[5]} for r in rows]
 
     # -- the worker -------------------------------------------------------------------------------------------------
 

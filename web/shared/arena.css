@@ -1274,6 +1274,13 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .rr-main b { font-family: var(--font-display); font-size: 16px; }
 .web5 .rr-pw { flex: 0 1 160px; min-width: 120px; padding: 8px 10px; }
 .join-by-code { margin: 6px 0 10px; }
+/* 12-04: the games in play over the lobby's two cards (arena.js loadLive) */
+.live-games { margin: 0; }
+.live-h { margin: 0; font-size: 16px; font-family: var(--font-display); }
+.live-h .small { font-family: var(--font-body, inherit); font-weight: 400; margin-left: 6px; }
+.web5 a.live-watch { padding: 5px 12px; border: 1px solid var(--teal-bright); border-radius: 999px; color: var(--teal-bright);
+  text-decoration: none; font-size: 13px; }
+.web5 a.live-watch:hover { background: color-mix(in srgb, var(--teal-bright) 14%, transparent); }
 .join-by-code summary { cursor: pointer; color: var(--teal-bright); margin-bottom: 10px; }
 
 /* the waiting room: the host's kick button, and the game this room will play */

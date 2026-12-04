@@ -50,8 +50,7 @@ def test_a_running_request_links_its_game_in_play_and_then_its_finished_games(cl
 
 def test_the_deployed_viewer_follows_a_registered_game_while_it_is_played(github, endpoint, store, tmp_path, runs_root,
                                                                           clock, monkeypatch):
-    """WEB5_PUBLIC=1 hides a web room's game until it ends (a person sits in it); a registered model's game is shown
-    while it is played."""
+    """WEB5_PUBLIC=1: a registered model's game is shown while it is played (12-04: a web room's too)."""
     monkeypatch.setenv("WEB5_PUBLIC", "1")
     app = make_app(store, export_root=tmp_path / "runs", runs_root=runs_root, client_settings=True, clock=clock)
     with TestClient(app) as client:

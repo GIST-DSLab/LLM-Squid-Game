@@ -85,7 +85,8 @@ def mount(app: FastAPI, site: Site) -> None:
 
     def board(account: int | None = None) -> dict:
         return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()},
-                            {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account)
+                            {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account,
+                            site.accounts.names)
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it
         threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered), daemon=True, name="v33-board-warm").start()

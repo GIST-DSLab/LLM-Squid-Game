@@ -275,6 +275,41 @@ def test_public_server_offers_researcher_seats_only_with_the_seat_code(client, f
     assert "lab-code-123" not in str(s)
 
 
+def test_public_server_offers_its_open_seats_without_the_seat_code(client, fake, monkeypatch, tmp_path):
+    """WEB5_OPEN_SEATS (12-04 researcher: public_luna) on the deployed server: an open seat is listed and taken with no code,
+    within the model-room limits; the other researcher seats still need the code."""
+    monkeypatch.setattr(engine, "PUBLIC", True)
+    monkeypatch.setenv("SQUID5_SANDBOXED", "1")
+    monkeypatch.setattr(engine, "PUBLIC_MODELS", ["gpt-oss:120b"])
+    monkeypatch.setattr(engine, "SEATS", {n: d for n, d in engine._seats().items() if n in ("public_luna", "public_sol")})
+    monkeypatch.setattr(engine, "OPEN_SEATS", {"public_luna"})
+    monkeypatch.setattr(engine, "SEAT_CODE", "lab-code-123")
+    monkeypatch.setattr(engine, "LIMITS", {"model_rooms": 5, "per_ip_hour": 1, "daily_tokens": 10**9})
+    monkeypatch.setattr(engine.shutil, "which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr(engine, "make_provider", lambda cfg: FakeCli(cfg))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "auth.json").write_text("{}")
+    m = client.get("/api/models").json()
+    assert [s["seat"] for s in m["seats"]] == ["public_luna"] and m["seat_code"] and not m["seat_code_ok"]
+    m = client.get("/api/models", headers={"X-Seat-Code": "lab-code-123"}).json()
+    assert {s["seat"] for s in m["seats"]} == {"public_luna", "public_sol"} and m["seat_code_ok"]
+    luna = [{"who": "me"}] + [{"who": "model", "seat": "public_luna"}] * 3
+    body = {"host_name": "ann", "lang": "en", "settings": {"plan": luna, "rounds": 1, "seed": SEED, "model_retries": 0,
+                                                          "rate": 50, "talk_timeout_s": 30, "timeout_s": 30, "watch_hold_s": 0}}
+    mixed = {**body["settings"], "plan": luna[:3] + [{"who": "model", "seat": "public_sol"}]}
+    assert client.post("/api/rooms", json={**body, "settings": mixed}).status_code == 403  # Sol still needs the code
+    r = client.post("/api/rooms", json=body)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    SEEDS[d["code"]] = SEED
+    ps = [Player(client, d["code"], d["token"], d["agent"], d["name"])]
+    start(client, ps)
+    s = play(ps, basic, max_s=90)
+    assert s["status"] == "finished", s["error"]
+    assert [x["model"] for x in s["seats"][1:]] == ["gpt-6-luna"] * 3
+    assert client.post("/api/rooms", json=body).status_code == 429  # the same per-client limit as any model room
+
+
 def test_an_experiment_seat_takes_the_lobbys_think_level():
     """The lobby's model pick (provider, model, think): an experiment seat keeps its run config unless the think level
     differs, which then replaces the config's level for every call."""

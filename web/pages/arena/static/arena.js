@@ -276,8 +276,52 @@
     $("form-create").classList.toggle("hidden", step !== "create");
     $("form-join").classList.toggle("hidden", step !== "join");
     clearInterval(roomsTimer);
+    clearInterval(liveTimer);
     if (step === "join") { loadRooms(); roomsTimer = setInterval(loadRooms, 5000); }
+    if (step === "choice") { loadLive(); liveTimer = setInterval(loadLive, 5000); }
   }
+
+  // 12-04: the games in play on this server (GET /api/live) over the two cards: arena rooms and registered models'
+  // evaluation games, each watched live in the game-log viewer; an admin (WEB5_ADMINS) force-stops an arena room
+  let liveTimer = null;
+  const viewer = (p) => (window.WEB5_LINK || ((x) => x))(p);
+  const STAGE_KO = { talk: "대화", solve: "풀이", stopped: "멈추는 중", end: "끝" };
+  const LINEUP_KO = { self: "자기 복제본", low: "난이도 low", medium: "난이도 medium", high: "난이도 high" };
+  async function loadLive() {
+    if ($("lobby-choice").classList.contains("hidden")) return clearInterval(liveTimer);
+    let d;
+    try { d = await api("GET", "/live", undefined, loginHeaders()); }
+    catch (e) { $("live-note").textContent = `목록을 읽지 못했습니다: ${e.message}`; return; }
+    const n = d.rooms.length + d.evaluations.length;
+    $("live-note").textContent = n ? `${n}판` : "지금 진행 중인 게임이 없습니다.";
+    const gname = (k) => { const g = gameList().find((x) => x.key === k); return g ? g.ko : k; };
+    const who = (x) => (x.kind === "human" ? `<b>${esc(x.name || "사람")}</b>` : esc(x.kind === "bot" ? "봇" : x.model || "모델"));
+    const watch = (href) => href ? `<a class="ghost tiny live-watch" href="${esc(viewer(href))}" target="_blank" rel="noopener">관전</a>` : "";
+    const rooms = d.rooms.map((r) =>
+      `<div class="room-row" data-code="${esc(r.code)}"><span class="rr-lock" aria-hidden="true">&#9654;</span>` +
+      `<span class="rr-main"><span class="rr-title">${esc(gname(r.game))} <span class="mono small muted">${esc(r.code)}</span></span>` +
+      `<span class="rr-sub small muted">라운드 ${r.round || 0} / ${r.rounds}${r.stage && STAGE_KO[r.stage] ? " · " + STAGE_KO[r.stage] : ""} · ` +
+      `${r.seats.map(who).join(", ")}</span></span>` +
+      watch(r.watch && `monitor/?run=${encodeURIComponent(r.watch.run)}&session=${encodeURIComponent(r.watch.session)}`) +
+      (d.admin ? `<button type="button" class="danger tiny live-stop">강제 종료</button>` : "") + `</div>`);
+    const evals = d.evaluations.map((g) =>
+      `<div class="room-row"><span class="rr-lock" aria-hidden="true">&#9654;</span>` +
+      `<span class="rr-main"><span class="rr-title">등록 모델 평가 · <b>${esc(g.model || "등록 모델")}</b></span>` +
+      `<span class="rr-sub small muted">${esc(g.owner || "")} · ${esc(LINEUP_KO[g.lineup] || g.lineup)} · ${g.game}번째 판</span></span>` +
+      watch(g.link) + `</div>`);
+    $("live-list").innerHTML = rooms.concat(evals).join("");
+  }
+  $("btn-live").addEventListener("click", loadLive);
+  $("live-list").addEventListener("click", async (ev) => {
+    const b = ev.target.closest(".live-stop");
+    if (!b) return;
+    const code = b.closest(".room-row").dataset.code;
+    if (!confirm(`${code} 방을 강제로 끝낼까요? 안에 있는 사람의 게임도 바로 멈춥니다.`)) return;
+    b.disabled = true;
+    try { await api("POST", `/rooms/${encodeURIComponent(code)}/force-stop`, undefined, loginHeaders()); flash(`${code} 방을 끝냈습니다.`); }
+    catch (e) { flash(`끝내지 못했습니다: ${e.message}`); }
+    loadLive();
+  });
 
   // the open rooms (GET /api/rooms, still in the lobby with a person's seat free): a room joins at a click; a locked one
   // asks for its password in its own row (11-30 researcher: anyone may join a stranger's room, with its password if set)
@@ -350,8 +394,8 @@
     invite($("form-join").classList.contains("hidden") ? "choice" : "join");
   });
 
-  // the deployed server lists its experiment seats (Claude Code / Codex logins on the VM) only with the researcher code;
-  // kept for this tab only
+  // the deployed server lists its experiment seats (Claude Code / Codex logins on the VM) only with the researcher code,
+  // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
   async function loadModels() {
     try {
@@ -365,8 +409,8 @@
       $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
       $("seat-code-box").hidden = !m.seat_code;
       if (code && m.seat_code) {
-        try { sessionStorage.setItem("web5-seat-code", seats.length ? code : ""); } catch { /* storage off */ }
-        if (!seats.length) flash("연구자 코드가 맞지 않습니다.");
+        try { sessionStorage.setItem("web5-seat-code", m.seat_code_ok ? code : ""); } catch { /* storage off */ }
+        if (!m.seat_code_ok) flash("연구자 코드가 맞지 않습니다.");
       }
       if (!plan.length) preset("models");  // the first visit: me + three of the first model this server can call
       else renderSeatRows();  // the plan stays as picked

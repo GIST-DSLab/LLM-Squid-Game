@@ -3,6 +3,10 @@
 An account is keyed by the GitHub numeric id; the login is refreshed at every sign-in, so a renamed GitHub account stays
 the same Owner. A login token is a random opaque string handed to the page once; only its SHA-256 is stored. It lasts
 ``TOKEN_DAYS`` by the app's clock, and logging out deletes it. A login ``state`` is single use and lasts ``STATE_S``.
+
+An Owner may set the name the site shows instead of the GitHub login (12-04 researcher: the top bar, my records, the
+leaderboard and the game records), kept in its own table ``account_names`` so an older database needs no new column;
+no row (or an empty name) shows the login.
 """
 
 from __future__ import annotations
@@ -14,19 +18,34 @@ from typing import Callable
 TOKEN_DAYS = 30
 DELETED = "탈퇴한 등록자"  # the name a deleted account's games and leaderboard rows go by
 STATE_S = 600  # from pressing the button to GitHub's callback
+NAME_MAX = 40  # a shown name's length
 
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, github_id INTEGER UNIQUE, "
     "github_login TEXT, github_created_at REAL, joined_at REAL, deleted INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS login_tokens (token_hash TEXT PRIMARY KEY, account_id INTEGER, issued_at REAL)",
     "CREATE TABLE IF NOT EXISTS login_states (state TEXT PRIMARY KEY, created_at REAL)",
+    "CREATE TABLE IF NOT EXISTS account_names (account_id INTEGER PRIMARY KEY, name TEXT)",
 )
+SHOWN = "COALESCE(NULLIF(n.name, ''), a.github_login)"  # a query's shown name of accounts ``a`` LEFT JOIN account_names ``n``
+NAMED = "LEFT JOIN account_names n ON n.account_id = a.id"
 
 
 def shown(login: str | None) -> str:
-    """How an Owner is named on the leaderboard's two tabs: their GitHub login now, or ``DELETED`` once the account is
-    deleted (it has no login any more)."""
+    """How an Owner is named on the leaderboard's two tabs: the name they set or their GitHub login now (``SHOWN``), or
+    ``DELETED`` once the account is deleted (it has no login any more)."""
     return login or DELETED
+
+
+def clean_name(name) -> str:
+    """A name an Owner asks to be shown: one line, at most ``NAME_MAX`` characters ('' = show the login); raises
+    ValueError otherwise."""
+    name = " ".join(str(name or "").split())
+    if len(name) > NAME_MAX:
+        raise ValueError(f"이름은 {NAME_MAX}자까지입니다")
+    if any(not ch.isprintable() for ch in name):
+        raise ValueError("이름에 쓸 수 없는 글자가 있습니다")
+    return name
 
 
 def _hash(token: str) -> str:
@@ -69,14 +88,24 @@ class Accounts:
         return token
 
     def account(self, token: str) -> dict | None:
-        """The account a live login token belongs to: ``{id, github_id, login, github_created_at, joined_at}``."""
+        """The account a live login token belongs to: ``{id, github_id, login, name, github_created_at, joined_at}``
+        (``name``: the name it set, '' if none)."""
         with self.store.lock:
-            row = self._exec("SELECT a.id, a.github_id, a.github_login, a.github_created_at, a.joined_at, t.issued_at "
-                             "FROM login_tokens t JOIN accounts a ON a.id = t.account_id "
+            row = self._exec("SELECT a.id, a.github_id, a.github_login, a.github_created_at, a.joined_at, t.issued_at, "
+                             f"COALESCE(n.name, '') FROM login_tokens t JOIN accounts a ON a.id = t.account_id {NAMED} "
                              "WHERE t.token_hash = ? AND a.deleted = 0", (_hash(token),)).fetchone()
         if not row or row[5] < self.clock() - TOKEN_DAYS * 86400:
             return None
-        return {"id": row[0], "github_id": row[1], "login": row[2], "github_created_at": row[3], "joined_at": row[4]}
+        return {"id": row[0], "github_id": row[1], "login": row[2], "name": row[6], "github_created_at": row[3],
+                "joined_at": row[4]}
+
+    def set_name(self, account_id: int, name) -> str:
+        """Set the name the site shows for the account ('' = its GitHub login again); returns the cleaned name."""
+        name = clean_name(name)
+        with self.store.lock:
+            self._exec("INSERT INTO account_names (account_id, name) VALUES (?, ?) "
+                       "ON CONFLICT (account_id) DO UPDATE SET name = excluded.name", (account_id, name))
+        return name
 
     def logins(self, ids) -> dict[int, str]:
         """The current GitHub login of each account id (the people tab names a logged-in person's game by it)."""
@@ -88,12 +117,23 @@ class Accounts:
                               tuple(ids)).fetchall()
         return {r[0]: r[1] for r in rows}
 
+    def names(self, ids) -> dict[int, str]:
+        """The name each account id set (only those that set one), for the people tab beside ``logins``."""
+        ids = [int(i) for i in ids]
+        if not ids:
+            return {}
+        with self.store.lock:
+            rows = self._exec(f"SELECT account_id, name FROM account_names WHERE name != '' AND account_id IN "
+                              f"({', '.join('?' * len(ids))})", tuple(ids)).fetchall()
+        return {r[0]: r[1] for r in rows}
+
     def delete(self, account_id: int) -> None:
         """Delete an account: its login tokens and its GitHub id, login and creation time go; the row stays (``deleted``)
         so the games and leaderboard rows that point at it keep pointing at "탈퇴한 등록자" (``DELETED``). Signing in again
         with the same GitHub account makes a new account."""
         with self.store.lock:
             self._exec("DELETE FROM login_tokens WHERE account_id = ?", (account_id,))
+            self._exec("DELETE FROM account_names WHERE account_id = ?", (account_id,))
             self._exec("UPDATE accounts SET github_id = NULL, github_login = NULL, github_created_at = NULL, deleted = 1 "
                        "WHERE id = ?", (account_id,))
 

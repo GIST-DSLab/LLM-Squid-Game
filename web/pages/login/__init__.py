@@ -9,7 +9,8 @@ token in the address's fragment (``#login=<token>``). The page keeps it and send
     GET  /api/login/github             -> 302 to GitHub's authorize page (503 if the OAuth app is not configured)
     GET  /api/login/github/callback    ?code&state -> 302 to WEB5_LOGIN_RETURN#login=<token>; 400 on a wrong state
     POST /api/logout                   the token in the header stops working
-    GET  /api/me                       {id, github_id, login} of the token's Owner; 401 without a live token
+    GET  /api/me                       {id, github_id, login, name, admin} of the token's Owner (name: the name it set
+                                       on my records, '' if none; admin: WEB5_ADMINS); 401 without a live token
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from arena import github
-from web.server.auth import bearer, require_account
+from web.server.auth import bearer, is_admin, require_account
 from web.server.site import Site
 
 
@@ -53,4 +54,5 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/me")
     def me(acct: dict = Depends(require_account)):
-        return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"]}
+        return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"], "name": acct["name"],
+                "admin": is_admin(acct)}
