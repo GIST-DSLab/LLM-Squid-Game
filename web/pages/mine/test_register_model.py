@@ -145,5 +145,5 @@ def test_the_page_registers_and_lists_and_the_top_bar_links_it(client):
     js = client.get("/submit.js").text
     assert "/api/registered-models" in js and "/api/mine" in js and "web5Login.headers()" in js
     mine = client.get("/mine.html").text
-    assert 'src="mine.js"' in mine and 'href="submit.html"' in mine and "submit.html?model=" in client.get("/mine.js").text
+    assert 'src="mine.js' in mine and 'href="submit.html"' in mine and "submit.html?model=" in client.get("/mine.js").text
     assert 'href="mine.html"' in client.get("/login.js").text

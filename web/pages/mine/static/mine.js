@@ -199,10 +199,11 @@
   function paintHeld(h) {
     if (!h) return;
     const n = (v) => Math.round(v).toLocaleString("ko-KR");
-    $("mine-held").innerHTML = ko()
-      ? '<b class="mono">' + n(h.balance) + "</b> · 판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 " + n(h.entry_min) + ")만큼 빠지고, 시간당 " +
+    $("mine-held").textContent = n(h.balance);
+    $("mine-held-note").textContent = ko()
+      ? "판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 " + n(h.entry_min) + ")만큼 빠지고, 시간당 " +
         n(h.per_hour) + "씩 " + n(h.cap) + "까지 찹니다. 판에서 얻은 토큰은 보유 토큰이 되지 않고 판 기록에 따로 남습니다."
-      : '<b class="mono">' + n(h.balance) + "</b> · a game takes the drawn seat's start (at most " + n(h.entry_min) + "); " +
+      : "A game takes the drawn seat's start (at most " + n(h.entry_min) + "); " +
         n(h.per_hour) + " an hour refills up to " + n(h.cap) + ". Tokens a game leaves you stay in its record and never come back here.";
     $("mine-held-panel").hidden = false;
   }
