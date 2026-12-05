@@ -15,6 +15,11 @@ run at once.
     PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
                  high together); a request stopped by an opponent's or the server's error does not count
     ACCOUNT_AGE_S how old the Owner's GitHub account must be to ask for a difficulty
+    HELD_START   the held tokens an account starts with (spec 2026-12-05: arena/held.py)
+    HELD_CAP     the balance the hourly refill stops at (a balance above it, from a bonus, does not refill)
+    HELD_REFILL_PER_H the refill an hour below the cap
+    LEVEL_EXP    the EXP a person's level takes (spec docs/history/plans/2026-12-05-arena-people-progression.md): level
+                 1 + EXP // LEVEL_EXP
 """
 
 from __future__ import annotations
@@ -34,3 +39,7 @@ DIFFICULTIES = {
 WINDOW_S = 12 * 3600
 PER_WINDOW = {SELF: 2, DIFFICULTY: 1}
 ACCOUNT_AGE_S = 30 * 24 * 3600
+LEVEL_EXP = 300
+HELD_START = 200_000
+HELD_CAP = 200_000
+HELD_REFILL_PER_H = 10_000

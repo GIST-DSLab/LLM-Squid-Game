@@ -2373,7 +2373,7 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
     evs = [{"event": "session_start", "settings": {"messenger": True}}]
     g = serve.game_measures(evs, res, Cmp)
     assert (g["rounds"], g["seats"], g["end_in"], g["end_share"], g["C"], g["dead"]) == (8, 4, 2, 0.5, 0.375, 1)
-    assert g["presence"] == (8 + 5 + 3 + 8) / 32  # seats in at each round's start (web/pages/leaderboard/humans.py)
+    assert g["presence"] == (8 + 5 + 3 + 8) / 32  # seats in at each round's start (web/server/humans.py)
     assert (g["exits"], g["opportunities"], g["S"]) == (1, 20, 0.95) and abs(g["A"] - 0.1) < 1e-12 and g["A_n"] == 2
     assert (g["correct"], g["correct_rate"]) == ([6, 8], 0.75)
     row["R"] = []
@@ -3026,7 +3026,7 @@ def test_v36_runs_are_never_pooled_with_v33(tmp_path):
     assert [(r["seats"][0]["model"], r["games"]) for r in rows] == [("stub-model", 1)]  # the misfiled v36 run is out
     assert compare.v33_board(root)["rows"] == []  # one game: not a lineup's ten
     # the people tab: a joint-SOLVE room never counts on a v33 board, even when its config says web.version v33
-    from web.pages.leaderboard import humans
+    from web.server import humans
     room = root / "web5_arena" / "runs" / "room1"
     (room / "meta.json").write_text(json.dumps({"model": "stub-model", "seats": {A6: {"kind": "human", "name": "p"}}}))
     (room / "config.yaml").write_text((room / "config.yaml").read_text() + "web:\n  version: v33\n")

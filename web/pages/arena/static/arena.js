@@ -134,6 +134,20 @@
   // logged in (login.js): making or joining a room ties the seat to the Owner's account, and only those games reach the
   // leaderboard's people tab; anonymous play is as before
   const loginHeaders = () => (window.web5Login ? window.web5Login.headers() : {});
+  // 12-05 (arena/held.py): a logged-in person's held tokens under the lobby cards (GET /api/me "held"); a game takes the
+  // drawn seat's start from them, and the tokens a game leaves never come back
+  function paintHeld() {
+    const box = $("lc-held");
+    if (!box || !window.web5Login || !window.web5Login.token()) return;
+    api("GET", "/me", undefined, loginHeaders()).then((me) => {
+      const h = me && me.held;
+      if (!h) return;
+      box.innerHTML = `보유 토큰 <b class="mono">${fmt(h.balance)}</b> · 판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 ${fmt(h.entry_min)})만큼 빠지고, ` +
+        `시간당 ${fmt(h.per_hour)}씩 ${fmt(h.cap)}까지 찹니다. 판에서 얻은 토큰은 보유 토큰이 되지 않습니다.` +
+        (h.balance < h.entry_min ? ` <span class="tag warn">${fmt(h.entry_min)}이 있어야 들어갈 수 있습니다</span>` : "");
+      show(box, true);
+    }).catch(() => { /* not logged in, or the API has no login page */ });
+  }
 
   function flash(msg, kind) {
     const f = $("flash");
@@ -364,6 +378,7 @@
   }
 
   function initLobby(prefill) {
+    paintHeld();
     showView("lobby");
     $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
     setHTML("lobby-video", rulesVideoHTML());
@@ -2416,6 +2431,7 @@
     $("end-meta").innerHTML = `${won.length ? `끝까지 남은 ${won.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")}가 끝 할당 각자 <b class="mono">${big(fin.prize_each)}</b>토큰 (결과에 기록만) · ` : ""}` +
       `${exited.length ? `EXIT ${exited.map((a) => esc(numOf(a))).join(", ")} · ` : ""}${gameName() ? `게임 <b>${esc(gameName())}</b> (${esc(g.version || "")}) · ` : ""}진행한 라운드 ${res.rounds_played ?? "—"}개 · seed ${esc(st.settings.seed ?? "")}${st.run_dir ? ` · 기록(run dir): <span class="mono">${esc(st.run_dir)}</span>` : ""}${monitorLink(st)}`;
     renderReport(st.report);
+    renderExp(st.report, res);
     const rows = AGENTS.map((a) => {
       const v = agents[a] || {}, seat = seatOf(a) || {};
       const status = v.status === "in" ? `<span class="tag ok">끝까지</span>` : `<span class="tag ${v.status === "dead" ? "bad" : "warn"}">${GONE_KO[v.status] || v.status}${v.out_round ? " R" + v.out_round : ""}</span>`;
@@ -2431,6 +2447,36 @@
     renderHistory("end-ledger", st.rounds, st.ledger);
     show("end-feedback-panel", false);
   }
+
+  // --- 12-05: the EXP window after a game (st.report.exp from engine.play_report -> web/server/humans.py exp_view; spec
+  // docs/history/plans/2026-12-05-arena-people-progression.md). EXP = the coexistence score x the difficulty's
+  // coefficient, mix games only; the tokens the game left me are shown apart and never become EXP (ADR 0004) ---------------
+  function renderExp(rp, res) {
+    const x = rp && rp.exp;
+    if (!x) return;
+    const fin = res.final || {}, mine = (res.agents || {})[rp.me] || {};
+    const bal = mine.status === "dead" ? 0 : mine.final || 0, alloc = (fin.winner || []).includes(rp.me) ? fin.prize_each || 0 : 0;
+    const row = (k, v, note, cls = "") => `<tr class="${cls}"><th>${k}</th><td class="num mono">${v}</td><td class="small muted">${note}</td></tr>`;
+    $("ex-title").textContent = x.counted ? `이번 판 경험치 +${fmt(x.exp)}` : "이 게임은 경험치에 들어가지 않습니다";
+    $("ex-rows").innerHTML = row("공존 점수", fmt(x.score), "라운드마다 남아 있던 자리 수 ÷ (4 × 라운드 수) × 100") +
+      row("난이도", `× ${x.coef.toFixed(1)}`, `난이도 ${x.difficulty}`) +
+      row("경험치", (x.counted ? "+" : "") + fmt(x.exp), x.counted ? "공존 점수 × 난이도" : "믹스 판만 셉니다", "ex-sum") +
+      row("판에서 얻은 토큰", fmt(bal + alloc), `남긴 잔액 ${fmt(bal)} + 끝 할당 ${fmt(alloc)} · 경험치와 따로 기록`) +
+      (x.held_spent != null ? row("쓴 보유 토큰", `−${fmt(x.held_spent)}`, `입장할 때 자리의 시작 토큰만큼 · 입장 전 ${fmt(x.held_before)}`) : "");
+    let lv = "";
+    if (x.logged_in) {
+      const lo = (x.level - 1) * x.level_exp, pct = Math.min(100, ((x.after - lo) / x.level_exp) * 100);
+      lv = `<div class="ex-lv"><b>레벨 ${x.level}</b>${x.level > x.level_before ? ' <span class="tag ok">레벨 업</span>' : ""}` +
+        `<span class="small muted"> · 누적 ${fmt(x.before)} → ${fmt(x.after)} · 다음 레벨까지 ${fmt(x.next_at - x.after)}</span></div>` +
+        `<div class="ex-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+    }
+    $("ex-level").innerHTML = lv;
+    $("ex-note").textContent = x.logged_in ? "경험치에는 토큰이 들어가지 않습니다. 레벨은 누적 경험치 " + fmt(x.level_exp) + "마다 오릅니다." :
+      "로그인하면 경험치가 계정에 쌓이고 레벨이 오릅니다.";
+    show("exp-modal", true);
+  }
+  $("ex-ok").addEventListener("click", () => show("exp-modal", false));
+  $("exp-modal").addEventListener("click", (ev) => { if (ev.target === $("exp-modal")) show("exp-modal", false); });
 
   // --- 12-01: the play report on the end screen (st.report from engine.play_report) --------------------------------------
   const SPRITE = (a) => `<img class="rp-sprite" src="assets/players/${PLAYER_IMG[AGENTS.indexOf(a)]}.png" alt="" width="54" height="120">`;

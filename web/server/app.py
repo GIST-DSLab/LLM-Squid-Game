@@ -77,6 +77,7 @@ from fastapi.staticfiles import StaticFiles
 from arena import settings as arena_settings
 from arena.accounts import Accounts
 from arena.evaluations import Queue
+from arena.held import HeldTokens
 from arena.registered import RegisteredModels
 
 from . import game as site_game
@@ -116,6 +117,7 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
                 client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1", clock=clock)
     site.accounts = Accounts(site.store, clock)
     site.registered = RegisteredModels(site.store, clock)
+    site.held = HeldTokens(site.store, clock, int(site_game.CELL["start"] * max(site_game.CELL.get("shares") or (1,))))
     site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
                              site_game.GAME, site_game.CELL, describe=load_compare().seat)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}

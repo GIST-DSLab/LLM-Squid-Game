@@ -21,7 +21,7 @@
 web/pages/<page>/
 ├─ __init__.py   # mount(app, site): 이 페이지의 API 경로를 붙이고 serve_static(app, static/)
 ├─ static/       # 사이트 루트에 그대로 놓이는 파일 (공용 파일은 web/shared 것을 상대 경로로 읽음)
-├─ *.py          # 이 페이지만 쓰는 서버 코드 (예: arena/engine.py, leaderboard/humans.py)
+├─ *.py          # 이 페이지만 쓰는 서버 코드 (예: arena/engine.py)
 └─ test_*.py     # 이 페이지의 테스트 (CI: pytest web/tests web/pages)
 ```
 

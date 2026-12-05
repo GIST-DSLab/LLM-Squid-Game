@@ -3,7 +3,7 @@ top bar (/api/me), my records, the leaderboard (a registered model's owner, a pe
 
 from __future__ import annotations
 
-from web.pages.leaderboard.humans import _named
+from web.server.humans import _named
 from web.pages.mine.test_evaluation import owner_with_model
 
 

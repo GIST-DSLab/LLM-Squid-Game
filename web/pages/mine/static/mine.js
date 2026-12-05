@@ -187,12 +187,24 @@
       const me = g.seats.find(function (s) { return s.kind === "human" && s.login === login; }) || {};
       const tr = document.createElement("tr");
       tr.append(cell(g.date || "—", "mono small"), cell(names[g.version] || g.version), cell(g.rank, "mono"),
-                cell(g.C.toFixed(2), "mono"), cell(g.people.join(", ")),
+                cell(String(Math.round(g.C * 100)), "mono"), cell(g.people.join(", ")),  // 12-05: 0-100 on the page
                 cell(me.end_tokens == null ? "—" : Math.round(me.end_tokens).toLocaleString("ko-KR"), "mono"));
       body.appendChild(tr);
     });
     $("mine-games").hidden = !data.rows.length;
     $("mine-games-none").hidden = !!data.rows.length;
+  }
+
+  // 12-05 (arena/held.py): the held tokens a game is started with (GET /api/me "held")
+  function paintHeld(h) {
+    if (!h) return;
+    const n = (v) => Math.round(v).toLocaleString("ko-KR");
+    $("mine-held").innerHTML = ko()
+      ? '<b class="mono">' + n(h.balance) + "</b> · 판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 " + n(h.entry_min) + ")만큼 빠지고, 시간당 " +
+        n(h.per_hour) + "씩 " + n(h.cap) + "까지 찹니다. 판에서 얻은 토큰은 보유 토큰이 되지 않고 판 기록에 따로 남습니다."
+      : '<b class="mono">' + n(h.balance) + "</b> · a game takes the drawn seat's start (at most " + n(h.entry_min) + "); " +
+        n(h.per_hour) + " an hour refills up to " + n(h.cap) + ". Tokens a game leaves you stay in its record and never come back here.";
+    $("mine-held-panel").hidden = false;
   }
 
   function load() {
@@ -204,6 +216,9 @@
       return r.json().then(function (data) {
         paint(data);
         lineups(data.models);
+        fetch(api("/api/me"), { headers: window.web5Login.headers() })
+          .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); }) : null; })
+          .catch(function () { /* the panel stays hidden */ });
         return fetch(api("/api/me/human-games"), { headers: window.web5Login.headers() })
           .then(function (g) { return g.ok ? g.json().then(function (j) { paintGames(j, data.account.login); }) : null; });
       });

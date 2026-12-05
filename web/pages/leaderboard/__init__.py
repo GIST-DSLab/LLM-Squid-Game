@@ -1,5 +1,5 @@
 """The leaderboard (leaderboard.html): the model tab's lineups and the paper's Table 1 per model over the run dirs
-(tools/monitor/compare.py) and the people tab (humans.py: the arena rooms with a logged-in person in them;
+(tools/monitor/compare.py) and the people tab (web/server/humans.py: the arena rooms with a logged-in person in them;
 /api/me/human-games: an Owner's own)."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from web.server.game import GAME_LIST, GAMES, VERSIONS
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
-from .humans import humans_board
+from web.server.humans import humans_board
 
 
 def mount(app: FastAPI, site: Site) -> None:
@@ -69,7 +69,7 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/leaderboard/humans")
     def leaderboard_humans() -> dict:
         """The people tab: every finished arena room with a person in it, one row per game, tagged with its arena game
-        (v33 ... v42; the page filters by game), best presence first within a game (humans.py)."""
+        (v33 ... v42; the page filters by game), best presence first within a game, and the people ranking by EXP (web/server/humans.py)."""
         try:
             return board()
         except Exception as err:  # noqa: BLE001

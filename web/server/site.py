@@ -29,6 +29,7 @@ class Site:
     accounts: object = field(default=None)  # arena.accounts.Accounts over this store and clock (made by make_app)
     registered: object = field(default=None)  # arena.registered.RegisteredModels over this store and clock (make_app)
     evaluations: object = field(default=None)  # arena.evaluations.Queue: evaluation requests and their worker (make_app)
+    held: object = field(default=None)  # arena.held.HeldTokens: a logged-in person's held tokens (make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

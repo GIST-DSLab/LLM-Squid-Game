@@ -1,4 +1,5 @@
-"""The leaderboard's people tab (GET /api/leaderboard/humans): every finished arena room with at least one logged-in
+"""The leaderboard's people tab (GET /api/leaderboard/humans). ``people`` (12-05 researcher, ``people_board``): one row per
+logged-in person, ranked by EXP over their mix games. ``rows``: every finished arena room with at least one logged-in
 person in it, one row per game, ranked by that game's presence (the seats still taking part at each round's start, summed over the
 rounds, over 4 x the round count; 2026-11-23 researcher: one departure no longer ends the game's score, so a game the
 person played to the end with three seats left outranks one where everyone left early) and then by the people's end
@@ -27,10 +28,81 @@ import re
 import threading
 from pathlib import Path
 
+from arena import settings
 from arena.accounts import shown
 
 _CACHE: dict[Path, tuple[tuple, list[dict]]] = {}
 _LOCK = threading.Lock()
+
+# The people board (12-05 researcher, spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): one row
+# per logged-in person over the games below. A game's EXP is its coexistence score (presence x 100, the same for every
+# seat of the game) x its difficulty's coefficient: 1.0 until difficulty presets exist. Tokens are not in it. The board is
+# an incentive to play, not a measure.
+RANK_BY = "total"  # "total" | "mean": order by the summed EXP or the EXP per game (the same records)
+COUNTED = ("v43",)  # the arena games a person's record counts: the mix, whose game changes each round
+
+
+def game_exp(presence: float, version: str | None, counted: tuple = COUNTED) -> float:
+    """One game's EXP: its coexistence score (presence x 100) x its difficulty's coefficient (1.0 until difficulty presets
+    exist), or 0 for a game outside the *counted* ones."""
+    return 100 * presence if version in counted else 0.0
+
+
+def level_of(exp: float) -> int:
+    """A person's level at *exp*: 1, and one more every arena.settings.LEVEL_EXP."""
+    return 1 + int(exp // settings.LEVEL_EXP)
+
+
+def exp_view(start: dict | None, presence: float, version: str | None) -> dict:
+    """The arena's end-of-game EXP window for one seat: the game's coexistence score, difficulty, coefficient and EXP, and
+    for a person who played logged in (*start*: the seat's ``progression`` from the game's start) the EXP and level
+    before and after, and the EXP the next level takes."""
+    gain = game_exp(presence, version)
+    out = {"score": 100 * presence, "counted": version in COUNTED, "difficulty": 1, "coef": 1.0, "exp": gain,
+           "level_exp": settings.LEVEL_EXP, "logged_in": start is not None}
+    if start is not None:
+        after = start["exp"] + gain
+        out |= {"before": start["exp"], "after": after, "level_before": level_of(start["exp"]), "level": level_of(after),
+                "next_at": level_of(after) * settings.LEVEL_EXP}
+    return out
+
+
+def account_exp(runs_root: Path, cmp, account: int, versions, full_rounds: dict | None = None) -> float:
+    """The EXP *account* has so far: the people board's total over every finished game under *runs_root*."""
+    games = all_games(runs_root, cmp, versions, full_rounds)
+    return next((r["exp_total"] for r in people_board(games) if r["account"] == account), 0.0)
+
+
+def all_games(runs_root: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
+    """Every finished game with a person in it under *runs_root* (``run_games`` of each room's run dir)."""
+    root = Path(runs_root)
+    return [g for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
+            for g in run_games(d, cmp, tuple(versions), full_rounds)]
+
+
+def people_board(games: list[dict], rank_by: str = RANK_BY, counted: tuple = COUNTED) -> list[dict]:
+    """One row per account that sat in a *counted* game: ``games``, ``exp_total`` / ``exp_mean`` (summed / per game),
+    ``level`` (1 + exp_total // arena.settings.LEVEL_EXP) and ``tokens_total`` (the person's seat's end tokens, summed;
+    recorded apart, never EXP). Best *rank_by* first, ties by ``tokens_total``; an equal EXP shares a rank. Rows carry
+    the account id (``humans_board`` swaps it for the name)."""
+    rows: dict[int, dict] = {}
+    for g in games:
+        if g["version"] not in counted:
+            continue
+        for s in g["seats"]:
+            if s["kind"] != "human" or s["account"] is None:
+                continue
+            r = rows.setdefault(s["account"], {"account": s["account"], "games": 0, "exp_total": 0.0, "tokens_total": 0})
+            r["games"] += 1
+            r["exp_total"] += game_exp(g["presence"], g["version"], counted)
+            r["tokens_total"] += s["end_tokens"] or 0
+    key = "exp_mean" if rank_by == "mean" else "exp_total"
+    out = [{**r, "exp_mean": r["exp_total"] / r["games"], "level": 1 + int(r["exp_total"] // settings.LEVEL_EXP)}
+           for r in rows.values()]
+    out.sort(key=lambda r: (-r[key], -r["tokens_total"]))
+    for i, r in enumerate(out):
+        r["rank"] = out[i - 1]["rank"] if i and out[i - 1][key] == r[key] else i + 1
+    return out
 
 
 def _stamp(run_dir: Path) -> tuple:
@@ -131,6 +203,15 @@ def _named(g: dict, logins: dict, shown_names: dict | None = None) -> dict:
                                             for s in seats if s["kind"] == "human"]}
 
 
+def _person(account: int, logins: dict, shown_names: dict) -> dict:
+    """A people-board row's name, as a seat's (``_named``): the GitHub login and the name the account set, if any; a
+    deleted account only ``name``, as accounts.shown names it."""
+    login = logins.get(account)
+    if not login:
+        return {"name": shown(None)}
+    return {"login": login, **({"display": shown_names[account]} if shown_names.get(account) else {})}
+
+
 def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
                  logins=None, account: int | None = None, shown_names=None) -> dict:
     """Every finished game with a logged-in person, best presence first (ties: the people's end tokens, then the newest);
@@ -139,9 +220,7 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
     game's round count (``run_games``). *logins*: account ids -> {id: GitHub login} (arena.accounts.Accounts.logins).
     *account*: an account id; only the games that account played (ranked on the whole board). *shown_names*: account ids
     -> {id: the name it set} (arena.accounts.Accounts.names)."""
-    root = Path(runs_root)
-    games = [dict(g) for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
-             for g in run_games(d, cmp, tuple(versions), full_rounds)]
+    games = [dict(g) for g in all_games(runs_root, cmp, versions, full_rounds)]
     games.sort(key=lambda g: g["date"] or "", reverse=True)  # newest first; the stable sort below keeps it within ties
     games.sort(key=lambda g: (-g["presence"], -g["people_tokens"]))
     seen: dict[str, list[dict]] = {}  # version -> its rows so far, best first
@@ -149,11 +228,14 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
         mine = seen.setdefault(g["version"], [])
         g["rank"] = mine[-1]["rank"] if mine and mine[-1]["presence"] == g["presence"] else len(mine) + 1
         mine.append(g)
+    ranked = people_board(games)
     if account is not None:
         games = [g for g in games if any(s["account"] == account for s in g["seats"])]
-    ids = sorted({s["account"] for g in games for s in g["seats"] if s["account"] is not None})
+    ids = sorted({s["account"] for g in games for s in g["seats"] if s["account"] is not None} | {r["account"] for r in ranked})
     known = (logins or (lambda _: {}))(ids)
     display = (shown_names or (lambda _: {}))(ids)
     games = [_named(g, known, display) for g in games]
+    people = [{k: v for k, v in r.items() if k != "account"} | _person(r["account"], known, display) for r in ranked]
     return {"rows": games, "games": [{"version": v, "name": (names or {}).get(v, v),
-                                      "n": sum(g["version"] == v for g in games)} for v in versions]}
+                                      "n": sum(g["version"] == v for g in games)} for v in versions],
+            "people": people, "rank_by": RANK_BY, "counted": [(names or {}).get(v, v) for v in COUNTED]}

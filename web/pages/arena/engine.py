@@ -90,7 +90,8 @@ from squid.core.providers import (Ollama, Provider, ProviderConfig, Reply, _key,
 from squid.core.minigames.signals import ACTIONS, Spec, candidate_actions, public_round  # noqa: E402
 
 from web.server import game as _cfg  # noqa: E402  the site's one game
-from web.server.runs import default_runs_root  # noqa: E402
+from web.server.runs import default_runs_root, load_compare  # noqa: E402
+from web.server import humans  # noqa: E402  the people's EXP and level (spec 2026-12-05-arena-people-progression)
 
 AGENTS = list(rules.TEAM_AGENTS)
 VERSION, VERSIONS = _cfg.VERSION, _cfg.VERSIONS  # v33 (the paper's setup) and v36 (the joint SOLVE): web/server/game.py
@@ -857,6 +858,7 @@ class HumanSeat:
     def __init__(self, room: "Room", agent: str, name: str, token: str, lang: str = "ko", account: int | None = None):
         self.room, self.agent, self.name, self.token = room, agent, name, token
         self.account = account  # the Owner's account id when the person joined logged in (None: anonymous)
+        self.progression: dict | None = None  # logged in: EXP, level and difficulty when the game started (start)
         self.lang = lang if lang in LANGS else "ko"
         self.pending: Pending | None = None
         self.last: Pending | None = None  # the last finished screen
@@ -1415,6 +1417,8 @@ class Room:
         self.kicked: set[str] = set()  # tokens of people the host sent out of the lobby (their next state says so)
         self._password: tuple[bytes, bytes] | None = None  # (salt, sha256) of the room's password; memory only, never stored
         self.status = "lobby"  # lobby | running | finished | error
+        self.held = None  # arena.held.HeldTokens (the page sets it): each logged-in person's seat start, taken at start
+        self.admin_stopped = False  # force_stop: the server's end, so the held tokens go back
         self.error: str | None = None
         self.stopped = False
         self.created_at = time.time()
@@ -1512,10 +1516,45 @@ class Room:
 
     def seats_info(self) -> dict:
         """Who sits where; a person who joined logged in also carries ``account`` (the Owner's account id), which the run
-        dir and the room's record keep (the leaderboard's people tab counts only those seats)."""
+        dir and the room's record keep (the leaderboard's people tab counts only those seats), and from the start
+        ``progression`` (12-05 researcher: the EXP, level and difficulty the game began with, and the EXP a level took, so
+        that the games played for EXP can be told apart later)."""
         return {a: {"kind": s.kind, "model": s.model, "name": s.name,
-                    **({"account": s.account} if getattr(s, "account", None) is not None else {})}
+                    **({"account": s.account} if getattr(s, "account", None) is not None else {}),
+                    **({"progression": s.progression} if getattr(s, "progression", None) else {})}
                 for a, s in self.seats.items()}
+
+    def _enter(self) -> dict[int, int]:
+        """12-05 (arena/held.py): take each logged-in person's seat start (the seats as the preview draws them) from their
+        held tokens, all or none; their balances before. Nothing is taken when anyone holds too little (ValueError)."""
+        if self.held is None:
+            return {}
+        starts, takes = self.preview().starts, {}
+        for seat in self.humans():
+            if seat.account is not None:
+                takes[seat.account] = takes.get(seat.account, 0) + starts[seat.agent]
+        if not takes:
+            return {}
+        try:
+            return self.held.enter(self.code, takes)
+        except ValueError as err:
+            short = set(err.args[0]) if err.args and isinstance(err.args[0], list) else set()
+            names = ", ".join(s.name for s in self.humans() if s.account in short)
+            raise ValueError(f"보유 토큰이 이 판의 자리 시작 토큰보다 적은 사람이 있습니다: {names}") from err
+
+    def _progressions(self, held: dict[int, int]) -> None:
+        """Each logged-in person's EXP and level as the game starts, from the finished games under the runs root
+        (web/server/humans.py; none without a runs root), and their held tokens before this game took its seat start.
+        Difficulty 1 until difficulty presets exist."""
+        if self.runs_root is None:
+            return
+        for seat in self.humans():
+            if seat.account is not None:
+                exp = humans.account_exp(self.runs_root, load_compare(), seat.account, _cfg.VERSIONS,
+                                         {v: g.get("rounds") for v, g in _cfg.GAMES.items()})
+                seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": 1,
+                                    "level_exp": humans.settings.LEVEL_EXP,
+                                    **({"held": held[seat.account]} if seat.account in held else {})}
 
     def start(self) -> None:
         with self.lock:
@@ -1524,6 +1563,7 @@ class Room:
             if not self.humans():
                 raise ValueError("no one has joined")
             self.settings.check_models()
+            held = self._enter()
             n_model = 0
             for i, a in enumerate(AGENTS):
                 if a not in self.seats:
@@ -1549,6 +1589,7 @@ class Room:
                     ses.w.balances[a] = 0
                     ses.w.shut_down[a] = 0
                     ses.stopped[a] = "dead"
+            self._progressions(held)
             if self.runs_root is not None:
                 self.writer = RunWriter(self.runs_root, self.code, s, self.seats_info())
                 self.run_dir = self.writer.dir
@@ -1720,6 +1761,8 @@ class Room:
             if self.status == "error":
                 self._emit({"event": "unit_error", "key": ["web", self.settings.seed], "error": repr(err)})
         finally:
+            if self.held is not None:  # 12-05: the server's end gives the seat starts back; an end by play keeps them
+                (self.held.refund if self.status == "error" or self.admin_stopped else self.held.settle)(self.code)
             if self.writer is not None:
                 self.writer.close()
                 from .archive import upload_run_async  # the run dir to the bucket, if WEB5_GCS_BUCKET is set
@@ -1755,7 +1798,7 @@ class Room:
         with self.lock:
             if self.status not in ("lobby", "running"):
                 raise ValueError("the room has already ended")
-            self.stopped = True
+            self.stopped = self.admin_stopped = True
             if self.status == "lobby" or self.session is None:
                 self.status = "stopped"
                 return
@@ -2063,8 +2106,17 @@ def play_report(room: "Room", me: str) -> dict:
             bits.append("꺼짐")
         if bits:
             moments.append({"round": r, "text": " · ".join(bits), "from": starts[r][me], "to": h["end"][me]})
+    # 12-05 researcher: the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count
+    # as the leaderboard counts it
+    full = max(played, (_cfg.GAMES.get(room.settings.version) or {}).get("rounds") or played)
+    presence = sum(humans.seats_in(agents, played, full)) / (len(AGENTS) * full)
+    seat = room.seats.get(me)
+    prog = getattr(seat, "progression", None)
+    exp = humans.exp_view(prog, presence, room.settings.version)
+    if prog and "held" in prog:  # 12-05: the held tokens this game took (its seat start)
+        exp |= {"held_before": prog["held"], "held_spent": ses.starts[me]}
     return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": badges, "series": series,
-            "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES}
+            "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES, "exp": exp}
 
 
 def public_events(events: list[dict]) -> list[dict]:

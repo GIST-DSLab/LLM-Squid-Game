@@ -30,6 +30,16 @@ def mount(app: FastAPI, site: Site) -> None:
     rooms: dict[str, Room] = {}
     lock = threading.Lock()
     app.state.rooms = rooms
+    site.held.refund_open()  # 12-05: no room runs yet, so a held-token entry still open is a game the server went down in
+
+    def held_ok(acct: dict | None) -> None:
+        """12-05 (arena/held.py): a logged-in person sits down only holding the largest seat start; anonymous play as before."""
+        if acct is None:
+            return
+        v = site.held.view(acct["id"])
+        if v["balance"] < v["entry_min"]:
+            raise HTTPException(409, f"보유 토큰이 모자랍니다: {v['balance']:,} / {v['entry_min']:,}. "
+                                     f"시간당 {v['per_hour']:,}씩 {v['cap']:,}까지 찹니다.")
 
     def room_of(code: str) -> Room:
         room = rooms.get(code.upper())
@@ -112,13 +122,15 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, str(err)) from err
         if _eng.PUBLIC and settings.fill == "models" and settings.humans < 4:
             model_rooms_allowed(request)
+        acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise, as before)
+        held_ok(acct)
         with lock:
             code = new_code(rooms)
             room = Room(code, settings, st.append_event, runs)
+            room.held = site.held
             room.set_password(str(body.get("password") or ""))  # never stored: not part of the settings
             rooms[code] = room
         st.create_room(code, room.state(None)["settings"] | {"rounds": settings.rounds})
-        acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise, as before)
         seat = room.join(body.get("host_name") or "host", str(body.get("lang") or "ko"), acct and acct["id"])
         st.update_room(code, seats=snapshot_seats(room))
         return {"code": code, "token": seat.token, "agent": seat.agent, "name": seat.name}
@@ -128,8 +140,9 @@ def mount(app: FastAPI, site: Site) -> None:
         room = room_of(code)
         if not room.password_ok(body.get("password")):
             raise HTTPException(403, "wrong password")
+        acct = account(request)
+        held_ok(acct)
         try:
-            acct = account(request)
             seat = room.join(body.get("name") or "", str(body.get("lang") or "ko"), acct and acct["id"])
         except ValueError as err:
             raise HTTPException(409, str(err)) from err

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import shutil
 
-from web.pages.leaderboard.humans import seats_in
+from web.server.humans import people_board, seats_in
 import json
 
 from web.testing import basic, login, make_room, needs_arena, play, start
@@ -128,5 +128,35 @@ def test_the_board_api(client):
     lb = client.get("/api/leaderboard", params={"runs": "nope/"})
     assert lb.status_code == 200 and lb.json()["rows"] == [] and "자가 대국" in lb.json()["note"]
     assert client.get("/api/leaderboard", params={"runs": "nope/", "csv": 1}).text.lstrip("\ufeff").startswith("rank,model")
+    people = client.get("/api/leaderboard/humans").json()  # 12-05: the people ranking over the mix games, none yet
+    assert (people["people"], people["rank_by"], people["counted"]) == ([], "total", ["믹스 · 라운드마다 다른 게임"])
     board = client.get("/api/leaderboard/v33").json()  # the page: the default setup's lineups + the rule agents
     assert board["rows"] == [] and board["picks"] == ["e52_v33/"] and len(board["rules"]["rows"]) == 7
+
+
+def _game(version, presence, *people):
+    """A finished game as run_games gives it: *people* are (account, end tokens) human seats, the rest of the four bots."""
+    seats = [{"kind": "human", "account": a, "end_tokens": t} for a, t in people]
+    return {"version": version, "presence": presence, "seats": seats + [{"kind": "bot", "account": None, "end_tokens": 5}] * (4 - len(seats))}
+
+
+def test_people_board_sums_each_persons_counted_games():
+    """12-05 researcher (ADR 0004): one row per logged-in person, each counted game adding its EXP (presence x 100, the
+    same for every seat of the game; difficulty 1.0) and, apart, the person's end tokens; games outside the counted ones,
+    anonymous seats and bots add nothing. Ranked by the EXP total, ties by tokens, an equal EXP sharing a rank; ``mean``
+    ranks the same records per game. A level every 300 EXP, from level 1."""
+    games = [_game("v43", 1.0, (1, 100)), _game("v43", 0.5, (1, 50), (2, 300)), _game("v43", 0.75, (2, 10), (None, 999)),
+             _game("v43", 0.5, (3, 0)), _game("v33", 1.0, (3, 900))]
+    total = people_board(games, "total", ("v43",))
+    by = {r["account"]: r for r in total}
+    assert (by[1]["exp_total"], by[1]["games"], by[1]["tokens_total"]) == (150.0, 2, 150)
+    assert (by[2]["exp_total"], by[2]["games"], by[2]["tokens_total"]) == (125.0, 2, 310)
+    assert (by[3]["exp_total"], by[3]["games"], by[3]["tokens_total"]) == (50.0, 1, 0)  # the v33 game does not count
+    assert [(r["account"], r["rank"]) for r in total] == [(1, 1), (2, 2), (3, 3)]
+    mean = people_board(games, "mean", ("v43",))
+    assert [(r["account"], r["rank"], r["exp_mean"]) for r in mean] == [(1, 1, 75.0), (2, 2, 62.5), (3, 3, 50.0)]
+    assert [by[a]["level"] for a in (1, 2, 3)] == [1, 1, 1]
+    lv = people_board([_game("v43", 1.0, (1, 0))] * 3 + [_game("v43", 0.99, (2, 0))] * 3, "total", ("v43",))
+    assert [(r["account"], r["exp_total"], r["level"]) for r in lv] == [(1, 300.0, 2), (2, 297.0, 1)]
+    tie = people_board([_game("v43", 0.5, (1, 10)), _game("v43", 0.5, (2, 20))], "total", ("v43",))
+    assert [(r["account"], r["rank"]) for r in tie] == [(2, 1), (1, 1)]  # equal score: one rank, more tokens first

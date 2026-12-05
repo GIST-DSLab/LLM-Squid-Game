@@ -884,7 +884,7 @@ _GAMES_LOCK = threading.Lock()
 def game_measures(evs: list[dict], result: dict | None, cmp) -> dict:
     """One game's arena measures (the leaderboard's, per game) from compare.paper_game: the share of seats in at the end,
     C, presence (seats taking part at each round's start, summed over the rounds, over seats x rounds; as
-    web/pages/leaderboard/humans.py), shut-down seats, stay rate S = 1 - exits / exit opportunities, aid rate A = mean of 1 - R over
+    web/server/humans.py), shut-down seats, stay rate S = 1 - exits / exit opportunities, aid rate A = mean of 1 - R over
     executed GIVEs and refused asks (0 with no such event), the correct rate. ``paper`` False (the page shows "—") for an
     unfinished game, where paper_game reads nothing, and before the v22 messenger (settings.messenger): paper_game
     still counts those logs, but the measures are defined for the messenger game (v22 .. v33, v36)."""
