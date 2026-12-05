@@ -15,8 +15,20 @@
     history.replaceState(null, "", location.pathname + location.search);
   }
 
+  // 12-05 (arena/invites.py): an invite link (?invite=<code>) is kept until the visitor logs in, then sent once
+  const INVITE = "web5-invite";
+  const inv = new URLSearchParams(location.search).get("invite");
+  if (inv && /^[A-Za-z0-9]{4,16}$/.test(inv)) { try { localStorage.setItem(INVITE, inv); } catch (_) { /* storage blocked */ } }
+
   const api = (path) => (window.WEB5_API || "") + path;
   const headers = () => (store.get() ? { Authorization: "Bearer " + store.get() } : {});
+  function claimInvite() {
+    let code = "";
+    try { code = localStorage.getItem(INVITE) || ""; localStorage.removeItem(INVITE); } catch (_) { return; }
+    if (!code) return;
+    fetch(api("/api/invite/claim"), { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers()),
+                                      body: JSON.stringify({ code: code }) }).catch(function () { /* offline: the bonus is lost */ });
+  }
   window.web5Login = { token: store.get, headers };
 
   const css = `
@@ -56,7 +68,7 @@
         box.className = "site-login";
         bar.appendChild(box);  // the right end, after the KO / EN toggle
         if (r.status !== 200) { store.set(""); paint(box, null); return; }
-        return r.json().then(function (me) { paint(box, me); });
+        return r.json().then(function (me) { paint(box, me); claimInvite(); });
       })
       .catch(function () { /* the API is down: no button */ });
   });

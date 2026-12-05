@@ -1,6 +1,6 @@
 # 웹 아레나: 사람의 누적 기록 · 경험치 · 레벨 · 보유 토큰
 
-Status: ready-for-agent (단계 1~5). 단계 6(난이도 프리셋)은 needs-info: 페르소나 설계(다른 세션)와 점검 판을 기다린다.
+Status: 단계 1~5 구현(2026-12-05). 단계 6(난이도 프리셋)은 needs-info: 페르소나 설계(다른 세션)와 점검 판을 기다린다.
 
 용어는 `GLOSSARY.md`의 웹 아레나 절(등록자 · 난이도 · 공존 점수 · 경험치 · 레벨 · 보유 토큰)을 따른다. 설계 대화: 2026-12-05 grill-with-docs 세션. 관련: `2026-12-02-arena-registered-models.md`(계정 · 사람 탭), gbrain `decisions/2026-12-03-randomized-persona-peers`(능력 = 모델, 성향 = 페르소나).
 
@@ -35,8 +35,8 @@ Status: ready-for-agent (단계 1~5). 단계 6(난이도 프리셋)은 needs-inf
 1. **사람 순위 표** — 2026-12-05 구현(커밋 전): `web/server/humans.py`(사람 판 읽기를 리더보드 페이지에서 공용 서버 코드로 옮김: 아레나의 판 끝 창도 같은 계산을 쓴다) `people_board` · `RANK_BY` · `COUNTED` · `game_exp` · `level_of`, `arena/settings.py` `LEVEL_EXP`, 사람 탭 맨 위 "사람 순위" 표(레벨 · 누적 EXP · 판당 평균 · 판 수 · 끝 토큰 합), 리더보드 화면의 0~1 값 × 100(`leaderboard.js` `p100`, 논문의 소수 둘째 자리 반올림 뒤 × 100).
 2. **판 끝 창과 판 기록 태그** — 2026-12-05 구현(커밋 전): 로그인한 사람의 자리에 판이 시작할 때의 `progression`(`exp` · `level` · `difficulty` · `level_exp`)을 `meta.json`에 남김(`engine.Room._progressions`). 판 끝 보고(`play_report`)의 `exp`(`humans.exp_view`)로 아레나 페이지가 경험치 창(`#exp-modal`)을 띄움: 공존 점수 · 난이도 계수 · 이번 판 EXP · 판에서 얻은 토큰(남긴 잔액 + 끝 할당, 따로 기록) · 레벨 진행 막대. 시작 때 보유 토큰 태그와 "이번 판에 쓴 보유 토큰" 줄은 단계 3에서.
 3. **보유 토큰** — 2026-12-05 구현(커밋 전): `arena/held.py` `HeldTokens`(표 `held_tokens` · `held_entries`; 충전은 한 토큰씩 읽을 때 계산), `arena/settings.py` `HELD_START` · `HELD_CAP` · `HELD_REFILL_PER_H`. 방 만들기 · 참여에서 6만 미만이면 409, 시작할 때 모두 아니면 아무도 빼지 않음(`engine.Room._enter`), 끝나면 `settle`, 엔진 오류 · 관리자 강제 종료면 `refund`, 서버가 다시 뜰 때 열린 항목 모두 `refund_open`(아레나 페이지 `mount`). `GET /api/me`의 `held`(잔액 · 상한 · 시간당 · 입장 최소 · 가득 차는 시각), 로비 카드 아래와 내 기록 페이지에 표시, 판 끝 창의 "쓴 보유 토큰" 줄, 판 기록 `progression.held`. 내 기록 페이지의 사람 판 C도 공존 점수(0~100)로.
-4. **초대** — 결정 10.
-5. **비로그인 체험 제한** — 결정 11.
+4. **초대** — 2026-12-05 구현: `arena/invites.py` `Invites`(표 `invite_codes` · `invites`), `GET /api/me/invite` · `POST /api/invite/claim`(로그인 페이지), `web/shared/login.js`가 `?invite=<코드>`를 로그인할 때까지 들고 있다가 한 번 보냄, 판이 끝나면(`finished`만, 사람이 멈춘 판은 아님) 엔진이 `Invites.finished`, 보너스는 `HeldTokens.grant`(상한을 넘을 수 있음), 내 기록 페이지의 초대 링크와 보상 수.
+5. **비로그인 체험 제한** — 2026-12-05 구현: `arena/trial.py` `Trials`(표 `trial_games`, 주소는 SHA-256만 12시간 동안), 배포 서버(`WEB5_PUBLIC=1`)에서만 방 만들기 · 참여 때 확인(429), 판이 시작될 때 비로그인 자리마다 하나씩 셈.
 6. **난이도 프리셋** (needs-info) — 결정 7. 페르소나가 정해지기 전에는 모델과 reasoning effort만으로 프리셋을 만들 수 있다. 점검 판으로 숫자와 계수를 정한다.
 
 ## 미정

@@ -83,10 +83,21 @@ class HeldTokens:
                            (a, room, amount, self.clock()))
         return {a: b for a, (b, _) in before.items()}
 
-    def settle(self, room: str) -> None:
-        """The game in *room* ended by its play: its open entries stay taken."""
+    def settle(self, room: str) -> list[int]:
+        """The game in *room* ended by its play: its open entries stay taken. Returns the accounts it settled."""
         with self.store.lock:
+            rows = self._exec("SELECT account_id FROM held_entries WHERE room = ? AND state = 'open'", (room,)).fetchall()
             self._exec("UPDATE held_entries SET state = 'settled' WHERE room = ? AND state = 'open'", (room,))
+        return [a for (a,) in rows]
+
+    def grant(self, account: int, amount: int) -> int:
+        """Add *amount* (an invite's bonus), past the cap if it goes there; returns the balance."""
+        with self.store.lock:
+            bal, as_of = self._now(account)
+            bal += amount
+            self._exec("UPDATE held_tokens SET balance = ?, as_of = ? WHERE account_id = ?",
+                       (bal, self.clock() if bal >= settings.HELD_CAP else as_of, account))
+        return bal
 
     def refund(self, room: str | None = None) -> int:
         """The server ended the game in *room* (None: every game still open, as at start-up, when no game is running):

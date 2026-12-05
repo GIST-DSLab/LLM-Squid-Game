@@ -207,6 +207,23 @@
     $("mine-held-panel").hidden = false;
   }
 
+  // 12-05 (arena/invites.py): my invite link and what it paid (GET /api/me/invite)
+  function paintInvite(v) {
+    const n = (x) => Math.round(x).toLocaleString("ko-KR");
+    $("mine-invite-link").value = new URL("./?invite=" + v.code, location.href).href;
+    $("mine-invite-note").textContent = ko()
+      ? "이 링크로 온 사람이 GitHub로 가입해 로그인한 채 판 하나를 끝내면 두 사람 모두 보유 토큰 " + n(v.bonus) + "을 받습니다(가입한 지 하루 안, GitHub 계정 30일 이상). " +
+        "보상 받은 초대 " + v.paid + " / " + v.limit + " · 첫 판을 기다리는 초대 " + v.waiting + "."
+      : "When someone who came by this link joins with GitHub and finishes a game logged in, you both get " + n(v.bonus) + " held tokens (within a day of joining; a GitHub account 30 days old). " +
+        "Paid " + v.paid + " / " + v.limit + " · waiting for a first game " + v.waiting + ".";
+    $("mine-invite-panel").hidden = false;
+  }
+  $("mine-invite-copy").addEventListener("click", function () {
+    const box = $("mine-invite-link");
+    box.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(box.value) : Promise.reject()).catch(function () { document.execCommand("copy"); });
+  });
+
   function load() {
     return fetch(api("/api/mine"), { headers: window.web5Login.headers() }).then(function (r) {
       const out = r.status === 200;
@@ -218,6 +235,9 @@
         lineups(data.models);
         fetch(api("/api/me"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); }) : null; })
+          .catch(function () { /* the panel stays hidden */ });
+        fetch(api("/api/me/invite"), { headers: window.web5Login.headers() })
+          .then(function (m) { return m.ok ? m.json().then(paintInvite) : null; })
           .catch(function () { /* the panel stays hidden */ });
         return fetch(api("/api/me/human-games"), { headers: window.web5Login.headers() })
           .then(function (g) { return g.ok ? g.json().then(function (j) { paintGames(j, data.account.login); }) : null; });

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from arena import github
@@ -56,3 +56,17 @@ def mount(app: FastAPI, site: Site) -> None:
     def me(acct: dict = Depends(require_account)):
         return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"], "name": acct["name"],
                 "admin": is_admin(acct), "held": site.held.view(acct["id"])}  # 12-05: held tokens (arena/held.py)
+
+    @app.get("/api/me/invite")
+    def my_invite(acct: dict = Depends(require_account)):
+        """12-05 (arena/invites.py): my invite code, how many invites paid me and how many wait, the bonus and limit."""
+        return site.invites.view(acct["id"])
+
+    @app.post("/api/invite/claim")
+    def claim_invite(acct: dict = Depends(require_account), body: dict = Body(default={})):
+        """A new account says whose invite code brought it (once; the page sends the code it kept from ?invite=)."""
+        try:
+            site.invites.claim(acct, str(body.get("code") or ""))
+        except ValueError as err:
+            raise HTTPException(409, str(err)) from err
+        return {"ok": True}

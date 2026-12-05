@@ -859,6 +859,7 @@ class HumanSeat:
         self.room, self.agent, self.name, self.token = room, agent, name, token
         self.account = account  # the Owner's account id when the person joined logged in (None: anonymous)
         self.progression: dict | None = None  # logged in: EXP, level and difficulty when the game started (start)
+        self.ip: str | None = None  # the address the person joined from (the page sets it; never written anywhere)
         self.lang = lang if lang in LANGS else "ko"
         self.pending: Pending | None = None
         self.last: Pending | None = None  # the last finished screen
@@ -1419,6 +1420,7 @@ class Room:
         self.status = "lobby"  # lobby | running | finished | error
         self.held = None  # arena.held.HeldTokens (the page sets it): each logged-in person's seat start, taken at start
         self.admin_stopped = False  # force_stop: the server's end, so the held tokens go back
+        self.invites = None  # arena.invites.Invites (the page sets it): a finished game pays the invites waiting on it
         self.error: str | None = None
         self.stopped = False
         self.created_at = time.time()
@@ -1762,7 +1764,12 @@ class Room:
                 self._emit({"event": "unit_error", "key": ["web", self.settings.seed], "error": repr(err)})
         finally:
             if self.held is not None:  # 12-05: the server's end gives the seat starts back; an end by play keeps them
-                (self.held.refund if self.status == "error" or self.admin_stopped else self.held.settle)(self.code)
+                if self.status == "error" or self.admin_stopped:
+                    self.held.refund(self.code)
+                else:
+                    paid = self.held.settle(self.code)
+                    if self.status == "finished" and self.invites is not None:
+                        self.invites.finished(paid)
             if self.writer is not None:
                 self.writer.close()
                 from .archive import upload_run_async  # the run dir to the bucket, if WEB5_GCS_BUCKET is set

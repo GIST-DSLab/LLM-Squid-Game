@@ -30,6 +30,8 @@ class Site:
     registered: object = field(default=None)  # arena.registered.RegisteredModels over this store and clock (make_app)
     evaluations: object = field(default=None)  # arena.evaluations.Queue: evaluation requests and their worker (make_app)
     held: object = field(default=None)  # arena.held.HeldTokens: a logged-in person's held tokens (make_app)
+    invites: object = field(default=None)  # arena.invites.Invites: invite codes and their bonuses (make_app)
+    trials: object = field(default=None)  # arena.trial.Trials: games started without a login, per address (make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

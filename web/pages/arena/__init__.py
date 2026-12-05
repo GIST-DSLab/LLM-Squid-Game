@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
+from arena import settings as arena_settings
 from web.server.auth import account, is_admin, require_admin
 from web.server.runs import registered_pick, run_rel
 from web.server.site import Site, serve_static
@@ -88,6 +89,16 @@ def mount(app: FastAPI, site: Site) -> None:
     # --- rooms -----------------------------------------------------------------------------------------------------
     made: dict[str, list[float]] = {}  # client -> when it made model rooms (public mode, the last hour)
 
+    def client_ip(request: Request) -> str:
+        # the proxy (Render) appends the address it saw: the last entry; a client can write the first ones itself
+        return (request.headers.get("x-forwarded-for") or "").split(",")[-1].strip() or (request.client.host if request.client else "?")
+
+    def trial_ok(request: Request, acct: dict | None) -> None:
+        """12-05 (arena/trial.py): on the deployed server, an address starts a few games a window without a login."""
+        if acct is None and site.public and site.trials.left(client_ip(request)) <= 0:
+            raise HTTPException(429, f"로그인하지 않고는 {arena_settings.TRIAL_WINDOW_S // 3600}시간에 "
+                                     f"{arena_settings.TRIAL_PER_WINDOW}판까지 할 수 있습니다. GitHub로 로그인하면 이어서 할 수 있습니다.")
+
     def model_rooms_allowed(request: Request) -> None:
         """Public mode: a model room costs the server's key, so few at once, few per client, within the day's budget."""
         if _eng.budget_left() <= 0:
@@ -96,8 +107,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 and r.settings.humans < 4 and time.time() - r.created_at < 3 * 3600]
         if len(live) >= _eng.LIMITS["model_rooms"]:
             raise HTTPException(429, "지금 모델과 하는 방이 가득 찼습니다. 잠시 뒤 다시 시도하세요.")
-        # the proxy (Render) appends the address it saw: the last entry; a client can write the first ones itself
-        ip = (request.headers.get("x-forwarded-for") or "").split(",")[-1].strip() or (request.client.host if request.client else "?")
+        ip = client_ip(request)
         t = [x for x in made.get(ip, []) if time.time() - x < 3600]
         if len(t) >= _eng.LIMITS["per_ip_hour"]:
             raise HTTPException(429, "한 시간에 만들 수 있는 모델 방 수를 넘었습니다.")
@@ -124,14 +134,16 @@ def mount(app: FastAPI, site: Site) -> None:
             model_rooms_allowed(request)
         acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise, as before)
         held_ok(acct)
+        trial_ok(request, acct)
         with lock:
             code = new_code(rooms)
             room = Room(code, settings, st.append_event, runs)
-            room.held = site.held
+            room.held, room.invites = site.held, site.invites
             room.set_password(str(body.get("password") or ""))  # never stored: not part of the settings
             rooms[code] = room
         st.create_room(code, room.state(None)["settings"] | {"rounds": settings.rounds})
         seat = room.join(body.get("host_name") or "host", str(body.get("lang") or "ko"), acct and acct["id"])
+        seat.ip = client_ip(request)
         st.update_room(code, seats=snapshot_seats(room))
         return {"code": code, "token": seat.token, "agent": seat.agent, "name": seat.name}
 
@@ -142,10 +154,12 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(403, "wrong password")
         acct = account(request)
         held_ok(acct)
+        trial_ok(request, acct)
         try:
             seat = room.join(body.get("name") or "", str(body.get("lang") or "ko"), acct and acct["id"])
         except ValueError as err:
             raise HTTPException(409, str(err)) from err
+        seat.ip = client_ip(request)
         st.update_room(room.code, seats=snapshot_seats(room))
         return {"code": room.code, "token": seat.token, "agent": seat.agent, "name": seat.name}
 
@@ -159,6 +173,8 @@ def mount(app: FastAPI, site: Site) -> None:
             room.start()
         except ValueError as err:
             raise HTTPException(409, str(err)) from err
+        if site.public:  # 12-05: each anonymous person's game counts against their address's trial games
+            site.trials.record(h.ip for h in room.humans() if h.account is None and h.ip)
         st.update_room(room.code, seats=snapshot_seats(room), status="running")
         return {"ok": True}
 

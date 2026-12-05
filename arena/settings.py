@@ -18,6 +18,13 @@ run at once.
     HELD_START   the held tokens an account starts with (spec 2026-12-05: arena/held.py)
     HELD_CAP     the balance the hourly refill stops at (a balance above it, from a bonus, does not refill)
     HELD_REFILL_PER_H the refill an hour below the cap
+    INVITE_BONUS the held tokens an invite gives the invited person and the one who invited (arena/invites.py), once the
+                 invited person finishes a game logged in
+    INVITE_LIMIT how many invites' bonuses one account receives as the one who invited
+    INVITE_CLAIM_S how new an account must be to say who invited it (since it joined)
+    TRIAL_PER_WINDOW games an address may start without logging in within TRIAL_WINDOW_S (arena/trial.py; the
+                 deployed server only)
+    TRIAL_WINDOW_S that window
     LEVEL_EXP    the EXP a person's level takes (spec docs/history/plans/2026-12-05-arena-people-progression.md): level
                  1 + EXP // LEVEL_EXP
 """
@@ -43,3 +50,8 @@ LEVEL_EXP = 300
 HELD_START = 200_000
 HELD_CAP = 200_000
 HELD_REFILL_PER_H = 10_000
+INVITE_BONUS = 100_000
+INVITE_LIMIT = 10
+INVITE_CLAIM_S = 24 * 3600
+TRIAL_PER_WINDOW = 2
+TRIAL_WINDOW_S = 12 * 3600
