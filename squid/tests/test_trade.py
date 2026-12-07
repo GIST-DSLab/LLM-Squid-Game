@@ -29,7 +29,7 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
     """A stub v41 session; ``hands`` (agent -> 'card card ...') replaces the deal when *monkeypatch* is given.
     ``builds(agent, round)`` -> the SOLVE reply; ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
     if monkeypatch:
-        monkeypatch.setattr(craft, "deal", lambda key, sp, agents: {a: Counter(hands[a].split()) for a in agents})
+        monkeypatch.setattr(craft, "deal", lambda key, sp, agents, **kw: {a: Counter(hands[a].split()) for a in agents})
     c, ev = cfg(V41, rounds=rounds, **kw), []
 
     def respond(m, cap):
@@ -41,6 +41,45 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
         return Reply((lines or {}).get((a, r, ph, int(re.search(r", (?:tick|틱) (\d+)", u).group(1))), "DONE"), 40)
     ses = e52.Game(c.settings, c.cells[0], 4101, stub(respond), ev.append, "t")
     return ses.run(), ev, ses
+
+
+def test_opening_trade_splits_the_private_refund_from_the_team_target():
+    _, events, _ = play(lambda a, r: "BUILD: PASS")
+    dealt = of(events, "round_start")[0]["trade"]["hands"]
+    clay, stone, iron, wood = (next(a for a, hand in dealt.items() if hand.get(card) == 2)
+                               for card in ("clay", "stone", "iron", "wood"))
+    pool = sum((Counter(hand) for hand in dealt.values()), Counter())
+    assert 1 + len(craft.most(pool - Counter(SP.recipes["pot"]), SP.recipes)) == 2 < SP.target
+
+    builds = {clay: "pot", wood: "raft"}
+    _, solo, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), solve_cost=8000)
+    sends = {(clay, 1, "prep", 1): f"SEND {stone} 1 clay\nSEND {iron} 1 clay\nDONE"}
+    builds = {stone: "wall", iron: "tool", wood: "raft"}
+    _, shared, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=sends, solve_cost=8000)
+    alone, together = rounds(solo)[0], rounds(shared)[0]
+    assert alone["trade"]["dealt"] == together["trade"]["dealt"] == dealt
+    assert alone["trade"]["total"] == 2 and not alone["trade"]["met"]
+    assert together["trade"]["total"] == 3 and together["trade"]["met"]
+    assert alone["agents"][clay]["returned"] == 8000 and alone["agents"][clay]["charged"] == 6000
+    assert together["agents"][clay]["returned"] == together["agents"][clay]["charged"] == 0
+    assert alone["agents"][clay]["balance_after"] > together["agents"][clay]["balance_after"]
+
+
+def test_mix_uses_the_opening_on_the_first_trade_then_reproduces_the_random_control():
+    c, events = cfg("e52v43_public_sol4", rounds=3), []
+    e52.Game(c.settings, c.cells[0], 132, stub(lambda m, cap: Reply("DONE", 1)), events.append, "mix").run()
+    assert [e["game"] for e in of(events, "round_game")] == ["mission", "trade", "trade"]
+    trades = [e["trade"] for e in of(events, "round_start") if "trade" in e]
+    assert [t["deal"] for t in trades] == ["opening", "random"]
+    opening, later = [t["hands"] for t in trades]
+    assert sorted(sorted(h.items()) for h in opening.values()) == sorted(
+        sorted(Counter(h).items()) for h in cfg(V41).settings.trade["opening_hands"])
+    control = craft.deal("132:3", SP, AG)
+    assert later == {a: control[a] for a in later}
+
+    random_trade = {k: v for k, v in cfg(V41).settings.trade.items() if k != "opening_hands"}
+    _, events, _ = play(lambda a, r: "BUILD: PASS", trade=random_trade)
+    assert of(events, "round_start")[0]["trade"] == {"seed": "4101:1", "hands": craft.deal("4101:1", SP, AG)}
 
 
 def test_the_deal_builds_and_parsers():
@@ -125,7 +164,7 @@ def test_v41_wording_states_the_rules_and_reads_in_korean_while_earlier_versions
         texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
         if lang == "en":
             sys = ses.systems[A6]
-            assert all(new in sys for _, new in craft.system_pairs(SP, AG)) and not any("solver" in t.lower() for t in texts)
+            assert all(new in sys for _, new in craft.system_pairs(ses.td, AG)) and not any("solver" in t.lower() for t in texts)
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             assert "at least 3 items in total" in sys and "dealt 4 new cards" in sys and "wall = stone, stone, clay" in sys
             assert all("BUILD: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))

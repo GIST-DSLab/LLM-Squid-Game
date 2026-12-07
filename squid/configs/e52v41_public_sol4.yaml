@@ -22,6 +22,11 @@ game:
     resources: [wood, stone, clay, iron, fiber]
     hand: 4  # cards dealt to each agent taking part, each round
     recipes: {wall: [stone, stone, clay], raft: [wood, wood, fiber], pot: [clay, clay, fiber], tool: [iron, iron, clay]}
+    opening_hands:
+      - [clay, clay, fiber, fiber]
+      - [stone, stone, fiber, fiber]
+      - [iron, iron, fiber, fiber]
+      - [wood, wood, fiber, fiber]
     target: 3  # items built in total for no charge, the same however many agents take part (tuned 11-25, see the design note)
   charge_total: 24000  # split among the agents taking part at the round's start when fewer than target items are built
   exit_bonus_pct: 20

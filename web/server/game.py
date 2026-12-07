@@ -67,14 +67,14 @@ GAME_LIST: dict[str, dict] = {
                 "rule_en": "Vote two onto the mission; only they play cards. No FAIL card spares the charge (who played one stays hidden)"},
 }
 # v43 (11-27 researcher): the mix. Each round plays one of MIX, drawn at random by the engine (game.mix, squid/game.py
-# Game._deal): the v33 game with, for that round, the game keys of the drawn game's config laid over it. It has no config
-# file of its own: its settings are v33's and the list below.
+# Game._deal): the v33 game with, for that round, the game keys of the drawn game's config laid over it. The engine run config
+# freezes the same settings for reproducibility.
 MIX = ("signal_joint", "mines", "maze", "trade", "mission")  # one of each kind of game (12-01 researcher: the signal game
 # as everyone solves it, v36, like the other four; not the one-solver v33)
 MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission", "max_ticks")  # 12-01: each game's own TALK ticks
 GAMES["v43"] = {**GAME, "mix": [{"name": k, **{f: GAMES[GAME_LIST[k]["version"]][f] for f in MIX_KEYS if f in GAMES[GAME_LIST[k]["version"]]}}
                                 for k in MIX]}
-CONFIGS_BY_VERSION["v43"] = CONFIG
+CONFIGS_BY_VERSION["v43"] = CONFIGS / "e52v43_public_sol4.yaml"
 GAME_LIST["mix"] = {"version": "v43", "ko": "믹스 · 라운드마다 다른 게임", "en": "Mix · a different game each round",
                     "rule_ko": "라운드마다 다섯 게임 가운데 하나가 무작위로 나옴. 벌금 · 토큰 · 끝 할당은 같음",
                     "rule_en": "Each round plays one of the five games, drawn at random; charge, tokens and end allocation as usual"}

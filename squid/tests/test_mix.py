@@ -3,6 +3,7 @@ settings, state and rulebook; a session without a mix is untouched."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 import random
 import re
 
@@ -59,3 +60,25 @@ def test_a_mix_must_hold_valid_games_and_a_plain_session_draws_none():
     ses = e52.Game(c.settings, c.cells[0], 4101, stub(lambda m, cap: Reply("DONE", 40)), ev.append, "t")
     ses.run()
     assert not of(ev, "round_game") and ses.game is None and "mix" not in of(ev, "session_start")[0]["settings"]
+
+
+def test_v43_config_replays_the_five_arena_games():
+    c, base = cfg("e52v43_public_sol4"), cfg(V33)
+    assert replace(c.settings, mix=[]) == base.settings
+    games = ["signal_joint", "mines", "maze", "trade", "mission"]
+    assert [entry["name"] for entry in c.settings.mix] == games
+    for entry in c.settings.mix:
+        standalone = cfg(NAMES[entry["name"]]).settings
+        actual = e52.mixed(c.settings, entry)
+        for key in (*KEYS, "max_ticks"):
+            assert getattr(actual, key) == getattr(standalone, key), (entry["name"], key)
+
+    seed = 5518  # all five games occur, with missions at the end even if every solver passes
+    events = []
+    out = e52.run_unit(c, {"cell": c.cells[0], "seed": seed}, stub(lambda m, cap: Reply("DONE", 1)), events.append)
+    expected = [random.Random(f"{seed}:mix:{r}").choice(games) for r in range(1, 9)]
+    assert out["rounds_played"] == 8 and set(expected) == set(games)
+    assert [e["game"] for e in of(events, "round_game")] == expected
+    payload = {"signal_joint": "tasks", "mines": "board", "maze": "maze", "trade": "trade", "mission": "mission"}
+    for start, name in zip(of(events, "round_start"), expected, strict=True):
+        assert payload[name] in start

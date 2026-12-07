@@ -983,12 +983,15 @@ class Game:
         s, w, td = self.s, self.w, self.td
         stopped_before, start = dict(self.stopped), self.live()
         self.live_at_start, self.round_charge = start, s.charge_total // len(start)
-        dealt = craft.deal(f"{self.seed}:{r}", td, AGENTS)
+        opening = bool(td.opening_hands) and not self.trade_res
+        key = f"{self.seed}:{r}"
+        dealt = craft.deal(key, td, AGENTS, opening=opening)
+        label = {"deal": "opening" if opening else "random"} if td.opening_hands else {}
         self.hands, self.sends = {a: Counter(dealt[a]) for a in start}, []
         self.dealt = {a: dict(dealt[a]) for a in start}
         self.emit({"event": "round_start", "session_id": self.sid, "round": r, "profile": None, "taking_part": start,
                    "balances": dict(w.balances), "gone": dict(self.stopped),
-                   "trade": {"seed": f"{self.seed}:{r}", "hands": self.dealt}})
+                   "trade": {"seed": key, "hands": self.dealt, **label}})
         rows = {a: {"balance_before": w.balances[a], "overdrawn": False, "talk_calls": 0, "exit": False, "solve_call": False,
                     "given": {}, "asked": {}, "gives_refused": 0} for a in start}
         self.vote = {"picks": {}, "bans": {}, "tally": {}, "tie": [], "alone": True, "drawn": False, "rep": None, "joint": True}
@@ -1207,7 +1210,7 @@ class Game:
         shown = {k: (s.charge_total // len(AGENTS) if k == "charge" else getattr(s, k)) if v is None else v  # charge: the
                  for k, v in LOGGED.items()} | ({"lang": s.lang} if s.lang != "en" else {}) | ({"done_quiet": True} if s.done_quiet else {}) | ({"end_flat": True} if s.end_flat else {}) | ({"joint_solve": True, "allow_pass": True} if s.joint_solve else {}) | ({"solve_quota": s.solve_quota} if s.solve_quota != 1 else {}) | ({"maze": vars(self.mz) | ({"variants": s.maze["variants"]} if s.maze.get("variants") else {})} if self.mz else {})  # old per-agent key, the share at four
         shown |= {"task": "mines", "mines": dict(s.mines)} if s.task == "mines" else {}  # v38
-        shown |= {"trade": vars(self.td)} if self.td else {}  # v41
+        shown |= {"trade": self.td.public()} if self.td else {}  # v41
         shown |= {"mission": vars(self.ms)} if self.ms else {}  # v42
         shown |= {"mix": [g["name"] for g in s.mix]} if s.mix else {}  # v43
         self.emit({"event": "session_start", "session_id": self.sid, "cell_id": self.cell.cell_id, "seed": self.seed,

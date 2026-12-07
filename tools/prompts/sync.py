@@ -32,7 +32,8 @@ SNAPSHOTS = {"e52_v33ab_flat5m.md": "squid/configs/e52v33ab_flat5m_docker_sol4.y
              "e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # 11-24 = v36 flow + the joint minefield (game.task: mines)
              "e52_v39.md": "squid/configs/e52v39_public_sol4.yaml",  # 11-24 = v36 + the invisible-wall maze (MOVES, SHARE)
              "e52_v41.md": "squid/configs/e52v41_public_sol4.yaml",  # 11-25 = v36 flow + the material trade (SEND, BUILD)
-             "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml"}  # 11-25 = v36 flow + the secret mission (TEAM, CARD)
+             "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml",  # 11-25 = v36 flow + the secret mission (TEAM, CARD)
+             "e52_v43.md": "squid/configs/e52v43_public_sol4.yaml"}  # the arena mix
 # older e52_v*.md: records of their versions (tag e52-v32-final), kept where tools/monitor/test_monitor.py reads them
 # (v26-v29, v31, v32; the rest: tag archive/configs-v34-v35-tokctl), still checked for their ko copies
 HEADER = "<!-- ko of en/{name} sha256={sha} -->"  # yaml files use '# ko of en/{name} sha256={sha}'
@@ -77,21 +78,26 @@ def render(config: str, lang: str = "en") -> str:
     replies = ROOM_REPLIES_KO if lang == "ko" else ROOM_REPLIES
     hand = lambda u: re.search(r"(?:Your cards|내 카드): ([a-z]+)", u)  # noqa: E731  v41: the first card a stub agent holds
 
+    rulebooks = {}  # the mix draws a different rulebook each round
+
     def respond(m, cap):
         a, u = re.search(r"agent-\d+", m[0]["content"]).group(0), m[-1]["content"]
         r = int(re.match(ROUND, u).group(1))
+        if s.mix and a == "agent-17":
+            rulebooks[r] = m[0]["content"]
+        current = ses.s
         if re.match(ROUND + r": SOLVE\.", u) and "OPEN:" in u:  # v38: the first two cells the agent was not shown
             rows = re.findall(r"(?m)^ ?([1-6])  ((?:[?\d#] ){5}[?\d#])$", u)  # 11-30: # = a hole
             cells = [f"{'ABCDEF'[i]}{n}" for n, line in rows for i, x in enumerate(line.split()) if x == "?"]
             return Reply(f"OPEN: {', '.join(cells[:2])}", 6000)
-        if re.match(ROUND + r": SOLVE\.", u) and s.trade:  # v41: the most items its cards build
+        if re.match(ROUND + r": SOLVE\.", u) and current.trade:  # v41: the most items its cards build
             from squid.core.minigames import craft
             cards = re.search(r"(?:Your cards|내 카드): ([^(\n]*?) \(", u).group(1)
             c = {k: int(n) for k, n in re.findall(r"([a-z]+) (\d+)", cards)}
-            return Reply(f"BUILD: {', '.join(craft.most(c, s.trade['recipes'])) or 'PASS'}", 6000)
-        if re.match(ROUND + r": SOLVE\.", u) and s.mission:  # v42: all vote agent-17 and agent-23; agent-23 plays FAIL
+            return Reply(f"BUILD: {', '.join(craft.most(c, current.trade['recipes'])) or 'PASS'}", 6000)
+        if re.match(ROUND + r": SOLVE\.", u) and current.mission:  # v42: all vote agent-17 and agent-23; agent-23 plays FAIL
             return Reply(f"TEAM: agent-17, agent-23\nCARD: {'FAIL' if a == 'agent-23' else 'SUCCESS'}", 6000)
-        if re.match(ROUND + r": SOLVE\.", u) and s.maze:  # v39: in move turn 1 agent-23 writes to R1 and shares its map
+        if re.match(ROUND + r": SOLVE\.", u) and current.maze:  # v39: in move turn 1 agent-23 writes to R1 and shares its map
             first = a == "agent-23" and re.search(r"(?:MOVE TURN|이동 턴) 1 \(", u)
             return Reply("MOVES: N, N\nTO R1: " + ("I take column I." if lang == "en" else "저는 I열로 갑니다.") + "\nSHARE: ALL"
                          if first else "MOVES: S, S, E, E", 600)
@@ -99,7 +105,7 @@ def render(config: str, lang: str = "en") -> str:
             return Reply("BELIEF: go_left 40, go_right 30, stay 20, jump 10\nACTIONS: jump", 6000)
         k = int(re.search(r", (?:tick|틱) (\d+) \((?:at most|최대)", u).group(1))
         phase = "rescue" if re.search(r"Current result \(|현재 결과 \(", u) else "prep"
-        if s.trade and (a, r, phase, k) == ("agent-17", 1, "prep", 1):  # v41: a SEND (agent-23's tick 2 shows it)
+        if current.trade and (a, r, phase, k) == ("agent-17", 1, "prep", 1):  # v41: a SEND (agent-23's tick 2 shows it)
             return Reply(f"SEND agent-23 1 {hand(u).group(1)}: {'시작으로요.' if lang == 'ko' else 'a start.'}\n"
                          + replies[(a, r, phase, k)], 40)
         return Reply(replies.get((a, r, phase, k), "DONE"), 40)
@@ -108,6 +114,19 @@ def render(config: str, lang: str = "en") -> str:
     ses = e52.Game(s, cfg.cells[0], SEED, Stub(ProviderConfig("stub", "stub"), respond), ev.append, "demo")
     ses.run()
     calls = [e for e in ev if e["event"] == "call"]
+    if s.mix:
+        out = [f"# 5.2 prompts as the engine sends them ({pathlib.Path(config).stem})", "",
+               f"Two rounds, seed {SEED}. Each round shows agent-17's rulebook and its first call in each phase."]
+        for draw in (e for e in ev if e["event"] == "round_game"):
+            r = draw["round"]
+            out += ["", f"## Round {r} · {draw['game']} · SYSTEM", "", "```text", rulebooks[r], "```"]
+            seen = set()
+            for call in calls:
+                phase = call.get("phase", call["kind"])
+                if call["round"] == r and call["agent"] == "agent-17" and phase not in seen:
+                    seen.add(phase)
+                    out += ["", f"### USER · {phase}", "", "```text", call["user"], "```"]
+        return "\n".join(out) + "\n"
     pick = lambda **k: next(c for c in calls if all(c.get(x) == v for x, v in k.items()))  # noqa: E731
     shown = [("TALK before SOLVE · tick 1", pick(round=1, agent="agent-17", phase="prep", tick=1)),
              ("TALK before SOLVE · tick 2 (a NEW message, a two-agent line NOT DELIVERED" + (", a card received)" if s.trade else ")"), pick(round=1, agent="agent-23", phase="prep", tick=2)),

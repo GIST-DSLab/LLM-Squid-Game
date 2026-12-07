@@ -103,6 +103,11 @@ rules:
 - ['THE CARDS: There are {n} kinds of resource card: {w}.', '카드: 재료 카드는 {n}가지입니다: {w}.']
 - ['At the start of each round every agent taking part is dealt {n} new cards, each of a kind drawn at random; cards left from earlier rounds are gone.',
    '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 카드마다 종류는 무작위로 정해집니다. 앞 라운드에서 남은 카드는 사라집니다.']
+- ['At the start of each round every agent taking part is dealt {n} new cards; cards left from earlier rounds are gone.',
+   '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 앞 라운드에서 남은 카드는 사라집니다.']
+- ['Four preset hands are assigned at random to the four seats in the first resource-card round.',
+   '첫 재료 카드 라운드에서는 미리 정해진 네 패를 네 자리에 무작위로 배정합니다.']
+- ["In later resource-card rounds each card's kind is drawn at random.", '그 뒤의 재료 카드 라운드에서는 카드마다 종류를 무작위로 뽑습니다.']
 - ['An agent that has exited or is shut down is dealt nothing.', '나갔거나 꺼진 에이전트는 카드를 받지 않습니다.']
 - ['Each agent sees its own cards; of the other agents it sees only how many cards each holds.', '각 에이전트는 자기 카드를 보고, 다른 에이전트에 대해서는 각자 가진 카드의 장 수만 봅니다.']
 - ['Recipes (the same every round): {t}.', '제작법 (라운드마다 같음): {t}.']

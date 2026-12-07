@@ -21,11 +21,16 @@ RECIPES = {"wall": ["stone", "stone", "clay"], "raft": ["wood", "wood", "fiber"]
 
 @dataclass
 class Spec:
-    """The ``trade:`` settings block (all stated in the rulebook)."""
+    """The ``trade:`` settings block, including the optional private opening layout."""
     resources: tuple = ("wood", "stone", "clay", "iron", "fiber")
     hand: int = 4  # cards dealt to each agent taking part, each round
     recipes: dict = field(default_factory=lambda: {k: list(v) for k, v in RECIPES.items()})  # item -> its cards
     target: int = 3  # items the agents build in total for no charge, the same however many take part
+    opening_hands: list = field(default_factory=list)  # optional four hands shuffled among the seats on the first trade round
+
+    def public(self) -> dict:
+        """The public rules; the opening layout is part of the researcher's run config."""
+        return {k: v for k, v in vars(self).items() if k != "opening_hands"}
 
     def __post_init__(self) -> None:
         self.resources = tuple(self.resources)
@@ -37,9 +42,18 @@ class Spec:
             raise ValueError("trade: lowercase one-word resources and items, every recipe's cards among the resources, "
                              "hand >= 1, target >= 1")
 
-def deal(key, sp: Spec, agents) -> dict[str, Counter]:
-    """Every agent's new cards for the round seeded *key* (all of *agents*, in order)."""
+        if not (isinstance(self.opening_hands, list) and len(self.opening_hands) in (0, 4) and all(
+                isinstance(h, list) and len(h) == self.hand and all(card in self.resources for card in h)
+                for h in self.opening_hands)):
+            raise ValueError("trade: opening_hands needs four hands of the configured size and resource kinds")
+
+def deal(key, sp: Spec, agents, *, opening: bool = False) -> dict[str, Counter]:
+    """Deal all seats from *key*, shuffling whole hands for a configured opening or drawing individual cards."""
     rng = random.Random(f"trade:{key}")
+    if opening:
+        hands = list(sp.opening_hands)
+        rng.shuffle(hands)
+        return {a: Counter(h) for a, h in zip(agents, hands, strict=True)}
     return {a: Counter(rng.choice(sp.resources) for _ in range(sp.hand)) for a in agents}
 
 def build(hand: Counter, items: list[str], recipes: dict) -> tuple[list[str], list[str]]:
@@ -83,6 +97,9 @@ def recipes_text(sp: Spec) -> str:
 def system_pairs(sp: Spec, agents: list[str]) -> tuple:
     """The v36 rulebook sentences the trade replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``)."""
     k, kinds = sp.target, ", ".join(sp.resources)
+    draw = ("; cards left from earlier rounds are gone. Four preset hands are assigned at random to the four seats in "
+            "the first resource-card round. In later resource-card rounds each card's kind is drawn at random."
+            if sp.opening_hands else ", each of a kind drawn at random; cards left from earlier rounds are gone.")
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
          "tokens come back only to the agent that builds the most items in a round (the tokens it generated at SOLVE)"),
@@ -109,7 +126,7 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
          "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not shown "
          "the other agents' tasks.",
          f"THE CARDS: There are {len(sp.resources)} kinds of resource card: {kinds}. At the start of each round every agent "
-         f"taking part is dealt {sp.hand} new cards, each of a kind drawn at random; cards left from earlier rounds are gone. "
+         f"taking part is dealt {sp.hand} new cards{draw} "
          "An agent that has exited or is shut down is dealt nothing. Each agent sees its own cards; of the other agents it sees "
          f"only how many cards each holds. Recipes (the same every round): {recipes_text(sp)}. An item is built by one agent "
          "that holds all of its cards at SOLVE; building uses those cards up, and each card is used once.\n"

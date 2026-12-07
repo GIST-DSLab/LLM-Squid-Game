@@ -38,6 +38,16 @@ def test_game_and_its_version_alias():
         RoomSettings(seed=1, game="poker")
 
 
+def test_the_mix_room_uses_its_runnable_engine_config():
+    from squid.__main__ import EXPERIMENTS
+    from squid.core.config import load
+    from web.server.game import CONFIGS_BY_VERSION
+
+    path = CONFIGS_BY_VERSION["v43"]
+    assert path.name == "e52v43_public_sol4.yaml"
+    assert RoomSettings(seed=5518, game="mix").engine() == load(path, EXPERIMENTS).settings
+
+
 def test_an_unknown_game_is_a_400(client):
     r = client.post("/api/rooms", json={"host_name": "ann", "settings": {"game": "poker", "fill": "bots"}})
     assert r.status_code == 400 and "game must be one of" in r.text

@@ -1966,7 +1966,7 @@ class Room:
             now = GAME_OF.get(getattr(s, "now", ""), s.game)  # v43: the game being played (a mix room: the round's)
             out["game"] = {"arena": ARENA, "key": s.game, "name": GAME_LIST[s.game]["ko"], "now": now, "now_name": GAME_LIST[now]["ko"],
                            "version": s.version, "joint": es.joint_solve, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
-                           "mines": dict(es.mines) if es.task == "mines" else None, "trade": vars(pre.td) if pre.td else None,
+                           "mines": dict(es.mines) if es.task == "mines" else None, "trade": pre.td.public() if pre.td else None,
                            "mission": vars(pre.ms) if pre.ms else None,
                            "public_per_agent": es.public_per_agent, "examples": es.public_per_agent * 4,
                            "charge_total": es.charge_total, "exit_bonus": es.balance_pct * es.exit_bonus_pct // 100,

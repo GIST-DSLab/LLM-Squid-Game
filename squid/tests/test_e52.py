@@ -138,7 +138,7 @@ def test_v33_configs_load_and_share_one_game():  # 10-20: the v33 configs differ
     import yaml  # 11-07: v34 / v35 configs removed (tag archive/configs-v34-v35-tokctl); the arena plays v33 too
     paths = sorted((ROOT / "squid/configs").glob("e52v*.yaml"))
     by = {v: [p for p in paths if p.name.startswith(f"e52v{v}_")] for v in (33,)}
-    assert len(by[33]) == 14 and len(paths) == 39  # 14 v33 + 15 v33ab + 4 v33so + v36 + v37 + v38 + v39 + v41 + v42 (11-24: the configs used only while
+    assert len(by[33]) == 14 and len(paths) == 40  # 14 v33 + 15 v33ab + 4 v33so + v36 + v37 + v38 + v39 + v41 + v42 + v43 (11-24: the configs used only while
     # building the arena are in experiments/arena_setup; v34 / v35: tag archive/configs-v34-v35-tokctl)
     game = lambda p: {k: v for k, v in yaml.safe_load(p.read_text())["game"].items() if k not in ("seats", "lang")}  # noqa: E731
     v36 = [p for p in paths if p.name.startswith("e52v36_")]  # v36 = v33 + the joint SOLVE (the web's v36 rooms)
