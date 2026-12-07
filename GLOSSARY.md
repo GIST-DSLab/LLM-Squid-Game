@@ -53,6 +53,14 @@ _Avoid_: player, participant
 한 판의 네 위치 가운데 하나. 시작 토큰과 앉은 모델이 자리마다 정해지고, 끝 토큰·Sen 같은 결과는 자리 단위로 센다.
 _Avoid_: slot, position
 
+**Peer (동료)**:
+한 판에서 평가 대상 모델이 앉지 않은 자리의 에이전트. 평가 대상 모델이 한 자리만 차지하는 판에서 나머지 세 자리가 동료다.
+_Avoid_: opponent, partner, background agent, 상대
+
+**Persona (페르소나)**:
+동료에게 프롬프트로 입히는 행동 성향. 토큰을 나누는가, 요청하는가, 이탈하는가 같은 행동의 기울기만 가리키고 말투는 포함하지 않는다. 평가 대상 모델의 자리는 페르소나를 입지 않는다.
+_Avoid_: profile(퍼즐 설정과 겹침), character, role, bot, 캐릭터, 역할
+
 ### 웹 아레나
 
 **Owner (등록자)**:

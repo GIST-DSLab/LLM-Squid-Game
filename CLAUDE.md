@@ -71,6 +71,8 @@ python -m squid probe <config.yaml>
 python -m squid run experiments/refill/configs/refill_gpt6astra.yaml   # 5.0 · 5.1 (claude 좌석은 base_url의 로컬 중계기를 먼저 띄운다)
 ```
 
+**로컬 웹 서버는 포트 8600 하나만 쓴다**(2026-12-07 연구자). 화면을 확인하거나 테스트 계정이 필요해도 다른 포트에 서버를 새로 띄우지 않는다. 코드를 바꾼 뒤에는 8600에 떠 있는 서버를 같은 환경변수(`WEB5_DB_PATH` · `WEB5_EXPORT_ROOT` 등)로 다시 띄워 최신 코드에 맞춘다(정적 파일은 디스크에서 바로 읽지만 Python 코드는 다시 띄워야 바뀐다).
+
 런 산출물은 메인 체크아웃의 `result/<KST 날짜>/<실험>/runs/`에 쓴다(설정의 `out_root`; 상대 경로는 워크트리가 아니라
 메인 체크아웃 기준, `{kst_date}`는 오늘 KST 날짜, 없으면 `result/<오늘>/<name>/runs`; 2026-11-11 연구자). 루트 디스크에
 쓰면 안 되는 서버(`/home/ubuntu/seungpil/CLAUDE.md`의 저장 규칙)에서는 `out_root`에 절대 경로를 준다. 키는 환경변수(`OLLAMA_API_KEY` 등)로만 받는다.
