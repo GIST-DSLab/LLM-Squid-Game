@@ -36,12 +36,28 @@
 .site-login a, .site-login button { all: unset; cursor: pointer; padding: 4px 11px; border: 1px solid var(--border, #3a3a44);
   border-radius: 999px; color: var(--text, #eee); font-size: 12.5px; }
 .site-login a:hover, .site-login button:hover { border-color: var(--accent, #e6007e); }
-.site-login .who { color: var(--text-dim, #9a9aa6); font-family: var(--mono, ui-monospace, monospace); }`;
+.site-login .who { color: var(--text-dim, #9a9aa6); font-family: var(--mono, ui-monospace, monospace); }
+.site-login .held { color: var(--text-dim, #9a9aa6); }
+.site-login .held b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }`;
+
+  // 12-05 (arena/held.py): a logged-in person's held tokens stay in the top bar on every page (GET /api/me "held"),
+  // read again every HELD_EVERY_MS so a game's entry and the hourly refill show without a reload
+  const HELD_EVERY_MS = 30000;
+  function paintHeld(box, h) {
+    const a = box.querySelector(".held");
+    if (!a || !h) return;
+    a.querySelector("b").textContent = Math.round(h.balance).toLocaleString("ko-KR");
+    a.title = "보유 토큰: 판에 들어갈 때 뽑힌 자리의 시작 토큰만큼 빠지고, 시간당 " + h.per_hour.toLocaleString("ko-KR") + "씩 " +
+      h.cap.toLocaleString("ko-KR") + "까지 찹니다 / Held tokens: a game takes its seat's start; " +
+      h.per_hour.toLocaleString("en-US") + " an hour refills up to " + h.cap.toLocaleString("en-US");
+  }
 
   function paint(box, me) {
     if (me) {
-      box.innerHTML = '<a class="who" href="mine.html"></a><button type="button">' +
+      box.innerHTML = (me.held ? '<a class="held" href="mine.html"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held</span> <b></b></a>' : "") +
+        '<a class="who" href="mine.html"></a><button type="button">' +
         '<span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
+      paintHeld(box, me.held);
       const who = box.querySelector(".who");
       who.textContent = me.name || "@" + me.login;  // the name set on my records, else the GitHub login;  // my records (web/pages/mine); plain text while that page is gone
       fetch("mine.html", { method: "HEAD" }).then(function (r) { if (!r.ok) who.removeAttribute("href"); }).catch(function () {});
@@ -68,7 +84,17 @@
         box.className = "site-login";
         bar.appendChild(box);  // the right end, after the KO / EN toggle
         if (r.status !== 200) { store.set(""); paint(box, null); return; }
-        return r.json().then(function (me) { paint(box, me); claimInvite(); });
+        return r.json().then(function (me) {
+          paint(box, me);
+          claimInvite();
+          setInterval(function () {
+            if (!store.get()) return;
+            fetch(api("/api/me"), { headers: headers() })
+              .then(function (r2) { return r2.status === 200 ? r2.json() : null; })
+              .then(function (m2) { if (m2) paintHeld(box, m2.held); })
+              .catch(function () { /* offline: keep the last number */ });
+          }, HELD_EVERY_MS);
+        });
       })
       .catch(function () { /* the API is down: no button */ });
   });
