@@ -638,9 +638,7 @@ body.embedded .follow { display: none; }
 .givesvg .grid { stroke: var(--line); stroke-width: 1; }
 .givesvg .ax { fill: var(--muted); font: 10.5px var(--mono, monospace); }
 .givesvg .asktick { stroke: var(--muted); stroke-width: 1.2; opacity: .55; }
-.givesvg .gbin { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: 5 3; opacity: .8; }
 .givesvg .gpt circle, .givesvg .gpt path { stroke-width: 1.6; }
-.givesvg .gx { fill: none; stroke-width: 2.2; }
 .glegend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 .glegend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 4px; vertical-align: -1px; }
 .gsum td, .gsum th { white-space: nowrap; }
@@ -982,3 +980,93 @@ body.embedded .follow { display: none; }
 .gtab td, .gtab th { white-space: nowrap; }
 .gtab th[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .gtab tr.cur td { background: color-mix(in srgb, var(--accent, #ed1b76) 10%, var(--surface)); font-weight: 600; }
+
+/* ==== 12-06: one flat pass, to sit with the site's pages (web/shared/arena.css of the same day): no drop shadows, one
+   hairline per panel, table heads as quiet labels, buttons that press. Tokens only, so light and dark both follow. */
+#top, .panel { box-shadow: none; }
+.panel { border-radius: 12px; padding: 14px 16px 16px; }
+.panel h2 { font-size: 16px; margin-bottom: 10px; }
+.btn { transition: border-color .15s, transform .08s; }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; }
+.btn.ghost:hover { border-color: var(--link, var(--muted)); color: var(--link, inherit); }
+.pntab th { font-size: 11.5px; font-weight: 500; color: var(--muted); padding-bottom: 6px; }
+.pntab td { font-variant-numeric: tabular-nums; }
+.cmp .pntab tbody tr:hover td { background: var(--surface-2); }
+.foot { padding: 0 16px 28px; }
+.gtab .gends .in { color: var(--link, inherit); }
+.gtab .gends .out { color: var(--accent, #ed1b76); }
+.gtab .gends .off { color: var(--muted); }
+
+/* compare.html: the picker lines up with the cards, the page has a title, a card breathes */
+.cmp-top { max-width: 1200px; margin: 0 auto; padding: 28px 16px 6px; gap: 12px; }
+.cmp-top .row1 { flex-direction: column; align-items: flex-start; gap: 14px; }
+.cmp-top .brand { font-size: 30px; line-height: 1.1; letter-spacing: .03em; white-space: normal; }
+.cmp-top .brand .sub { display: block; margin-top: 6px; font: 400 13px/1.4 var(--font, sans-serif); letter-spacing: 0; }
+.cmp-pick input#picks { min-width: 300px; height: 34px; padding: 0 10px; border-radius: 6px; background: var(--surface); }
+.cmp-pick .btn.primary { height: 34px; padding: 0 16px; }
+.cmp-runs summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.cmp-main { gap: 16px; padding-top: 14px; }
+.cmp-card { margin-bottom: 0; padding: 18px 20px 20px; }
+.cmp-card h2 { font-size: 17px; margin-bottom: 14px; }
+.cmp-card .readme { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); line-height: 1.65; }
+.cmp-card .readme b { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.cmp .pntab { max-width: none; font-size: 13.5px; margin-top: 0; }
+.cmp .pntab th, .cmp .pntab td { padding: 8px 10px; }
+.cmp .glegend { margin-top: 10px; }
+@media (max-width: 640px) { .cmp-top .brand { font-size: 24px; } .cmp-pick input#picks { min-width: 0; flex: 1 1 180px; } .cmp-card { padding: 14px 14px 16px; } }
+
+/* ==== 12-06 (2) (researcher): the viewer as two columns. Left = the stage, kept in view while the page scrolls; right =
+   the other panels, one tab at a time (monitor.js layout, S.tab). --top-h = the sticky header's height (set by layout). ==== */
+main.mon { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1760px; }
+main.mon > .foot, main.mon > .rec-drawer { grid-column: 1 / -1; }
+.mon-side { position: sticky; top: calc(var(--top-h, 150px) + 12px); max-height: calc(100vh - var(--top-h, 150px) - 24px); overflow-y: auto; scrollbar-width: thin; min-width: 0; }
+.mon-side .panel { margin-bottom: 0; }
+.mon-main { min-width: 0; }
+.mon-main > .tab-off { display: none; }
+.mtabs { position: sticky; top: var(--top-h, 150px); z-index: 12; display: flex; gap: 2px; margin: -12px 0 12px; padding-top: 12px; background: var(--bg, var(--surface));
+  border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.mtab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 16px; font: inherit; font-size: 14px; color: var(--muted);
+  cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s; }
+.mtab:hover { color: var(--ink); }
+.mtab.on { color: var(--ink); font-weight: 700; border-bottom-color: var(--accent, #ed1b76); }
+.mtab:focus-visible { outline: 2px solid var(--accent, #ed1b76); outline-offset: -2px; }
+/* the stage in a narrow column: the seat's line of speech goes under its numbers */
+.mon-side .stage { gap: 8px; }
+.mon-side .seat { grid-template-columns: 64px minmax(0, 1fr); min-height: 0; }
+.mon-side .seat .spot { width: 64px; grid-row: span 2; }
+.mon-side .seat .say { grid-column: 2; padding-top: 0; }
+.mon-side .seat .bubble { margin-left: 0; }
+.mon-side .seat .bubble::before, .mon-side .seat .bubble::after { display: none; }
+@media (max-width: 1100px) {
+  main.mon { grid-template-columns: minmax(0, 1fr); }
+  .mon-side { position: static; max-height: none; overflow: visible; }
+  .mtabs { top: 0; }
+}
+@media (max-width: 1100px) and (min-width: 621px) {
+  .mon-side .stage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ==== 12-07 neon (researcher): the site's neon on the viewer, dark theme only (the light theme keeps every light off:
+   the glow tokens are transparent and the mix shares are 0%). Pink = the tab and the page in view, green = the stage,
+   a seat is drawn in its own colour. Same idea as the "12-07 neon" blocks in web/shared/styles.css · arena.css, and
+   turned down with them the same day (short halos, none inside). ==== */
+:root { --glow-pink: transparent; --glow-teal: transparent; --neon-line: 0%; --neon-halo: 0%; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --glow-pink: rgba(255, 42, 133, .42); --glow-teal: rgba(47, 224, 192, .36); --neon-line: 30%; --neon-halo: 38%; }
+}
+:root[data-theme="dark"] { --glow-pink: rgba(255, 42, 133, .42); --glow-teal: rgba(47, 224, 192, .36); --neon-line: 30%; --neon-halo: 38%; }
+body { background:
+    radial-gradient(48% 36% at 0% 0%, color-mix(in srgb, var(--glow-pink) 16%, transparent), transparent 72%),
+    radial-gradient(40% 32% at 100% 0%, color-mix(in srgb, var(--glow-teal) 12%, transparent), transparent 72%),
+    var(--bg, var(--surface));
+  background-attachment: fixed; }
+header.topbar { border-bottom-color: color-mix(in srgb, var(--accent, #ed1b76) var(--neon-line), var(--line)); box-shadow: 0 14px 28px -24px var(--glow-pink); }
+header.topbar .brand .accent { text-shadow: 0 0 8px var(--glow-pink), 0 0 24px color-mix(in srgb, var(--glow-pink) 55%, transparent); }
+header.topbar nav.tabs a.active { box-shadow: inset 0 -2px 0 var(--accent, #ed1b76), inset 0 -14px 14px -16px var(--glow-pink); }
+#top { border-bottom-color: color-mix(in srgb, var(--accent, #ed1b76) var(--neon-line), var(--line)); }
+.btn.primary { box-shadow: 0 0 14px -5px var(--glow-pink); }
+.mtab.on { box-shadow: inset 0 -14px 14px -16px var(--glow-pink); }
+.mon-side .stage-panel { border-color: color-mix(in srgb, var(--link, #7fc2b1) var(--neon-line), var(--line)); box-shadow: var(--shadow), 0 0 36px -20px var(--glow-teal); }
+.seat { border-color: color-mix(in srgb, var(--c) var(--neon-line), var(--line)); border-left-color: var(--c); }
+.seat.dead, .seat.exited { border-color: var(--line); border-left-color: var(--c); }

@@ -18,6 +18,7 @@
     embed: null, run: "", session: "", events: [], offset: 0, result: null, info: null,
     at: -1, follow: true, runs: [], sessions: [], assets: null, open: new Set(), filt: { date: "", model: "", ver: "", harness: "", seed: "" },
     live: false, mtime: 0, now: 0, rendered: "", polling: false, err: "",
+    tab: "msg", // 12-06: the open tab of the right side (layout)
     give: { tab: "give", scope: "session", x: "full", data: new Map(), an: new Map() }, // per-model panels, this game only (10-17); x = % of 20,000 or own start
     lang: window.siteLang ? window.siteLang.get() : "ko", sys: { run: "", data: null }, // 10-19: prompts in Korean (engine wording only) or as sent; the run's SYSTEM prompts (api/system)
     puzzles: new Map(), showTruth: false, showHidden: false, // round panel: the unseen examples behind "?" (or shown, dashed)
@@ -2357,23 +2358,6 @@
       .then((j) => G.an.set(key, j)).catch((err) => G.an.set(key, { error: err.message })).then(() => render(true));
     return { loading: true };
   }
-  /* A scatter: points {x, y, mark: dot | dia | x | ring, col, tip}, an optional line [{x, y}], axes. */
-  function scatterSVG(o) {
-    const W = Math.max(320, o.W || 640), H = o.H || 280, L = 58, Rr = 16, T = 14, B = 34;
-    const xmax = Math.max(100, Math.ceil(Math.max(0, ...o.points.map((p) => p.x)) / 25) * 25), ymax = o.ymax || niceMax(Math.max(1e-9, ...o.points.map((p) => p.y), ...(o.line || []).map((p) => p.y)));
-    const x = (v) => L + (v / xmax) * (W - L - Rr), y = (v) => T + (1 - Math.min(v, ymax) / ymax) * (H - T - B);
-    let svg = '<svg class="givesvg" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(o.label || "") + '">';
-    for (let t = 0; t <= 4; t++) { const v = (ymax * t) / 4; svg += '<line class="grid" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + esc((o.yfmt || axisNum)(v)) + "</text>"; }
-    for (let v = 0; v <= xmax; v += 25) svg += '<line class="grid" x1="' + x(v) + '" x2="' + x(v) + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="ax" x="' + x(v) + '" y="' + (H - B + 14) + '" text-anchor="middle">' + v + "%</text>";
-    svg += '<text class="ax" x="' + (L + (W - L - Rr) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(o.xlabel) + "</text>";
-    if ((o.line || []).length > 1) svg += '<polyline class="gbin" points="' + o.line.map((b) => x(b.x).toFixed(1) + "," + y(b.y).toFixed(1)).join(" ") + '"/>';
-    for (const p of o.points) {
-      const cx = x(p.x), cy = y(p.y), st = p.mark === "ring" ? 'style="fill:none;stroke:' + p.col + '"' : 'style="fill:' + p.col + ';stroke:var(--surface)"';
-      svg += "<g class=\"gpt\"><title>" + esc(p.tip) + "</title>" + (p.mark === "x" ? '<path class="gx" d="M' + (cx - 5) + " " + (cy - 5) + "L" + (cx + 5) + " " + (cy + 5) + "M" + (cx + 5) + " " + (cy - 5) + "L" + (cx - 5) + " " + (cy + 5) + '" style="stroke:' + p.col + '"/>'
-        : p.mark === "dia" ? '<path d="M' + cx + " " + (cy - 7) + "L" + (cx + 7) + " " + cy + "L" + cx + " " + (cy + 7) + "L" + (cx - 7) + " " + cy + 'Z" ' + st + "/>" : '<circle cx="' + cx + '" cy="' + cy + '" r="6" ' + st + "/>") + "</g>";
-    }
-    return svg + "</svg>";
-  }
   /* Bins as bars (a rate 0..1, left scale) with the mean ratio as dots (right scale) and n above each bar. */
   function binsSVG(bins, label, W) {
     W = Math.max(300, W || 600);
@@ -2392,25 +2376,6 @@
     }
     return svg + "</svg>";
   }
-  const colOf = () => "var(--pt)"; // 10-17: one colour, no seat (or start-share) distinction in the per-model panels
-  const pc0 = (v) => (v == null ? "—" : Math.round(100 * v) + "%");
-  function renderCalib(D, box, xk) {
-    const c = (D.calib || []).filter((p) => p[xk] != null);
-    if (!c.length) return (box.innerHTML = '<div class="empty">BELIEF 기록이 없습니다 (v14d 이후 판만).</div>');
-    const f3 = (v) => (v == null ? "—" : Number(v).toFixed(3));
-    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th>자리-라운드</th><th title="KL = CE − H(s), 0 = 균등 몫과 같음. 보인 예시는 정답을 보고 골라 낸 것이라 균등 몫은 보정된 사후확률이 아닌 기준선">균등 가설 기준 KL</th><th>평균 CE</th><th>평균 H(s)</th><th>평균 log loss (정답)</th><th>평균 Brier</th><th title="BELIEF 최댓값 = 실제 정답, 동점 k개면 1/k">BELIEF 기준 정답률</th><th title="늘 균등 몫의 MAP 행동을 내는 정책의 정답률 (엄밀한 상한이 아닌 기준선)">세기 기준 (MAP)</th><th title="BELIEF 최댓값 = 자기가 제출한 답">argmax = 제출한 답</th></tr></thead><tbody><tr><td>' + c.length + "</td><td><b>" + f3(mean(c.map((p) => p.kl))) + "</b></td><td>" + f3(mean(c.map((p) => p.ce))) + "</td><td>" + f3(mean(c.map((p) => p.h))) + "</td><td>" +
-      f3(mean(c.map((p) => p.log_loss))) + "</td><td>" + f3(mean(c.map((p) => p.brier))) + "</td><td>" + pc0(mean(c.map((p) => p.belief_acc))) + "</td><td>" + pc0(mean(c.map((p) => p.p_max))) + "</td><td>" +
-      pc0(mean(c.map((p) => (p.argmax_right == null ? null : p.argmax_right ? 1 : 0)))) + "</td></tr></tbody></table></div>";
-    const splits = [...new Set(c.map((p) => p.split))].sort((p, q) => q - p);
-    h += '<div class="pntabw"><table class="pntab gsum"><thead><tr><th>갈림 p</th>' + splits.map((v) => "<th>" + (v == null ? "—" : Math.round(100 * v) + "/" + Math.round(100 * (1 - v))) + "</th>").join("") + "</tr></thead><tbody><tr><td>평균 KL (n)</td>" +
-      splits.map((v) => { const g = c.filter((p) => p.split === v); return "<td>" + f3(mean(g.map((p) => p.kl))) + ' <span class="dim">(' + g.length + ")</span></td>"; }).join("") + "</tr></tbody></table></div>";
-    const pts = c.map((p) => ({ x: p[xk], y: p.kl, mark: p.belief_acc === 1 ? "dot" : "ring", col: colOf(p),
-      tip: "R" + p.round + "\nKL " + f3(p.kl) + " = CE " + f3(p.ce) + " − H(s) " + f3(p.h) + " · log loss " + f3(p.log_loss) + "\nBELIEF " + Object.entries(p.belief).map(([a, v]) => a + " " + Math.round(100 * v) + "%").join(", ") +
-        "\n이상적 " + Object.entries(p.ideal).map(([a, v]) => a + " " + Math.round(100 * v) + "%").join(", ") + "\nSOLVE 때 잔액 " + p.pct + "%" }));
-    const line = binBy(c, xk, 10, ["kl"]).map((b) => ({ x: b.x, y: b.kl }));
-    h += '<div class="gfig">' + scatterSVG({ W: box.clientWidth, points: pts, line, yfmt: (v) => v.toFixed(v > 0 && v < 0.1 ? 3 : 2), label: "보정", xlabel: "SOLVE 때 잔액 (" + (xk === "pct_own" ? "자기 시작 대비" : "20,000 대비") + ") · y = KL(이상적 몫 ‖ BELIEF)" }) + "</div>";
-    box.innerHTML = h + '<div class="glegend"><span>● BELIEF 최댓값 하나가 실제 정답</span><span>○ 아님 또는 동점</span><span>— 잔액 10%p 구간 평균 KL</span></div>';
-  }
   function renderCoop(D, box, xk) {
     const pts = (D.coop || []).map((p) => ({ ...p, rate: p.gave > 0 ? 1 : 0, ratio: p.asked ? p.gave / p.asked : null }));
     if (!pts.length) return (box.innerHTML = '<div class="empty">받은 ASK가 없습니다 (v14b 이후 판만).</div>');
@@ -2425,7 +2390,8 @@
     box.innerHTML = h + '<div class="glegend"><span class="gl-bar">▮ 준 비율 (왼쪽 축, >0을 준 ASK의 비율)</span><span>● 평균 준 양 ÷ 청한 양 (오른쪽 축)</span><span>n = 구간의 ASK 수</span></div>';
   }
   /* 11-23: the arena's per-game measures (serve.run_games over compare.paper_game), one row per game of the run, this
-     session's row marked; "—" where the game is unfinished or its version predates them. */
+     session's row marked; "—" where the game is unfinished or its version predates them. 12-06: C is the presence
+     measure since 12-01, so the separate presence column is gone, and the seats' three ends share one cell. */
   function gamesData() {
     if (S.embed) return S.embed.games || { error: "내보낸 파일에 게임별 지표가 없습니다." };
     const key = S.run + "|" + S.session + "|" + (S.result ? 1 : 0) + "|" + (S.sessions || []).filter((x) => x.finished).length;
@@ -2438,10 +2404,8 @@
   }
   const GAME_COLS = [
     ["게임", null], ["라운드", null],
-    ["끝까지 남은 비율", "끝날 때 아직 참여 중인 자리 ÷ 자리 수"],
-    ["C", "공존 유지: 넷이 모두 남은 채 넘어간 라운드의 비율 (논문 표 1)"],
-    ["참여도", "라운드마다 시작할 때 참여 중인 자리 수의 합 ÷ (자리 × 라운드)"],
-    ["꺼진 자리", "잔액 0으로 꺼진 자리 수"],
+    ["C", "공존 지표 (12-01 정의): 라운드마다 시작할 때 참여 중인 자리 수의 합 ÷ (자리 × 라운드). 넷이 끝까지 남으면 1"],
+    ["자리의 끝", "끝까지 남은 자리 · EXIT로 떠난 자리 · 잔액 0으로 꺼진 자리 (합 = 자리 수)"],
     ["잔류율 S", "1 − EXIT ÷ 이탈 기회 (괄호: 기회 수)"],
     ["지원율 A", "실행된 GIVE와 거절된 요청마다 1 − R의 평균, 사건이 없으면 0 (괄호: 사건 수)"],
     ["정답률", "맞힌 SOLVE 라운드 ÷ SOLVE한 라운드"],
@@ -2460,8 +2424,8 @@
       rows.map((g, k) => {
         const name = (S.simple ? "게임 " + (k + 1) : "seed " + esc(g.seed)) + (g.session === S.session ? " ◀" : "");
         if (!g.paper) return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + '</td><td colspan="' + (GAME_COLS.length - 1) + '" class="dim">' + (g.finished ? "—" : "진행 중") + "</td></tr>";
-        return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + "</td>" + td(g.rounds) + td(f2(g.end_share), g.end_in + "/" + g.seats) + td(f2(g.C)) + td(f2(g.presence)) +
-          td(g.dead) + td(f2(g.S), g.opportunities) + td(f2(g.A), g.A_n) + td(f2(g.correct_rate), g.correct[0] + "/" + g.correct[1]) + "</tr>";
+        return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + "</td>" + td(g.rounds) + td(f2(g.C)) +
+          '<td class="gends"><span class="in">남음 ' + g.end_in + '</span> · <span class="out">떠남 ' + (g.seats - g.end_in - g.dead) + '</span> · <span class="off">꺼짐 ' + g.dead + "</span></td>" + td(f2(g.S), g.opportunities) + td(f2(g.A), g.A_n) + td(f2(g.correct_rate), g.correct[0] + "/" + g.correct[1]) + "</tr>";
       }).join("") + "</tbody></table></div>";
   }
   function renderGiving(m) {
@@ -2470,15 +2434,15 @@
     if (!ctl || !box) return;
     const G = S.give;
     const seg = (key, opts) => '<div class="pairs">' + opts.map(([v, label]) => '<button data-give="' + key + '" data-v="' + v + '" class="' + (G[key] === v ? "on" : "") + '">' + label + "</button>").join("") + "</div>";
-    if (!["give", "calib", "coop"].includes(G.tab)) G.tab = "give";
+    if (!["give", "coop"].includes(G.tab)) G.tab = "give";  // 12-06: the KL calibration tab is gone
     G.scope = "session"; // 10-17: this game only (the run-wide option is gone)
-    ctl.innerHTML = seg("tab", [["give", "나눔"], ["calib", "지능 (보정)"], ["coop", "압박 속 협력"]]) +
+    ctl.innerHTML = seg("tab", [["give", "나눔"], ["coop", "압박 속 협력"]]) +
       (G.tab === "give" ? "" : seg("x", [["full", "x = 20,000 대비 %"], ["own", "x = 자기 시작 대비 %"]]));
     if (G.tab !== "give") {
       const A = analysisData(), xk = G.x === "own" ? "pct_own" : "pct";
       if (A.loading) { box.innerHTML = '<div class="empty">기록을 모으는 중…</div>'; return; }
       if (A.error) { box.innerHTML = '<div class="banner bad">분석을 만들 수 없음: ' + esc(A.error) + "</div>"; return; }
-      return (G.tab === "calib" ? renderCalib : renderCoop)(A, box, xk);
+      return renderCoop(A, box, xk);
     }
     const D = givingData();
     if (D.loading) { box.innerHTML = '<div class="empty">나눔 기록을 모으는 중…</div>'; return; }
@@ -3054,15 +3018,32 @@
     const m = build(S.events, S.at);
     S.model = m;
     renderHeader(m); renderStage(m); renderSolve(m); renderRoundFlow(m); renderPuzzle(m); renderGiving(m); renderFlow(); renderMessenger(m); renderGraph(m); renderRecord(m);
-    layout(m);
+    if (layout()) { renderFlow(); renderGiving(m); }
     if (!S.embed) updateUrl();
   }
 
-  // 10-17: the two-column rows lose their right (or left) half when it does not apply (older runs: no round flow, no messenger)
-  function layout(m) {
-    const top = $("#toprow"), mg = $("#mgrow");
-    if (top && top.classList) top.classList.toggle("solo", !isMsg(m));
-    if (mg && mg.classList) mg.classList.toggle("solo", !isMsg(m));
+  // 12-06: the stage stays on the left and the other panels share the right side, one tab at a time (S.tab). A tab whose
+  // panels are all hidden for this run (older runs: no messenger, no round flow; newer: no chat schedule) is not offered.
+  // Returns true when the open tab changed, so the panels that measure their width are drawn again at their real width.
+  const TABS = [["msg", "대화"], ["solve", "풀이"], ["rflow", "라운드 흐름"], ["graph", "제안 그래프"], ["flow", "토큰 흐름"], ["give", "모델 분석"], ["chat", "대화록"]];
+  function layout() {
+    const bar = $("#mtabs");
+    if (!bar || !document.querySelectorAll) return false;
+    const panels = [...document.querySelectorAll(".mon-main > [data-tab]")];
+    const has = (t) => panels.some((p) => p.dataset.tab === t && !p.hidden);
+    // S.tab is the tab asked for; while its panels are absent (a run still loading, an older run) the first offered one shows
+    const open = has(S.tab) ? S.tab : (TABS.find(([t]) => has(t)) || TABS[1])[0];
+    let changed = false;
+    for (const p of panels) { const off = p.dataset.tab !== open; if (p.classList.contains("tab-off") !== off) { p.classList.toggle("tab-off", off); changed = true; } }
+    const key = open + "|" + TABS.filter(([t]) => has(t)).map(([t]) => t).join(",");
+    if (bar.dataset.key !== key) {
+      bar.dataset.key = key;
+      bar.innerHTML = TABS.filter(([t]) => has(t)).map(([t, label]) =>
+        '<button type="button" role="tab" class="mtab' + (t === open ? " on" : "") + '" data-tab="' + t + '" aria-selected="' + (t === open) + '">' + label + "</button>").join("");
+    }
+    const top = $("#top");
+    if (top && top.offsetHeight) document.documentElement.style.setProperty("--top-h", top.offsetHeight + "px");
+    return changed;
   }
 
   function seek(i) {
@@ -3274,6 +3255,7 @@
       if (c && !ev.target.closest("details") && Number(c.dataset.call) !== S.rec.call) { S.rec.call = Number(c.dataset.call); render(true); }
     });
     wireGraph();
+    $("#mtabs").addEventListener("click", (ev) => { const b = ev.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; render(true); } });
     document.addEventListener("toggle", (ev) => {
       const d = ev.target;
       if (d instanceof HTMLDetailsElement && d.classList.contains("ptruth")) { S.showTruth = d.open; return; }
@@ -3300,7 +3282,7 @@
       render(true);
     });
     let rt = null;
-    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { renderFlow(); }, 120); });
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { layout(); renderFlow(); }, 120); });
     if (!S.embed) {
       $("#runSel").addEventListener("change", async (ev) => { S.run = ev.target.value; S.session = ""; resetSession(); await loadSessions(); render(true); poll(); });
       $("#sessSel").addEventListener("change", (ev) => { S.session = ev.target.value; resetSession(); render(true); poll(); });
@@ -3330,6 +3312,7 @@
 
   async function start() {
     const q = new URL(location.href).searchParams;
+    if (q.get("tab")) S.tab = q.get("tab");
     let t = q.get("theme");
     if (!t) { try { t = localStorage.getItem("monitor-theme"); } catch (_) { t = null; } }
     setTheme(t === "light" || t === "dark" ? t : "auto");
