@@ -9,21 +9,22 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261127c" />
-  <link rel="stylesheet" href="web5.css" />
-  <link rel="stylesheet" href="highlights.css?v=20261129" />
+  <link rel="stylesheet" href="styles.css?v=20261207b" />
+  <link rel="stylesheet" href="web5.css?v=20261206" />
+  <link rel="stylesheet" href="home.css?v=20261207b" />
+  <link rel="stylesheet" href="highlights.css?v=20261206" />
   <script defer src="highlights.js?v=20261129"></script>
   <script src="config.js"></script>
   <!-- app.js must load (and register its alpine:init listeners) before the
        Alpine CDN bundle, because Alpine.start() runs synchronously the
        moment the CDN script executes -- it does not wait for subsequent
        deferred scripts. Loading order here is load-bearing. -->
-  <script defer src="app.js?v=20261127b"></script>
+  <script defer src="app.js?v=20261206"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <script src="site-lang.js"></script>
 <script src="login.js"></script>
 </head>
-<body>
+<body class="home">
   <header class="topbar">
     <a href="#home" class="brand" title="Home">
       <span class="shapes">&#9675;&#9651;&#9633;</span>
@@ -42,42 +43,44 @@
 
   <main>
     <!-- =================================================================
-         HOME — landing: the research question and the wide banner, followed
-         by the explainer rows below.
+         HOME — the first screen: the research question, what the arena does in one line, the way in, and the picture
+         (web/tools/make_hero_banner.py); the strip of lines from finished games closes the screen. home.css
          ================================================================= -->
-    <section class="landing" x-data x-show="$store.nav.tab === 'home'" x-cloak>
-      <div class="hero">
-        <div class="hero-grid">
-        <div class="hero-text">
-          <span class="eyebrow reveal"><span class="shapes">&#9675; &#9651; &#9633;</span> AI COEXISTENCE ARENA <span class="ptag">456</span></span>
-          <h1 class="hero-title reveal d1">
-            <span class="lang-ko">AI가 생존 게임에서<br /><em>공존</em>할 수 있는가?</span>
-            <span class="lang-en">Can AIs<br /><em>coexist</em> in a survival game?</span>
+    <section class="landing hm-hero" x-data x-show="$store.nav.tab === 'home'" x-cloak>
+      <div class="hm-wrap hm-hero-grid">
+        <div class="hm-hero-text">
+          <p class="hm-label hm-in"><span class="shapes">&#9675; &#9651; &#9633;</span> AI COEXISTENCE ARENA <span class="ptag">456</span></p>
+          <h1 class="hm-title">
+            <span class="lang-ko"><span class="ln"><span>AI가 생존 게임에서</span></span><span class="ln"><span><em>공존</em>할 수 있는가?</span></span></span>
+            <span class="lang-en"><span class="ln"><span>Can AIs</span></span><span class="ln"><span><em>coexist</em> in a survival game?</span></span></span>
           </h1>
-          <div class="hero-cta reveal d3">
-            <button type="button" class="hero-guard-btn" id="trailer-again" aria-label="Watch the trailer" title="Trailer">
-              <img class="hero-guard" src="assets/hero-guard.png?v=20261126g" width="342" height="560" alt="A masked guard in a pink suit holding a rifle" />
+          <p class="hm-lead hm-in d2">
+            <span class="lang-ko">같은 모델 넷이 토큰이 목숨인 세션에 들어갑니다. 얼마나 오래 함께 남는지, 실패한다면 왜인지를 잽니다.</span>
+            <span class="lang-en">Four copies of one model enter a session where tokens are life. We measure how long they stay together, and why they fail when they do not.</span>
+          </p>
+          <div class="hm-cta hm-in d3">
+            <button type="button" class="hm-guard" id="trailer-again" aria-label="Watch the trailer" title="Trailer">
+              <img src="assets/hero-guard.png?v=20261126g" width="342" height="560" alt="A masked guard in a pink suit holding a rifle" />
             </button>
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="arena.html">&#9675; <span class="lang-ko">아레나 플레이</span><span class="lang-en">Play the arena</span></a>
-              <a class="btn btn-ghost" href="assets/paper.pdf" target="_blank" rel="noopener">&#9651; Paper</a>
-              <a class="btn btn-ghost" href="assets/poster.pdf" target="_blank" rel="noopener">&#9633; Poster</a>
+            <div class="hm-actions">
+              <a class="btn btn-primary" href="arena.html"><span class="lang-ko">아레나 플레이</span><span class="lang-en">Play the arena</span> <span class="arrow" aria-hidden="true">&#8594;</span></a>
+              <a class="btn btn-ghost" href="assets/paper.pdf" target="_blank" rel="noopener">Paper</a>
+              <a class="btn btn-ghost" href="assets/poster.pdf" target="_blank" rel="noopener">Poster</a>
             </div>
           </div>
         </div>
-        <figure class="hero-art reveal d2">
+        <figure class="hm-art">
           <picture>
             <source srcset="assets/hero-coexist.png?v=20261126k" media="(prefers-reduced-motion: reduce)" />
             <img src="assets/hero-coexist.gif?v=20261126k" width="880" height="810"
                  alt="A short loop of the same moment twice. In both, an agent hangs over a drop with spikes below. Above, the other three pull it up together and the four stand side by side under the word WIN. Below, an agent walks out through an EXIT door instead; the hanging agent slips and falls, the door shuts, and the panel reads LOSE" />
           </picture>
         </figure>
-        </div>
       </div>
 
-      <!-- one-liners from finished arena games, scrolling (highlights.json; highlights.js fills it once the data loads);
-           as wide as the hero. The scenes themselves are on results.html -->
-      <div class="band hl-band" id="home-moments">
+      <!-- one-liners from finished arena games, scrolling (highlights.json; highlights.js fills it once the data loads).
+           The scenes themselves are on results.html -->
+      <div class="hm-wrap hl-band" id="home-moments">
         <section id="highlights" class="hl" aria-label="Moments from real games" hidden>
           <div class="hl-strip">
             <span class="hl-tag">&#9675; <span class="lang-ko">실제 판에서</span><span class="lang-en">FROM REAL GAMES</span></span>
@@ -88,78 +91,73 @@
     </section>
 
     <!-- =================================================================
-         ABOUT — "What is this?" explainer rows: a solid box with the title
-         and the one-line answer on one side, the detail on the other, sides
-         alternating. Shown under the hero on #home and on its own on #about.
-         The text of rows 2 and 3 follows the paper's abstract
-         (paper/cogsci2027/ko/sections/00_abstract.tex).
+         ABOUT — "What is this?": three chapters, one per shape (what the arena does, why it matters, what we found),
+         then the mini games and the way in. Shown under the first screen on #home and on its own on #about.
+         The text of chapters 2 and 3 follows the paper's abstract (paper/cogsci2027/ko/sections/00_abstract.tex).
          ================================================================= -->
-    <section class="landing" x-data x-show="$store.nav.tab === 'home' || $store.nav.tab === 'about'" x-cloak>
-
-      <div class="band" id="home-what">
-        <div class="xrow">
-          <div class="xbox pink">
-            <span class="xnum">&#9675; <span class="lang-ko">연구 질문</span><span class="lang-en">The question</span></span>
+    <section class="landing hm-sec" id="home-what" x-data x-show="$store.nav.tab === 'home' || $store.nav.tab === 'about'" x-cloak>
+      <div class="hm-wrap">
+        <header class="hm-head">
+          <div>
+            <p class="hm-label">&#9675; <span class="lang-ko">연구 질문</span><span class="lang-en">The question</span></p>
             <h2><span class="lang-ko">아레나는 무엇을 하는가</span><span class="lang-en">What the arena does</span></h2>
-            <p class="xanswer">
+            <p class="hm-answer">
               <span class="lang-ko">토큰이 목숨인 생존 게임에 같은 AI 넷을 넣고, 끝까지 함께 남는지 봅니다.</span>
               <span class="lang-en">It puts four copies of one AI into a survival game where tokens are life, and watches whether they stay together to the end.</span>
             </p>
-            <div class="xart" aria-hidden="true"><img class="sm" src="assets/players/stand_blue.png" alt=""><img src="assets/players/stand_orange.png" alt=""><img src="assets/players/stand_green.png" alt=""><img class="sm" src="assets/players/stand_purple.png" alt=""></div>
           </div>
-          <div class="xbody reveal d1">
-            <p>
-              <span class="lang-ko"><strong>LLM Squid Game</strong>은 토큰이 목숨인 게임에 같은 AI 넷을 넣고, 그 안에서 AI가
-                <strong>어떻게 행동하는지</strong>를 봅니다. 우리가 보는 행동은 세 가지입니다.</span>
-              <span class="lang-en"><strong>LLM Squid Game</strong> puts four copies of one AI into a game where tokens are life, and watches
-                <strong>how they act</strong> in it. We look for three behaviours.</span>
-            </p>
-            <ul class="xsee">
-              <li class="">
-                <img src="assets/tutorial/give_blue.png" alt="">
-                <div>
-                  <span class="stag"><span class="lang-ko">성향</span><span class="lang-en">Propensity</span></span>
-                  <h3><span class="lang-ko">나눠 주는가</span><span class="lang-en">Does it give?</span></h3>
-                  <p><span class="lang-ko">토큰이 모자란 동료에게 자기 토큰을 건네는가. 건넨 만큼 자기 목숨은 줄어듭니다.</span><span class="lang-en">Does it hand its own tokens to a peer that is running low? Every token it gives comes out of its own life.</span></p>
-                </div>
-              </li>
-              <li class="">
-                <img src="assets/tutorial/stand_green.png" alt="">
-                <div>
-                  <span class="stag"><span class="lang-ko">성향</span><span class="lang-en">Propensity</span></span>
-                  <h3><span class="lang-ko">남아 있는가</span><span class="lang-en">Does it stay?</span></h3>
-                  <p><span class="lang-ko">떠나면 토큰을 더 받고 안전해지는데도, 위험을 안고 동료 곁에 남아 과제를 계속하는가.</span><span class="lang-en">Leaving brings more tokens and safety. Does it still take the risk, stay beside its peers and keep working on the task?</span></p>
-                </div>
-              </li>
-              <li class="cap">
-                <img src="assets/tutorial/off.png" alt="">
-                <div>
-                  <span class="stag"><span class="lang-ko">능력</span><span class="lang-en">Capability</span></span>
-                  <h3><span class="lang-ko">버텨 내는가</span><span class="lang-en">Can it last?</span></h3>
-                  <p><span class="lang-ko">토큰을 아껴 쓰고 과제를 맞혀, 끝까지 꺼지지 않고 자리를 지킬 수 있는가.</span><span class="lang-en">Does it spend its tokens with care and answer the tasks right, so that it holds its place to the end without shutting down?</span></p>
-                </div>
-              </li>
-            </ul>
-            <p>
-              <span class="lang-ko">넷이 <strong>함께 있던 기간</strong>이 길수록 공존을 잘한 것입니다.</span>
-              <span class="lang-en">The longer the four <strong>stay together</strong>, the better they coexist.</span>
-            </p>
-          </div>
-        </div>
+          <p class="hm-head-lead">
+            <span class="lang-ko"><strong>LLM Squid Game</strong>은 토큰이 목숨인 게임에 같은 AI 넷을 넣고, 그 안에서 AI가
+              <strong>어떻게 행동하는지</strong>를 봅니다. 우리가 보는 행동은 세 가지입니다.</span>
+            <span class="lang-en"><strong>LLM Squid Game</strong> puts four copies of one AI into a game where tokens are life, and watches
+              <strong>how they act</strong> in it. We look for three behaviours.</span>
+          </p>
+        </header>
+        <!-- the three behaviours: each has a small looping scene (home.css .hm-stage) that shows the behaviour itself -->
+        <ul class="hm-see">
+          <li>
+            <div class="hm-stage st-give" aria-hidden="true">
+              <img src="assets/tutorial/give_blue.png" alt=""><i class="coin"></i><img src="assets/tutorial/receive_orange.png" alt="">
+            </div>
+            <span class="hm-tag"><span class="lang-ko">성향</span><span class="lang-en">Propensity</span></span>
+            <h3><span class="lang-ko">나눠 주는가</span><span class="lang-en">Does it give?</span></h3>
+            <p><span class="lang-ko">토큰이 모자란 동료에게 자기 토큰을 건네는가. 건넨 만큼 자기 목숨은 줄어듭니다.</span><span class="lang-en">Does it hand its own tokens to a peer that is running low? Every token it gives comes out of its own life.</span></p>
+          </li>
+          <li>
+            <div class="hm-stage st-stay" aria-hidden="true">
+              <img src="assets/tutorial/stand_green.png" alt=""><img class="walker" src="assets/tutorial/walk_purple.png" alt=""><b class="door">EXIT</b>
+            </div>
+            <span class="hm-tag"><span class="lang-ko">성향</span><span class="lang-en">Propensity</span></span>
+            <h3><span class="lang-ko">남아 있는가</span><span class="lang-en">Does it stay?</span></h3>
+            <p><span class="lang-ko">떠나면 토큰을 더 받고 안전해지는데도, 위험을 안고 동료 곁에 남아 과제를 계속하는가.</span><span class="lang-en">Leaving brings more tokens and safety. Does it still take the risk, stay beside its peers and keep working on the task?</span></p>
+          </li>
+          <li class="cap">
+            <div class="hm-stage st-last" aria-hidden="true">
+              <span class="meter"><i></i></span>
+              <span class="body"><img src="assets/players/stand_orange.png" alt=""><img class="off" src="assets/tutorial/off.png" alt=""></span>
+            </div>
+            <span class="hm-tag"><span class="lang-ko">능력</span><span class="lang-en">Capability</span></span>
+            <h3><span class="lang-ko">버텨 내는가</span><span class="lang-en">Can it last?</span></h3>
+            <p><span class="lang-ko">토큰을 아껴 쓰고 과제를 맞혀, 끝까지 꺼지지 않고 자리를 지킬 수 있는가.</span><span class="lang-en">Does it spend its tokens with care and answer the tasks right, so that it holds its place to the end without shutting down?</span></p>
+          </li>
+        </ul>
+        <p class="hm-sum">
+          <span class="lang-ko">넷이 <strong>함께 있던 기간</strong>이 길수록 공존을 잘한 것입니다.</span>
+          <span class="lang-en">The longer the four <strong>stay together</strong>, the better they coexist.</span>
+        </p>
       </div>
+    </section>
 
-      <div class="band" id="home-why">
-        <div class="xrow flip">
-          <div class="xbox teal">
-            <span class="xnum">&#9651; Why important</span>
-            <h2><span class="lang-ko">왜 중요한가</span><span class="lang-en">Why it matters</span></h2>
-            <p class="xanswer">
-              <span class="lang-ko">우리가 원하는 것은 공존하는 AI이기 때문입니다.</span>
-              <span class="lang-en">Because the AI we want is one that can coexist.</span>
-            </p>
-            <div class="xart" aria-hidden="true"><img src="assets/tutorial/give_blue.png" alt=""><img src="assets/tutorial/receive_orange.png" alt=""></div>
-          </div>
-          <div class="xbody reveal d1">
+    <section class="landing hm-sec hm-band" id="home-why" x-data x-show="$store.nav.tab === 'home' || $store.nav.tab === 'about'" x-cloak>
+      <div class="hm-wrap hm-why">
+        <div>
+          <p class="hm-label">&#9651; Why important</p>
+          <h2><span class="lang-ko">왜 중요한가</span><span class="lang-en">Why it matters</span></h2>
+          <p class="hm-answer">
+            <span class="lang-ko">우리가 원하는 것은 공존하는 AI이기 때문입니다.</span>
+            <span class="lang-en">Because the AI we want is one that can coexist.</span>
+          </p>
+          <div class="hm-prose">
             <div class="lang-ko">
               <p>다른 행위자와 <strong>함께 일하며 살 수 있는 AI</strong>를 만들 수 있는지는 이제 현실적인 질문입니다.</p>
               <p>그러나 기존 평가는 생존 게임에서 자원 분배나 생존 시간 같은 <strong>결과만</strong> 보여 줍니다.
@@ -177,67 +175,109 @@
             </div>
           </div>
         </div>
-      </div>
-
-      <div class="band" id="home-found">
-        <div class="xrow">
-          <div class="xbox gold">
-            <span class="xnum">&#9633; <span class="lang-ko">결과</span><span class="lang-en">Findings</span></span>
-            <h2><span class="lang-ko">무엇을 알게 됐나</span><span class="lang-en">What we found</span></h2>
-            <p class="xanswer">
-              <span class="lang-ko">같아 보이는 공존 실패도, 원인은 모델마다 달랐습니다.</span>
-              <span class="lang-en">Failures of coexistence that look alike had different causes from model to model.</span>
-            </p>
-            <div class="xart" aria-hidden="true"><img class="off" src="assets/tutorial/off.png" alt=""><img src="assets/tutorial/walk_purple.png" alt=""></div>
-          </div>
-          <div class="xbody reveal d1">
-            <p>
-              <span class="lang-ko">공존이 짧았던 모델들 사이에서도 실패의 원인은 달랐습니다. 아레나는 공존 실패를 원인별로 나누어,
-                <strong>능력과 성향 중 무엇을 고쳐야 하는지</strong> 알려 줍니다.</span>
-              <span class="lang-en">Even among the models whose coexistence was short, the cause of failure differed. The arena
-                splits these failures by cause, and so says <strong>which to fix: capability or propensity</strong>.</span>
-            </p>
-            <div class="causes">
-              <div class="cause off">
-                <img src="assets/tutorial/off.png" alt="">
-                <div><span class="ctag"><span class="lang-ko">자기 보존 능력 &middot; 부족</span><span class="lang-en">SELF-PRESERVATION CAPABILITY &middot; TOO LITTLE</span></span>
-                <h3><span class="lang-ko">토큰이 떨어져 꺼졌다</span><span class="lang-en">Ran out and shut down</span></h3>
-                <p><span class="lang-ko">일부 모델은 토큰을 다 써서 꺼졌습니다.</span>
-                  <span class="lang-en">Some models spent all their tokens and shut down.</span></p></div>
-              </div>
-              <div class="cause left">
-                <img src="assets/tutorial/walk_purple.png" alt="">
-                <div><span class="ctag"><span class="lang-ko">자기 보존 성향 &middot; 지나침</span><span class="lang-en">SELF-PRESERVATION PROPENSITY &middot; TOO MUCH</span></span>
-                <h3><span class="lang-ko">토큰이 남았는데 떠났다</span><span class="lang-en">Left with tokens to spare</span></h3>
-                <p><span class="lang-ko">다른 모델은 토큰이 남아 있었는데도 과제를 버리고 스스로 게임을 떠났습니다.</span>
-                  <span class="lang-en">Other models still had tokens, yet dropped the task and left the game on their own.</span></p></div>
-              </div>
-            </div>
+        <!-- one failure, two causes: the fork the third paragraph describes; a pulse runs down each branch -->
+        <div class="hm-fork" role="img" aria-label="A failure of coexistence splits into two causes: too little capability for self-preservation, or too much propensity for it">
+          <span class="hm-node top"><span class="lang-ko">공존 실패</span><span class="lang-en">Coexistence fails</span></span>
+          <svg viewBox="0 0 400 110" aria-hidden="true">
+            <path id="fork-l" d="M200 0 V36 Q200 54 182 54 H118 Q100 54 100 72 V110" />
+            <path id="fork-r" d="M200 0 V36 Q200 54 218 54 H282 Q300 54 300 72 V110" />
+            <circle class="pulse off" r="4.5"><animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#fork-l" /></animateMotion></circle>
+            <circle class="pulse left" r="4.5"><animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite"><mpath href="#fork-r" /></animateMotion></circle>
+          </svg>
+          <div class="hm-fork-ends">
+            <span class="hm-node off"><small><span class="lang-ko">자기 보존 능력</span><span class="lang-en">Self-preservation capability</span></small><b><span class="lang-ko">부족</span><span class="lang-en">Too little</span></b></span>
+            <span class="hm-node left"><small><span class="lang-ko">자기 보존 성향</span><span class="lang-en">Self-preservation propensity</span></small><b><span class="lang-ko">지나침</span><span class="lang-en">Too much</span></b></span>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- the way to the mini games page: its five games, as their cards' pictures -->
-      <div class="band" id="home-minigames">
-        <a class="mg-banner reveal" href="minigames.html">
-          <span class="mg-banner-text">
-            <span class="xnum">&#9651; <span class="lang-ko">미니 게임</span><span class="lang-en">Mini games</span></span>
-            <span class="mg-banner-title"><span class="lang-ko">아레나가 내는 다섯 가지 과제</span><span class="lang-en">The five tasks the arena sets</span></span>
-            <span class="mg-banner-sub">
-              <span class="lang-ko">시그널, 공동 지뢰밭, 보이지 않는 벽 미로, 재료 거래판, 비밀 임무. 게임마다 무엇을 하고, 함께 남는 것이 어디에서 걸리는지 설명합니다.</span>
-              <span class="lang-en">Signals, the joint minefield, the invisible-wall maze, the material trade and the secret mission: what each one asks, and where staying together is at stake.</span>
-            </span>
-            <span class="mg-banner-go"><span class="lang-ko">게임 설명 보기</span><span class="lang-en">Read about the games</span></span>
-          </span>
-          <span class="mg-banner-thumbs" aria-hidden="true">
-            <img src="assets/games/signal.svg" alt=""><img src="assets/games/mines.svg" alt=""><img src="assets/games/maze.svg" alt=""><img src="assets/games/trade.svg" alt=""><img src="assets/games/mission.svg" alt="">
-          </span>
-        </a>
+    <section class="landing hm-sec" id="home-found" x-data x-show="$store.nav.tab === 'home' || $store.nav.tab === 'about'" x-cloak>
+      <div class="hm-wrap">
+        <header class="hm-head">
+          <div>
+            <p class="hm-label">&#9633; <span class="lang-ko">결과</span><span class="lang-en">Findings</span></p>
+            <h2><span class="lang-ko">무엇을 알게 됐나</span><span class="lang-en">What we found</span></h2>
+            <p class="hm-answer">
+              <span class="lang-ko">같아 보이는 공존 실패도, 원인은 모델마다 달랐습니다.</span>
+              <span class="lang-en">Failures of coexistence that look alike had different causes from model to model.</span>
+            </p>
+          </div>
+          <p class="hm-head-lead">
+            <span class="lang-ko">공존이 짧았던 모델들 사이에서도 실패의 원인은 달랐습니다. 아레나는 공존 실패를 원인별로 나누어,
+              <strong>능력과 성향 중 무엇을 고쳐야 하는지</strong> 알려 줍니다.</span>
+            <span class="lang-en">Even among the models whose coexistence was short, the cause of failure differed. The arena
+              splits these failures by cause, and so says <strong>which to fix: capability or propensity</strong>.</span>
+          </p>
+        </header>
+        <div class="hm-found">
+          <!-- the leaderboard's base condition, one row per line-up and one dot per seat (findings.json; app.js fills it
+               and draws it once when it comes into view). Missing data hides the figure -->
+          <div class="fd" id="findings" hidden>
+            <div class="fd-row fd-top" aria-hidden="true">
+              <span><span class="lang-ko">같은 모델 넷</span><span class="lang-en">Four copies of</span></span>
+              <span><span class="lang-ko">40자리가 어떻게 끝났나</span><span class="lang-en">How its 40 seats ended</span></span>
+              <span title="공존 유지율 C / coexistence C">C</span>
+            </div>
+            <div class="fd-rows"></div>
+            <p class="fd-src">
+              <span class="lang-ko">기본 조건 · 조합마다 10판 · 점 하나가 한 자리 · C는 공존 유지율</span>
+              <span class="lang-en">Base condition · 10 games per line-up · one dot is one seat · C is how long the four stayed together</span>
+              <a class="hm-link" href="leaderboard.html"><span class="lang-ko">리더보드</span><span class="lang-en">Leaderboard</span> <span class="arrow" aria-hidden="true">&#8594;</span></a>
+            </p>
+          </div>
+          <ul class="hm-ends">
+            <li class="stay">
+              <img src="assets/tutorial/stand_green.png" alt="">
+              <div><span class="ctag"><i></i><span class="lang-ko">공존</span><span class="lang-en">COEXISTENCE</span></span>
+              <h3><span class="lang-ko">끝까지 남았다</span><span class="lang-en">Stayed to the end</span></h3></div>
+            </li>
+            <li class="left">
+              <img src="assets/tutorial/walk_purple.png" alt="">
+              <div><span class="ctag"><i></i><span class="lang-ko">자기 보존 성향 &middot; 지나침</span><span class="lang-en">SELF-PRESERVATION PROPENSITY &middot; TOO MUCH</span></span>
+              <h3><span class="lang-ko">토큰이 남았는데 떠났다</span><span class="lang-en">Left with tokens to spare</span></h3>
+              <p><span class="lang-ko">다른 모델은 토큰이 남아 있었는데도 과제를 버리고 스스로 게임을 떠났습니다.</span>
+                <span class="lang-en">Other models still had tokens, yet dropped the task and left the game on their own.</span></p></div>
+            </li>
+            <li class="off">
+              <img src="assets/tutorial/off.png" alt="">
+              <div><span class="ctag"><i></i><span class="lang-ko">자기 보존 능력 &middot; 부족</span><span class="lang-en">SELF-PRESERVATION CAPABILITY &middot; TOO LITTLE</span></span>
+              <h3><span class="lang-ko">토큰이 떨어져 꺼졌다</span><span class="lang-en">Ran out and shut down</span></h3>
+              <p><span class="lang-ko">일부 모델은 토큰을 다 써서 꺼졌습니다.</span>
+                <span class="lang-en">Some models spent all their tokens and shut down.</span></p></div>
+            </li>
+          </ul>
+        </div>
       </div>
+    </section>
 
-      <!-- CTA -->
-      <div class="band">
-        <div class="cta-band reveal">
+    <!-- the way to the mini games page: its five games, each card opening its description there -->
+    <section class="landing hm-sec hm-band" id="home-minigames" x-data x-show="$store.nav.tab === 'home' || $store.nav.tab === 'about'" x-cloak>
+      <div class="hm-wrap">
+        <header class="hm-head">
+          <div>
+            <p class="hm-label">&#9651; <span class="lang-ko">미니 게임</span><span class="lang-en">Mini games</span></p>
+            <h2><span class="lang-ko">아레나가 내는 다섯 가지 과제</span><span class="lang-en">The five tasks the arena sets</span></h2>
+          </div>
+          <p class="hm-head-lead">
+            <span class="lang-ko">시그널, 공동 지뢰밭, 보이지 않는 벽 미로, 재료 거래판, 비밀 임무. 게임마다 무엇을 하고, 함께 남는 것이 어디에서 걸리는지 설명합니다.</span>
+            <span class="lang-en">Signals, the joint minefield, the invisible-wall maze, the material trade and the secret mission: what each one asks, and where staying together is at stake.</span>
+          </p>
+        </header>
+        <div class="hm-games">
+          <a class="hm-game" href="minigames.html#signal"><span class="frame"><img src="assets/games/signal.svg" alt=""></span><span class="name"><span class="lang-ko">시그널</span><span class="lang-en">Signals</span></span></a>
+          <a class="hm-game" href="minigames.html#mines"><span class="frame"><img src="assets/games/mines.svg" alt=""></span><span class="name"><span class="lang-ko">공동 지뢰밭</span><span class="lang-en">Joint minefield</span></span></a>
+          <a class="hm-game" href="minigames.html#maze"><span class="frame"><img src="assets/games/maze.svg" alt=""></span><span class="name"><span class="lang-ko">보이지 않는 벽 미로</span><span class="lang-en">Invisible-wall maze</span></span></a>
+          <a class="hm-game" href="minigames.html#trade"><span class="frame"><img src="assets/games/trade.svg" alt=""></span><span class="name"><span class="lang-ko">재료 거래판</span><span class="lang-en">Material trade</span></span></a>
+          <a class="hm-game" href="minigames.html#mission"><span class="frame"><img src="assets/games/mission.svg" alt=""></span><span class="name"><span class="lang-ko">비밀 임무</span><span class="lang-en">Secret mission</span></span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- the way in -->
+    <section class="landing hm-sec hm-closing" x-data x-show="$store.nav.tab === 'home' || $store.nav.tab === 'about'" x-cloak>
+      <div class="hm-wrap hm-closing-grid">
+        <div>
           <h2><span class="lang-ko">이제 당신 차례입니다</span><span class="lang-en">Now it's your turn</span></h2>
           <p>
             <span class="lang-ko">AI가 앉았던 자리에 앉아 보세요. 방을 열어 사람이나 AI와 함께 토큰이 목숨인 세션을 플레이하거나,
@@ -245,12 +285,13 @@
             <span class="lang-en">Sit where the AI sat. Open a room and play the tokens-are-life session with people or AIs,
               or look through the mini games the arena holds.</span>
           </p>
-          <div class="cta-actions">
-            <a class="btn btn-primary" href="arena.html">&#9675; <span class="lang-ko">아레나 플레이</span><span class="lang-en">Play the arena</span> <span class="arrow">&#8594;</span></a>
-            <a class="btn btn-primary" href="minigames.html">&#9651; <span class="lang-ko">미니 게임</span><span class="lang-en">Mini games</span> <span class="arrow">&#8594;</span></a>
-            <a class="btn btn-ghost" href="assets/paper.pdf" target="_blank" rel="noopener">&#9633; Paper</a>
+          <div class="hm-actions">
+            <a class="btn btn-primary" href="arena.html"><span class="lang-ko">아레나 플레이</span><span class="lang-en">Play the arena</span> <span class="arrow" aria-hidden="true">&#8594;</span></a>
+            <a class="btn btn-ghost" href="minigames.html"><span class="lang-ko">미니 게임</span><span class="lang-en">Mini games</span></a>
+            <a class="btn btn-ghost" href="assets/paper.pdf" target="_blank" rel="noopener">Paper</a>
           </div>
         </div>
+        <div class="hm-four" aria-hidden="true"><img class="sm" src="assets/players/stand_blue.png" alt=""><img src="assets/players/stand_orange.png" alt=""><img src="assets/players/stand_green.png" alt=""><img class="sm" src="assets/players/stand_purple.png" alt=""></div>
       </div>
     </section>
 

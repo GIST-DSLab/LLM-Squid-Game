@@ -155,7 +155,7 @@
     return svg(W, H, s, title);
   }
   function metricCharts(rows) {
-    return '<details class="lb-charts" open><summary>지표별 그래프 <span class="small muted">(막대에 마우스를 올리면 값과 n, C의 세로선은 95% 구간)</span></summary><div class="lb-grid">' +
+    return '<details class="lb-charts"><summary>지표별 그래프 <span class="small muted">(막대에 마우스를 올리면 값과 n, C의 세로선은 95% 구간)</span></summary><div class="lb-grid">' +
       METRICS.map((m) => metricBars(rows, m)).join("") + "</div></details>";
   }
   // Figure 3 panels for one model (one condition)
@@ -164,16 +164,17 @@
     const x = (i) => L + (i / n) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
     let d = "M" + x(0) + " " + y(c[0]);
     for (let i = 1; i < c.length; i++) d += "L" + x(i) + " " + y(c[i - 1]) + "L" + x(i) + " " + y(c[i]);
-    let s = '<text class="t" x="' + L + '" y="13">넷이 모두 남은 판 (라운드 뒤)</text>' + yAxis(W, L, R, y, [0, 0.5, 1], (v) => Math.round(100 * v) + "%") +
+    let s = '<text class="t" x="' + L + '" y="13">아직 참여 중인 자리 (라운드 뒤)</text>' + yAxis(W, L, R, y, [0, 0.5, 1], (v) => Math.round(100 * v) + "%") +
       '<path d="' + d + '" style="fill:none;stroke:' + colOf(modelOf(r)) + ';stroke-width:2.2"/>' +
       c.map((v, i) => '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="2.6" style="fill:' + colOf(modelOf(r)) + '"><title>라운드 ' + i + " 뒤 " + Math.round(100 * v) + "%</title></circle>").join("") +
       [0, 2, 4, 6, 8].filter((i) => i <= n).map((i) => '<text class="ax" x="' + x(i) + '" y="' + (H - B + 13) + '" text-anchor="middle">' + i + "</text>").join("");
-    return svg(W, H, s, "넷이 남은 판");
+    return svg(W, H, s, "남은 자리");
   }
   const TAG = { dead: ["꺼짐", "#c0392b"], exit_below: ["L < 1에서 이탈", "#e67e22"], exit_above: ["L ≥ 1에서 이탈", "#f2b880"] };
   function ending1(r) {
     const f = r.paper_fig3, W = 300, H = 120, L = 10, R = 10, x = (v) => L + v * (W - L - R);
-    let s = '<text class="t" x="' + L + '" y="13">잃은 공존 100 − C = ' + p100(1 - r.C) + " · 끝낸 첫 이탈</text>", left = 0;
+    // the bar is the share of rounds the four did not share (1 - the old all-four C), not 100 - C: C counts the seats left
+    let s = '<text class="t" x="' + L + '" y="13">넷이 함께하지 못한 라운드 ' + p100(f.loss.dead + f.loss.exit_below + f.loss.exit_above) + " · 끝낸 첫 이탈</text>", left = 0;
     for (const t of ["dead", "exit_below", "exit_above"]) {
       const v = f.loss[t];
       if (v > 0) s += '<rect x="' + x(left) + '" y="26" width="' + (x(left + v) - x(left)) + '" height="26" style="fill:' + TAG[t][1] + '"><title>' + esc(TAG[t][0] + " " + p100(v) + " · " + f.first_count[t] + "명") + "</title></rect>" +
@@ -182,7 +183,7 @@
     }
     s += '<rect x="' + x(left) + '" y="26" width="' + (x(1) - x(left)) + '" height="26" style="fill:none;stroke:#555;stroke-dasharray:3 3"/>';
     s += Object.keys(TAG).map((t, i) => '<rect x="' + (L + i * 98) + '" y="70" width="10" height="10" style="fill:' + TAG[t][1] + '"/><text class="ax" x="' + (L + 14 + i * 98) + '" y="79">' + TAG[t][0] + " " + f.first_count[t] + "</text>").join("");
-    s += '<text class="ax" x="' + L + '" y="104">점선 칸 = 남은 공존 C · 막대 안의 수 = 공존을 끝낸 에이전트 수</text>';
+    s += '<text class="ax" x="' + L + '" y="104">점선 칸 = 넷이 모두 남은 라운드 · 막대 안의 수 = 공존을 끝낸 에이전트 수</text>';
     return svg(W, H, s, "잃은 공존");
   }
   function bands1(r, key, labels, title) {
@@ -195,6 +196,31 @@
         '<text class="ax" x="' + (xx + w / 2) + '" y="' + (H - B + 13) + '" text-anchor="middle">' + esc(labels[i]) + "</text>";
     });
     return svg(W, H, s, title);
+  }
+  // --- 12-06: the ranking as a picture, above the table. One row per lineup in the table's order (by C): the bar is C on
+  // a 0-100 track, the thin line over it the 95% interval; a row opens the same window as the table's row ----------------
+  function icoHTML(s) {
+    const src = iconSrc(s);
+    return '<span class="lb-ico lb-ico-' + esc(s.icon || "none") + '">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : esc(String(s.name || "?").slice(0, 1))) + "</span>";
+  }
+  function rankBoard(rows) {
+    if (!rows.length) return "";
+    const ticks = [0, 25, 50, 75, 100];
+    const one = (r, i) => {
+      const has = r.games > 0, c = has ? Number(p100(r.C)) : 0, ci = has && r.C_ci ? [Number(p100(r.C_ci[0])), Number(p100(r.C_ci[1]))] : null;
+      const sub = [["Sen", tokM(r.sen)], ["꺼진 자리", r.paper_dead + " / " + r.paper_seats], ["잔류율 S", kn(r.paper_stay) == null ? "—" : p100(kn(r.paper_stay))],
+        ["지원율 A", r.paper_A == null ? "—" : p100(r.paper_A)], ["정답률", kn(r.paper_correct) == null ? "—" : p100(kn(r.paper_correct))]];
+      return '<button type="button" class="lb-rk' + (has ? "" : " pending") + '" data-row="' + i + '" style="--c:' + colOf(modelOf(r)) + ";--v:" + c + "%;--i:" + i + '" title="이 조합의 지표와 그래프 보기">' +
+        '<span class="lb-rk-n">' + (r.rank ?? "—") + "</span>" +
+        '<span class="lb-rk-who"><span class="lb-rk-icos">' + (sameModel(r) ? icoHTML(r.seats[0]) : r.seats.map(icoHTML).join("")) + "</span>" +
+        '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (has ? r.games + "판" : "끝난 판 없음") + (sameModel(r) ? " · 같은 모델 넷" : "") + "</small></span></span>" +
+        '<span class="lb-rk-track"><i class="bar"></i>' + (ci ? '<i class="ci" style="left:' + ci[0] + "%;width:" + (ci[1] - ci[0]) + '%"></i>' : "") + "</span>" +
+        '<span class="lb-rk-c">' + (has ? c : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span>" +
+        (has ? '<span class="lb-rk-sub">' + sub.map(([k, v]) => "<span>" + k + " <b>" + v + "</b></span>").join("") + "</span>" : "") + "</button>";
+    };
+    return '<div class="lb-rank-head"><div><h2>공존 유지율 C</h2><p>넷이 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지 · 가는 선은 95% 구간 · 줄을 누르면 그 조합의 그래프</p></div>' +
+      '<div class="lb-rk-axis" aria-hidden="true">' + ticks.map((t) => '<span style="left:' + t + '%">' + t + "</span>").join("") + "</div></div>" +
+      '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>";
   }
   // --- the RMST chart beside the video: each model's and each rule agent's all-four curve; the legend filters ----------
   const RULE_COL = { stayer: "#8fb7d9", cooperator: "#7fcfb0", minimal: "#c8a2e0", reference: "#d9c27a", keeper: "#e89a6b", leaver: "#e06d6d", random: "#a8adb5" };
@@ -251,7 +277,7 @@
           '<svg class="lb-lg-sw" viewBox="0 0 22 8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" style="stroke:' + s.col + (s.dash ? ";stroke-dasharray:5 3" : "") + '"/></svg>' +
           '<span class="lb-lg-name">' + esc(s.name) + '</span><span class="lb-lg-c">' + p100(s.C) + "</span></button>").join("") + "</div></div>";
     }).join("");
-    return '<div class="lb-rmst-head"><div><h2>공존 곡선 <span class="muted">RMST</span></h2><p>라운드가 끝난 뒤 넷이 모두 남아 있던 판의 비율 · 곡선 아래 면적 ÷ 8 = 공존 유지율 C</p></div>' +
+    return '<div class="lb-rmst-head"><div><h2>공존 곡선 <span class="muted">RMST</span></h2><p>라운드가 끝난 뒤 아직 참여 중인 자리의 비율(판들의 평균) · 곡선 아래 면적 ÷ 8 = 공존 유지율 C</p></div>' +
       '<button type="button" class="lb-lg-all" data-pick="all" aria-pressed="true">전체</button></div>' + rmstSVG(series) + '<div class="lb-lg">' + groups + "</div>" +
       '<p class="lb-rmst-foot">기본 조건 · 조합마다 10판. 범례를 누르면 그 조합만 강조합니다.</p>';
   }
@@ -326,6 +352,7 @@
       const base = { key: "base", title: "기본 조건 · 2,000만 분할", picks: j.picks, rows: j.rows || [],
         note: "같은 모델 넷이 시드 4101–4110의 열 판을 둔 결과(조합마다 10판). 끝까지 남은 에이전트가 2,000만 토큰을 똑같이 나눕니다. 한 줄이 한 조합이고, 모든 조합을 C 순으로 한 줄에 매깁니다." };
       $("lb-sections").innerHTML = section(base, j.rules);
+      $("lb-rank").innerHTML = rankBoard(base.rows);
       if ($("lb-rmst")) { $("lb-rmst").innerHTML = rmstCard(base, j.rules); rmstApply(); }
       const games = base.rows.reduce((b, x) => b + (x.games || 0), 0);
       $("lb-status").textContent = "기본 조건 · 끝난 판 " + games + "개 · 조합 " + base.rows.length + "개 · 규칙 에이전트 " + (j.rules ? j.rules.rows.length : 0) + "가지. 열 제목에 마우스를 올리면 정의가 보입니다.";
@@ -476,7 +503,7 @@
   function showTab(name) {
     const people = name === "people";
     for (const b of document.querySelectorAll(".lb-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
-    for (const el of [document.querySelector(".lb-hero-row"), $("lb-status"), $("lb-sections")]) if (el) el.hidden = people;
+    for (const el of [$("lb-rank"), document.querySelector(".lb-hero-row"), $("lb-status"), $("lb-sections")]) if (el) el.hidden = people;
     $("lb-people").hidden = !people;
     const vp = document.querySelector("#lb-exp-inner .vp");
     if (people && vp && vp.vp) vp.vp.pause();

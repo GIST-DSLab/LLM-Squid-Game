@@ -1,29 +1,17 @@
-/* results.css — the results page's box (results.js), in the landing's vocabulary (styles.css .xbox / .mg-banner):
- * the asymmetric corner and the offset shadow, pink as its colour. */
+/* results.css — the results page's scenes (results.js): every scene on the page, one under another between hairlines,
+ * each with its number, title and place on the left and the models' lines on the right. Flat, in the landing's vocabulary
+ * (web/pages/home/static/home.css). */
 
-.rs-box {
-  --c: var(--accent);
-  display: flex; flex-direction: column; gap: 14px;
-  margin: 8px 12px 48px 0;
-  padding: 30px 34px 22px;
-  border: 1px solid color-mix(in srgb, var(--c) 42%, var(--border));
-  border-radius: 30px 30px 30px 6px;
-  background:
-    radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 62%),
-    linear-gradient(180deg, #221f29, #15131a);
-  box-shadow: 12px 12px 0 -1px var(--bg), 12px 12px 0 0 color-mix(in srgb, var(--c) 38%, var(--border));
-}
+.rs-box { display: flex; flex-direction: column; margin: 0 0 56px; }
 .rs-box[hidden] { display: none; }
-.rs-kicker { font-family: var(--mono); font-size: 14.5px; letter-spacing: 0.1em; color: var(--c); }
-.rs-stage { min-height: 210px; }
-.rs-card[hidden] { display: none; }
-.rs-card { animation: rs-in 0.4s ease-out; }
-@keyframes rs-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rs-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 14px; }
-.rs-title { margin: 0; font-family: var(--font-display); font-size: clamp(22px, 2.6vw, 28px); line-height: 1.2; color: var(--text); }
-.rs-where { font-size: 14px; color: var(--text-dim); }
-.rs-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.rs-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 16.5px; line-height: 1.6; }
+.rs-kicker { font: 500 13px/1.2 var(--mono); letter-spacing: 0.14em; color: var(--accent); margin-bottom: 18px; }
+.rs-card { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.1fr); gap: 12px 44px; padding: 34px 0; border-top: 1px solid var(--border); }
+.rs-head { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.rs-num { font: 500 13px/1 var(--mono); letter-spacing: 0.1em; color: var(--text-dim); }
+.web5 .rs-title { margin: 0; font-family: var(--font-display); font-size: clamp(22px, 2.4vw, 28px); line-height: 1.25; letter-spacing: 0; color: var(--text); }
+.rs-where { font-size: 14px; line-height: 1.5; color: var(--text-dim); }
+.rs-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rs-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 16.5px; line-height: 1.65; }
 .rs-who { display: inline-flex; gap: 6px; align-items: baseline; flex: none; }
 .rs-who b { font-weight: 600; color: var(--accent); }
 /* model names: claude gold, gpt teal, the rest pink (the landing's three colours) */
@@ -35,25 +23,11 @@
 .rs-ask { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
 .rs-say { flex: 1 1 280px; min-width: 0; color: #e6e1ea; quotes: "“" "”"; }
 .rs-note { font-size: 14.5px; color: var(--text-dim); font-style: italic; }
-.rs-after { margin: 16px 0 0; padding-top: 12px; border-top: 1px dashed var(--border); font-size: 15px; color: #c7c1cd; }
-.rs-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.rs-dots { display: flex; gap: 7px; flex-wrap: wrap; }
-.web5 .rs-dot {
-  width: 10px; height: 10px; padding: 0; border-radius: 50%;
-  background: transparent; border: 1px solid var(--text-dim);
-}
-.web5 .rs-dot[aria-current="true"] { background: var(--accent); border-color: var(--accent); }
-.rs-src { font-size: 13px; color: var(--text-dim); }
+.rs-after { grid-column: 2; margin: 6px 0 0; padding-left: 14px; border-left: 2px solid var(--accent); font-size: 15.5px; line-height: 1.6; color: #c7c1cd; }
+.rs-src { margin: 0; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-dim); }
 .rs-src a { color: var(--teal-bright); }
-.rs-arrows { display: flex; gap: 8px; }
-.web5 .rs-arrows button {
-  padding: 4px 14px; font-size: 17px; line-height: 1.2; border-radius: 8px;
-  background: transparent; border: 1px solid var(--teal); color: var(--teal-bright);
-}
-.web5 .rs-arrows button:hover { border-color: var(--teal-bright); background: rgba(127, 194, 177, 0.06); }
 
-@media (max-width: 640px) {
-  .rs-box { margin-right: 8px; padding: 24px 20px 18px; box-shadow: 8px 8px 0 -1px var(--bg), 8px 8px 0 0 color-mix(in srgb, var(--c) 38%, var(--border)); }
-  .rs-stage { min-height: 300px; }
+@media (max-width: 760px) {
+  .rs-card { grid-template-columns: minmax(0, 1fr); padding: 28px 0; }
+  .rs-after { grid-column: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .rs-card { animation: none; } }

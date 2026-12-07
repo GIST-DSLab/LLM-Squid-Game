@@ -2,7 +2,7 @@
 //
 // Pure vanilla JS + Alpine.js (CDN). No build step. The landing never talks
 // to a backend: this file keeps only the #home/#about tab store, the
-// scroll-reveal observer and the trailer box. (The self-playing rules demo of the old benchmark
+// findings figure and the trailer box. (The self-playing rules demo of the old benchmark
 // page and its display helpers went with that page's explainer, 2026-11-26.)
 
 (function () {
@@ -30,25 +30,69 @@
   });
 
   // ---------------------------------------------------------------------
-  // Landing scroll-reveal. One persistent observer is enough: while the
-  // home tab is hidden (Alpine x-show -> display:none) the elements have
-  // no box and never intersect, so entries only fire when the landing is
-  // actually on screen. prefers-reduced-motion is handled in CSS.
+  // The findings figure (#findings, findings.json = the leaderboard's base
+  // condition): one row per line-up, one dot per seat, coloured by how the
+  // seat ended (stayed / left / shut off), and the line-up's C. It draws
+  // once, when it first comes into view; with reduced motion, or without
+  // IntersectionObserver, it is simply there. Missing data hides it.
   // ---------------------------------------------------------------------
-  const revealEls = document.querySelectorAll(".landing .reveal");
-  if (revealEls.length && "IntersectionObserver" in window) {
-    const revealObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in");
-            revealObserver.unobserve(entry.target);
-          }
+  const fig = document.getElementById("findings");
+  if (fig) {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window);
+    const COUNT_MS = 900;
+    // when a seat's dot appears, in ms after the figure comes into view (row = line-up from the top, col = seat 0..39)
+    const dotDelay = (row, col) => row * 70 + col * 14;
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    };
+    const draw = (counts) => {
+      fig.classList.add("go");
+      const t0 = performance.now();
+      const step = (now) => {
+        let more = false;
+        counts.forEach(({ node, to, wait }) => {
+          const k = Math.min(1, Math.max(0, (now - t0 - wait) / COUNT_MS));
+          node.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
+          if (k < 1) more = true;
         });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" }
-    );
-    revealEls.forEach((el) => revealObserver.observe(el));
+        if (more) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    fetch("findings.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((data) => {
+        const rows = fig.querySelector(".fd-rows");
+        const counts = [];
+        data.rows.forEach((m, r) => {
+          const row = el("div", "fd-row");
+          row.setAttribute("role", "img");
+          row.setAttribute("aria-label", `${m.display}: C ${m.C}. Of ${data.seats} seats, ${m.stayed} stayed, ${m.left} left, ${m.off} shut off`);
+          const dots = el("span", "fd-dots");
+          ["stay", "left", "off"].flatMap((k, i) => Array(m[["stayed", "left", "off"][i]]).fill(k)).forEach((k, c) => {
+            const dot = el("i", k);
+            dot.style.setProperty("--d", dotDelay(r, c) + "ms");
+            dots.append(dot);
+          });
+          const c = el("span", "fd-c", m.C);
+          counts.push({ node: c, to: m.C, wait: dotDelay(r, 0) });
+          row.append(el("span", "fd-name", m.display), dots, c);
+          rows.append(row);
+        });
+        fig.hidden = false;
+        if (still) return;
+        fig.classList.add("anim");
+        const seen = new IntersectionObserver((entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          seen.disconnect();
+          draw(counts);
+        }, { threshold: 0.35 });
+        seen.observe(fig);
+      })
+      .catch(() => { fig.hidden = true; });
   }
 
   // ---------------------------------------------------------------------

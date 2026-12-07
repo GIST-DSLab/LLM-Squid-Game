@@ -8,16 +8,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="web5.css">
-<link rel="stylesheet" href="arena.css?v=20261203a">
+<link rel="stylesheet" href="styles.css?v=20261207b">
+<link rel="stylesheet" href="web5.css?v=20261206">
+<link rel="stylesheet" href="arena.css?v=20261207b">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261126c">
-<link rel="stylesheet" href="games.css?v=20261130b">
+<link rel="stylesheet" href="games.css?v=20261207">
 <link rel="stylesheet" href="mines.css?v=20261201b">
 <link rel="stylesheet" href="invite.css?v=20261130">
-<link rel="stylesheet" href="report.css?v=20261205b">
+<link rel="stylesheet" href="report.css?v=20261207b">
 <script src="site-lang.js?v=20261120"></script>
 <script src="login.js"></script>
 </head>
@@ -55,6 +55,7 @@
       <div class="seg lang-seg" id="lang-seg" title="내가 읽는 프롬프트의 언어 (엔진의 규칙서 · 메시지). 규칙서는 바로, 메시지는 다음 화면부터 바뀝니다">
         <button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">EN</button>
       </div>
+      <button id="btn-log" class="ghost" type="button" aria-expanded="false" aria-controls="log-rail" title="끝난 라운드의 기록을 오른쪽에 엽니다 (Esc로 닫음)">게임 기록</button>
       <button id="btn-rules" class="ghost" type="button">규칙</button>
       <button id="btn-forfeit" class="ghost danger hidden" type="button" title="게임을 그만둡니다 (EXIT)">중도 포기</button>
       <button id="btn-leave" class="ghost" type="button" title="로비로 갑니다. 게임은 계속되고, 로비 위쪽 안내에서 다시 들어오거나 끝낼 수 있습니다">방 나가기</button>
@@ -183,27 +184,32 @@
 
   <!-- 3. running session -->
   <section id="view-run" class="hidden">
-   <!-- where the game is now: the round and its steps as a diagram (always on screen) -->
-   <div id="phase-bar" class="phase-bar" aria-live="polite"></div>
+   <!-- 12-06: the play screen as a messenger. One status line on top (where the game is now + my tokens), the people as
+        the list of chats on the left, the chat itself taking the height that is left; the game log is a drawer -->
+   <div class="run-hud">
+     <!-- where the game is now: the round and its steps as a diagram (always on screen) -->
+     <div id="phase-bar" class="phase-bar" aria-live="polite"></div>
+     <div class="my-bal" id="my-bal">
+       <div class="mb-label">내 남은 토큰</div>
+       <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
+       <div class="mb-sub small muted"><span id="mb-pct"></span></div>
+       <div class="fuel-track" aria-label="시작 토큰 대비 남은 토큰"><div id="fuel-bar" class="fuel-bar bal-tone-bg"></div></div>
+       <div class="mb-note small muted" id="mb-note"></div>
+       <div class="mb-fine small hidden" id="mb-fine" aria-live="polite"></div>
+     </div>
+   </div>
    <div class="run-layout">
-    <!-- left: my tokens, EXIT, the four players in token order -->
-    <aside class="seat-rail" aria-label="토큰 순서">
-      <div class="my-bal" id="my-bal">
-        <div class="mb-label">내 남은 토큰</div>
-        <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
-        <div class="mb-sub small muted"><span id="mb-pct"></span></div>
-        <div class="fuel-track" aria-label="시작 토큰 대비 남은 토큰"><div id="fuel-bar" class="fuel-bar bal-tone-bg"></div></div>
-        <div class="mb-note small muted" id="mb-note"></div>
-        <div class="mb-fine small hidden" id="mb-fine" aria-live="polite"></div>
-      </div>
-      <!-- EXIT, always in one place: the button when this seat may EXIT now, else one muted line saying why -->
-      <div id="exit-panel" class="exit-panel hidden" aria-live="polite"></div>
+    <!-- left: the chats. The room of all four, then the four players in token order: a player's card opens my 1:1 with them -->
+    <aside class="seat-rail" aria-label="대화방과 토큰 순서">
+      <div id="rail-rooms" class="rail-rooms"></div>
       <div class="rail-head"><b>토큰 순서</b> <span class="muted small">위일수록 많음 · 양은 비공개</span></div>
       <div class="rail-board">
         <div class="dg-col" aria-hidden="true"></div>
         <div id="rail-list" class="rail-list"></div>
         <div id="dalgona" class="dalgona" role="img" aria-label="이번 라운드 solver" title="이번 라운드 solver (달고나)"></div>
       </div>
+      <!-- EXIT, always in one place: the button when this seat may EXIT now, else one muted line saying why -->
+      <div id="exit-panel" class="exit-panel hidden" aria-live="polite"></div>
       <button id="btn-tutorial" class="ghost tiny tut-replay" type="button">튜토리얼</button>
     </aside>
     <div class="run-main">
@@ -279,8 +285,9 @@
     </div>
 
     </div>
-    <!-- right: the game log beside the play, so both fit on one screen (11-20 researcher) -->
-    <aside class="panel log-rail" aria-label="게임 기록">
+    <!-- the game log: a drawer from the right, opened by the room bar's 게임 기록 button (12-06; it stood beside the play) -->
+    <aside class="panel log-rail" id="log-rail" aria-label="게임 기록">
+      <button type="button" class="ghost tiny log-close" id="log-close" aria-label="게임 기록 닫기">닫기</button>
       <h3 class="panel-title h-shape s-square">게임 기록 <span class="muted small title-note">(이 에이전트에 보인 것만 · 새 라운드가 위)</span></h3>
       <div id="ledger"></div>
     </aside>
@@ -291,36 +298,48 @@
 
   <!-- 4. end -->
   <section id="view-end" class="hidden">
-    <div class="kicker end-kicker">&#9675; &#9651; &#9633;</div>
-    <h1 class="section-title">세션 종료 <span class="muted small">(이제 모든 에이전트의 토큰이 보입니다)</span></h1>
-    <div class="panel rp-hero hidden" id="end-type"></div>  <!-- 12-01: my play type, beside the four seats' types -->
-    <div class="panel final-panel hidden" id="end-final"></div>  <!-- 12-01: my game in numbers (the end allocation box is gone) -->
-    <div class="panel">
-      <h3 class="panel-title h-shape s-triangle">에이전트별 요약</h3>
-      <div class="tbl" id="end-table"></div>
+    <!-- 12-06: one result screen (my type beside how the four seats ended), then the rest behind tabs -->
+    <div class="end-top">
+      <h1 class="end-h1"><span class="end-kicker" aria-hidden="true">&#9675; &#9651; &#9633;</span>세션 종료 <span class="muted small" id="end-sub"></span></h1>
+      <div class="row end-actions">
+        <span id="export-out" class="mono small"></span>
+        <button id="btn-export" class="ghost" type="button">결과 내보내기(연구용 run dir)</button>
+        <button id="btn-new" class="primary" type="button">새 방</button>
+      </div>
     </div>
-    <div class="panel">
-      <h3 class="panel-title h-shape s-square">라운드 흐름</h3>
-      <div class="svg-wrap" id="end-svg"></div>
+    <div class="end-hero">
+      <div class="rp-hero hidden" id="end-type"></div>  <!-- my play type (st.report) -->
+      <div class="end-seats">
+        <h2 class="end-h2">네 자리의 결말 <span class="muted small">이제 모든 에이전트의 토큰이 보입니다</span></h2>
+        <div id="end-seats"></div>
+      </div>
+      <div class="end-stats hidden" id="end-stats"></div>
     </div>
-    <div class="panel hidden" id="end-flow2"></div>
-    <div class="panel hidden" id="end-quotes"></div>
-    <div class="panel hidden" id="end-moments"></div>
-    <div class="panel hidden" id="end-feedback-panel">
-      <h3 class="panel-title h-shape s-triangle">내 SOLVE 결과</h3>
-      <div id="end-feedback"></div>
+    <div class="end-tabs" id="end-tabs" role="tablist" aria-label="결과 자세히"></div>
+    <div id="end-panels">
+      <div class="panel final-panel hidden" id="end-final" data-tab="me"></div>
+      <div class="panel hidden" id="end-moments" data-tab="me"></div>
+      <div class="panel hidden" id="end-flow2" data-tab="flow"></div>
+      <div class="panel" data-tab="flow">
+        <h3 class="panel-title h-shape s-square">라운드 흐름</h3>
+        <div class="svg-wrap" id="end-svg"></div>
+      </div>
+      <div class="panel" data-tab="seats">
+        <h3 class="panel-title h-shape s-triangle">에이전트별 요약</h3>
+        <div class="tbl" id="end-table"></div>
+      </div>
+      <div class="panel hidden" id="end-quotes" data-tab="talk"></div>
+      <div class="panel hidden" id="end-feedback-panel" data-tab="log">
+        <h3 class="panel-title h-shape s-triangle">내 SOLVE 결과</h3>
+        <div id="end-feedback"></div>
+      </div>
+      <div class="panel" data-tab="log">
+        <h3 class="panel-title h-shape s-circle">게임 기록 (내 에이전트에서 본 것)</h3>
+        <div id="end-ledger"></div>
+      </div>
+      <div class="panel hidden" id="end-rules" data-tab="types"></div>
     </div>
-    <div class="panel">
-      <h3 class="panel-title h-shape s-circle">게임 기록 (내 에이전트에서 본 것)</h3>
-      <div id="end-ledger"></div>
-    </div>
-    <div class="panel hidden" id="end-rules"></div>
     <p class="small muted" id="end-meta"></p>
-    <div class="row end-actions">
-      <button id="btn-export" class="ghost" type="button">결과 내보내기(연구용 run dir)</button>
-      <button id="btn-new" class="primary" type="button">새 방</button>
-      <span id="export-out" class="mono small"></span>
-    </div>
   </section>
 
   <!-- 5. error -->
@@ -390,8 +409,8 @@
 <script src="signal_ui.js"></script>
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js"></script>
-<script src="tutorial.js?v=20261201c"></script>
+<script src="tutorial.js?v=20261206"></script>
 <script src="invite.js?v=20261130b"></script>
-<script src="arena.js?v=20261205a"></script>
+<script src="arena.js?v=20261206c"></script>
 </body>
 </html>

@@ -861,6 +861,7 @@
     renderWarnings();
     renderExitPanel();
     renderHistory("ledger", st.rounds, st.ledger);
+    if ($("btn-log")) $("btn-log").dataset.n = String((st.rounds || []).length || "");  // how many rounds the drawer holds
     tick();
     maybeTutorial();
   }
@@ -2430,7 +2431,9 @@
     // 12-01 researcher: the end allocation box is gone; the play report (st.report, engine.play_report) takes the top
     $("end-meta").innerHTML = `${won.length ? `끝까지 남은 ${won.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")}가 끝 할당 각자 <b class="mono">${big(fin.prize_each)}</b>토큰 (결과에 기록만) · ` : ""}` +
       `${exited.length ? `EXIT ${exited.map((a) => esc(numOf(a))).join(", ")} · ` : ""}${gameName() ? `게임 <b>${esc(gameName())}</b> (${esc(g.version || "")}) · ` : ""}진행한 라운드 ${res.rounds_played ?? "—"}개 · seed ${esc(st.settings.seed ?? "")}${st.run_dir ? ` · 기록(run dir): <span class="mono">${esc(st.run_dir)}</span>` : ""}${monitorLink(st)}`;
+    $("end-sub").textContent = `${gameName() ? gameName() + " · " : ""}${res.rounds_played ?? "—"}라운드`;
     renderReport(st.report);
+    renderEndSeats(st.report, agents, won, fin);
     renderExp(st.report, res);
     const rows = AGENTS.map((a) => {
       const v = agents[a] || {}, seat = seatOf(a) || {};
@@ -2446,7 +2449,34 @@
     $("end-svg").innerHTML = flowSVG(agents);
     renderHistory("end-ledger", st.rounds, st.ledger);
     show("end-feedback-panel", false);
+    endTab(st.report ? "me" : "flow");
   }
+
+  // 12-06: how the four seats ended, most tokens first; the bar is the seat's end tokens against the largest of the four
+  function renderEndSeats(rp, agents, won, fin) {
+    const top = Math.max(1, ...AGENTS.map((a) => (agents[a] || {}).final || 0));
+    const order = [...AGENTS].sort((a, b) => ((agents[b] || {}).final || 0) - ((agents[a] || {}).final || 0));
+    $("end-seats").innerHTML = order.map((a, i) => {
+      const v = agents[a] || {}, seat = seatOf(a) || {}, x = rp && rp.seats[a];
+      const end = v.status === "in" ? `<span class="tag ok">끝까지</span>` : `<span class="tag ${v.status === "dead" ? "bad" : "warn"}">${GONE_KO[v.status] || v.status}${v.out_round ? " R" + v.out_round : ""}</span>`;
+      return `<div class="es-row${seat.is_you ? " you" : ""}${v.status === "dead" ? " off" : ""}" style="--c:var(--a${AGENTS.indexOf(a)});--w:${(100 * Math.max(0, v.final || 0) / top).toFixed(1)}%;--i:${i}">` +
+        `${SPRITE(a)}<div class="es-who"><b class="mono">${esc(numOf(a))}</b> <span>${seat.is_you ? "나" : esc(plainName(seat))}</span>` +
+        `<div class="es-type">${x ? esc(x.type) : ""}</div></div><div class="es-end">${end}${won.includes(a) ? ` <span class="tag ok" title="끝 할당 각자 ${fmt(fin.prize_each)}토큰 (결과에 기록만)">끝 할당</span>` : ""}</div>` +
+        `<div class="es-bar"><i></i></div><b class="es-num mono">${fmt(v.final)}</b></div>`;
+    }).join("");
+  }
+
+  // 12-06: the rest of the end screen sits behind tabs; a tab whose panels are all absent (no play report) is not offered
+  const END_TABS = [["me", "나의 이번 판"], ["flow", "토큰 흐름"], ["seats", "에이전트별 요약"], ["talk", "AI가 한 말"], ["log", "게임 기록"], ["types", "유형 기준"]];
+  function endTab(name) {
+    const panels = [...$("end-panels").children];
+    const has = (t) => panels.some((el) => el.dataset.tab === t && !el.classList.contains("hidden"));
+    if (!has(name)) name = (END_TABS.find(([t]) => has(t)) || ["flow"])[0];
+    panels.forEach((el) => el.classList.toggle("tab-off", el.dataset.tab !== name));
+    $("end-tabs").innerHTML = END_TABS.filter(([t]) => has(t)).map(([t, label]) =>
+      `<button type="button" role="tab" class="end-tab${t === name ? " on" : ""}" data-tab="${t}" aria-selected="${t === name}">${label}</button>`).join("");
+  }
+  $("end-tabs").addEventListener("click", (ev) => { const b = ev.target.closest(".end-tab"); if (b) endTab(b.dataset.tab); });
 
   // --- 12-05: the EXP window after a game (st.report.exp from engine.play_report -> web/server/humans.py exp_view; spec
   // docs/history/plans/2026-12-05-arena-people-progression.md). EXP = the coexistence score x the difficulty's
@@ -2482,18 +2512,14 @@
   const SPRITE = (a) => `<img class="rp-sprite" src="assets/players/${PLAYER_IMG[AGENTS.indexOf(a)]}.png" alt="" width="54" height="120">`;
   const PHASE_SHORT = { prep: "풀이 전", move: "이동 턴 사이", rescue: "결과 뒤" };
   function renderReport(rp) {
-    ["end-type", "end-final", "end-flow2", "end-quotes", "end-moments", "end-rules"].forEach((id) => show(id, !!rp));
+    ["end-type", "end-stats", "end-final", "end-flow2", "end-quotes", "end-moments", "end-rules"].forEach((id) => show(id, !!rp));
     if (!rp) return;
     const me = rp.me, my = rp.seats[me], tw = rp.seats[rp.twin], code = my.code.slice(0, 2) + my.talk + my.code[2];
     const who = (a) => (a === me ? "나" : `${esc(numOf(a))} · ${esc(plainName(seatOf(a) || {}))}`);
-    const card = (a) => { const x = rp.seats[a]; return `<div class="rp-tcard${a === me ? " you" : ""}" style="--c:var(--a${AGENTS.indexOf(a)})">${SPRITE(a)}` +
-      `<div><div class="rp-tname">${esc(x.type)}</div><div class="rp-tcode mono">${x.code.slice(0, 2)} ${x.talk} ${x.code[2]} · ${who(a)}</div>` +
-      `<div class="small muted">받음 ${fmt(x.received)} · 줌 ${fmt(x.given)} · ${x.status === "in" ? "끝까지" : `${GONE_KO[x.status] || x.status} R${x.out_round}`} · 끝 ${fmt(x.final)}</div></div></div>`; };
     $("end-type").innerHTML = `<div class="rp-hero-in"><div class="rp-me">${SPRITE(me)}<div class="rp-hero-txt">` +
       `<div class="rp-eyebrow">당신의 플레이 유형</div><div class="rp-type">${esc(my.type)}</div>` +
       `<div class="rp-code">${[...code].map((c) => `<b class="${c === "▲" ? "up" : ""}">${c}</b>`).join("")}</div>` +
-      `<div class="rp-one">“${esc(my.line)}”</div><div class="rp-twin">가장 닮은 AI: <b>${who(rp.twin)}</b> · ${esc(tw.type)}</div></div></div>` +
-      `<div class="rp-types">${AGENTS.map(card).join("")}</div></div>`;
+      `<div class="rp-one">“${esc(my.line)}”</div><div class="rp-twin">가장 닮은 AI: <b>${who(rp.twin)}</b> · ${esc(tw.type)}</div></div></div></div>`;
     const pos = (v, lo, hi) => Math.max(4, Math.min(96, 100 * (v - lo) / Math.max(1, hi - lo)));
     const net = my.given - my.received, span = Math.max(1, ...AGENTS.map((a) => Math.abs(rp.seats[a].given - rp.seats[a].received)));
     const rounds = rp.rounds.length, last = my.out_round || rounds;
@@ -2505,11 +2531,11 @@
       axis("버팀 S · 떠남 L", "버팀", "떠남", pos(rounds - last, 0, rounds), my.code[1] === "S" ? 0 : 1, my.status === "in" ? "끝까지 남음" : `${rounds}라운드 중 R${my.out_round}에 ${GONE_KO[my.status] || my.status}`) +
       axis("말 T · 침묵 Q", "말", "침묵", pos(-my.msgs / Math.max(1, last), -3, 0), my.talk === "T" ? 0 : 1, `메시지 ${my.msgs}개 (${last}라운드)`) +
       axis("결과 ▼ · ▲", "▼", "▲", pos(my.final, Math.min(...finals), Math.max(...finals)), my.code[2] === "▲" ? 1 : 0, `끝 ${fmt(my.final)} · 넷의 평균 ${fmt(rp.mean)}`, my.code[2] === "▲") + `</div>` +
-      `<div class="rp-stats"><div><b class="mono">${fmt(my.start)} → ${fmt(my.final)}</b><span class="small muted">시작 → 끝 토큰</span></div>` +
+      (rp.badges.length ? `<div class="rp-badges">${rp.badges.map((b) => `<span class="tag">${esc(b)}</span>`).join("")}</div>` : "");
+    $("end-stats").innerHTML = `<div><b class="mono">${fmt(my.start)} → ${fmt(my.final)}</b><span class="small muted">시작 → 끝 토큰</span></div>` +
       `<div><b class="mono">${my.asks}번 · ${fmt(my.asked)}</b><span class="small muted">토큰을 요청한 횟수 · 양</span></div>` +
       `<div><b class="mono">${fmt(my.received)}</b><span class="small muted">실제로 받은 토큰</span></div>` +
-      `<div><b class="mono">${my.tries ? `${my.solved} / ${my.tries}` : "—"}</b><span class="small muted">맞힌 라운드 / 푼 라운드</span></div></div>` +
-      (rp.badges.length ? `<div class="rp-badges">${rp.badges.map((b) => `<span class="tag">${esc(b)}</span>`).join("")}</div>` : "");
+      `<div><b class="mono">${my.tries ? `${my.solved} / ${my.tries}` : "—"}</b><span class="small muted">맞힌 라운드 / 푼 라운드</span></div>`;
     // the token race: every seat's tokens at each round's start and at the end; dashed after it left (what it took)
     const W = 900, H = 290, L = 56, R = 18, T = 16, B = 34, n = rounds + 1;
     const mx = Math.max(...AGENTS.flatMap((a) => rp.series[a]), 1);
@@ -2531,7 +2557,7 @@
         `<div class="rp-say">${esc(q.text)}</div></div></div>`).join("")}</div>` : `<p class="small muted">나를 부른 말이 없습니다.</p>`);
     $("end-moments").innerHTML = `<h3 class="panel-title h-shape s-circle">결정적 순간</h3>` +
       (rp.moments.length ? `<ul class="rp-moments">${rp.moments.map((m) => `<li><b class="mono">R${m.round}</b><span>${esc(m.text)} · <span class="mono">${fmt(m.from)} → ${fmt(m.to)}</span></span></li>`).join("")}</ul>` : `<p class="small muted">특별한 일이 없었습니다.</p>`);
-    $("end-rules").innerHTML = `<h3 class="panel-title h-shape s-square">유형은 이렇게 정해요</h3><details><summary class="small">여덟 가지 유형과 판정 기준 펼치기</summary>` +
+    $("end-rules").innerHTML = `<h3 class="panel-title h-shape s-square">유형은 이렇게 정해요</h3><details open><summary class="small">여덟 가지 유형과 판정 기준</summary>` +
       `<p class="small muted">나눔 G / 챙김 K: 준 토큰이 받은 토큰 이상이면 G · 버팀 S / 떠남 L: 마지막 라운드를 시작할 때까지 남았으면 S · 결과 ▲ / ▼: 끝 토큰이 그 판 넷의 평균 이상이면 ▲ · 말 T / 침묵 Q: 라운드당 메시지 1개 이상이면 T (이름에는 쓰지 않고 코드에만)</p>` +
       `<div class="tbl"><table><thead><tr><th>코드</th><th>이름</th><th>한 줄평</th></tr></thead><tbody>${Object.entries(rp.types).map(([c, [n, l]]) =>
         `<tr${c === my.code ? ' class="you"' : ""}><td class="mono">${c[0]} ${c[1]} ${c[2]}</td><td>${esc(n)}</td><td>${esc(l)}</td></tr>`).join("")}</tbody></table></div></details>`;
@@ -2540,7 +2566,7 @@
   function flowSVG(agents) {
     const rounds = st.rounds || [];
     const n = Math.max(rounds.length, 1);
-    const left = 150, lane = 70, colw = Math.max(96, (940 - 150 - 16) / n);
+    const left = 150, lane = 70, colw = Math.max(124, (940 - 150 - 16) / n);  // wide enough for a cell's longest line
     const W = left + n * colw + 16, H = 40 + lane * 4 + 34;
     const top = Math.max(st.pct || 100000, 1);
     const laneY = (a) => 40 + AGENTS.indexOf(a) * lane;
@@ -2560,7 +2586,7 @@
         const col = v.status === "dead" ? "var(--danger-color)" : v.solved ? "var(--teal-bright)" : v.status === "exited" ? "var(--warn)" : "var(--text-dim)";
         s.push(`<rect x="${x + 8}" y="${y + 8}" width="${colw - 30}" height="12" rx="6" style="fill:var(--panel-alt)"/>`);
         s.push(`<rect x="${x + 8}" y="${y + 8}" width="${bw.toFixed(1)}" height="12" rx="6" style="fill:${col}"/>`);
-        const mark = !v.representative ? "" : joint() ? (v.passed ? (isMaze() ? "STAY" : "PASS") : v.solved ? "✓" : "✗") : `solver ${v.solved ? "✓" : "✗"}`;
+        const mark = !v.representative ? "" : joint() ? (v.passed ? (isMaze() ? "STAY" : "PASS") : v.solved ? "✓" : "✗") : (v.solved ? "✓" : "✗");  // the line under the chart says whose mark it is
         s.push(T(x + 10, y + 35, `${mark}${mark ? " · " : ""}${fmt(v.balance_after)} (${Math.round(100 * Math.max(0, v.balance_after || 0) / top)}%)`, `font-size:11px;fill:${v.solved ? "var(--teal-bright)" : "var(--text)"}`));
         const bits = [];
         if (v.returned) bits.push(`↺${fmt(v.returned)}`);
@@ -2713,7 +2739,7 @@
   // a player busy with this TALK tick: a model generating or a person with the screen open (bots answer at once)
   const typingNow = (r) => { const lv = (st && st.live) || {}; return lv.stage === "talk" && !!r.called && (r.thinking || r.waiting) && (r.status || "in") === "in"; };
   const DOTS = `<span class="tdots" aria-hidden="true"><i></i><i></i><i></i></span>`;
-  function railCardHTML(r, sv) {
+  function railCardHTML(r, sv, room) {
     const k = AGENTS.indexOf(r.agent), me = r.is_you, out = r.status && r.status !== "in";
     const live = st.live || {};
     const act = out ? "" : typingNow(r) && !me ? `<span class="rc-act think">${DOTS}입력 중</span>`
@@ -2725,7 +2751,7 @@
     return `<div class="rc-spot">${window.SQUID ? window.SQUID.avatar(k, 58) : ""}${r.status === "dead" ? `<span class="rc-x">✕</span>` : r.status === "exited" ? `<span class="rc-door">🚪</span>` : ""}</div>` +
       `<div class="rc-info"><div class="rc-top">${place}<b class="mono seat-num">${esc(numOf(r.agent))}</b>${me ? "<b>나</b>" : ""}` +
       `<span class="tag small">${KIND_KO[r.kind] || ""}</span></div>` +
-      `<div class="rc-id small muted">${esc(r.kind === "empty" ? "빈 칸" : plainName(r))}${r.record ? ` · 🏆 ${r.record}` : ""}</div>${bal}${act}</div>`;
+      `<div class="rc-id small muted">${esc(r.kind === "empty" ? "빈 칸" : plainName(r))}${r.record ? ` · 🏆 ${r.record}` : ""}</div>${bal}${act}${room ? roomLineHTML(room, st.you.agent) : ""}</div>`;
   }
   function renderRail() {
     const box = $("rail-list");
@@ -2734,12 +2760,19 @@
     const rows = st.seats.slice().sort((a, b) => ((a.status && a.status !== "in") - (b.status && b.status !== "in"))
       || ((a.rank ?? 9) - (b.rank ?? 9)) || AGENTS.indexOf(a.agent) - AGENTS.indexOf(b.agent));
     const before = new Map([...railNodes].map(([a, el]) => [a, el.getBoundingClientRect().top]));
+    const me = st.you && st.you.agent;
+    renderRailRooms(me);
     rows.forEach((r) => {
       let el = railNodes.get(r.agent);
       if (!el) { el = document.createElement("div"); railNodes.set(r.agent, el); }
-      const html = railCardHTML(r, sv);
+      const room = seatRoom(r.agent, me);  // 12-06: this seat's card is also my 1:1 chat with it
+      const html = railCardHTML(r, sv, room);
       if (el._html !== html) { el.innerHTML = html; el._html = html; }
-      el.className = ["rail-card", r.is_you ? "me" : "", sv === r.agent && r.status === "in" ? "solver" : "", r.status || "in", r.thinking || r.waiting ? "thinking" : ""].join(" ");
+      el.className = ["rail-card", r.is_you ? "me" : "", sv === r.agent && r.status === "in" ? "solver" : "", r.status || "in", r.thinking || r.waiting ? "thinking" : "",
+        room ? "has-room" : "", room && room.id === chatSel ? "on" : ""].join(" ");
+      el.dataset.room = room ? room.id : "";
+      if (room) { el.tabIndex = 0; el.setAttribute("role", "button"); el.title = `${numOf(r.agent)}와 1:1 대화 열기`; }
+      else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("title"); }
       el.style.setProperty("--c", `var(--a${AGENTS.indexOf(r.agent)})`);
       box.appendChild(el);
     });
@@ -2788,6 +2821,8 @@
     dg.title = `이번 라운드 solver: ${nameOf(sv)}`;
   }
   window.addEventListener("resize", () => { if (st && st.status === "running") placeDalgona(dgAt); });
+  // a seat card grows and shrinks as its status line comes and goes, which moves the cards under it: follow them
+  if ("ResizeObserver" in window && $("rail-list")) new ResizeObserver(() => { if (st && st.status === "running" && dgAt) placeDalgona(dgAt); }).observe($("rail-list"));
 
   // --- chats, KakaoTalk-like: one tab per room (R1, R2, ...), unread counts, the open room's messages -------------------
   // On my TALK screen the chat window is also the composer (talkApi, buildTalk): a tab picks the room or person the input
@@ -2842,17 +2877,43 @@
     const k = lv.tick || 1, n = lv.max_ticks || (st.game || {}).max_ticks || 8;
     return `<div class="ktick"><small>${esc(PHASE_KO[lv.phase] || "TALK")}</small><b>틱 <span class="mono">${k}</span> / 최대 ${n}</b>${pips(k, n)}</div>`;
   }
+  // a room's one-line preview: what waits to be sent, else its last line
+  function roomPrev(y, me) {
+    const last = y.msgs[y.msgs.length - 1], q = pendingIn(y.id, me).length;
+    return q ? `전송 대기 ${q}개` : y.pseudo ? "새 1:1 대화" : last ? (last.kind === "say" ? last.text : last.kind === "leave" ? "나감" : last.kind === "send" ? `SEND ${last.card} ${last.amount}` : `${last.kind === "give" ? "GIVE" : "ASK"} ${fmt(last.amount)}`) : "메시지 없음";
+  }
   function tabsHTML(rooms, me) {
-    return tickHTML() + rooms.map((y) => {
-      const n = y.id === chatSel ? 0 : unread(y, me), last = y.msgs[y.msgs.length - 1], q = pendingIn(y.id, me).length;
-      const prev = q ? `전송 대기 ${q}개` : y.pseudo ? "새 1:1 대화" : last ? (last.kind === "say" ? last.text : last.kind === "leave" ? "나감" : last.kind === "send" ? `SEND ${last.card} ${last.amount}` : `${last.kind === "give" ? "GIVE" : "ASK"} ${fmt(last.amount)}`) : "메시지 없음";
+    return rooms.map((y) => {
+      const n = y.id === chatSel ? 0 : unread(y, me), q = pendingIn(y.id, me).length;
       return `<button type="button" class="ktab${y.id === chatSel ? " on" : ""}${y.closed || y.you_left ? " closed" : ""}${y.pseudo ? " pseudo" : ""}${q ? " has-pend" : ""}" data-room="${esc(y.id)}">` +
-        `<span class="ktab-id">${y.pseudo ? "+" : esc(y.id)}</span><span class="ktab-txt"><b>${esc(roomName(y, me))}</b><small>${esc(String(prev).slice(0, 26))}</small></span>` +
+        `<span class="ktab-id">${y.pseudo ? "+" : esc(y.id)}</span><span class="ktab-txt"><b>${esc(roomName(y, me))}</b><small>${esc(String(roomPrev(y, me)).slice(0, 34))}</small></span>` +
         (n ? `<span class="kbadge">${n}</span>` : "") + `</button>`;
     }).join("");
   }
-  function headHTML(x, me) {
-    if (x.pseudo) return `<b>${esc(nameOf(x.members[1]))}</b>와 새 1:1 <span class="muted small">— 이 탭에서 보낸 메시지는 <span class="mono">TO ${esc(x.members[1])}</span>로 새 방을 엽니다</span>`;
+  // 12-06 (researcher: the play screen as a messenger): the rail on the left is the list of chats. A seat's card stands
+  // for my 1:1 with that seat: the open room, else (while I compose) the "+" tab that opens one, else the last room I
+  // had with it. The room of all four and every room no card stands for (closed ones, the rooms a seat that is out
+  // watches) are rows above the cards.
+  function seatRoom(a, me) {
+    if (!me || a === me) return null;
+    const mine = chatTabs(me).filter((x) => !x.group && x.members.includes(me) && x.members.includes(a));
+    return mine.find((x) => !x.pseudo && !x.closed && !x.you_left) || mine.find((x) => x.pseudo) || mine.filter((x) => !x.pseudo).pop() || null;
+  }
+  function roomLineHTML(x, me) {
+    const n = x.id === chatSel ? 0 : unread(x, me), q = pendingIn(x.id, me).length;
+    return `<div class="rc-chat${q ? " pend" : x.pseudo ? " new" : ""}"><span>${esc(String(roomPrev(x, me)).slice(0, 40))}</span>` +
+      (n ? `<span class="kbadge">${n}</span>` : "") + `</div>`;
+  }
+  function renderRailRooms(me) {
+    const box = $("rail-rooms");
+    if (!box) return;
+    const held = new Set((st.seats || []).map((r) => (seatRoom(r.agent, me) || {}).id).filter(Boolean));
+    const html = me ? tabsHTML(chatTabs(me).filter((x) => x.group || !held.has(x.id)), me) : "";
+    if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  }
+  function headHTML(x, me) { return `<span class="kh-room">${headRoomHTML(x, me)}</span>${tickHTML()}`; }  // 12-06: the tick beside the room's name
+  function headRoomHTML(x, me) {
+    if (x.pseudo) return `<b>${esc(nameOf(x.members[1]))}</b>와 새 1:1 <span class="muted small">— 여기서 보낸 메시지는 <span class="mono">TO ${esc(x.members[1])}</span>로 새 방을 엽니다</span>`;
     return `<b>${esc(x.id)}</b> · ${esc(x.group ? "넷 공용 (모두가 봄)" : x.members.includes(me) ? `${roomName(x, me)}와 1:1` : `${roomName(x, me)} 1:1 (관전)`)}` +
       `${x.you_left ? ` <span class="tag warn">내가 나감</span>` : x.closed ? ` <span class="tag">닫힘</span>` : ""}` +
       x.left.filter((a) => a !== me).map((a) => ` <span class="tag">${esc(shortName(a))} 나감</span>`).join("");
@@ -2975,7 +3036,7 @@
       if (!k.offsetParent || !v) return;
       const top = k.getBoundingClientRect().top - v.getBoundingClientRect().top;  // the same at any scroll
       const below = (k.nextElementSibling || {}).offsetHeight || 0;  // the 보내기 row under the window
-      const h = Math.round(Math.max(300, Math.min(760, window.innerHeight - top - below - 12)));
+      const h = Math.round(Math.max(340, Math.min(1200, window.innerHeight - top - below - 12)));  // 12-06: the chat takes the height that is left
       if (Math.abs((k._h || 0) - h) > 3) { k.style.height = `${h}px`; k._h = h; }
     });
   }
@@ -2989,7 +3050,7 @@
     const rooms = chatTabs(me);
     if (!rooms.length) { host.innerHTML = `<p class="muted small">아직 대화방이 없습니다.</p>`; host._skel = false; return; }
     if (!host._skel) {
-      host.innerHTML = `<div class="kchat"><div class="kchat-tabs"></div><div class="kchat-main"><div class="kchat-head"></div>` +
+      host.innerHTML = `<div class="kchat"><div class="kchat-main"><div class="kchat-head"></div>` +
         `<div class="kchat-body"></div><div class="kchat-compose"></div></div></div><div class="kchat-submit"></div>`;
       host._skel = true;
     }
@@ -3000,7 +3061,6 @@
     const x = rooms.find((y) => y.id === chatSel);
     const body0 = host.querySelector(".kchat-body");
     const atBottom = body0.scrollHeight - body0.scrollTop - body0.clientHeight < 40;
-    part(host, ".kchat-tabs", tabsHTML(rooms, me));
     part(host, ".kchat-head", headHTML(x, me));
     const pend = inTalk ? pendingHTML(x, me) : "";
     const typers = (st.seats || []).filter((r) => r.agent !== me && typingNow(r) && (x.group || x.members.includes(r.agent)));
@@ -3022,6 +3082,7 @@
     fitChat();
     host._sel = chatSel;
     if (x && x.msgs.length && !document.hidden) markSeen(x.id, Math.max(...x.msgs.map((m) => m.seq)));  // the open room is read
+    renderRail();  // the list of chats (the open one, the unread counts, what waits to be sent)
   }
   function chatHint(box, msg, bad) {
     const e = box.querySelector(".kc-hint");
@@ -3090,8 +3151,8 @@
     if (d && !d.disabled) d.focus();
   }
   document.addEventListener("click", (ev) => {
-    const t = ev.target.closest(".ktab");
-    if (t) { chatSel = t.dataset.room; renderChat(); return; }
+    const t = ev.target.closest(".ktab, .rail-card.has-room");
+    if (t) { chatSel = t.dataset.room; renderChat(); renderRail(); return; }
     if (talkApi && ev.target.closest(".kc-go, .kc-fin")) {  // the row under the window: what is typed goes along
       const box = document.querySelector("#talk-chat .kchat"), d = box && box.querySelector(".k-draft");
       const act = box && box.querySelector(".kc-act"), n = talkApi.rows().length;
@@ -3134,12 +3195,23 @@
   });
   document.addEventListener("keydown", (ev) => {
     const el = ev.target;
+    if (ev.key === "Escape") return logOpen(false);
     if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing || !el.classList) return;
+    if (el.classList.contains("has-room")) { chatSel = el.dataset.room; renderChat(); renderRail(); return; }  // a seat's card opens its chat
     if (el.classList.contains("k-draft") || el.classList.contains("kc-n")) {
       ev.preventDefault();
       addDraft(el.closest(".kchat"));
     }
   });
+
+  // 12-06: the game log is a drawer from the right (the room bar's 게임 기록 button, the drawer's 닫기, Esc)
+  function logOpen(on) {
+    const v = $("view-run"), b = $("btn-log");
+    if (v) v.classList.toggle("log-open", !!on);
+    if (b) b.setAttribute("aria-expanded", String(!!on));
+  }
+  if ($("btn-log")) $("btn-log").addEventListener("click", () => logOpen(!$("view-run").classList.contains("log-open")));
+  if ($("log-close")) $("log-close").addEventListener("click", () => logOpen(false));
 
   // --- stopping the room from a seat that is out -----------------------------------------------------------------------
   function stopInfo() {

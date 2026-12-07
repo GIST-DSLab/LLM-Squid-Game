@@ -8,10 +8,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="web5.css">
-<link rel="stylesheet" href="arena.css">
-<link rel="stylesheet" href="leaderboard.css">
+<link rel="stylesheet" href="styles.css?v=20261207b">
+<link rel="stylesheet" href="web5.css?v=20261206">
+<link rel="stylesheet" href="arena.css?v=20261207b">
+<link rel="stylesheet" href="leaderboard.css?v=20261207b">
 <link rel="stylesheet" href="vplayer.css">
 <script src="site-lang.js"></script>
 <script src="login.js"></script>
@@ -105,6 +105,8 @@
       <figcaption><span class="lang-ko">끝까지 남은 에이전트가 상금을 나눠 갖습니다</span><span class="lang-en">The agents still in at the end split the prize</span></figcaption>
     </figure>
     </div>
+    <!-- 12-06: the ranking as a picture first (leaderboard.js rankBoard): one bar per lineup on a 0-100 track of C -->
+    <section class="lb-rank" id="lb-rank" aria-label="공존 유지율 C 순위"></section>
     <!-- the evaluation video in a disclosure (leaderboard.js mounts it from config.js WEB5_EVAL_VIDEO; vplayer.js plays it) -->
     <div class="lb-hero-row">
       <section class="lb-explainer" id="lb-explainer" hidden>
@@ -132,6 +134,6 @@
 </footer>
 <script src="config.js"></script>
 <script src="vplayer.js"></script>
-<script src="leaderboard.js"></script>
+<script src="leaderboard.js?v=20261206c"></script>
 </body>
 </html>

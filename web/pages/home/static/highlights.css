@@ -1,19 +1,18 @@
-/* highlights.css — the landing's scrolling strip (highlights.js): a pill-shaped bar with a pink tag, as wide as the hero
- * above it (the same margin-inline as styles.css .landing .hero). */
+/* highlights.css — the landing's scrolling strip (highlights.js): one line across the page's column (home.css .hm-wrap)
+ * between two hairlines, closing the first screen, with a pink tag at its left end. */
 
-.landing .hl-band { padding: 8px 0 28px; margin-inline: min(0px, calc((100% - min(1300px, 100vw - 64px)) / 2)); }
 .landing .hl[hidden] { display: none; }
 
 .landing .hl-strip {
   display: flex; align-items: stretch; overflow: hidden;
-  background: #15131a; border: 1px solid var(--border); border-radius: 999px;
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
 }
 .landing .hl-tag {
-  flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px;
-  background: var(--accent); color: #fff; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em;
+  flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px 0 0;
+  color: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.1em;
 }
 .landing .hl-viewport {
-  flex: 1; min-width: 0; overflow: hidden; padding: 13px 0;
+  flex: 1; min-width: 0; overflow: hidden; padding: 15px 0;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
 }
@@ -30,7 +29,7 @@
 @keyframes hl-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
 @media (max-width: 640px) {
-  .landing .hl-tag { padding: 0 12px; }
+  .landing .hl-tag { padding: 0 10px 0 0; }
   .landing .hl-tag .lang-ko, .landing .hl-tag .lang-en { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,5 @@
 /* 12-01 researcher: the play report on the end screen (arena.js renderReport; data: engine.play_report). */
-.rp-hero { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, var(--panel)), var(--panel) 60%); }
+.rp-hero { border-top: 2px solid var(--accent); }
 .rp-hero-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 22px; align-items: center; }
 .rp-me { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; min-width: 0; }
 .rp-sprite { width: 54px; height: auto; image-rendering: pixelated; }
@@ -54,3 +54,88 @@
 .ex-lv { margin: 12px 0 6px; }
 .ex-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .ex-bar i { display: block; height: 100%; background: var(--accent); }
+
+/* ==== 12-06 (researcher): the end screen is one result screen, the rest behind tabs (arena.js renderEnd · renderEndSeats ·
+   endTab). Left = my play type set large, right = how the four seats ended (bars against the largest end tokens),
+   under both = my four numbers. ==== */
+main.arena:has(#view-end:not(.hidden)) { max-width: 1320px; }
+.end-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 6px 0 14px; }
+.end-h1 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: 0; display: flex; align-items: baseline; gap: 10px; }
+.end-h1 .end-kicker { margin: 0; color: var(--accent); letter-spacing: .3em; font-size: 13px; }
+.end-top .end-actions { margin: 0; gap: 8px; align-items: center; }
+.end-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%), var(--panel);
+  min-height: min(620px, calc(100vh - 210px)); grid-template-rows: 1fr auto; }
+.end-hero:not(:has(#end-type:not(.hidden))) { grid-template-columns: 1fr; min-height: 0; }
+.end-hero .rp-hero { border: 0; padding: clamp(24px, 4vw, 52px); display: grid; align-content: center; background: none; }
+.end-hero .rp-hero-in { grid-template-columns: 1fr; }
+.end-hero .rp-me { grid-template-columns: auto minmax(0, 1fr); gap: clamp(18px, 3vw, 36px); align-items: end; }
+.end-hero .rp-me .rp-sprite { width: clamp(84px, 9vw, 132px); filter: drop-shadow(0 14px 0 color-mix(in srgb, #000 35%, transparent)); animation: end-in .6s cubic-bezier(.2, .8, .2, 1) both; }
+.end-hero .rp-hero-txt { gap: 14px; }
+.end-hero .rp-eyebrow { color: var(--accent); }
+.end-hero .rp-type { font-size: clamp(38px, 5vw, 72px); line-height: 1.02; letter-spacing: -.02em; text-wrap: balance; animation: end-in .6s .08s cubic-bezier(.2, .8, .2, 1) both; }
+.end-hero .rp-code b { width: 40px; height: 44px; font-size: 19px; }
+.end-hero .rp-one { font-size: clamp(16px, 1.5vw, 20px); color: var(--text); }
+.end-seats { padding: clamp(20px, 3vw, 40px); border-left: 1px solid var(--border); display: grid; align-content: center; gap: 14px; min-width: 0; }
+.end-hero:not(:has(#end-type:not(.hidden))) .end-seats { border-left: 0; }
+.end-h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .02em; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#end-seats { display: grid; gap: 4px; }
+.es-row { display: grid; grid-template-columns: 34px minmax(96px, 1.1fr) auto minmax(60px, 1.4fr) minmax(64px, auto); gap: 12px; align-items: center; padding: 12px 10px; border-radius: 10px;
+  border-top: 1px solid var(--border); animation: end-in .5s calc(.12s + var(--i) * .07s) cubic-bezier(.2, .8, .2, 1) both; }
+.es-row:first-child { border-top: 0; }
+.es-row.you { background: color-mix(in srgb, var(--accent) 9%, transparent); border-top-color: transparent; }
+.es-row.you + .es-row { border-top-color: transparent; }
+.es-row .rp-sprite { width: 34px; }
+.es-row.off .rp-sprite { filter: grayscale(1); opacity: .55; }
+.es-who { min-width: 0; font-size: 14px; }
+.es-who b { font-size: 17px; color: var(--c); margin-right: 4px; }
+.es-type { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.es-end { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.es-bar { height: 10px; border-radius: 5px; background: var(--panel-alt); overflow: hidden; }
+.es-bar i { display: block; height: 100%; width: var(--w); background: var(--c); border-radius: 5px; transform-origin: left; animation: end-grow .8s calc(.3s + var(--i) * .07s) cubic-bezier(.2, .8, .2, 1) both; }
+.es-num { font-size: 18px; text-align: right; font-weight: 500; }
+.es-row.off .es-num { color: var(--danger-color); }
+.end-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--border); background: color-mix(in srgb, #000 18%, transparent); }
+.end-stats > div { padding: 16px clamp(14px, 2vw, 28px); display: grid; gap: 3px; border-left: 1px solid var(--border); min-width: 0; }
+.end-stats > div:first-child { border-left: 0; }
+.end-stats b { font-size: clamp(17px, 1.7vw, 23px); font-weight: 500; overflow-wrap: anywhere; }
+.end-tabs { display: flex; gap: 2px; margin: 26px 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; position: sticky; top: 0; z-index: 5; background: var(--bg); }
+#end-tabs .end-tab { appearance: none; background: none; border: 0; border-radius: 0; box-shadow: none; min-height: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 12px 16px; font: inherit; font-size: 14px; color: var(--text-dim); cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s; }
+#end-tabs .end-tab:hover { color: var(--text); }
+#end-tabs .end-tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 700; }
+#end-tabs .end-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#end-panels > .tab-off { display: none; }
+#end-panels > .panel { animation: end-in .28s ease both; }
+#end-meta { margin: 14px 0 28px; overflow-wrap: anywhere; }
+@keyframes end-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes end-grow { from { transform: scaleX(0); } }
+@media (max-width: 900px) {
+  .end-hero { grid-template-columns: 1fr; min-height: 0; }
+  .end-seats { border-left: 0; border-top: 1px solid var(--border); }
+  .end-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .end-stats > div:nth-child(odd) { border-left: 0; }
+  .end-stats > div:nth-child(n+3) { border-top: 1px solid var(--border); }
+}
+@media (max-width: 520px) {
+  .es-row { grid-template-columns: 30px minmax(0, 1fr) auto; row-gap: 6px; }
+  .es-end { grid-column: 3; }
+  .es-bar { grid-column: 1 / 3; }
+  .es-num { grid-column: 3; }
+  .end-hero .rp-me { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .end-hero *, #end-panels > .panel { animation: none !important; } }
+
+/* ==== 12-07 neon (researcher): light on the end screen (tokens in web/shared/styles.css). The result is a sign: my type
+   in white with a pink halo, each seat's bar lit in its colour; a seat that went dark has no light. Turned down the
+   same day: one halo on the type, a short one on each bar. ==== */
+.end-hero { border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 62%),
+    radial-gradient(80% 80% at 100% 100%, color-mix(in srgb, var(--glow-teal) 12%, transparent), transparent 62%), var(--panel);
+  box-shadow: 0 0 50px -28px var(--glow-pink); }
+.end-hero .rp-type { text-shadow: var(--lit-pink); }
+.es-bar { overflow: visible; }
+.es-bar i { box-shadow: 0 0 10px -2px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
+.es-row.you { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
+.es-row.off .es-bar i { box-shadow: none; }
+.end-tabs { background: color-mix(in srgb, var(--bg) 84%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+#end-tabs .end-tab.on { box-shadow: inset 0 -14px 14px -16px var(--glow-pink); }

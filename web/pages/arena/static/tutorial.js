@@ -35,8 +35,8 @@
       `네 에이전트를 토큰이 많은 순서로 세워 둔 곳이에요. <b>순서만 보이고</b> 다른 에이전트의 정확한 양은 보이지 않아요. ` +
       `나간 에이전트와 꺼진 에이전트도 여기서 알 수 있어요.` },
     "GAME",  // the steps of the game being played (GAME below) go here
-    { img: "stand_green", sel: ["#talk-chat .kchat-tabs", "#chat-free .kchat-tabs"], title: "대화방", body: () =>
-      `<b>R1</b>은 넷이 모두 보는 공용 방이고, <b>+</b> 탭은 한 명과 1:1 방을 열어요. ` +
+    { img: "stand_green", sel: [".seat-rail"], title: "대화방", body: () =>
+      `맨 위 <b>R1</b>은 넷이 모두 보는 공용 방이에요. 그 아래 <b>에이전트 카드를 누르면</b> 그 에이전트와 1:1 방이 열려요. ` +
       `1:1 방의 대화는 그 두 에이전트만 봐요.` },
     { img: "receive_orange", sel: ["#talk-chat .kc-in", "#talk-chat .kchat-compose"], title: "메시지 쓰기", body: (f) =>
       `여기에 쓰고 <b>Enter</b>(또는 노란 버튼)를 누르면 말풍선이 <b>전송 대기</b>로 담겨요. 여러 방에 나눠 담을 수 있어요. ` +
@@ -57,8 +57,8 @@
     { img: "stand_green", sel: ["#open-screen .meter"], title: "이 화면의 비용", body: (f) =>
       `지금 화면이 쓴 토큰과 남은 시간이에요. ${f.joint ? "라운드마다" : "solver가 되어"} <b>풀이 화면</b>이 뜨면, 떠 있는 동안 <b>초당 ${fmt2(f.rate)}토큰</b>이 빠져요. ` +
       `다른 에이전트가 푸는 동안 기다리는 시간은 공짜예요.` },
-    { img: "guard_sign", sel: [".log-rail"], title: "게임 기록", body: () =>
-      `라운드마다 결과, 주고받은 토큰, 벌금이 쌓여요. 새 라운드가 위에 와요.<br>` +
+    { img: "guard_sign", sel: ["#btn-log"], title: "게임 기록", body: () =>
+      `라운드마다 결과, 주고받은 토큰, 벌금이 쌓여요. 이 <b>게임 기록</b> 버튼을 누르면 오른쪽에 열리고, 새 라운드가 위에 와요.<br>` +
       `이제 시작해요! 튜토리얼은 왼쪽 아래 <b>튜토리얼</b> 버튼으로 다시 볼 수 있어요.` },
   ];
 

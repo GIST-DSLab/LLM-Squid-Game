@@ -28,13 +28,13 @@ html, body { overflow-x: clip; }
 }
 
 /* Korean glyphs are not in Sora / Chakra Petch / Spline Sans Mono; the browser falls
- * through to the next family per glyph, so name good Hangul faces right after them. */
+ * through to the next family per glyph, so name good Hangul faces right after them (Pretendard is loaded by styles.css). */
 body.web5 {
-  --font: "Sora", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR",
+  --font: "Sora", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR",
     "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-display: "Chakra Petch", "Sora", "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
-  --mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, "Apple SD Gothic Neo", "Noto Sans Mono CJK KR",
-    monospace;
+  --font-display: "Chakra Petch", "Sora", "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, "Pretendard Variable", Pretendard, "Apple SD Gothic Neo",
+    "Noto Sans Mono CJK KR", monospace;
   font-family: var(--font);
   word-break: keep-all;
 }

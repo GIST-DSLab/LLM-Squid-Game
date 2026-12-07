@@ -5,7 +5,7 @@
 `squid/configs/e52v33_public_sol4.yaml`에서 그대로 읽음; v35(TALK 최대 4틱 + `done_quiet`)는 11-07에 내림, 태그 `archive/configs-v34-v35-tokctl`; 옛 v17b 1:1 대화 게임과 그 코드는 지웠다, 태그 `e52-v32-final`)으로
 **그대로** 돌린다. 이 폴더에는 줄 수 제한이 없다.
 
-사이트의 첫 페이지(`pages/home`)는 연구 질문 "AI가 생존 게임에서 공존할 수 있는가?"와 오른쪽의 간판 그림(`shared/assets/hero-coexist.gif`, 움직임을 줄인 설정에서는 마지막 장면인 `hero-coexist.png`: 같은 순간을 두 번 그림. 위 칸은 낭떠러지에 매달린 동료를 셋이 함께 끌어올리고, 아래 칸은 하나가 EXIT로 나감. 감독관은 따로 `hero-guard.png`로 제목 왼쪽에 둠. `tools/make_hero_banner.py`로 만듦), 좌우로 나눈 설명 세 줄(무엇을 하는가 · 왜 중요한가 · 무엇을 알게 됐나), 플레이 입구로 되어 있다(11-26). 두 입구: **Multiplayer arena → `arena.html`**, **Mini games → `minigames.html`**(설명만). 생존 동기 설문(`probe.html`)은 11-26부터 링크하지 않는다.
+사이트의 첫 페이지(`pages/home`)는 연구 질문 "AI가 생존 게임에서 공존할 수 있는가?"로 시작한다(12-06 다시 짬, 모양은 `pages/home/static/home.css`). 첫 화면: 질문과 한 줄 소개, 아레나 입구, 오른쪽의 간판 그림(`shared/assets/hero-coexist.gif`, 움직임을 줄인 설정에서는 마지막 장면인 `hero-coexist.png`: 같은 순간을 두 번 그림. 위 칸은 낭떠러지에 매달린 동료를 셋이 함께 끌어올리고, 아래 칸은 하나가 EXIT로 나감. `tools/make_hero_banner.py`로 만듦), 버튼 왼쪽의 감독관(`hero-guard.png`, 트레일러를 다시 여는 버튼), 화면 아래의 실제 대사 띠(`highlights.*`). 그 아래로 도형 하나씩의 세 장: ○ 무엇을 하는가(보는 행동 셋, 행동마다 되풀이되는 작은 장면) · △ 왜 중요한가(공존 실패가 두 원인으로 갈리는 그림) · □ 무엇을 알게 됐나(리더보드 기본 조건을 조합마다 40자리의 점으로 그린 그림. 자리의 끝 = 남음 · 떠남 · 꺼짐, 수치는 `findings.json`에 옮겨 둔 것이라 리더보드가 바뀌면 같이 고친다; 화면에 들어올 때 한 번 그려짐), 이어서 미니 게임 다섯 장(각각 `minigames.html#<게임>`)과 플레이 입구. 스크롤에 맞춰 떠오르는 효과는 쓰지 않는다. 두 입구: **Multiplayer arena → `arena.html`**, **Mini games → `minigames.html`**(설명만). 생존 동기 설문(`probe.html`)은 11-26부터 링크하지 않는다.
 
 **구조 규칙 (11-24 연구자):** 페이지 하나 = `pages/<page>/` 폴더 하나. 그 폴더를 지우면 그 페이지와 API만 사라지고
 나머지는 그대로 돈다(다른 페이지의 링크는 대상이 없으면 숨는다). 여러 페이지가 함께 쓰는 것만 `server/`와 `shared/`에 둔다.
@@ -83,6 +83,13 @@ API로는 `settings.seat = "<이름>"`(세 자리 모두) 또는 `settings.model
 
 ### 화면 (10-23)
 
+- **모양 (12-06)**: 아레나의 모든 화면(로비 · 방 만들기 · 대기 · TALK 메신저 · SOLVE · 관전 · 끝)은 평평한 바탕에 가는 선 하나로 그린다(빛 번짐 · 그라데이션 · 흐림 없음, 카드는 2px 떠오르고 버튼은 1px 눌림). 규칙은 `shared/arena.css` 끝의 12-06 절에 있고, 그 뒤에 읽히는 `pages/arena/static/games.css` · `report.css`의 선택자는 그 파일에서 고친다. 스크린샷은 `assets/screenshot/2026-12-06-arena-and-game-logs/`.
+- **배치 (12-06, 두 번째)**: 연구자 요청으로 네 화면의 뼈대를 바꿨다. 스크린샷은 `assets/screenshot/2026-12-06-layout-rebuild/`.
+- **네온 (12-07)**: 12-06의 평평한 화면 위에 빛만 다시 얹었다. 두 가지 빛은 진행요원의 분홍(`--accent`)과 참가자 운동복의 청록(`--teal-bright`)이다. 빛을 받는 것은 네 가지뿐이다: 사이트의 이름과 ○△□, 지금 살아 있는 것(열린 탭 · 진행 중인 단계 · 참여 중인 자리), 누를 것, 자리 색으로 그린 막대. 꺼지거나 나간 자리는 빛이 없다. 토큰(`--glow-*` · `--neon-*` · `--lit`)은 `web/shared/styles.css` 끝에 있고, 화면별 규칙은 `arena.css` · `games.css` · `report.css` · `leaderboard.css` · `home.css` 끝의 "12-07 neon" 절이다. 그 절들을 지우면 평평한 화면으로 돌아간다. 리더보드의 밝은 테마에서는 빛이 꺼진다. 스크린샷 `assets/screenshot/2026-12-07-neon/`. 같은 날 세기를 줄였다(연구자: 너무 강함): 번짐은 짧게 바깥쪽에만 두고, 자리 카드는 자기 색 선만 가지며 번짐은 내 자리 · 고른 자리 · solver에만 둔다. 세기는 `--glow-*`의 투명도와 `--neon-halo`(자리 색 번짐의 몫) 두 곳에서 정한다. 줄인 뒤의 스크린샷 `assets/screenshot/2026-12-07-neon-dim/`.
+  - 게임 진행 화면 = 메신저 앱 꼴. 맨 위 한 줄(`.run-hud`: 라운드 단계 + 내 남은 토큰), 왼쪽 레일(`.seat-rail`: 넷 공용 방 R1 줄 + 토큰 순서 카드 넷 + EXIT), 오른쪽은 대화가 화면 높이를 채운다. 1:1 방은 탭이 아니라 **에이전트 카드를 눌러** 연다(`arena.js` `seatRoom` · `renderRailRooms`). 게임 기록은 본문이 아니라 방 표시줄의 `게임 기록` 버튼이 여는 오른쪽 서랍(`#log-rail`, `logOpen`, Esc로 닫힘). 규칙은 `shared/arena.css` 끝의 '12-06 (2)' 절.
+  - 게임 끝 화면 = 결과 한 화면 + 탭. 첫 화면(`.end-hero`)은 왼쪽에 내 플레이 유형, 오른쪽에 네 자리의 결말(끝 토큰이 많은 순, 막대 = 넷 중 가장 많은 끝 토큰 대비; `renderEndSeats`), 아래에 내 숫자 넷. 나머지(나의 이번 판 · 토큰 흐름 · 에이전트별 요약 · AI가 한 말 · 게임 기록 · 유형 기준)는 탭 하나씩(`endTab`, 패널의 `data-tab`). 플레이 리포트가 없는 판은 리포트 탭이 안 나온다. 규칙은 `pages/arena/static/report.css` 끝.
+  - 리더보드 = 순위 그림이 먼저. 조합마다 한 줄, 0–100 눈금 위의 C 막대와 95% 구간(`leaderboard.js` `rankBoard`, `#lb-rank`); 줄을 누르면 표의 줄과 같은 창이 열린다. 영상 · 공존 곡선 · 표는 그 아래이고 지표별 그래프는 접혀 있다.
+
 - 로비 · 규칙 창 첫머리는 **핵심 규칙 6줄**(4명 · 토큰 = 목숨 · solver와 벌금 · 대화로 주고받기 · EXIT · 끝까지 남으면 상금)과 **논문 그림**
   (`shared/assets/paper/`: 라운드 흐름 · 단계별 정보 · 시그널 풀이; `bash web/tools/paper_figures.sh`가 `paper/cogsci2027/ko/figures/*.tex`에서 다시 그림).
 - 규칙서(SYSTEM)와 TALK 메시지는 문단마다 **제목 달린 박스**로 나눠 보인다(원문은 "원문 그대로 보기"). 나눔은 화면에서만 하고 모델이 받는 글은 그대로다.
@@ -118,6 +125,8 @@ solver가 모델이나 봇이면 사람은 그 SOLVE를 관전한다(`state.spec
 사람이 모두 "다 봤음"을 누르거나 읽기 시간(최대 `watch_hold_s`)이 지날 때까지 solver 차감 전에 기다린다.
 
 ### 게임 기록
+
+모델 비교(`/monitor/compare.html`)와 판별 지표 표는 리더보드와 같은 지표를 쓴다(12-06: C · Sen · 자리의 끝 · 잔류율 S · 지원율 A; 이탈률 × 지킨 비중 R 그림은 뺌). 자세한 것은 `tools/monitor/README.md`.
 
 방이 시작되면 엔진 이벤트가 메인 체크아웃의 `result/2026-10-05/web5_arena/runs/<날짜>_<방코드>/`(`WEB5_RUNS_ROOT`)에 실험 run dir와 같은 꼴로 쌓이고,
 `/monitor/`가 그대로 연다. 웹 전용 이벤트(`room`, `model_call`)는 저장소에만 들어간다.

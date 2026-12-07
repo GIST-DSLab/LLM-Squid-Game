@@ -1324,3 +1324,340 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .cond.k-prize svg { color: var(--gold, #c9a227); } .cond.k-charge svg { color: var(--danger, #d9534f); }
 .cond.k-refund svg { color: var(--info, #3b82f6); } .cond.k-cost svg { color: var(--warn, #e08a00); }
 @media (max-width: 520px) { .cond-strip { grid-template-columns: 1fr 1fr; } .cond { font-size: 12px; } }
+
+/* ==== 12-06: one flat pass over the arena, as the home page (home.css): flat grounds, one hairline, the pink accent for
+   the one thing to press, no glow, gradient or offset outline; a seat's colour stays as a thin mark. Each block restates
+   the selector it calms, so it wins by coming later. ================================================================ */
+.web5 { --line: #2e2c36; --line-2: #45414f; --band: #15131a; --ink-2: #c7c1cd; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* lobby: the label and the title as the home page sets them; the two cards flat, the shape a small mark */
+.lobby-hero { padding: 12px 0 30px; }
+.lobby-glow { display: none; }
+.lobby-eyebrow { background: none; border: 0; border-radius: 0; padding: 0; margin-bottom: 16px; font-size: 12.5px; letter-spacing: 0.14em; }
+.web5 h1.lobby-title { font-size: clamp(40px, 6.4vw, 76px); line-height: 1; letter-spacing: -0.01em; margin: 0; }
+.lobby-choice { gap: 14px; }
+.web5 .lc-card, .web5 .lc-card.lc-join { min-height: 220px; padding: 26px 28px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--band); box-shadow: none; transition: transform 0.2s var(--ease), border-color 0.2s var(--ease), background-color 0.2s var(--ease); }
+.web5 .lc-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--c); background: #1a1820; }
+.lc-shape { right: 24px; top: 20px; bottom: auto; font-size: 40px; opacity: 1; }
+.lc-title { margin-top: auto; font-size: clamp(26px, 3vw, 36px); }
+.lc-title::after { content: "\2192"; display: inline-block; margin-left: 10px; color: var(--c); transition: transform 0.2s var(--ease); }
+.web5 .lc-card:hover:not(:disabled) .lc-title::after { transform: translateX(3px); }
+.lc-sub { max-width: none; color: var(--ink-2); font-size: 15px; }
+.room-row { background: none; border-color: var(--line); border-radius: 10px; }
+
+/* panels and buttons */
+.web5 .panel { background: var(--band); border-color: var(--line); border-radius: 12px; }
+.web5 .create-panel { border-color: var(--line); }
+.web5 button { transition: transform 0.12s var(--ease), border-color 0.15s, background-color 0.15s, color 0.15s, filter 0.15s; }
+.web5 button:active:not(:disabled) { transform: translateY(1px); }
+.web5 button.ghost { border-color: var(--line-2); color: var(--text); }
+.web5 button.ghost:hover:not(:disabled) { border-color: var(--teal-bright); color: var(--teal-bright); background: none; }
+.web5 button.ghost.danger { border-color: color-mix(in srgb, var(--danger-color) 70%, transparent); color: var(--danger-color); }
+.web5 button.ghost.danger:hover:not(:disabled) { border-color: var(--danger-color); color: var(--danger-color); }
+.flash, .unfinished { border-radius: 8px; }
+
+/* the create screen: a seat's colour is its top rule (the game picker is in pages/arena/static/games.css) */
+.seat-row { background: none; border: 1px solid var(--line); border-top: 2px solid var(--c); border-radius: 10px; }
+.seat-row.is-me { border-color: var(--line); border-top-color: var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.sr-pic { background: none; height: 96px; }
+.sr-pic img { height: 88px; filter: none; }
+.web5 .sr-chip { background: none; border-color: var(--line-2); }
+
+/* the room strip and the round's steps: lines, not boxes; the step in play carries the pink underline of the top bar */
+.roombar { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 0 12px; }
+.rb-code { border: 0; background: none; padding: 0; font-size: 15px; }
+.web5 .rb-round { border-color: var(--line-2); background: none; }
+.phase-bar { background: var(--bg); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; backdrop-filter: none; padding: 8px 0 10px; }
+.pb-round { border-radius: 8px; }
+.pb-step.now { background: none; border-radius: 0; box-shadow: inset 0 -2px 0 var(--accent); }
+.pb-dot { background: none; border-width: 1.5px; }
+.pb-step.done .pb-dot { background: none; }
+
+/* the left rail: no outer box; my tokens and each seat on the flat band, a seat's colour on its left edge */
+.seat-rail { background: none; border: 0; border-radius: 0; padding: 0; }
+.my-bal { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--band); }
+.fuel-track, .tbar-track { background: #09080c; border-color: var(--line); }
+.fuel-bar.critical { box-shadow: none; }
+.seat-rail .xp { background: none; border-color: var(--line); }
+.xp-can { border-color: color-mix(in srgb, var(--danger-color) 70%, transparent); background: color-mix(in srgb, var(--danger-color) 7%, transparent); box-shadow: none; }
+.dg-col { border-right: 0; }
+.dalgona { filter: none; }
+.dg-tag { box-shadow: none; }
+.rail-card { background: var(--band); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; }
+.rail-card.me { box-shadow: none; border-color: color-mix(in srgb, var(--c) 50%, var(--line)); border-left-color: var(--c);
+  background: color-mix(in srgb, var(--c) 10%, var(--band)); }
+.rail-card.solver { border: 1px solid color-mix(in srgb, var(--danger-color) 60%, var(--line)); border-left: 3px solid var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 7%, var(--band)); }
+.rail-card.moved { background: color-mix(in srgb, var(--accent) 18%, var(--band)); }
+.rc-spot { background: none; }
+.seat-num { background: none; border-color: var(--line-2); }
+
+/* the round's conditions: one row of short notes between hairlines */
+.cond-strip { gap: 10px 0; margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.cond { background: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 0 12px; }
+.cond:first-child { border-left: 0; padding-left: 0; }
+.instr { background: none; border: 0; border-left: 2px solid var(--accent); border-radius: 0; padding: 4px 0 4px 16px; }
+
+/* the messenger on the page's own dark ground: other seats' bubbles grey, mine pink, the one send button pink */
+.kchat { background: var(--band); border-color: var(--line); }
+.kchat-tabs { background: var(--band); border-right-color: var(--line); }
+.web5 .ktab { border-bottom-color: var(--line); }
+.web5 .ktab.on { background: none; box-shadow: inset 2px 0 0 var(--accent); }
+.ktab-id { background: none; border-color: var(--line-2); }
+.ktick { background: none; border-bottom-color: var(--line); }
+.kchat-main { background: #0b0a0e; }
+.kchat-head { background: none; border-bottom: 1px solid var(--line); color: var(--text); font-weight: 600; }
+.k-day span, .k-pday span { background: none; color: var(--text-dim); border: 1px solid var(--line); }
+.k-new span { background: none; color: var(--warn); border-color: var(--warn); }
+.k-sys, .k-empty, .k-none, .k-time, .k-tick-h { color: var(--text-dim); }
+.k-who { color: var(--ink-2); }
+.k-ava { background: color-mix(in srgb, var(--c) 30%, #1a1920); }
+.k-bubble { background: #26242e; color: var(--text); }
+.k-money.give, .k-act.give b { color: var(--teal-bright); }
+.k-money.ask, .k-act.ask b { color: var(--warn); }
+.k-act-t small { color: var(--text-dim); }
+.k-money + .k-text, .k-act + .k-text { border-top-color: rgba(255, 255, 255, 0.18); }
+.k-msg.mine .k-bubble, .k-cell.me .k-bubble { background: var(--accent); color: #fff; }
+.k-msg.mine .k-bubble :is(.k-money, .k-act b, .k-act-t small), .k-cell.me .k-bubble :is(.k-money, .k-act b, .k-act-t small) { color: #fff; }
+.k-msg.pending .k-bubble { background: none; color: var(--text); border: 1.5px dashed color-mix(in srgb, var(--accent) 75%, transparent); opacity: 1; }
+.k-msg.pending .k-bubble :is(.k-money, .k-act b) { color: var(--text); }
+.k-msg.pending .k-bubble .k-act-t small { color: var(--text-dim); }
+.k-msg.typing .k-bubble { color: var(--text-dim); }
+.k-ptag { color: var(--text-dim); background: none; }
+.k-pwarn { color: var(--danger-color); }
+.web5 .kchat-body .kc-rm { color: var(--text-dim); }
+.web5 .kchat-body .kc-rm:hover { color: var(--danger-color); }
+.k-tick { background: rgba(255, 255, 255, 0.03); border-color: var(--line); }
+.k-cell.me { border-color: transparent; background: none; }
+.web5 .kchip { background: none; color: var(--text); border-color: var(--line-2); box-shadow: none; }
+.web5 .kchip:hover:not(:disabled) { border-color: var(--text); }
+.web5 .kchip.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.web5 .kchip.exit { color: var(--danger-color); border-color: color-mix(in srgb, var(--danger-color) 55%, transparent); }
+.kc-bar { background: var(--band); border-top: 1px solid var(--line); }
+.web5 .kc-in textarea.k-draft { background: #1f1d26; color: var(--text); border-color: var(--line); }
+.web5 .kc-in textarea.k-draft:focus { background: #1f1d26; border-color: var(--line-2); }
+.web5 .kc-in textarea.k-draft:disabled { background: #17161c; color: var(--text-dim); }
+.web5 .k-send { background: var(--accent); color: #fff; }
+.web5 .k-send:disabled { background: #2a2831; color: var(--text-dim); }
+.kc-act { color: var(--text); border-bottom-color: var(--line); }
+.kc-act-k.give { color: var(--teal-bright); }
+.kc-act-k.ask { color: var(--warn); }
+.web5 .kc-act select.kc-who, .web5 .kchat .kc-act input.kc-n { background: #1f1d26; color: var(--text); border-color: var(--line-2); }
+.web5 .kq { background: none; color: var(--text); border-color: var(--line-2); }
+.web5 .kq.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.web5 .kc-x { color: var(--text-dim); }
+.kc-hint { background: var(--band); color: var(--text-dim); }
+.kc-off { background: var(--band); border-top-color: var(--line); }
+.kc-submit { background: none; border-top-color: var(--line); }
+.kchat-submit .kc-submit { border: 0; border-radius: 0; padding: 10px 0 0; }
+.web5 .kc-fin { background: none; border-color: var(--teal-bright); color: var(--teal-bright); }
+
+/* SOLVE, the spectator's view, the round cards of the game log */
+.stimulus-stage { background: #0b0a0e; border-color: var(--line); border-radius: 10px; }
+.glyph { filter: none; }
+.memo { border-color: var(--line); background: none; border-radius: 10px; }
+.web5 .memo-btn { border-color: var(--line-2); color: var(--text); }
+.spectate { border-color: var(--line); }
+.spec-bar { background: none; border-color: var(--line); }
+.spec-status { display: block; flex: 1 1 100%; }  /* one sentence, not one flex column per word */
+.spec-status .pulse-dot { display: inline-block; margin-right: 6px; }
+.spec-think { border-left-color: var(--line-2); }
+.spec-answer, .spec-shape { background: #0b0a0e; border-color: var(--line); }
+#spec-done.ready { box-shadow: none; }
+.hs-chip { background: none; border-color: var(--line); }
+.hc { background: none; border-color: var(--line); border-radius: 8px; }
+.hc-z { background: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 0 0 0 10px; }
+.hc-mine { border-left-color: var(--teal-bright); }
+.hc-pill, .hc-rank li { background: #1f1d26; }
+.result, .feedback { background: none; border-color: var(--line); }
+
+/* windows over the page: no blur, no drop shadow */
+.modal { background: rgba(8, 6, 10, 0.9); backdrop-filter: none; }
+.modal-box { background: var(--band); border-color: var(--line-2); border-radius: 12px; box-shadow: none; }
+.rules-sum { background: none; border-color: var(--line); border-radius: 10px; }
+.lottery { background: rgba(8, 8, 12, 0.88); backdrop-filter: none; }
+.lot-inner { background: var(--band); border-color: var(--line-2); border-radius: 12px; }
+.lot-card { border-width: 2px; border-radius: 10px; background: none; }
+.lot-card.lit, .lot-card.picked, .lot-card.jr.shown:has(.jr-mark.ok) { box-shadow: none; }
+.note-mark, .jr-mark { text-shadow: none; }
+.web5 .dead-card { background: var(--band); }
+.dead-skull { filter: none; }
+.toast { box-shadow: none; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .web5 button, .web5 .lc-card, .lc-title::after { transition: none; }
+  .web5 .lc-card:hover:not(:disabled), .web5 .game-card:hover, .web5 button:active:not(:disabled) { transform: none; }
+}
+
+/* a tag that waits for its text (the Submit page shows who is logged in) is not drawn while empty */
+.web5 .ptag:empty { display: none; }
+
+/* ==== 12-06 (2): the play screen as a messenger (researcher). One status line on top: where the game is now and my
+   tokens. The left rail is the list of chats: the room of all four, then the four players in token order, each card
+   opening my 1:1 with that player. The chat takes the height that is left. The game log is a drawer from the right
+   (the room bar's 게임 기록 button). Markup: arena.html #view-run; behaviour: arena.js seatRoom, renderRailRooms, logOpen. */
+main.arena:has(#view-run:not(.hidden)) { max-width: 1480px; }
+#view-run { --pb-h: 96px; }
+#btn-log { display: none; }
+main.arena:has(#view-run:not(.hidden)) #btn-log { display: inline-flex; align-items: center; gap: 7px; }
+#btn-log[data-n]:not([data-n=""])::after { content: attr(data-n); min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--line-2); color: var(--text);
+  font: 500 11px/18px var(--mono); text-align: center; }
+
+/* the status line */
+.run-hud { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: stretch; margin: 0 0 16px;
+  background: var(--bg); border-bottom: 1px solid var(--line); }
+.run-hud .phase-bar { position: static; margin: 0; padding: 10px 20px 10px 0; min-height: 0; border-bottom: 0; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; }
+.run-hud .pb-round { grid-row: 1 / span 2; align-self: center; }
+.run-hud .pb-doing { grid-column: 2; padding: 0 0 0 8px; border-left: 0; font-size: 12.5px; color: var(--text-dim); min-height: 17px; }
+.run-hud .pb-doing:empty { display: none; }
+.run-hud .my-bal { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: baseline; align-content: center; margin: 0; padding: 10px 0 10px 20px;
+  border: 0; border-left: 1px solid var(--line); border-radius: 0; }
+.run-hud .my-bal:not([data-level="3"]):not([data-level="4"]) { background: none; }
+.run-hud .my-bal[data-level="3"], .run-hud .my-bal[data-level="4"] { padding-right: 12px; }
+.run-hud .mb-label { grid-column: 1 / -1; font: 500 11px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.run-hud .mb-value { font-size: 32px; line-height: 1.05; }
+.run-hud .mb-sub { margin: 0; text-align: right; font-size: 11.5px; line-height: 1.3; }
+.run-hud .fuel-track { grid-column: 1 / -1; height: 6px; margin-top: 6px; }
+.run-hud .mb-note { grid-column: 1 / -1; margin-top: 5px; font-size: 11px; line-height: 1.35; }
+.run-hud .mb-fine { grid-column: 1 / -1; }
+
+/* two columns: the chats, the chat */
+.run-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 22px; }
+.seat-rail { display: flex; flex-direction: column; }
+.seat-rail > * { flex: none; }  /* the rail scrolls when it is taller than the window: nothing in it is squeezed */
+.seat-rail .exit-panel { margin: 14px 0 0; }
+.seat-rail .tut-replay { align-self: flex-start; margin-top: 12px; }
+.rail-head { margin: 0 0 8px; }
+.rail-rooms { display: grid; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--band); }
+.rail-rooms:empty { display: none; }
+.web5 .rail-rooms .ktab { width: 100%; padding: 12px; border-bottom: 1px solid var(--line); border-radius: 0; background: none; transition: background-color .15s; }
+.web5 .rail-rooms .ktab:last-child { border-bottom: 0; }
+.web5 .rail-rooms .ktab:hover { background: var(--panel-alt); }
+.web5 .rail-rooms .ktab.on { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.rail-rooms .ktab-txt b { font-size: 14px; }
+.rail-rooms .ktab-txt small { font-size: 12px; }
+.rail-rooms .kbadge { top: 50%; right: 10px; transform: translateY(-50%); }
+.rail-card.has-room { cursor: pointer; transition: border-color .15s, background-color .15s, transform .15s var(--ease); }
+.rail-card.has-room:hover { border-color: var(--line-2); border-left-color: var(--c); transform: translateX(2px); }
+.rail-card.has-room:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rail-card.on, .rail-card.solver.on { background: color-mix(in srgb, var(--accent) 12%, var(--band)); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); border-left-color: var(--c); }
+.rc-chat { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--text-dim); }
+.rc-chat span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-chat.new { display: none; }  /* no chat with this seat yet: the card's 1:1 mark says it opens one */
+.rail-card.has-room .rc-top::after { content: "1:1"; margin-left: auto; padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px; font: 500 10.5px/16px var(--mono); color: var(--text-dim); }
+.rail-card.has-room:hover .rc-top::after, .rail-card.on .rc-top::after { border-color: var(--teal-bright); color: var(--teal-bright); }
+.rc-chat.pend span:first-child { color: var(--warn); }
+.rc-chat .kbadge { position: static; flex: none; margin-left: auto; }
+
+/* the TALK screen is the chat: no frame around it, the round's conditions as one quiet row above */
+.web5 .decision-form[data-kind="talk"] { background: none; border: 0; border-radius: 0; padding: 0; }
+.decision-form[data-kind="talk"] .cond-strip { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 0; margin: 0 0 8px; padding-bottom: 10px; }
+.decision-form[data-kind="talk"] .cond { padding: 0 12px; font-size: 11.5px; line-height: 1.4; }
+.decision-form[data-kind="talk"] .cond:first-child { padding-left: 0; border-left: 0; }
+.decision-form[data-kind="talk"] .cond svg { flex-basis: 15px; width: 15px; height: 15px; }
+.decision-form[data-kind="talk"] .cond b { font-size: 11.5px; color: var(--text); }
+.decision-form[data-kind="talk"] > .terms-ko { margin: 0 0 10px; font-size: 12.5px; }
+.decision-form[data-kind="talk"] > p.small.muted { margin: 12px 0 0; font-size: 11.5px; line-height: 1.55; max-width: 110ch; }
+.decision-form[data-kind="talk"] .raw-edit { margin-top: 10px; }
+.kchat { grid-template-columns: minmax(0, 1fr); border-radius: 12px; }
+#talk-chat .kchat { border-radius: 12px 12px 0 0; border-bottom: 0; }
+.kchat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; padding: 12px 16px; font-size: 14px; }
+.kchat-head .kh-room { min-width: 0; }
+.kchat-head .ktick { flex: none; padding: 0; border: 0; gap: 8px; flex-wrap: nowrap; font-weight: 400; }
+.kchat-head .ktick small { width: auto; }
+.kchat-head .ktick b { font-size: 12.5px; font-weight: 500; }
+.kchat-body { padding: 14px 16px 6px; }
+#talk-chat .kchat-submit .kc-submit { margin: 0; padding: 12px 16px 14px; border: 1px solid var(--line); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--band); }
+
+/* the game log: a drawer */
+.web5 .log-rail { position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(480px, 94vw); max-height: none; margin: 0; padding: 20px 20px 28px; overflow-y: auto;
+  grid-column: auto; background: var(--band); border: 0; border-left: 1px solid var(--line-2); border-radius: 0;
+  transform: translateX(100%); visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; }
+.web5 #view-run.log-open .log-rail { transform: none; visibility: visible; transition: transform .28s var(--ease); }
+.log-rail .log-close { float: right; margin: -4px 0 0 12px; }
+main.arena:has(#view-run.log-open) #btn-log { border-color: var(--teal-bright); color: var(--teal-bright); }
+
+@media (max-width: 1280px) { .run-layout { grid-template-columns: 270px minmax(0, 1fr); gap: 18px; } .run-hud { grid-template-columns: minmax(0, 1fr) 270px; } }
+@media (max-width: 1000px) {
+  .run-hud { position: static; grid-template-columns: 1fr; }
+  .run-hud .phase-bar { padding-right: 0; }
+  .run-hud .my-bal { padding: 10px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .run-layout { grid-template-columns: 1fr; }
+  .rail-rooms { margin-bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .web5 .log-rail, .rail-card.has-room { transition: none; } .rail-card.has-room:hover { transform: none; } }
+
+/* ==== 12-07 neon (researcher): light on the flat arena (tokens --glow-* · --neon-* · --lit · --neon-halo in styles.css).
+   A seat is drawn in its own colour (--c): its line and a faint wash from its left edge; only the seat that is mine,
+   picked or the solver has a halo. Pink = what is selected or live, green = what is mine and calm, red = EXIT and the
+   solver. Seats that are out stay dark. Turned down the same day: no inset glow, short halos. ==== */
+/* buttons: the second kind of button is the green outline again */
+.web5 button.ghost { border-color: color-mix(in srgb, var(--teal-bright) 42%, transparent); color: var(--teal-bright); }
+.web5 button.ghost:hover:not(:disabled) { border-color: var(--teal-bright); box-shadow: var(--neon-teal); }
+.web5 button.ghost.danger { border-color: color-mix(in srgb, var(--danger-color) 60%, transparent); color: var(--danger-color); }
+.web5 button.ghost.danger:hover:not(:disabled) { border-color: var(--danger-color); box-shadow: var(--neon-red); }
+main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
+
+/* lobby and the create screen */
+.lobby-glow { display: block; opacity: 0.5; }
+.lobby-eyebrow .shapes { color: var(--accent); text-shadow: var(--lit); }
+.web5 .lc-card, .web5 .lc-card.lc-join { border-color: color-mix(in srgb, var(--c) 40%, var(--line));
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c) 8%, transparent), transparent 62%), var(--band); }
+.web5 .lc-card:hover:not(:disabled) { border-color: var(--c);
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c) 13%, transparent), transparent 66%), var(--band);
+  box-shadow: 0 0 22px -8px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
+.lc-shape, .lc-title::after { text-shadow: var(--lit); }
+.seat-row { border-color: color-mix(in srgb, var(--c) 28%, var(--line)); border-top-color: var(--c); }
+.seat-row.is-me { border-color: color-mix(in srgb, var(--c) 55%, var(--line)); border-top-color: var(--c);
+  box-shadow: 0 0 16px -8px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
+.sr-pic { background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%); }
+
+/* the room strip, the status line */
+.rb-code { color: var(--teal-bright); text-shadow: var(--lit); }
+.web5 .rb-round { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.run-hud { background: color-mix(in srgb, var(--bg) 68%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border-bottom-color: color-mix(in srgb, var(--accent) 26%, var(--line)); }
+.run-hud .phase-bar { background: none; }
+.pb-round { box-shadow: 0 0 14px -4px var(--glow-pink); }
+.pb-step.now { box-shadow: inset 0 -2px 0 var(--accent), inset 0 -14px 14px -16px var(--glow-pink); }
+.pb-pips i.cur { box-shadow: 0 0 8px var(--glow-pink); }
+.mb-value { text-shadow: var(--lit); }
+.fuel-bar.critical { box-shadow: 0 0 10px rgba(224, 87, 91, 0.55); }
+
+/* the left rail: every seat a line in its colour; the halo is for mine, the picked one and the solver */
+.rail-rooms { border-color: color-mix(in srgb, var(--accent) 26%, var(--line)); }
+.rail-rooms:has(.ktab.on) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.web5 .rail-rooms .ktab.on { box-shadow: inset 3px 0 0 var(--accent), inset 18px 0 18px -18px var(--glow-pink); }
+.rail-card { border-color: color-mix(in srgb, var(--c) 30%, var(--line)); border-left-color: var(--c);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 8%, var(--band)), var(--band) 60%); }
+.rail-card.has-room:hover { border-color: color-mix(in srgb, var(--c) 70%, var(--line)); border-left-color: var(--c);
+  box-shadow: 0 0 16px -8px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
+.rail-card.me { border-color: color-mix(in srgb, var(--c) 75%, var(--line)); border-left-color: var(--c);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 13%, var(--band)), color-mix(in srgb, var(--c) 4%, var(--band)) 80%);
+  box-shadow: 0 0 18px -7px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
+.rail-card.solver { border-color: color-mix(in srgb, var(--danger-color) 55%, var(--line)); border-left-color: var(--danger-color);
+  box-shadow: 0 0 16px -7px var(--glow-red); }
+.rail-card.on, .rail-card.solver.on { border-color: var(--accent); border-left-color: var(--c); box-shadow: var(--neon-pink); }
+.rail-card.dead, .rail-card.exited { box-shadow: none; background: var(--band); border-color: var(--line); border-left-color: var(--c); }
+.xp-can { border-color: color-mix(in srgb, var(--danger-color) 60%, var(--line)); box-shadow: 0 0 18px -9px var(--glow-red); }
+
+/* the chat: a green frame, my words in pink */
+#talk-chat { border-radius: 12px; box-shadow: 0 0 36px -20px var(--glow-teal); }
+.kchat, #talk-chat .kchat-submit .kc-submit { border-color: color-mix(in srgb, var(--teal-bright) 26%, var(--line)); }
+.kchat-head { border-bottom-color: color-mix(in srgb, var(--teal-bright) 20%, var(--line)); }
+.k-msg.mine .k-bubble, .k-cell.me .k-bubble { box-shadow: 0 0 12px -6px var(--glow-pink); }
+.k-msg.pending .k-bubble { box-shadow: none; }
+.web5 .k-send:not(:disabled) { box-shadow: 0 0 12px -4px var(--glow-pink); }
+.web5 .kc-fin:hover:not(:disabled) { box-shadow: var(--neon-teal); }
+.web5 .kchip.exit:hover:not(:disabled) { border-color: var(--danger-color); box-shadow: var(--neon-red); }
+
+/* SOLVE, the spectator's view, the windows over the page */
+.stimulus-stage { border-color: color-mix(in srgb, var(--teal-bright) 24%, var(--line)); }
+#spec-done.ready { box-shadow: 0 0 0 2px rgba(95, 211, 198, 0.45), 0 0 16px -4px var(--glow-teal); }
+.modal-box { border-color: color-mix(in srgb, var(--accent) 34%, var(--line-2)); box-shadow: 0 0 50px -22px var(--glow-pink), 0 30px 80px rgba(0, 0, 0, 0.6); }
+.lot-inner { border-color: color-mix(in srgb, var(--accent) 34%, var(--line-2)); box-shadow: 0 0 50px -22px var(--glow-pink); }
+.lot-card.lit { box-shadow: 0 0 16px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
+.lot-card.picked { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-color) 30%, transparent), 0 0 20px color-mix(in srgb, var(--danger-color) 32%, transparent); }
+.lot-card.jr.shown:has(.jr-mark.ok) { box-shadow: 0 0 14px color-mix(in srgb, #3ddc84 28%, transparent); }
+.dead-skull { filter: drop-shadow(0 0 10px rgba(255, 77, 94, 0.4)); }
+.web5 .log-rail { border-left-color: color-mix(in srgb, var(--accent) 36%, var(--line-2)); }
