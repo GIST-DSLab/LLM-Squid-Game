@@ -104,6 +104,7 @@ class Worker:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # not a line per long-poll
     Worker(os.environ["WEB5_SERVER"], os.environ["WEB5_WORKER_TOKEN"],
            os.environ.get("WEB5_WORKER_NAME") or socket.gethostname(),
            int(os.environ.get("WEB5_WORKER_SLOTS") or 8), int(os.environ.get("WEB5_WORKER_GAMES") or 2)).run()
