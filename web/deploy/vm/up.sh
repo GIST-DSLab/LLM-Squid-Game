@@ -23,4 +23,4 @@ umask 077
 gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1
 docker compose pull app
 docker compose up -d --remove-orphans
-docker image prune -f >/dev/null
+docker image prune -af >/dev/null       # every image no container uses: the earlier deploys' arena:<commit> images too
