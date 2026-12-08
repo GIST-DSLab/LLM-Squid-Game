@@ -7,7 +7,7 @@ from scipy.stats import fisher_exact
 import experiments.refill as R
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from squid.core.config import squid5_runs  # noqa: E402  (~/squid5-runs now lives in result/)
+from squid.core.config import squid5_runs  # noqa: E402  (~/squid5-runs now lives in data/)
 H = squid5_runs
 load = lambda p, **kw: [dict(r, **kw) for r in map(json.loads, open(p)) if r.get("action")]
 def conv(rows, arm, cell=None):

@@ -1,4 +1,4 @@
-"""12-05 researcher (spec docs/history/plans/2026-12-05-arena-people-progression.md, 결정 10 · 11): invites and playing
+"""Spec docs/history/plans/2026-12-05-arena-people-progression.md, 결정 10 · 11: invites and playing
 without logging in.
 
 Invites (arena/invites.py): an account new to the arena (joined within a day) with a GitHub account at least 30 days old

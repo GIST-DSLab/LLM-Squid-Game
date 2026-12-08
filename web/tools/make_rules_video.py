@@ -1,6 +1,6 @@
 """The previous (Pillow) generator of the arena's game-rules video, kept as a fallback.
 
-Since 2026-11-14 the site's video web/shared/assets/rules/arena_rules.mp4 is made by the Remotion project web/video
+The site's video web/shared/assets/rules/arena_rules.mp4 is made by the Remotion project web/video
 (`npm run build` there: the same scenes with Korean narration, chapters and poster). This script still renders the
 silent 79 s version; point --out elsewhere unless you mean to replace the narrated one. web/tools/make_eval_video.py
 still reuses the helpers here.
@@ -648,7 +648,7 @@ def end_scene(fig: Image.Image):
 def write_chapters(scenes: list, titles: list[str], out: Path, fps: int) -> Path:
     """``<out>.chapters.json``: each scene's start time (s, on the frame grid encode uses) and title, for the site's
     video player (web/shared/vplayer.js: chapter marks on the seek bar, the current chapter's name). A title's English
-    (``title_en``, written by hand in the file, 12-08) is kept for the same Korean title."""
+    (``title_en``, written by hand in the file) is kept for the same Korean title."""
     import json
     assert len(titles) == len(scenes), (len(titles), len(scenes))
     path = out.with_suffix(".chapters.json")

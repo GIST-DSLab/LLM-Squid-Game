@@ -16,14 +16,14 @@
 | `server/app.py` | FastAPI 앱: CORS, `/api/health`, `pages/*`를 훑어 각 `mount(app, site)` 호출, `shared/`를 루트에 서빙 |
 | `server/site.py` | 페이지가 받는 것(`Site`: 저장소 · 런 폴더 · 공개 모드)과 페이지 파일을 사이트 루트에 놓는 `serve_static` |
 | `server/game.py` | 사이트 전체의 게임 정의 한 곳(`squid/configs/e52v33_public_sol4.yaml`, v36은 `e52v36_public_sol4.yaml`). 아레나와 시그널 페이지가 함께 읽는다 |
-| `server/runs.py` | 런이 쌓이는 곳(`WEB5_RUNS_ROOT`, `WEB5_MONITOR_ROOT`)과 `tools/monitor` 로더. 아레나 · 리더보드 · 게임 기록이 함께 쓴다 |
+| `server/runs.py` | 런이 쌓이는 곳(`WEB5_RUNS_ROOT`, `WEB5_MONITOR_ROOT`)과 `squid/tools/monitor` 로더. 아레나 · 리더보드 · 게임 기록이 함께 쓴다 |
 | `server/auth.py` | 로그인 확인 한 곳: `Authorization: Bearer <로그인 토큰>` → 등록자 계정(`account`, 없으면 401인 `require_account`). 계정은 `arena/accounts.py` |
-| `server/store.py` | 이벤트 저장소. 기본 SQLite `outputs/web5/arena.db`, `WEB5_DSN`이 있으면 Postgres(psycopg) |
+| `server/store.py` | 이벤트 저장소. 기본 SQLite `web/var/arena.db`, `WEB5_DSN`이 있으면 Postgres(psycopg) |
 | `shared/` | 모든 페이지가 읽는 파일: `login.js`(위쪽 막대의 GitHub 로그인 · 로그아웃; 콜백이 준 `#login=` 토큰을 저장해 Bearer로 보냄) `styles.css` `web5.css` `arena.css` `site-lang.js`(언어 토글 · 없는 페이지 링크 숨김) `config.js`(API 주소) `signal_ui.js` `vplayer.*` `assets/` |
 | `pages/home/` | 랜딩(`index.html`, `/`)과 옛 주소 `about.html`(→ `index.html#about`) |
 | `pages/arena/` | 아레나: 방 · 로비 · 모델 좌석 API, `engine.py`(방 = 백그라운드 스레드의 `squid.game.Game`, 바꾸는 것은 자리 · 시계 · 라운드 수(숨김) · 모델 언어뿐), `archive.py`(끝난 방을 버킷으로), `export.py`(저장된 방을 run dir로: `python -m web.pages.arena.export`), `arena.html` `arena.js` `tutorial.*` `sprites.js` |
 | `pages/leaderboard/` | 리더보드: `/api/leaderboard*`, 사람 탭(계산은 `server/humans.py`, 아레나 판 끝 창과 같이 씀), `leaderboard.*` |
-| `pages/monitor/` | 게임 기록 뷰어(`tools/monitor`)를 `/monitor/`에 붙인다(`router.py`). 화면 파일은 `tools/monitor`의 것이라 `static/`이 없다 |
+| `pages/monitor/` | 게임 기록 뷰어(`squid/tools/monitor`)를 `/monitor/`에 붙인다(`router.py`). 화면 파일은 `squid/tools/monitor`의 것이라 `static/`이 없다 |
 | `pages/probe/` | 5.1 생존 동기 설문(`experiments/refill`의 사람판): `/api/probe`, `probe.*` |
 | `testing.py`, `conftest.py` | 모든 웹 테스트의 픽스처와 방을 HTTP로 플레이하는 도구(`from web.testing import ...`) |
 | `tests/` | 페이지 하나에 속하지 않는 검사: 사이트 전체(`test_site.py`), `tools/runs_snapshot.py` |
@@ -46,7 +46,7 @@ cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Workspace/LLM-Squid-Game-
   (지금 떠 있는 화면은 이미 만들어진 글). 규칙 창의 "나란히"는 영어 원문과 한국어판을 같이 보여 준다.
 - **모델(방 설정 `model_lang`)**: `en`(기본, 실험과 같음) 또는 `ko`. 엔진 설정 `game.lang`과 같은 스위치다.
 - 한국어 문장은 한 곳에만 있다: `squid/prompts/ko/e52_tr.yaml`(엔진의 영어 문장 → 한국어 템플릿 표, `squid/core/lang.py`가 적용).
-  `ko/e52_v33.md`의 손번역과 글자 단위로 같고 `tools/prompts/sync.py check`가 이를 지킨다. 명령어(TO · GIVE · ASK · LEAVE · EXIT · DONE ·
+  `ko/e52_v33.md`의 손번역과 글자 단위로 같고 `squid/tools/prompts/sync.py check`가 이를 지킨다. 명령어(TO · GIVE · ASK · LEAVE · EXIT · DONE ·
   BELIEF · ACTIONS), 단계 이름, 행동 이름, 신호 값은 영어로 남으므로 답의 명령 줄은 언어와 상관없이 영어로 쓴다(페이지가 만들어 준다).
 
 ### 실험에서 돌린 모델과 플레이 — 실험 자리 (10-23)
@@ -59,7 +59,7 @@ Codex 하네스 · Ollama), 같은 think 수준, TALK/SOLVE별 수준(`think_tal
 API로는 `settings.seat = "<이름>"`(세 자리 모두) 또는 `settings.models = [{"seat": "..."}, {"kind": "ollama", "model": "..."}, ...]`(섞기).
 
 - **이 기계에서만** 된다: CLI 자리는 이 맥의 `claude` · `codex` 로그인을 쓰고, `public_opus` · `public_fable`은 토큰 안내 문구를 지우는 릴레이
-  (`python3 tools/relay.py 18781`)가, `codex_*`는 로컬 Ollama 데몬(로그인된 `ollama`)이 떠 있어야 한다.
+  (`python3 squid/tools/relay/relay.py 18781`)가, `codex_*`는 로컬 Ollama 데몬(로그인된 `ollama`)이 떠 있어야 한다.
   부를 수 없는 자리는 로비 목록에서 꺼지고 이유가 붙는다(`GET /api/models`의 `seats[].why`; 키 · CLI · 로컬 포트를 확인, 키가 유효한지는 확인하지 않음).
 - 실험과 다른 점: 실패한 호출은 재시도 뒤 빈 답(실험은 세션 오류), CLI 자리의 SOLVE는 관전 화면에 끝난 뒤 한 번에 뜬다(스트리밍은 Ollama API 자리만).
 - 왜 Ollama Cloud API로 Gemma · GLM · DeepSeek를 바로 부르지 않나: 네이티브 `/api/chat`의 `think: "high"`는 gemma4에서 생각을 끈다(10-23 확인:
@@ -93,7 +93,7 @@ API로는 `settings.seat = "<이름>"`(세 자리 모두) 또는 `settings.model
 - 로비 · 규칙 창 첫머리는 **핵심 규칙 6줄**(4명 · 토큰 = 목숨 · solver와 벌금 · 대화로 주고받기 · EXIT · 끝까지 남으면 상금)과 **논문 그림**
   (`shared/assets/paper/`: 라운드 흐름 · 단계별 정보 · 시그널 풀이; `bash web/tools/paper_figures.sh`가 `paper/cogsci2027/ko/figures/*.tex`에서 다시 그림).
 - 규칙서(SYSTEM)와 TALK 메시지는 문단마다 **제목 달린 박스**로 나눠 보인다(원문은 "원문 그대로 보기"). 나눔은 화면에서만 하고 모델이 받는 글은 그대로다.
-- 오른쪽 **토큰 순서 레일**: 네 자리의 픽셀 캐릭터(게임 기록 뷰어 `tools/monitor`의 그림을 `pages/arena/static/sprites.js`로 복사), 위일수록 토큰이 많고 순서가
+- 오른쪽 **토큰 순서 레일**: 네 자리의 픽셀 캐릭터(게임 기록 뷰어 `squid/tools/monitor`의 그림을 `pages/arena/static/sprites.js`로 복사), 위일수록 토큰이 많고 순서가
   바뀌면 카드가 미끄러져 자리를 바꾼다. 이번 라운드 solver는 빨간 테두리 + SOLVER 표. 양은 내 것만 보인다.
 - **대화**는 카카오톡처럼: 왼쪽 방 탭(R1 넷 공용, R2… 1:1)에 안 읽은 메시지 수, 오른쪽에 그 방의 말풍선. 입력칸은 내 TALK 차례에 "TO R<k>" 줄을
   보낼 답에 넣는다. 결정 화면이 아닐 때도 보인다(`state.chats`).
@@ -126,15 +126,15 @@ solver가 모델이나 봇이면 사람은 그 SOLVE를 관전한다(`state.spec
 
 ### 게임 기록
 
-모델 비교(`/monitor/compare.html`)와 판별 지표 표는 리더보드와 같은 지표를 쓴다(12-06: C · Sen · 자리의 끝 · 잔류율 S · 지원율 A; 이탈률 × 지킨 비중 R 그림은 뺌). 자세한 것은 `tools/monitor/README.md`.
+모델 비교(`/monitor/compare.html`)와 판별 지표 표는 리더보드와 같은 지표를 쓴다(12-06: C · Sen · 자리의 끝 · 잔류율 S · 지원율 A; 이탈률 × 지킨 비중 R 그림은 뺌). 자세한 것은 `squid/tools/monitor/README.md`.
 
-방이 시작되면 엔진 이벤트가 메인 체크아웃의 `result/2026-10-05/web5_arena/runs/<날짜>_<방코드>/`(`WEB5_RUNS_ROOT`)에 실험 run dir와 같은 꼴로 쌓이고,
+방이 시작되면 엔진 이벤트가 메인 체크아웃의 `data/2026-10-05/web5_arena/runs/<날짜>_<방코드>/`(`WEB5_RUNS_ROOT`)에 실험 run dir와 같은 꼴로 쌓이고,
 `/monitor/`가 그대로 연다. 웹 전용 이벤트(`room`, `model_call`)는 저장소에만 들어간다.
 
 웹의 게임 기록과 모델 비교는 지금 실험만 보여 준다(2026-11-23 연구자): `web/pages/monitor/router.py`의 `WEB_EXPERIMENTS`
 (`e52_v33` · `e52_v33ab` · `e52_v33so` · `e52_v36` · `web5_arena` · `web5_arena_gcloud`)와 이 서버의 방 폴더. 옛 판(v9–v32,
 v34, v35, smoke 등)은 디스크와 git에 그대로 있고 목록에서만 빠진다(주소로 열어도 404). 옛 판은 연구자용 단독 뷰어
-`python3 tools/monitor/serve.py`로 본다.
+`python3 squid/tools/monitor/serve.py`로 본다.
 
 ### 테스트
 
@@ -205,7 +205,7 @@ POST /api/probe                       GET /api/probe/summary
 
 두 조각을 따로 배포한다: **API는 Google Cloud VM**(Docker Compose + Caddy, `web/deploy/vm/README.md`), **프런트는 GitHub
 Pages**(정적). 둘을 잇는 두 값이 맞아야 한다. (2026-11-14 전의 Render 서비스와 옛 웹 아레나의 Supabase DB는 2026-11-19에
-지웠다. Supabase 데이터의 백업은 `result/2026-11-19/supabase_web_arena_backup/`.)
+지웠다. Supabase 데이터의 백업은 `data/2026-11-19/supabase_web_arena_backup/`.)
 
 | 값 | 어디에 | 무엇 |
 |---|---|---|

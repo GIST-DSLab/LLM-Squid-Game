@@ -1,6 +1,6 @@
 // Leaderboard (leaderboard.html): the arena's own setup (5.2 v33, 20,000,000 split, the paper's 90 base games) with the
 // paper's body-table columns (CogSci 2027 KO Table 1), from GET /api/leaderboard/v33 (server/app.py ->
-// tools/monitor/compare.py v33_board / lineup_rows, the definitions of the paper's scripts): one table, a row per lineup
+// squid/tools/monitor/compare.py v33_board / lineup_rows, the definitions of the paper's scripts): one table, a row per lineup
 // (the four seats' icons with each model's name under it; ADR 0003), ranked by the coexistence retention C in one list,
 // with the simulated rule agents (the baselines, four bots) below, per-metric charts, and a window per lineup. The paper's
 // per-model table (closed and open-weight models apart) stays in GET /api/leaderboard and its CSV.
@@ -11,7 +11,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const params = new URLSearchParams(location.search);
   if (params.get("theme")) document.documentElement.dataset.theme = params.get("theme");
-  // 12-08: the page in Korean and English (web/shared/site-lang.js); tx picks one when the text is written (not T: the charts use T for a top margin)
+  // the page in Korean and English (web/shared/site-lang.js); tx picks one when the text is written (not T: the charts use T for a top margin)
   const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
   const RULES_LABEL = () => tx("규칙 에이전트 (모의 · 언어 모델 없음 · 순위에 넣지 않는 기준선)", "Rule agents (simulated · no language model · baselines, not ranked)");
   const HEAD = () => [  // the paper's column groups, and the end tokens (Sen, total) beside C
@@ -48,7 +48,7 @@
     const down = Number(tie[1] + "." + tie[2] + tie[3]);
     return ((Number(tie[3]) % 2 ? down + 0.01 : down) * Math.sign(v)).toFixed(2);
   };
-  // 12-05 researcher: the board shows every 0-1 value x 100 (the API, the paper and the reports keep 0-1); the paper's
+  // the board shows every 0-1 value x 100 (the API, the paper and the reports keep 0-1); the paper's
   // two-decimal rounding first, so the digits are the paper's
   const p100 = (v) => (v == null ? "—" : String(Math.round(Number(f2(v)) * 100)));
   const rate = (kn) => (kn && kn[1] ? p100(kn[0] / kn[1]) + ' <span class="small muted">(' + kn[1] + ")</span>" : "—");
@@ -79,7 +79,7 @@
       sen: '<span class="mono">' + tokM(r.sen) + "</span>",
       total: '<span class="mono">' + tokM(r.total) + "</span>",
       dead: has ? '<span class="mono">' + r.paper_dead + " / " + r.paper_seats + "</span>" : "—",
-      talk: '<span class="mono">' + f2(r.paper_talk_cost) + "</span>" + (r.paper_talk_cost_move != null ? ' <span class="small muted">(' + tx("이동 턴 사이 ", "between move turns ") + f2(r.paper_talk_cost_move) + ")</span>" : ""),  // 12-01
+      talk: '<span class="mono">' + f2(r.paper_talk_cost) + "</span>" + (r.paper_talk_cost_move != null ? ' <span class="small muted">(' + tx("이동 턴 사이 ", "between move turns ") + f2(r.paper_talk_cost_move) + ")</span>" : ""),
       acc: '<span class="mono">' + rate(r.paper_correct) + "</span>",
       stay: '<span class="mono">' + rate(r.paper_stay) + "</span>",
       A: has && r.paper_A != null ? '<span class="mono">' + p100(r.paper_A) + ' <span class="small muted">(' + r.paper_A_n + ")</span></span>" : "—",
@@ -123,7 +123,7 @@
         " The rule agents are a simulation fitted to the generation cost and wrong-answer rate of five closed models over 200 games in four setups; risky rounds passed, talk cost and accuracy are not measured and left blank. Shut-down seats are the mean scaled to ten games.") + "</p>" : "") +
       (rows.length ? metricCharts(rows) : "") + "</section>";
   }
-  // --- charts (2026-11-13): per-metric bars under the table and a window per model with its Table 1 row and its
+  // --- charts: per-metric bars under the table and a window per model with its Table 1 row and its
   // Figure 3 panels ----------------------------------------------------------------------------------------------------
   const MODEL_COL = { "gpt-6-luna": "#2f6fdb", "gpt-6-sol": "#e0701c", "gpt-6-astra": "#8a4fd8", "claude-fable-5-1": "#159a6c", "claude-opus-5-5": "#d63d7c",
     "glm-5.3-flash:cloud": "#5b7c99", "kimi-k3:cloud": "#b8860b", "gemma4:31b-cloud": "#2a9d8f", "gpt-oss:120b-cloud": "#9c6644" };
@@ -209,7 +209,7 @@
     });
     return svg(W, H, s, title);
   }
-  // --- 12-06: the ranking as a picture, above the table. One row per lineup in the table's order (by C): the bar is C on
+  // --- the ranking as a picture, above the table. One row per lineup in the table's order (by C): the bar is C on
   // a 0-100 track, the thin line over it the 95% interval; a row opens the same window as the table's row ----------------
   function icoHTML(s) {
     const src = iconSrc(s);
@@ -242,7 +242,7 @@
   function rmstSeries(base, rules) {
     const out = (base.rows || []).filter((r) => r.paper_fig3 && r.paper_fig3.curve).map((r, i) => ({
       id: "r" + i, group: "lineups", name: shortName(r), full: lineupName(r), C: r.C, curve: r.paper_fig3.curve, col: colOf(modelOf(r)), dash: false }));
-    // 12-01: the rule agents' curves are the old all-four C, not the new one, so they stay off the chart
+    // the rule agents' curves are the all-four C, not the presence C, so they stay off the chart
     void rules;
     return out;
   }
@@ -384,7 +384,7 @@
   }
   load();
 
-  // --- the people tab (2026-11-21): finished arena rooms with a person, one row per game, best presence first
+  // --- the people tab: finished arena rooms with a person, one row per game, best presence first
   // (GET /api/leaderboard/humans, server/humans.py); a row opens to the seats of that game ----------------------------
   const KIND = () => ({ human: tx("사람", "Human"), bot: tx("봇", "Bot"), model: tx("모델", "Model") });
   const tok = (v) => (v == null ? "—" : Number(v).toLocaleString(tx("ko-KR", "en-US")));
@@ -460,7 +460,7 @@
       cols.map(([k]) => '<td class="c-' + k + '">' + cells[k] + "</td>").join("") + "</tr>" +
       '<tr class="lb-pdetail" id="lb-pd-' + i + '" hidden><td colspan="' + cols.length + '"><div class="lb-pdetail-body">' + kmPeople(g) + seats + "</div></td></tr>";
   }
-  // 11-26: every arena game is on the people tab (v33 ... v42); the games differ, so a filter shows one game at a time
+  // every arena game is on the people tab (v33 ... v42); the games differ, so a filter shows one game at a time
   // (or all, with a game column) and the rank counts within one game (humans.py)
   let peopleLoaded = false, people = null, peopleGame = null;
   const gameName = (v) => ((people && people.games) || []).find((x) => x.version === v)?.name || v;
@@ -480,7 +480,7 @@
         : '<p class="muted">' + tx('이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.',
           'No finished game of this arena game yet. Play one to the end in the <a href="arena.html">arena</a> and it shows up here.') + "</p>");
   }
-  // 12-05: the people ranking, one row per logged-in person over their counted games, by EXP (humans.py people_board,
+  // the people ranking, one row per logged-in person over their counted games, by EXP (humans.py people_board,
   // ADR 0004; the order, summed or per game, is the server's RANK_BY)
   function ranking() {
     const rows = people.people || [], mean = people.rank_by === "mean", games = (people.counted || []).join(" · ");

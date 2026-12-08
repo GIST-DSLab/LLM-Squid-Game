@@ -1,5 +1,5 @@
 {
-  "about": "One-liners for the landing's scrolling strip, from finished web-arena games (result/2026-11-23/web5_arena_gcloud/runs/<run>/events.jsonl). Model seats only; human players' words are never quoted. Each text must appear verbatim in that seat's messages of that run (web/pages/home/test_highlights.py).",
+  "about": "One-liners for the landing's scrolling strip, from finished web-arena games (data/2026-11-23/web5_arena_gcloud/runs/<run>/events.jsonl). Model seats only; human players' words are never quoted. Each text must appear verbatim in that seat's messages of that run (web/pages/home/test_highlights.py).",
   "ticker": [
     {
       "run": "20261120_101452_ECW5RD",

@@ -1,4 +1,4 @@
-"""12-05 researcher (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004; arena/held.py): a logged-in
+"""Spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004; arena/held.py: a logged-in
 person's held tokens. An account starts with 200,000 and refills 10,000 an hour (a token at a time) up to 200,000. A game takes the drawn
 seat's start when it starts; a game ended by its play keeps it, one the server ended (an admin's stop, the server going
 down) gives it back. Sitting down takes holding the largest seat start (60,000). Anonymous play takes nothing."""

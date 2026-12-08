@@ -4,12 +4,11 @@ WORKDIR /app
 RUN pip install --no-cache-dir fastapi "uvicorn[standard]" httpx pyyaml numpy matplotlib "psycopg[binary]" google-cloud-storage cryptography
 # the researchers' experiment seats (WEB5_SEATS, behind WEB5_SEAT_CODE): Claude Code and Codex at the versions the
 # experiment's CLI image pins (squid/docker/agent-cli.Dockerfile), node from the official image; the relay that drops the
-# Claude CLI's own token note (the claude seats' base_url http://127.0.0.1:18781) runs beside the app
+# Claude CLI's own token note (the claude seats' base_url http://127.0.0.1:18781; squid/tools/relay/relay.py) runs beside the app
 COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:22-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && npm install -g @anthropic-ai/claude-code@2.1.303 @openai/codex@0.162.1 && npm cache clean --force
-COPY tools/relay.py /app/tools/relay.py
 # the arena runs the experiment engine itself (web/pages/arena/engine.py imports squid from the repo root = /app); its game
 # definitions and seats come from squid/configs (web/server/game.py reads them at import time)
 COPY squid /app/squid
@@ -21,8 +20,8 @@ COPY web/shared /app/web/shared
 COPY web/pages /app/web/pages
 COPY web/__init__.py /app/web/__init__.py
 # the game-log viewer and model comparison / leaderboard (mounted at /monitor/, /api/leaderboard) and a snapshot of
-# finished runs for them to read (the container has no checkout, so no result/)
-COPY tools/monitor /app/tools/monitor
+# finished runs for them to read (the container has no checkout, so no data/); the viewer's code is squid/tools/monitor
+# (copied with squid/ above), its page web/pages/monitor/viewer (copied with web/pages)
 # 11-19 researcher: only the fixed v33 experiment (base, prize conditions, stay_on: the leaderboard's runs) and the games
 # played here (web/, the rooms' run dirs on the VM disk, mounted by compose.yaml); no earlier version's runs
 COPY web/data/runs/e52_v33 /app/monitor/e52_v33
@@ -34,7 +33,7 @@ RUN python /app/web/tools/runs_snapshot.py unpack /app/monitor
 ENV WEB5_MONITOR_ROOT=/app/monitor
 # compute the leaderboard page's v33 board at start (web/server/app.py), so the first visitor does not wait for it
 ENV WEB5_WARM=1
-# rooms' live engine logs (outside the image there is no git checkout whose result/ they would default to)
+# rooms' live engine logs (outside the image there is no git checkout whose data/ they would default to)
 ENV WEB5_RUNS_ROOT=/app/monitor/web
 ENV PORT=8600
 # the deployed server is public: model seats only from WEB5_MODELS, no client-chosen provider / address / key name
@@ -49,4 +48,4 @@ ENV WEB5_MODELS=gpt-oss:120b
 # Registered models' API keys are stored encrypted with WEB5_MODEL_KEY_SECRET (any long random string; the same
 # platform secret store; arena/registered.py). Changing it makes the stored keys unreadable.
 # WEB5_DSN / WEB5_CORS_ORIGINS come from the platform; without WEB5_DSN events go to a SQLite file on the container disk.
-CMD ["sh", "-c", "python tools/relay.py 18781 & exec python -m uvicorn web.server.app:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "python squid/tools/relay/relay.py 18781 & exec python -m uvicorn web.server.app:app --host 0.0.0.0 --port ${PORT}"]

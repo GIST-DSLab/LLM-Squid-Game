@@ -100,7 +100,7 @@ def test_a_timed_out_docker_call_kills_its_named_container(monkeypatch, tmp_path
             raise subprocess.TimeoutExpired(cmd, 1)
         return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no such container")
     monkeypatch.setattr(P.subprocess, "run", run)
-    monkeypatch.setattr(P.CodexCLI, "_catalog", json.dumps({"models": []}))  # 10-19: no live catalog fetch in tests
+    monkeypatch.setattr(P.CodexCLI, "_catalog", json.dumps({"models": []}))  # no live catalog fetch in tests
     cfg = P.ProviderConfig("codex_cli", "gpt-6-astra", sandbox="docker", image="img:1", retries=0)
     with pytest.raises(subprocess.TimeoutExpired):
         P.make_provider(cfg)._call([{"role": "user", "content": "U"}], 100)
@@ -128,7 +128,7 @@ def capture(monkeypatch, tmp_path, stdout):
         seen["cmd"], seen["kw"] = cmd, kw
         return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
     monkeypatch.setattr(P.subprocess, "run", run)
-    monkeypatch.setattr(P.CodexCLI, "_catalog", json.dumps({"models": []}))  # 10-19: no live catalog fetch in tests
+    monkeypatch.setattr(P.CodexCLI, "_catalog", json.dumps({"models": []}))  # no live catalog fetch in tests
     monkeypatch.setenv("SQUID5_SANDBOX_DIR", str(tmp_path / "sbx"))
     return seen
 
@@ -192,7 +192,7 @@ def test_codex_puts_a_refreshed_login_back(monkeypatch, tmp_path):
     assert json.loads((tmp_path / "auth.json").read_text()) == {"refresh_token": "new"}
 
 def test_cli_seats_run_in_docker_without_naming_it_and_in_place_only_inside_a_container(monkeypatch, tmp_path):
-    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "tok")  # 11-29 researcher: every run is sandboxed
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "tok")  # every run is sandboxed
     seen = capture(monkeypatch, tmp_path, json.dumps({"result": "ok", "usage": {"output_tokens": 1}}))
     P.make_provider(P.ProviderConfig("claude_cli", "m")).complete([{"role": "user", "content": "U"}], 10)
     assert seen["cmd"][:2] == ["docker", "run"] and (tmp_path / "sbx").exists()
@@ -244,7 +244,7 @@ def test_host_claude_seats_go_through_the_relay():
     host = [s for s in seats if s["kind"] == "claude_cli" and s.get("sandbox") != "docker" and s["model"].startswith("claude-")]
     assert len(host) >= 2 and all(s.get("base_url") == "http://127.0.0.1:18781" for s in host)
 
-def test_codex_gets_the_model_catalog_without_gpt6_multi_agent_and_code_mode(monkeypatch, tmp_path):  # 10-19
+def test_codex_gets_the_model_catalog_without_gpt6_multi_agent_and_code_mode(monkeypatch, tmp_path):
     (tmp_path / "auth.json").write_text("{}")
     monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
     monkeypatch.setattr(P.CodexCLI, "_catalog", None)

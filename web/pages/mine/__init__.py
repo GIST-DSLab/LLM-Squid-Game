@@ -7,7 +7,7 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
     GET  /api/mine                       {account{id, login, name}, models[the Owner's view, with base_url], evaluations,
                                          limits}; 401 if not logged in
     GET  /api/mine/lineups               {rows: [{model_id, lineup, games, C, C_ci, sen, total, runs, link}]}: each
-                                         lineup of the Owner's models with a finished game, tools/monitor/compare.py
+                                         lineup of the Owner's models with a finished game, squid/tools/monitor/compare.py
                                          ``lineup_rows`` (the leaderboard's numbers; the board lists a lineup once its
                                          games cover the ten seeds); ``link``: its games in the game-log viewer
     POST /api/registered-models          {name, base_url, model, api_key?, reasoning_effort?, consent: true}
@@ -81,7 +81,7 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/mine/lineups")
     def my_lineups(acct: dict = Depends(require_account)):
         """Each lineup of the Owner's registered models that has a finished game, with the leaderboard's own numbers
-        (tools/monitor/compare.py ``lineup_rows``, here from one finished game on; the board lists a lineup once its
+        (squid/tools/monitor/compare.py ``lineup_rows``, here from one finished game on; the board lists a lineup once its
         games cover the ten seeds) and the link to its games in the game-log viewer."""
         base = registered_pick(site.monitor_root, site.runs_root)
         where = {f"{base}{lineups.folder(kind, m['id'])}/": (m["id"], kind)

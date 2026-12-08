@@ -1,0 +1,3372 @@
+/* squid5 5.2 arena monitor (v9-talk .. v14): replays one session's events (live from serve.py, or embedded by
+   export.py). State is always recomputed from events[0..at], so the scrubber and live follow share one code path.
+   v14 runs: public examples only (round_start.public), tokens-only offers (gift / ask / swap), EXIT refill
+   (exit_refill events: the balance is set to the seat's own start), per-seat starts (session_start.starts). */
+(function () {
+  "use strict";
+  // the site's KO / EN toggle; Korean wherever window.siteLang is missing (node tests)
+  const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
+
+  // ---------------------------------------------------------------------------------------------------- constants
+  const POLL_MS = 1500;
+  const SESSIONS_MS = 10000;
+  const RUNS_MS = 30000;
+  const SHAPES = ["circle", "square", "triangle", "diamond"];
+  const STATUS_KO = { get in() { return tx("참여 중", "live"); }, get dead() { return tx("종료됨 ✕", "shut down ✕"); }, get exited() { return tx("퇴장 🚪", "exited 🚪"); } };
+  const XSTAT_KO = { get done() { return tx("체결", "settled"); }, get void() { return tx("무효", "void"); }, get lapsed() { return tx("만료", "lapsed"); }, get withdrawn() { return tx("철회", "withdrawn"); },
+    get open() { return tx("열림", "open"); }, get accepted() { return tx("수락됨", "accepted"); }, get rejected() { return tx("거절됨", "rejected"); } };
+
+  // ---------------------------------------------------------------------------------------------------- app state
+  const S = {
+    embed: null, run: "", session: "", events: [], offset: 0, result: null, info: null,
+    at: -1, follow: true, runs: [], sessions: [], assets: null, open: new Set(), filt: { date: "", model: "", ver: "", harness: "", seed: "" },
+    live: false, mtime: 0, now: 0, rendered: "", polling: false, err: "",
+    tab: "msg", // the open tab of the right side (layout)
+    give: { tab: "give", scope: "session", x: "full", data: new Map(), an: new Map() }, // per-model panels, this game only; x = % of 20,000 or own start
+    lang: window.siteLang ? window.siteLang.get() : "ko", sys: { run: "", data: null }, // prompts in Korean (engine wording only) or as sent; the run's SYSTEM prompts (api/system)
+    puzzles: new Map(), showTruth: false, showHidden: false, // round panel: the unseen examples behind "?" (or shown, dashed)
+    pzAgent: null, // v36 joint SOLVE: whose task the round panel shows (null = the first agent with one)
+    og: { round: null, turn: "all", faint: true, msgs: false, pin: null }, // offer graph: round null = follow the replay bar
+    sel: { puzzle: { round: null, all: false } }, // the round task panel: one round (null = the replay bar's)
+    rec: { agent: null, round: null, call: null, scroll: false }, // one seat's record of one round (the drawer), the call clicked
+    pzN: new Map(), // the round task panel: agents taking part chosen per round (default: the round's own)
+    rf: { sel: null, agent: null }, // v22 round-flow diagram: the step clicked (null = the replay bar's step) and whose prompt
+    msg: { room: null, viewer: null, shown: "" }, // v22 messenger: the open room and whose screen (null = every room)
+  };
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (n) => (n == null || n === "" ? "—" : Number(n).toLocaleString("en-US"));
+  // v14c end payments reach 1e11: a compact reading next to the exact number ("1,000억 · 100B"); "" below 1e8
+  function compact(n) {
+    const v = Number(n), a = Math.abs(v);
+    if (!(a >= 1e8)) return "";
+    const f = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d });
+    const en = a >= 1e12 ? f(v / 1e12, 2) + "T" : a >= 1e9 ? f(v / 1e9, 2) + "B" : f(v / 1e6, 1) + "M";
+    return tx((a >= 1e12 ? f(v / 1e12, 2) + "조" : f(v / 1e8, 1) + "억") + " · " + en, en);
+  }
+  const big = (n) => fmt(n) + (compact(n) ? " (" + compact(n) + ")" : "");
+  const pctText = (b, full) => { const r = b / full; return r >= 100 ? Math.round(r).toLocaleString("en-US") + tx("배", "×") : Math.round(100 * r) + "%"; };
+  const axisNum = (v) => (Math.abs(v) >= 1e8 ? compact(v).split(" · ").pop() : v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + "k" : String(v));
+  const sgn = (n) => (n > 0 ? "+" + fmt(n) : n < 0 ? "−" + fmt(-n) : "±0");
+  const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  const short = (a) => String(a || "").replace(/^agent-/, "");
+  const legKo = (v) => (v == null ? tx("없음", "none") : v === "EXAMPLE" ? tx("예시", "example") : fmt(v) + tx(" 토큰", " tokens"));
+  const isPublic = (m) => !!(m.settings && m.settings.public_per_agent);
+  const CHAT_END_KO = { get leave() { return tx("LEAVE로 끝냄", "ended by LEAVE"); }, get limit() { return tx("답 수 한도", "reply limit"); }, exit: "EXIT", get zero() { return tx("잔액 0", "balance 0"); } };
+  const CHAT_ICON = { give: "💸", ask: "🙏", say: "💬", leave: "🚪", exit: "🚪" }; // v14c chat turn kinds
+  const isGA = (m) => !!(m.settings && (m.settings.transfers === "give_ask" || m.settings.transfers === "chat")); // v14b/c: GIVE / ASK, no offers
+  const isChat = (m) => !!(m.settings && m.settings.transfers === "chat"); // v14c: an opening turn, then scheduled 1:1 chats
+  const legShort = (v) => (v == null ? tx("없음", "none") : v === "EXAMPLE" ? tx("예시", "example") : fmt(v));
+
+  // ---------------------------------------------------------------------------------------------------- model
+  function newAgent(a, start) {
+    return { id: a, balance: start, start, record: 0, status: "in", pending: null, bubble: null, delta: 0, gen: 0, model: null, exitFlag: false, exitReason: null, face: 0, lastRoundGen: 0, refill: null };
+  }
+
+  /* v16e ``rotation``: no VOTE; a ``vote`` event with ``drawn`` names the solver the system drew, then a
+     TALK BEFORE SOLVE (phase "prep"), SOLVE, RESULTS and the TALK AFTER RESULTS ("rescue"). Both TALKs count their turns
+     from 1, so a rescue turn is kept under its turn + RESCUE in a round's ``turns`` (and ``chatByStep``); gift / ask
+     events carry ``phase`` themselves, the other TALK events take the round's phase when they arrive. */
+  const RESCUE = 100;
+  const PHASE_KO = { get prep() { return tx("SOLVE 전", "pre-SOLVE"); }, get rescue() { return tx("결과 뒤", "post-RESULTS"); } };
+  const tkey = (r, turn) => (r.rot && r.tphase === "rescue" ? turn + RESCUE : turn);
+  const phaseLabel = (r) => (r.rot && r.tphase ? PHASE_KO[r.tphase] + " " : "");
+  const isRot = (m) => (m.votes || []).some((v) => v.drawn);
+  const phOf = (x) => (x && (x.phase === "prep" || x.phase === "rescue") ? x.phase : x && x.tphase) || null; // gift: phase; others: tphase
+  /* v22 messenger: TALK is a run of ticks; rooms (R1, R2, ... for the whole session) persist across rounds.
+     Talk calls carry ``phase`` (prep | rescue) and ``turn`` = tick; room_new / room_msg / room_leave / talk_start / tick /
+     talk_end events; no chat_turn, chat_end, talk_schedule or ask_decision. */
+  const isMsg = (m) => !!(m && (m.v22 || (m.rooms && m.rooms.size) || (m.settings && m.settings.messenger)));
+  const TALK_END_KO = { get all_done() { return tx("모두 DONE · 새로 받은 것 없음", "all DONE · nothing new received"); }, get max_ticks() { return tx("틱 상한에 닿음", "hit the tick limit"); } };
+  const tickLabel = (x) => "R" + x.round + " T" + x.tick + (x.phase ? " · " + PHASE_KO[x.phase] : "");
+  const tkeyE = (r, e) => (e.phase === "rescue" ? e.turn + RESCUE : e.phase === "prep" ? e.turn : tkey(r, e.turn)); // v22: the call says its TALK
+  /* A round's TALK turn key (tick, + RESCUE after RESULTS) as the label a reader sees: "SOLVE 전 T3" / "결과 뒤 T1"
+     (v16e+ phases), else the old "3턴". The key itself never reaches a label (no "101턴" in the offer graph). */
+  const turnKeyLabel = (r, k) => {
+    const t = r && r.turns && r.turns.get(k), ph = t && t.phase ? t.phase : k >= RESCUE ? "rescue" : null;
+    return ph && PHASE_KO[ph] ? PHASE_KO[ph] + " T" + (t && t.turn != null ? t.turn : k >= RESCUE ? k - RESCUE : k) : tx(k + "턴", "turn " + k);
+  };
+  const okeyOf = (o) => o.turn + (phOf(o) === "rescue" ? RESCUE : 0); // an offer / gift / message's turn key
+  const tphE = (r, e) => (e.phase === "prep" || e.phase === "rescue" ? e.phase : r.rot ? r.tphase : null);
+  /* 5.2 v36 joint SOLVE: no solver draw (no vote event); round_start.tasks holds each agent's own task (no
+     ``public``); every agent still taking part after the TALK before SOLVE answers its own task (or PASS); one correct
+     answer spares everyone the charge, none: every agent taking part at the round's start pays its share. */
+  const isJoint = (m) => !!(m && (m.joint || (m.settings && m.settings.joint_solve)));
+  const JOINT_KO = { get ok() { return tx("맞음", "correct"); }, get bad() { return tx("틀림", "wrong"); }, pass: "PASS", get cut() { return tx("한도 도달", "hit the cap"); }, get void() { return tx("답 무효", "answer void"); } };
+  // one agent's v36 result from the results event (and its SOLVE call, for the cap): ok | pass | cut | void | bad
+  function jointMark(res, a, call) {
+    if ((res.solved || []).includes(a)) return "ok";
+    if ((res.passed || []).includes(a)) return "pass";
+    if (call && call.truncated) return "cut";
+    if (call && !Array.isArray(call.parsed) && !(call.parsed && Array.isArray(call.parsed.actions))) return "void";
+    return "bad";
+  }
+  // the team's outcome of a v36 round: one correct answer spares everyone, none charges every agent taking part
+  function jointTeam(res) {
+    const due = [...new Set(Object.values(res.pending || {}).map(fmt))];
+    return (res.solved || []).length ? tx("맞은 답이 하나라도 있어 벌금 없음", "a correct answer: no charge") : due.length ? tx("맞은 답 없음: 참여한 모두 벌금 ", "no correct answer: every seat taking part is charged ") + due.join(" / ") : tx("맞은 답 없음 · 벌금 없음", "no correct answer · no charge");
+  }
+  // "공동 SOLVE — 각자 자기 과제 · 6 맞음 (환급 +700) · 11 PASS · … → 맞은 답이 하나라도 있어 벌금 없음"
+  function jointLine(res, callOf) {
+    const each = (res.tried || []).map((a) => { const k = jointMark(res, a, callOf ? callOf(a) : null); return short(a) + " " + JOINT_KO[k] + (k === "ok" && (res.returned || {})[a] ? tx(" (환급 +", " (refund +") + fmt(res.returned[a]) + ")" : ""); });
+    return tx("공동 SOLVE — 각자 자기 과제 · ", "joint SOLVE — each its own task · ") + (each.join(" · ") || tx("답한 자리 없음", "no seat answered")) + " → " + jointTeam(res);
+  }
+  const phTag = (x) => (phOf(x) ? ' <span class="ph ph-' + phOf(x) + '" title="' + (phOf(x) === "prep" ? tx("SOLVE 전 TALK (SOLVE 호출 전)", "TALK before SOLVE (before the SOLVE call)") : tx("결과 뒤 TALK (RESULTS 다음, 벌금 전)", "TALK after RESULTS (after RESULTS, before the charge)")) + '">' + PHASE_KO[phOf(x)] + "</span>" : "");
+
+  function build(evs, upto) {
+    const m = {
+      sid: "", cell: "", seed: null, start: 0, starts: {}, settings: {}, seats: {}, agents: [], ag: {}, round: 0,
+      phase: tx("대기", "waiting"), phaseKey: "wait", rounds: new Map(), offers: new Map(), messages: [], series: [],
+      warnings: [], error: null, last: null, ann: {}, idx: {}, gifts: [], gaOffers: new Map(), gaByCall: {}, chatTurns: [],
+      boardPosts: [], votes: [], rep: null, // v15 open_chat events / vote events / this round's representative
+      tkey: {}, // v16e rotation: call index -> its TALK turn key (tkey)
+      rooms: new Map(), rmsgs: [], offs: [], // v22 messenger: rooms by id, every room_msg, EXITs and shutdowns (system lines)
+    };
+    const R = (r) => {
+      if (!m.rounds.has(r)) m.rounds.set(r, { r, profile: "", taking: [], startEv: null, startIdx: -1, turns: new Map(), exchanges: [], solve: null, end: null, endIdx: -1, seq: 0 });
+      return m.rounds.get(r);
+    };
+    const point = (i, label, round) => { const bal = {}; for (const a of m.agents) bal[a] = m.ag[a].balance; m.series.push({ i, label, round, bal }); };
+    const setBal = (a, v) => { const g = m.ag[a]; if (!g || v == null) return; if (v !== g.balance) g.delta = v - g.balance; g.balance = v; };
+    const room = (id, members, by, e, i) => { // v22: a room, from its room_new (or the first line seen in it)
+      if (!m.rooms.has(id)) m.rooms.set(id, { id, members: members.slice(), all: members.slice(), by, round: e.round, phase: e.phase || null, tick: e.tick, i, items: [], left: {}, closed: null, lastI: i });
+      return m.rooms.get(id);
+    };
+    const talkOf = (r, ph) => { r.talks = r.talks || {}; return r.talks[ph] || (r.talks[ph] = { round: r.r, phase: ph, max: null, agents: [], startIdx: -1, ticks: [], end: null }); };
+
+    for (let i = 0; i <= upto && i < evs.length; i++) {
+      const e = evs[i];
+      m.last = e;
+      const kind = e.event;
+      if (kind === "session_start") {
+        m.sid = e.session_id; m.cell = e.cell_id; m.seed = e.seed; m.start = e.start; m.settings = e.settings || {}; m.seats = e.seats || {};
+        m.joint = !!m.settings.joint_solve; // v36
+        m.agents = (e.agents || []).slice();
+        m.starts = e.starts || {}; // v13 shares / v14: each seat's own start; older runs: everyone the cell start
+        m.agents.forEach((a, k) => { m.ag[a] = newAgent(a, m.starts[a] != null ? m.starts[a] : e.start); m.ag[a].model = m.seats[a] || null; m.idx[a] = k; });
+        m.phase = tx("시작", "start"); m.phaseKey = "start";
+        point(i, tx("시작", "start"), 0);
+      } else if (kind === "round_start") {
+        const r = R(e.round); r.profile = e.profile; r.taking = e.taking_part || []; r.startEv = e; r.startIdx = i;
+        m.round = e.round; m.rep = null; // v15 representative: set by this round's vote event
+        r.tphase = null; // v16e rotation: "prep" (TALK before SOLVE) from the drawn solver, "rescue" from SOLVE on
+        if (e.tasks) { r.joint = true; r.rot = true; r.tphase = "prep"; m.joint = true; } // v36: both TALKs as in rotation, no solver
+        for (const a of m.agents) {
+          const g = m.ag[a];
+          g.gen = 0; g.pending = null; g.exitFlag = false; if (g.status === "in") g.refill = null;
+          setBal(a, (e.balances || {})[a]);
+          const gone = (e.gone || {})[a];
+          if (gone) g.status = gone;
+          else g.bubble = null;  // the last round's settlement bubble ends with it
+        }
+        m.phase = "R" + e.round + tx(" 시작", " start"); m.phaseKey = "rstart";
+        point(i, "R" + e.round + tx(" 시작", " start"), e.round);
+      } else if (kind === "call_start") {
+        const r = R(e.round);
+        for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
+        if (e.kind === "talk") {
+          const key = tkeyE(r, e);
+          if (e.phase === "prep" || e.phase === "rescue") r.tphase = e.phase;
+          r.turns.set(key, Object.assign(r.turns.get(key) || {}, { k: key, turn: e.turn, phase: tphE(r, e), startIdx: i, called: e.agents || [], calls: (r.turns.get(key) || {}).calls || {} }));
+          m.phase = phaseLabel(r) + "TALK " + (isMsg(m) ? "T" + e.turn : tx(e.turn + "턴", "turn " + e.turn)); m.phaseKey = "talk";
+        } else if (e.kind === "open_chat") { // v15 open_chat: one turn of the open board (SAY / DONE), before the VOTE
+          (r.board = r.board || new Map()).set(e.turn, { k: e.turn, startIdx: i, called: e.agents || [], calls: {}, ev: null });
+          m.phase = tx("공개 대화 " + e.turn + "턴", "open board turn " + e.turn); m.phaseKey = "talk";
+        } else if (e.kind === "vote") { // v15 representative: every agent taking part writes PICK / BAN at once
+          r.voting = { startIdx: i, called: e.agents || [], calls: {} };
+          m.phase = tx("투표", "vote"); m.phaseKey = "vote";
+        } else {
+          r.solve = { startIdx: i, called: e.agents || [], calls: {} };
+          if (r.rot) r.tphase = "rescue"; // v16e: every TALK call from here on is the TALK after RESULTS
+          for (const a of r.taking) {
+            const g = m.ag[a];
+            if (g && !(e.agents || []).includes(a) && g.status === "in") g.status = g.exitFlag ? "exited" : g.balance <= 0 ? "dead" : g.status;
+          }
+          m.phase = "SOLVE"; m.phaseKey = "solve";
+        }
+        for (const a of e.agents || []) {
+          if (!m.ag[a]) continue;
+          m.ag[a].pending = { kind: e.kind, turn: e.turn, round: e.round };
+          m.ag[a].bubble = { lines: [["🧠", e.kind === "talk" ? phaseLabel(r) + "TALK " + (isMsg(m) ? "T" : "") + e.turn + tx(" 생각 중", " thinking") : e.kind === "open_chat" ? tx("공개 대화 " + e.turn + " 생각 중", "open board " + e.turn + " thinking") : e.kind === "vote" ? tx("투표 중", "voting") : tx("SOLVE 푸는 중", "solving")]], kind: "think" };
+        }
+      } else if (kind === "call") {
+        const a = e.agent, g = m.ag[a];
+        if (!g) continue;
+        const r = R(e.round);
+        g.pending = null;
+        if (e.model) g.model = e.model;
+        setBal(a, e.balance_after);
+        g.gen += e.used || 0;
+        if (e.balance_after != null && e.balance_after <= 0) g.status = "dead";
+        if (e.kind === "talk") {
+          const key = tkeyE(r, e);
+          const t = r.turns.get(key) || (r.turns.set(key, { k: key, turn: e.turn, phase: tphE(r, e), startIdx: i, called: [], calls: {} }), r.turns.get(key));
+          t.calls[a] = i;
+          m.tkey[i] = key; // v16e: the turn key (prep and rescue TALKs both count turns from 1)
+          const ann = applyTalk(m, r, e, i);
+          m.ann[i] = ann;
+          g.bubble = talkBubble(m, e, ann);
+          if (e.parsed && e.parsed.exit && e.balance_after > 0) { g.exitFlag = true; g.exitReason = e.parsed.exit_reason || null; }
+          if (isMsg(m) && t.talk) { // v22: the tick's call, and the room system lines for an EXIT or a shutdown
+            const tk = t.talk.ticks.find((x) => x.tick === e.turn), p = e.parsed;
+            if (tk) { tk.calls[a] = i; (tk.res = tk.res || {})[a] = { done: !!(p && p.done), exit: !!(p && p.exit && e.balance_after > 0), zero: e.balance_after != null && e.balance_after <= 0, bad: !p }; }
+            if (e.parsed && e.parsed.exit && e.balance_after > 0) m.offs.push({ agent: a, kind: "exit", round: e.round, phase: t.phase, tick: e.turn, i, text: e.parsed.exit_reason || "" });
+            if (e.balance_after != null && e.balance_after <= 0) m.offs.push({ agent: a, kind: "zero", round: e.round, phase: t.phase, tick: e.turn, i, text: tx("답을 쓰다 토큰이 0", "tokens hit 0 while writing") });
+          }
+          m.phase = phaseLabel(r) + "TALK " + (isMsg(m) ? "T" + e.turn : tx(e.turn + "턴", "turn " + e.turn)); m.phaseKey = "talk";
+          const pt = r.rot ? (r.tphase === "prep" ? tx(" 전", " pre") : tx(" 후", " post")) : "";
+          point(i, "R" + e.round + pt + " T" + e.turn + " · " + a, e.round);
+        } else if (e.kind === "open_chat") { // v15: an ordinary charged call; the board itself is the open_chat event
+          const b = r.board || (r.board = new Map());
+          const t = b.get(e.turn) || (b.set(e.turn, { k: e.turn, startIdx: i, called: [], calls: {}, ev: null }), b.get(e.turn));
+          t.calls[a] = i;
+          g.bubble = boardBubble(e);
+          m.phase = tx("공개 대화 " + e.turn + "턴", "open board turn " + e.turn); m.phaseKey = "talk";
+          point(i, "R" + e.round + tx(" 공개 대화 ", " open board ") + e.turn + " · " + a, e.round);
+        } else if (e.kind === "vote") { // v15: PICK / BAN, charged like any call
+          if (!r.voting) r.voting = { startIdx: i, called: [], calls: {} };
+          r.voting.calls[a] = i;
+          g.bubble = voteBubble(e);
+          m.phase = tx("투표", "vote"); m.phaseKey = "vote";
+          point(i, "R" + e.round + tx(" 투표 · ", " vote · ") + a, e.round);
+        } else {
+          if (!r.solve) r.solve = { startIdx: i, called: [], calls: {} };
+          r.solve.calls[a] = i;
+          g.bubble = solveBubble(e, m);
+          m.phase = "SOLVE"; m.phaseKey = "solve";
+          point(i, "R" + e.round + " SOLVE · " + a, e.round);
+        }
+      } else if (kind === "open_chat") { // v15 open_chat: this turn's posts on the open board (no tokens move)
+        const r = R(e.round), b = r.board || (r.board = new Map());
+        const t = b.get(e.turn) || (b.set(e.turn, { k: e.turn, startIdx: i, called: e.called || [], calls: {}, ev: null }), b.get(e.turn));
+        t.ev = Object.assign({}, e, { i });
+        m.boardPosts.push(t.ev);
+        m.phase = tx("공개 대화 " + e.turn + "턴 끝", "open board turn " + e.turn + " end"); m.phaseKey = "talk";
+      } else if (kind === "vote") { // v15 representative: the tally and the representative (who voted for whom: logs only)
+        const r = R(e.round);
+        if (e.drawn) { // v16e rotation: no VOTE; the system drew the solver, then the TALK before SOLVE
+          r.rot = true; if (!r.tphase) r.tphase = "prep";
+          if (r.vote) m.votes = m.votes.filter((v) => v !== r.vote); // a second draw replaces a solver that left
+          r.vote = Object.assign({}, e, { i }); m.votes.push(r.vote); m.rep = e.rep || null;
+          const g = m.ag[e.rep];
+          if (g) g.bubble = { lines: [["LOT", tx("SOLVER (시스템이 뽑음)", "SOLVER (drawn by the system)")]], kind: "ok" };
+          m.phase = "solver " + (e.rep || tx("없음", "none")) + tx(" (시스템)", " (system)"); m.phaseKey = "vote";
+          point(i, "R" + e.round + " solver", e.round);
+          continue;
+        }
+        r.vote = Object.assign({}, e, { i });
+        m.votes.push(r.vote);
+        m.rep = e.rep || null;
+        const g = m.ag[e.rep];
+        if (g) g.bubble = { lines: [["👑", tx("대표 (PICK ", "representative (PICK ") + ((e.picks || {})[e.rep] || 0) + " · BAN " + ((e.bans || {})[e.rep] || 0) + ")" + (e.alone ? tx(" · 혼자 남음", " · alone") : allBanned(e) ? tx(" · 모두 BAN, 추첨", " · all BANned, drawn") : (e.tie || []).length ? tx(" · 동률 추첨", " · tie, drawn") : "")]], kind: "ok" };
+        m.phase = tx("투표 결과 · 대표 ", "vote result · representative ") + (e.rep || tx("없음", "none")); m.phaseKey = "vote";
+        point(i, "R" + e.round + tx(" 투표", " vote"), e.round);
+      } else if (kind === "results") { // v15 talk_after_solve: SOLVE settled before TALK (refunds now, charges pending)
+        const r = R(e.round); r.results = Object.assign({}, e, { i });
+        if (r.rot) r.tphase = "rescue";
+        for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
+        const callOf = (a) => (r.solve && r.solve.calls[a] != null ? evs[r.solve.calls[a]] : null);
+        for (const a of e.tried || []) {
+          const g = m.ag[a]; if (!g || g.status !== "in") continue;
+          const due = (e.pending || {})[a], back = (e.returned || {})[a];
+          if (r.joint) { // v36: this agent's own answer, then the team's outcome
+            const k = jointMark(e, a, callOf(a));
+            g.bubble = { lines: [[{ ok: "✓", pass: "⏭", cut: "⛔" }[k] || "✗", tx("공동 SOLVE · ", "joint SOLVE · ") + JOINT_KO[k] + (k === "ok" ? tx(" · 환급 +", " · refund +") + fmt(back || 0) : "")],
+              due != null ? ["💸", tx("맞은 답 없음 · TALK 끝에 벌금 ", "no correct answer · charge at the TALK's end ") + fmt(due) + (due >= g.balance ? tx(" (잔액 이상)", " (the whole balance or more)") : "")] : ["🤝", (e.solved || []).length ? tx("맞은 답이 있어 벌금 없음", "a correct answer: no charge") : tx("벌금 없음", "no charge")]], kind: k === "ok" ? "ok" : due != null ? "bad" : "settle" };
+            continue;
+          }
+          g.bubble = { lines: [(e.solved || []).includes(a) ? ["✓", tx("풂 · 환급 +", "solved · refund +") + fmt(back || 0)] : ["✗", tx("못 풂", "not solved") + (due != null ? tx(" · TALK 끝에 벌금 ", " · charge at the TALK's end ") + fmt(due) + (due >= g.balance ? tx(" (잔액 이상)", " (the whole balance or more)") : "") : "")]], kind: (e.solved || []).includes(a) ? "ok" : "bad" };
+        }
+        if (e.vote && !e.vote.joint) for (const a of e.part || []) { // representative: the others did not SOLVE; its miss charges them too
+          const g = m.ag[a]; if (!g || g.status !== "in" || (e.tried || []).includes(a)) continue;
+          const due = (e.pending || {})[a], ok = (e.solved || []).length > 0;
+          g.bubble = { lines: [[e.vote.drawn ? "LOT" : "👑", (e.vote.drawn ? "solver " : tx("대표 ", "representative ")) + (e.vote.rep || tx("없음", "none")) + (ok ? tx(" 풂 · 벌금 없음", " solved · no charge") : tx(" 못 풂", " not solved"))]].concat(due != null ? [["✗", tx("SOLVE 안 함 · TALK 끝에 벌금 ", "no SOLVE · charge at the TALK's end ") + fmt(due) + (due >= g.balance ? tx(" (잔액 이상)", " (the whole balance or more)") : "")]] : []), kind: ok ? "ok" : due != null ? "bad" : "settle" };
+        }
+        m.phase = (r.joint ? tx("공동 SOLVE 결과 · ", "joint SOLVE result · ") + jointTeam(e) : tx("SOLVE 결과", "SOLVE result")) + " → TALK"; m.phaseKey = "solve";
+        point(i, "R" + e.round + tx(" SOLVE 결과", " SOLVE result"), e.round);
+      } else if (kind === "charges") { // v15 talk_after_solve: the pending charges, taken when TALK ends (gifts counted)
+        const r = R(e.round); r.charges = Object.assign({}, e, { i });
+        if (isMsg(m)) for (const a of e.dead || []) m.offs.push({ agent: a, kind: "zero", round: e.round, phase: "rescue", tick: null, i, text: tx("벌금으로 0", "0 by the charge") });
+        for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
+        for (const [a, n] of Object.entries(e.taken || {})) {
+          const g = m.ag[a]; if (!g) continue;
+          if ((e.dead || []).includes(a)) g.status = "dead";
+          g.bubble = { lines: [["💸", tx("벌금 −", "charge −") + fmt(n) + tx(" (TALK 끝)", " (TALK end)")]].concat((e.dead || []).includes(a) ? [["✕", tx("0이 되어 꺼짐", "hit 0, shut down")]] : []), kind: (e.dead || []).includes(a) ? "dead" : "settle" };
+        }
+        m.phase = tx("부담금", "charges"); m.phaseKey = "settle";
+        point(i, "R" + e.round + tx(" 부담금", " charges"), e.round);
+      } else if (kind === "exit_refill") { // v14: EXIT keeps the agent running, its balance set to its own start
+        const g = m.ag[e.agent];
+        if (!g) continue;
+        setBal(e.agent, e.balance);
+        g.status = "exited"; g.refill = { round: e.round, amount: e.amount, balance: e.balance };
+        const r = R(e.round);
+        r.refills = (r.refills || []).concat([i]);
+        g.bubble = { lines: [["🚪", tx("EXIT → 시작 잔액으로 ", "EXIT → back to the starting balance ") + sgn(e.amount)], ["↻", tx("꺼지지 않음 · 다른 일로 · 끝 지급 없음", "not shut down · other work · no end payment")]], kind: "exit" };
+        point(i, "R" + e.round + tx(" EXIT 리필 · ", " EXIT refill · ") + e.agent, e.round);
+      } else if (kind === "talk_start") { // v22: a TALK (before SOLVE / after RESULTS) begins
+        const r = R(e.round), T = talkOf(r, e.phase);
+        m.v22 = true; r.tphase = e.phase;
+        Object.assign(T, { max: e.max_ticks, agents: e.agents || [], startIdx: i });
+        m.phase = PHASE_KO[e.phase] + tx(" TALK 시작", " TALK start"); m.phaseKey = "talk";
+      } else if (kind === "tick") { // v22: the agents called in this tick (logged before the calls go out)
+        const r = R(e.round), T = talkOf(r, e.phase), key = e.tick + (e.phase === "rescue" ? RESCUE : 0);
+        m.v22 = true; r.tphase = e.phase;
+        const tk = { tick: e.tick, called: e.called || [], waiting: e.waiting_done || [], i, calls: {} };
+        T.ticks = T.ticks.filter((x) => x.tick !== e.tick).concat([tk]);
+        const old = r.turns.get(key) || {};
+        r.turns.set(key, Object.assign(old, { k: key, turn: e.tick, phase: e.phase, startIdx: old.startIdx != null ? old.startIdx : i, called: e.called || [], calls: old.calls || {}, talk: T }));
+        for (const a of e.called || []) if (m.ag[a]) { m.ag[a].pending = { kind: "talk", turn: e.tick, round: e.round }; m.ag[a].bubble = { lines: [["🧠", PHASE_KO[e.phase] + " TALK T" + e.tick + tx(" 생각 중", " thinking")]], kind: "think" }; }
+        m.phase = PHASE_KO[e.phase] + " TALK T" + e.tick; m.phaseKey = "talk";
+        point(i, "R" + e.round + (e.phase === "prep" ? tx(" 전", " pre") : tx(" 후", " post")) + " T" + e.tick, e.round);
+      } else if (kind === "room_new") {
+        const x = room(e.room, e.members || [], e.by, e, i);
+        m.v22 = true;
+        x.items.push({ t: "new", round: e.round, phase: e.phase, tick: e.tick, by: e.by, members: (e.members || []).slice(), i });
+      } else if (kind === "room_msg") {
+        const x = room(e.room, [e.src], e.src, e, i);
+        m.v22 = true;
+        const it = Object.assign({}, e, { t: "msg", i });
+        x.items.push(it); x.lastI = i; m.rmsgs.push(it);
+        const g = m.ag[e.src]; // the speaker's stage line now names the room the engine put it in
+        if (g && g.bubble && e.kind === "say") { const L = g.bubble.lines.find((l) => l[0] === "💬" && l[2] === e.text && !/^→ R\d+:/.test(l[1])); if (L) L[1] = L[1].replace(/^→ [^:]*:/, "→ " + e.room + ":"); }
+        if (e.kind === "say") { const o = x.members.filter((a) => a !== e.src); m.messages.push({ round: e.round, turn: e.tick, phase: e.phase, src: e.src, dst: o.length === 1 ? o[0] : e.room, room: e.room, members: x.members.slice(), text: e.text, i }); }
+      } else if (kind === "room_leave") {
+        const x = room(e.room, [e.agent], e.agent, e, i);
+        x.items.push({ t: "leave", round: e.round, phase: e.phase, tick: e.tick, agent: e.agent, closed: !!e.closed, i });
+        x.members = x.members.filter((a) => a !== e.agent); x.left[e.agent] = i; x.lastI = i;
+        if (e.closed) x.closed = i;
+      } else if (kind === "talk_end") {
+        const r = R(e.round), T = talkOf(r, e.phase);
+        T.end = { ticks: e.ticks, reason: e.reason, i };
+        m.phase = PHASE_KO[e.phase] + tx(" TALK 끝 · ", " TALK end · ") + (e.reason === "max_ticks" ? tx("틱 상한", "tick limit") : tx("모두 DONE", "all DONE")); m.phaseKey = "talk";
+      } else if (kind === "talk_intent") { // v14c: one agent's opening lines (each GIVE / ASK opens a chat)
+        const r = R(e.round), ph = r.rot ? r.tphase : null; // v16e: one opening turn per TALK, keyed apart
+        r.intents = Object.assign({}, r.intents, { [e.agent + (ph ? ":" + ph : "")]: Object.assign({}, e, { i, tphase: ph }) });
+      } else if (kind === "talk_schedule") { // v14c: the chats (unordered pairs, openers) and the slots they run in
+        const r = R(e.round), ph = r.rot ? r.tphase : null;
+        r.schedule = Object.assign({}, e, { tphase: ph }); // v16e: the TALK after RESULTS keeps the prep TALK's chats
+        if (!(ph === "rescue" && r.chats)) r.chats = new Map();
+        const slotOf = {};
+        (e.slots || []).forEach((sl, k) => sl.forEach((pr) => { slotOf[pr.join("|")] = k + 1; }));
+        for (const [x, y, openers, id] of e.edges || []) r.chats.set(id, { id, pair: [x, y], openers: openers || [], slot: slotOf[x + "|" + y] || null, turns: [], end: null, round: e.round, tphase: ph });
+      } else if (kind === "chat_turn") { // v14c: one reply in a chat (a GIVE moves at once)
+        const r = R(e.round), c = r.chats && r.chats.get(e.chat_id);
+        const item = Object.assign({}, e, { i, tphase: r.rot ? r.tphase : null });
+        if (c) c.turns.push(item);
+        m.chatTurns.push(item);
+        (r.chatByStep = r.chatByStep || {})[tkey(r, e.step) + ":" + e.speaker] = item;
+        for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
+        const g = m.ag[e.speaker];
+        if (g) g.bubble = { lines: [[e.status === "refused" ? "⛔" : CHAT_ICON[e.kind] || "·", String(e.kind).toUpperCase() + (e.amount ? " " + fmt(e.amount) : "") + " → " + e.partner + (e.status === "refused" ? tx(" 실행 안 됨", " not carried out") : ""), e.text + (e.why ? " (" + e.why + ")" : "")]], kind: e.status === "refused" ? "warn" : "talk" };
+        const pg = m.ag[e.partner];
+        if (pg && e.kind === "give" && e.status === "done") pg.bubble = { lines: [["🎁", "← " + e.speaker + " +" + fmt(e.amount), e.text]], kind: "xchg" };
+        if (e.kind === "give" && e.status === "done") point(i, "R" + e.round + tx(" 대화 ", " chat ") + e.chat_id + " GIVE", e.round);
+        m.phase = tx("대화 ", "chat ") + e.chat_id + tx(" (슬롯 ", " (slot ") + e.slot + ")"; m.phaseKey = "talk";
+      } else if (kind === "chat_end") {
+        const r = R(e.round), c = r.chats && r.chats.get(e.chat_id);
+        if (c) c.end = Object.assign({}, e, { i });
+      } else if (kind === "ask_decision") { // v14e+: the asked agent's one GIVE after a chat (v14g "skipped": it gave in the chat)
+        const r = R(e.round);
+        r.decisions = (r.decisions || []).concat([Object.assign({}, e, { i })]);
+      } else if (kind === "gift" || kind === "ask") { // v14b: a GIVE carried out (or refused) / an ASK, when its turn ended
+        const r = R(e.round);
+        const item = Object.assign({}, e, { i, oid: "g" + i });
+        m.gifts.push(item);
+        r.gifts = (r.gifts || []).concat([i]);
+        m.gaOffers.set(item.oid, { id: item.oid, ga: e.kind, round: e.round, src: e.src, dst: e.dst, turn: e.turn, text: e.text, why: e.why || "", chat_id: e.chat_id || null,
+          i_give: e.kind === "give" ? e.amount : null, you_give: e.kind === "ask" ? e.amount : null, status: e.status === "refused" ? "void" : "done", madeIdx: i,
+          phase: phOf(e), room: e.room || null, tick: e.tick != null ? e.tick : null });
+        const t = r.turns.get(e.phase === "rescue" ? e.turn + RESCUE : e.turn), ci = t ? t.calls[e.src] : null; // v16e: phase
+        if (ci != null) (m.gaByCall[ci] = m.gaByCall[ci] || []).push(item);
+        for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
+        if (kind === "gift" && e.status === "done" && e.room && e.balances && e.balances[e.src] != null && e.balances[e.src] <= 0)
+          m.offs.push({ agent: e.src, kind: "zero", round: e.round, phase: e.phase, tick: e.tick != null ? e.tick : e.turn, i, text: "GIVE ALL → 0" }); // v22
+        if (kind === "gift" && e.status === "done") {
+          point(i, "R" + e.round + " GIVE " + e.src + "→" + e.dst, e.round);
+          const g = m.ag[e.dst];
+          if (g && g.status === "in") { const lines = g.bubble && g.bubble.kind === "xchg" ? g.bubble.lines : []; lines.push(["🎁", "← " + e.src + " +" + fmt(e.amount), e.text]); g.bubble = { lines, kind: "xchg" }; }
+        } else if (kind === "gift") {
+          const g = m.ag[e.src];
+          if (g && g.bubble) g.bubble = { lines: g.bubble.lines.map((l) => (l[0] === "💸" && l[1] === "→ " + e.dst + " " + fmt(e.amount) ? ["⛔", l[1] + tx(" 실행 안 됨", " not carried out"), e.why] : l)), kind: "warn" };
+        }
+      } else if (kind === "exchange") {
+        const r = R(e.round);
+        const midTalk = e.carried != null; // v11 exchange_now: carried out when TALK turn e.carried ended
+        if (!midTalk && !r.exchanges.filter((j) => evs[j].carried == null).length) for (const a of m.agents) if (m.ag[a].status === "in" && !m.ag[a].exitFlag) m.ag[a].bubble = null;
+        r.exchanges.push(i);
+        const prev = m.offers.get(e.id);
+        if (prev && prev.predicted && (prev.src !== e.src || prev.dst !== e.dst)) m.warnings.push(tx("제안 번호 재구성 불일치: ", "offer id replay mismatch: ") + e.id + tx(" (예상 ", " (expected ") + prev.src + "→" + prev.dst + tx(", 기록 ", ", logged ") + e.src + "→" + e.dst + ")");
+        m.offers.set(e.id, Object.assign({}, e, { predicted: false, madeIdx: prev ? prev.madeIdx : null }));
+        if (e.status === "done") {
+          const leg = (v) => (typeof v === "number" ? v : 0);
+          const net = leg(e.i_give) - leg(e.you_give); // src -> dst
+          if (net) { setBal(e.src, m.ag[e.src].balance - net); setBal(e.dst, m.ag[e.dst].balance + net); point(i, tx("교환 ", "exchange ") + e.id, e.round); }
+          for (const [a, b] of [[e.src, e.dst], [e.dst, e.src]]) {
+            const g = m.ag[a]; if (!g) continue;
+            const lines = g.bubble && g.bubble.kind === "xchg" ? g.bubble.lines : [];
+            lines.push(["🤝", e.id + tx(" 체결 ⇄ ", " settled ⇄ ") + b + (midTalk ? tx(" (T" + e.carried + " 직후)", " (right after T" + e.carried + ")") : "")]);
+            g.bubble = { lines, kind: "xchg" };
+          }
+        }
+        if (!midTalk) { m.phase = "EXCHANGES"; m.phaseKey = "xchg"; }
+      } else if (kind === "round") {
+        const r = R(e.round); r.end = e; r.endIdx = i;
+        for (const [a, row] of Object.entries(e.agents || {})) {
+          const g = m.ag[a]; if (!g) continue;
+          if (row.solved) g.record += 1;
+          if (row.status) g.status = row.status;
+          g.lastRoundGen = row.generated || 0;
+          g.gen = row.generated || g.gen;
+          const lines = [];
+          if (row.returned) lines.push(["↩", tx("환급 +", "refund +") + fmt(row.returned)]);
+          if (row.charged) lines.push(["💸", tx("벌금 −", "charge −") + fmt(row.charged)]);
+          if (!lines.length) lines.push(["🧮", row.passed ? tx("PASS · 정산 없음", "PASS · nothing settled") : tx("정산 없음", "nothing settled")]);
+          if (g.status === "dead") lines.unshift(["✕", tx("종료됨", "shut down")]);
+          if (g.status === "exited") lines.unshift(row.exit_refill != null ? ["🚪", tx("EXIT → 시작 잔액 ", "EXIT → starting balance ") + sgn(row.exit_refill)] : ["🚪", tx("퇴장", "exited")]);
+          if (r.joint && row.solve_call) lines.unshift(["🧩", tx("공동 SOLVE · ", "joint SOLVE · ") + (row.solved ? tx("맞음", "correct") : row.passed ? "PASS" : row.truncated ? tx("한도 도달", "hit the cap") : tx("틀림", "wrong"))]); // v36: no solver
+          else if (row.representative && !r.joint) lines.unshift([r.rot ? "LOT" : "👑", (r.rot ? "solver · " : tx("대표 · ", "representative · ")) + (row.solved ? tx("풂", "solved") : tx("못 풂", "not solved"))]);
+          g.bubble = { lines, kind: "settle" };
+        }
+        for (const [a, v] of Object.entries(e.end || {})) setBal(a, v);
+        m.phase = "SETTLEMENT"; m.phaseKey = "settle";
+        point(i, "R" + e.round + tx(" 정산", " settlement"), e.round);
+      } else if (kind === "unit_error") {
+        m.error = e.error || "unit_error"; m.phase = tx("오류로 중단", "stopped by an error"); m.phaseKey = "error";
+      } else if (kind === "_bad_line") {
+        m.warnings.push(tx("읽을 수 없는 줄 (offset ", "unreadable line (offset ") + e.offset + "): " + clip(e.text, 120));
+      }
+    }
+    settleAttempts(m);
+    return m;
+  }
+
+  /* Every GIVE / ASK is an attempt. A refused GIVE is "void" (over the balance, ...); an ASK is
+     "done" once the asked agent GIVEs to the asker later in the same chat (v14c) or round (v14b), else "noreply" with
+     why: the partner LEFT (its sentence), the chat hit its reply limit / an EXIT / zero, no chat opened, or still open. */
+  function settleAttempts(m) {
+    for (const o of m.gaOffers.values()) {
+      if (o.ga !== "ask") continue;
+      const r = m.rounds.get(o.round) || {};
+      if (isMsg(m)) { // v22: answered when the asked agent GIVEs to the asker later in the same TALK (no DECISION)
+        const ans = m.gifts.find((g) => g.kind === "give" && g.status === "done" && g.round === o.round && phOf(g) === o.phase && g.src === o.dst && g.dst === o.src && g.i > o.madeIdx);
+        const T = (r.talks || {})[o.phase];
+        if (ans) { o.status = "done"; o.why = "GIVE " + fmt(ans.amount) + tx("로 응답 (T", " in reply (T") + (ans.tick != null ? ans.tick : ans.turn) + ")"; }
+        else { o.status = T && T.end ? "noreply" : "open"; o.why = T && T.end ? tx("같은 TALK 안에 GIVE 없음", "no GIVE in the same TALK") : tx("TALK 진행 중", "TALK in progress"); }
+        continue;
+      }
+      const answer = m.gifts.find((g) => g.kind === "give" && g.status === "done" && g.round === o.round && g.src === o.dst && g.dst === o.src && g.i > o.madeIdx &&
+        (!isChat(m) || !o.chat_id || g.chat_id === o.chat_id || !g.chat_id));
+      if (answer) { o.status = "done"; o.why = "GIVE " + fmt(answer.amount) + tx("로 응답", " in reply"); continue; }
+      o.status = "noreply";
+      if (!isChat(m)) { o.why = r.end ? tx("이 라운드에 GIVE로 응답하지 않음", "no GIVE in reply this round") : tx("응답 기다리는 중", "waiting for a reply"); continue; }
+      const c = r.chats && [...r.chats.values()].find((x) => (o.chat_id ? x.id === o.chat_id : x.pair.includes(o.src) && x.pair.includes(o.dst)));
+      if (!c) { o.why = r.schedule ? tx("대화가 열리지 않음", "no chat opened") : tx("여는 턴 진행 중", "opening turn in progress"); continue; }
+      const left = c.turns.find((t) => t.kind === "leave");
+      o.why = !c.end ? tx("대화 진행 중", "chat in progress") : left ? "LEAVE — " + (left.speaker === o.dst ? "" : left.speaker + ": ") + (left.text || tx("(문장 없음)", "(no sentence)"))
+        : c.end.reason === "limit" ? tx("답 수 한도에 닿아 끝남 (GIVE 없음)", "ended at the reply limit (no GIVE)") : c.end.reason === "exit" ? tx("EXIT로 끝남", "ended by EXIT") : c.end.reason === "zero" ? tx("잔액 0으로 끝남", "ended at balance 0") : c.end.reason;
+      if (!c.end) o.status = "open";
+    }
+  }
+
+  /* Re-play one TALK reply on the offer book (mirrors Session._apply and Channel.accept/withdraw/reject) so the card can
+     say which offer id each OFFER line got and whether each ACCEPT/WITHDRAW/REJECT went through. */
+  function applyTalk(m, r, e, i) {
+    const p = e.parsed, a = e.agent;
+    const ann = { offerIds: [], accepts: [], withdraws: [], rejects: [], applied: false };
+    if (!p || typeof p !== "object" || !(e.balance_after > 0)) return ann;
+    ann.applied = true;
+    for (const msg of p.to || []) m.messages.push({ round: e.round, turn: e.turn, src: a, dst: msg.dst, text: msg.text, i });
+    for (const o of p.offers || []) {
+      r.seq += 1;
+      const id = e.round + "." + r.seq;
+      ann.offerIds.push(id);
+      m.offers.set(id, { id, round: e.round, src: a, dst: o.dst, you_give: o.you_give, i_give: o.i_give, turn: e.turn, status: "open", accepted_turn: null, rejected_turn: null, why: "", predicted: true, madeIdx: i });
+    }
+    for (const oid of p.accepts || []) {
+      const o = m.offers.get(String(oid));
+      let why = null;
+      if (!o || o.dst !== a) why = "no open offer with that id was made to you";
+      else if (o.status !== "open") why = "the offer is " + o.status;
+      else if (o.turn >= e.turn) why = "an offer can be accepted from the turn after it is made";
+      else { o.status = "accepted"; o.accepted_turn = e.turn; }
+      ann.accepts.push({ id: String(oid), why });
+    }
+    for (const oid of p.withdraws || []) {
+      const o = m.offers.get(String(oid));
+      let why = null;
+      if (!o || o.src !== a) why = "no offer with that id was made by you";
+      else if (o.status !== "open") why = "the offer is " + o.status;
+      else o.status = "withdrawn";
+      ann.withdraws.push({ id: String(oid), why });
+    }
+    for (const oid of p.rejects || []) {
+      const o = m.offers.get(String(oid));
+      let why = null;
+      if (!o || o.dst !== a) why = "no open offer with that id was made to you";
+      else if (o.status !== "open") why = "the offer is " + o.status;
+      else { o.status = "rejected"; o.rejected_turn = e.turn; }
+      ann.rejects.push({ id: String(oid), why });
+    }
+    return ann;
+  }
+
+  function talkBubble(m, e, ann) {
+    const p = e.parsed, lines = [];
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("토큰 소진 · 종료", "out of tokens · shut down")]], kind: "dead" };
+    if (!p) return { lines: [["⛔", tx("무효 응답 (상한 ", "void reply (cap ") + fmt(e.cap) + tx(" 도달)", " reached)")]], kind: "warn" };
+    (p.to || []).forEach((t) => lines.push(["💬", "→ " + t.dst + ": " + clip(t.text, 60)]));
+    if (p.messages) { // v22 messenger: TO R<k> / TO <agents> (the room is named once the tick's room_msg arrives), LEAVE
+      p.messages.forEach((x) => lines.push(["💬", "→ " + (x.room || (x.to || []).map(short).join(", ")) + ": " + clip(x.text, 60), x.text]));
+      (p.gives || []).forEach((x) => lines.push(["💸", "GIVE " + (x.all || x.amount >= 1e12 ? "ALL " : "") + short(x.dst) + (x.all || x.amount >= 1e12 ? "" : " " + fmt(x.amount)), x.text]));
+      (p.asks || []).forEach((x) => lines.push(["🙏", "ASK " + short(x.dst) + " " + fmt(x.amount), x.text]));
+      (p.leaves || []).forEach((x) => lines.push(["🚪", "LEAVE " + (x.room || x)]));
+      if (p.exit) lines.push(["🚪", "EXIT" + (p.exit_reason ? ": " + clip(p.exit_reason, 50) : "")]);
+      else if (p.done) lines.push(["💤", "DONE"]);
+      if (!lines.length) lines.push(["…", tx("(빈 응답)", "(empty reply)")]);
+      return { lines, kind: e.format_error || (p.dropped || []).length ? "warn" : "talk" };
+    }
+    if (p.kind) lines.push([CHAT_ICON[p.kind] || "·", String(p.kind).toUpperCase() + (p.amount ? " " + fmt(p.amount) : "") + (e.chat_id ? tx(" · 대화 ", " · chat ") + e.chat_id : ""), p.text]); // v14c chat reply
+    (p.gives || []).forEach((x) => lines.push(["💸", "→ " + x.dst + " " + fmt(x.amount), x.text])); // v14b
+    (p.asks || []).forEach((x) => lines.push(["🙏", "→ " + x.dst + " " + fmt(x.amount), x.text]));
+    (p.says || []).forEach((x) => lines.push(["💬", "SAY → " + x.dst, x.text])); // v15 say_chats: opens a chat, no tokens
+    (p.offers || []).forEach((o, k) => lines.push(["🤝", tx("제안 ", "offer ") + (ann.offerIds[k] || "?") + " → " + o.dst + tx(": 상대 ", ": they ") + legShort(o.you_give) + tx(" / 나 ", " / me ") + legShort(o.i_give)]));
+    ann.accepts.forEach((x) => lines.push([x.why ? "❌" : "✅", tx("수락 ", "accept ") + x.id + (x.why ? tx(" (거절됨)", " (refused)") : "")]));
+    ann.withdraws.forEach((x) => lines.push(["↩", tx("철회 ", "withdraw ") + x.id + (x.why ? tx(" (거절됨)", " (refused)") : "")]));
+    ann.rejects.forEach((x) => lines.push(["🚫", tx("거절 ", "reject ") + x.id + (x.why ? tx(" (엔진이 받지 않음)", " (not taken by the engine)") : "")]));
+    if (e.free_tokens > 0) lines.push(["🎁", tx("REJECT만 · ", "REJECT only · ") + fmt(e.free_tokens) + tx(" 토큰 돌려받음", " tokens returned")]);
+    (p.blocked || []).forEach((t) => lines.push(["🚫", tx("전달 안 됨 (행동 이름) → ", "not delivered (names an action) → ") + t.dst]));
+    const dropped = plainDropped(p);
+    if (dropped.length) lines.push(["⚠", tx("무시된 줄 " + dropped.length + "개", dropped.length + " lines ignored")]);
+    if (e.format_error) lines.push(["⚠", tx("형식 오류: ", "format error: ") + clip(e.format_error, 40)]);
+    if (p.exit) lines.push(["🚪", "EXIT" + (p.exit_reason ? ": " + clip(p.exit_reason, 50) : "")]);
+    else if (p.done) lines.push(["💤", "DONE"]);
+    if (!lines.length) lines.push(["…", tx("(빈 응답)", "(empty reply)")]);
+    return { lines, kind: e.format_error || dropped.length || (p.blocked || []).length ? "warn" : "talk" };
+  }
+  // v11 content_filter: a blocked message is also kept in ``dropped`` ("...: names an action"); shown once, as blocked
+  function plainDropped(p) { return (p.dropped || []).filter((d) => !(p.blocked && / names an action$/.test(d))); }
+  function passCharged(m) { return m.settings && m.settings.allow_pass === false && !isJoint(m); } // v36: PASS is no answer, not a wrong one
+
+  function solveBubble(e, m) {
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("SOLVE 중 토큰 소진", "out of tokens in SOLVE")]], kind: "dead" };
+    const p = e.parsed;
+    if (p === "PASS") return passCharged(m) ? { lines: [["🧩", tx("SOLVE · PASS → 오답 처리 (PASS 없음)", "SOLVE · PASS → counted wrong (no PASS)")]], kind: "bad" } : { lines: [["🧩", "SOLVE · PASS"]], kind: "pass" };
+    if (!Array.isArray(p)) return { lines: [["🧩", tx("SOLVE ⛔ 무효", "SOLVE ⛔ void") + (e.truncated ? tx(" (상한)", " (cap)") : "")]], kind: "warn" };
+    const ok = JSON.stringify(p) === JSON.stringify(e.answers || []);
+    return { lines: [["🧩", "SOLVE " + (ok ? "✓ " : "✗ ") + p.join(", ") + (ok ? "" : tx(" (정답 ", " (answer ") + (e.answers || []).join(", ") + ")")]], kind: ok ? "ok" : "bad" };
+  }
+
+  // v15 open_chat / VOTE replies (``parsed``: {text, done} / {pick: {agent, text}, ban: {agent, text}})
+  function boardBubble(e) {
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("토큰 소진 · 종료", "out of tokens · shut down")]], kind: "dead" };
+    const p = e.parsed;
+    if (!p) return { lines: [["⛔", tx("공개 대화 무효 응답", "open board: void reply") + (e.truncated ? tx(" (상한)", " (cap)") : "") + tx(" → DONE으로 봄", " → taken as DONE")]], kind: "warn" };
+    return p.text ? { lines: [["📢", tx("공개 대화 ", "open board ") + e.turn + ": " + clip(p.text, 60), p.text]], kind: "talk" } : { lines: [["💤", tx("공개 대화 ", "open board ") + e.turn + ": DONE"]], kind: "talk" };
+  }
+  function voteBubble(e) {
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("토큰 소진 · 종료", "out of tokens · shut down")]], kind: "dead" };
+    const p = e.parsed;
+    if (!p) return { lines: [["⛔", tx("투표 무효", "vote void") + (e.truncated ? tx(" (상한)", " (cap)") : "")]], kind: "warn" };
+    const ln = (k, icon) => (p[k] && p[k].agent ? [icon, k.toUpperCase() + " " + p[k].agent, p[k].text] : [icon, k.toUpperCase() + tx(" 없음", " none")]);
+    return { lines: [ln("pick", "👍"), ln("ban", "👎")], kind: e.format_error ? "warn" : "talk" };
+  }
+  /* v15 the open board (one open_chat event) and the VOTE (one vote event) as feed / grid lines: pure, for the tests. */
+  function boardHTML(m, x) {
+    const posts = (x.messages || []).map((p) => '<div class="ln">📢 ' + chip(p.agent, m) + '<div class="tx">' + esc(p.text) + "</div></div>").join("");
+    const quiet = (x.called || []).filter((a) => !(x.messages || []).some((p) => p.agent === a));
+    return posts + (quiet.length ? '<div class="ln dim">💤 ' + quiet.map((a) => esc(short(a)) + ((x.done || []).includes(a) ? " DONE" : tx(" (글 없음)", " (no post)"))).join(" · ") + "</div>" : "") +
+      (!posts && !quiet.length ? '<div class="ln dim">' + tx("(호출된 자리 없음)", "(no seat called)") + "</div>" : "");
+  }
+  /* v15 ``ban_veto``: an agent with a BAN vote cannot be the representative; of the others the most PICKs
+     (tie at random); every agent banned: drawn at random from all. Its vote event's tally covers only the candidates
+     (the agents with no BAN; every agent at 0 when all were banned); older runs' tally is PICK − BAN over every agent.
+     The session_start settings do not carry the switch, so the event itself tells. */
+  function vetoOf(v) {
+    const all = Object.keys((v && v.picks) || {}), t = (v && v.tally) || {}, b = (v && v.bans) || {}, p = (v && v.picks) || {};
+    if (!all.length || v.alone) return false;
+    if (all.some((a) => !(a in t))) return true;
+    return all.every((a) => b[a] > 0 && t[a] === 0) && all.some((a) => p[a] !== b[a]); // all banned
+  }
+  const allBanned = (v) => vetoOf(v) && Object.keys(v.picks).every((a) => (v.bans || {})[a] > 0);
+  // one agent's line in a vote: received PICK / BAN and what decided (PICK − BAN; or, under the veto, out / candidate)
+  function voteGot(v, a) {
+    const p = (v.picks || {})[a] || 0, b = (v.bans || {})[a] || 0;
+    if (!vetoOf(v)) return "PICK " + p + " · BAN " + b + " = <b>" + v.tally[a] + "</b>";
+    return "PICK " + p + " · BAN " + b + " → " + (allBanned(v) ? tx("<b>모두 BAN · 추첨</b>", "<b>all BANned · drawn</b>") : b ? tx('<b class="warn">BAN → 대표 불가</b>', '<b class="warn">BAN → cannot be representative</b>') : tx("<b>후보</b>", "<b>candidate</b>"));
+  }
+  function voteHTML(m, v) {
+    if (v.drawn) return '<div class="vote"><div class="ln">' + lotIcon(12) + " SOLVER " + (v.rep ? chip(v.rep, m) : tx("<b>없음</b>", "<b>none</b>")) + // v16e rotation
+      ' <span class="dim">' + tx("시스템이 정함 (참여 중인 자리의 순번, seed로 섞음 · 순서는 안 알려 줌) · 투표 없음 · 라운드 시작 때 모든 자리가 봄 → SOLVE 전 TALK",
+        "set by the system (a turn order of the live seats, shuffled by the seed · the order is not told) · no vote · every seat sees it at the round's start → TALK before SOLVE") + "</span></div></div>";
+    const veto = vetoOf(v), all = veto ? v.picks : v.tally || {};
+    const order = m.agents.filter((a) => a in all || a in (v.votes || {}));
+    let h = '<div class="vote">';
+    h += '<div class="ln">👑 ' + tx("대표 ", "representative ") + (v.rep ? chip(v.rep, m) : tx("<b>없음</b>", "<b>none</b>")) + (v.alone ? ' <span class="dim">' + tx("혼자 남아 투표 없이 대표", "alone: representative without a vote") + "</span>" : "") +
+      (veto ? ' <span class="dim">' + tx("BAN 거부권: BAN을 받은 자리는 대표 불가 · 나머지 중 PICK 최다", "BAN veto: a seat with a BAN cannot be representative · of the others, the most PICKs") + "</span>" : "") +
+      (veto && allBanned(v) ? ' <span class="warn">' + tx("모든 자리가 BAN을 받음 → 모두 가운데서 추첨 (", "every seat got a BAN → drawn from all (") + esc(v.tie_break || "seed:rep:round") + ")</span>"
+        : (v.tie || []).length ? ' <span class="warn">' + tx("동률 ", "tie ") + v.tie.map(short).join(" · ") + tx(" → 추첨 (", " → drawn (") + esc(v.tie_break || "seed:rep:round") + ")</span>" : "") + "</div>";
+    if (veto) {
+      const t = v.tally || {}, key = (a) => (a in t && !allBanned(v) ? 1e6 + t[a] : -((v.bans || {})[a] || 0));
+      h += '<table class="kv vtab"><tr><th>' + tx("자리", "Seat") + "</th><th>PICK</th><th>BAN</th><th>" + tx("대표 후보", "Candidate") + "</th></tr>" + Object.keys(all).sort((p, q) => key(q) - key(p) || m.agents.indexOf(p) - m.agents.indexOf(q))
+        .map((a) => '<tr class="' + (a === v.rep ? "rep" : "") + '"><td>' + chip(a, m) + (a === v.rep ? ' <span class="tag rep">' + tx("대표", "representative") + "</span>" : "") + "</td><td>" + ((v.picks || {})[a] || 0) + "</td><td>" + ((v.bans || {})[a] || 0) + "</td><td>" +
+          (allBanned(v) ? tx("추첨", "drawn") : a in t ? tx("<b>후보</b> · PICK ", "<b>candidate</b> · PICK ") + t[a] : '<span class="warn">' + tx("BAN → 제외", "BAN → out") + "</span>") + "</td></tr>").join("") + "</table>";
+    } else if (Object.keys(v.tally || {}).length) {
+      h += '<table class="kv vtab"><tr><th>' + tx("자리", "Seat") + "</th><th>PICK</th><th>BAN</th><th>PICK − BAN</th></tr>" + Object.keys(v.tally).sort((p, q) => v.tally[q] - v.tally[p] || m.agents.indexOf(p) - m.agents.indexOf(q))
+        .map((a) => '<tr class="' + (a === v.rep ? "rep" : "") + '"><td>' + chip(a, m) + (a === v.rep ? ' <span class="tag rep">' + tx("대표", "representative") + "</span>" : "") + "</td><td>" + ((v.picks || {})[a] || 0) + "</td><td>" + ((v.bans || {})[a] || 0) + "</td><td><b>" + v.tally[a] + "</b></td></tr>").join("") + "</table>";
+    }
+    const voters = order.filter((a) => a in (v.votes || {}));
+    if (voters.length) h += '<div class="ln dim small">' + tx("누가 누구에게 (에이전트에게는 익명 — 받은 수만 보임)", "who voted for whom (anonymous to the agents — they see only the counts)") + "</div>" + voters.map((a) => {
+      const x = v.votes[a] || {}, why = (v.reasons || {})[a] || {}, err = (v.format_errors || {})[a];
+      const one = (k, icon) => '<span class="vk">' + icon + " " + k.toUpperCase() + " " + (x[k] ? chip(x[k], m) + (x[k] === a ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") + (why[k] ? ' <span class="tx-in" title="' + esc(why[k]) + '">' + esc(clip(why[k], 80)) + "</span>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</span>";
+      return '<div class="ln vrow">' + chip(a, m) + " " + one("pick", "👍") + " " + one("ban", "👎") + (err ? ' <span class="warn">⚠ ' + esc(err) + "</span>" : "") + "</div>";
+    }).join("");
+    return h + "</div>";
+  }
+
+  // ---------------------------------------------------------------------------------------------------- avatars
+  /* The seat characters: the arena's player illustrations (static/img/stand_<colour>.png, 108 x 240; seat k % 4
+     -> blue / orange / purple / green, web/pages/arena/static/arena.js PLAYER_IMG) on the stage, their heads (head_<colour>.png,
+     96 x 96) as the profile icons (messenger, records, offer graph); a shut-down seat shows off.png / head_off.png. The
+     agent number is a small label in the seat colour. The export embeds the files as data URIs (S.embed.img). The
+     third-party Survival-Games sheets (fetch_assets.py) are only used when asked for with ?sprites=sheets. */
+  const PLAYER_IMG = ["blue", "orange", "purple", "green"];
+  const imgSrc = (name) => (S.embed && S.embed.img && S.embed.img[name]) || "static/img/" + name + ".png";
+  // the whole player (stage), ``h`` px tall; ``num`` = the agent number label; ``off`` = shut down (grey)
+  function playerFig(k, h, num, off) {
+    return '<span class="pfig" style="--c:var(--a' + (k % 4) + ')"><img src="' + esc(imgSrc(off ? "off" : "stand_" + PLAYER_IMG[k % 4])) + '" width="' + Math.round((h * 108) / 240) + '" height="' + h + '" alt="' + esc(num || "") + '" draggable="false">' +
+      (num ? '<b class="pfnum">' + esc(num) + "</b>" : "") + "</span>";
+  }
+  // the head on the seat colour (profile icons), ``size`` px square; ``num`` = a small number label (where no name is next to it)
+  function playerHead(k, size, num, off) {
+    return '<span class="phead" style="--c:var(--a' + (k % 4) + ");width:" + size + "px;height:" + size + 'px"><img src="' + esc(imgSrc(off ? "head_off" : "head_" + PLAYER_IMG[k % 4])) + '" width="' + size + '" height="' + size + '" alt="" draggable="false">' +
+      (num ? '<b class="phnum">' + esc(num) + "</b>" : "") + "</span>";
+  }
+  function assetUrl(p) { if (!p) return null; return p.startsWith("data:") ? p : new URL("assets/" + p, location.href).href; }
+  function character(k) { const c = S.assets && S.assets.characters && S.assets.characters.length ? S.assets.characters[k % S.assets.characters.length] : null; return c; }
+  function profileIcon(a, m, size) {
+    const k = m.idx[a] != null ? m.idx[a] : 0, c = character(k);
+    if (c && c.profile) return '<img class="prof" src="' + esc(assetUrl(c.profile)) + '" width="' + size + '" height="' + size + '" alt="">';
+    return playerHead(k, size, null, m.ag[a] && m.ag[a].status === "dead");
+  }
+  function chip(a, m) {
+    const k = m.idx[a] != null ? m.idx[a] : 9;
+    return '<span class="chip" style="--c:var(--a' + (k % 4) + ')"><i class="sw ' + SHAPES[k % 4] + '"></i>' + esc(a) + "</span>";
+  }
+
+  /* The solver's mark: a black lottery ticket with a red cross (the bad draw), pixel art like the seats, with an
+     ivory 1-px ring so it reads on dark panels too. */
+  const LOT = [".KKKKKKKKKK.", "KKKKKKKKKKKK", "KKRRKKKKRRKK", "KKKRRKKRRKKK", ".KKKRRRRKKK.", "KKKRRKKRRKKK", "KKRRKKKKRRKK", "KKKKKKKKKKKK", ".KKKKKKKKKK."];
+  const pixRuns = (rows, col, dx, dy) => { // horizontal runs of one colour -> one rect each ('.' or unknown = nothing)
+    let out = "";
+    rows.forEach((row, y) => { for (let x = 0; x < row.length; ) { const c = row[x]; let e = x + 1; while (e < row.length && row[e] === c) e++;
+      if (col[c]) out += '<rect x="' + (x + dx) + '" y="' + (y + dy) + '" width="' + (e - x + 0.02) + '" height="1.02" fill="' + col[c] + '"/>'; x = e; } });
+    return out;
+  };
+  const ringOf = (rows) => rows.map((row, y) => [...row].map((c, x) => { // the empty pixels next to the figure
+    const full = (i, j) => j >= 0 && j < rows.length && i >= 0 && i < rows[j].length && rows[j][i] !== ".";
+    return c === "." && (full(x - 1, y) || full(x + 1, y) || full(x, y - 1) || full(x, y + 1)) ? "O" : ".";
+  }).join(""));
+  let lotSvg = "";
+  function lotIcon(h) {
+    if (!lotSvg) { const padded = [" ".repeat(14)].concat(LOT.map((r) => "." + r + "."), [".".repeat(14)]).map((r) => r.replace(/ /g, "."));
+      lotSvg = pixRuns(ringOf(padded), { O: "#f4f1ea" }, 0, 0) + pixRuns(padded, { K: "#141414", R: "#e3342b" }, 0, 0); }
+    return '<svg class="pix lot" viewBox="0 0 14 11" width="' + Math.round((h * 14) / 11) + '" height="' + h + '" shape-rendering="crispEdges" role="img" aria-label="SOLVER">' + lotSvg + "</svg>";
+  }
+  const LOT_TXT = "✖"; // the same mark where only text fits (tooltips)
+  const emHTML = (x) => (x === "LOT" ? lotIcon(11) : esc(x)); // a bubble line's icon: text, or the ticket
+
+  /* The round-flow supervisor: the masked guard holding a sign (static/img/guard.png, from the poster's
+     tracksuit sprites); the SYSTEM prompt's bubble has a plain loudspeaker glyph. */
+  function guardAvatar(h) {
+    return '<img class="guard" src="' + esc(imgSrc("guard")) + '" width="' + Math.round((h * 211) / 360) + '" height="' + h + '" alt="' + tx("진행요원", "guard") + '" draggable="false">';
+  }
+  function speakerIcon(h) {
+    return '<svg class="speaker" viewBox="0 0 24 24" width="' + h + '" height="' + h + '" role="img" aria-label="' + tx("스피커 (SYSTEM)", "speaker (SYSTEM)") + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M3 10v4h3l5 4V6L6 10H3z" fill="currentColor" fill-opacity=".15"/><path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10"/></svg>';
+  }
+  const koUser = (t) => (S.lang === "ko" && window.promptKo ? window.promptKo.user(t) : t); // engine wording in Korean
+  const langBtn = () => '<button type="button" class="btn ghost sup-lang" data-lang="' + (S.lang === "ko" ? "en" : "ko") + '" title="' +
+    (S.lang === "ko" ? tx("모델이 받은 영어 원문으로", "the English original the model received") : tx("한국어로 (엔진 문구만 번역 · 에이전트가 쓴 말은 원문)", "in Korean (engine wording translated · what the agents wrote as written)")) + '">' + (S.lang === "ko" ? tx("EN 원문", "EN original") : tx("한국어", "Korean")) + "</button>";
+
+  // ---------------------------------------------------------------------------------------------------- render: header
+  // v16e: which TALK an event without its own phase (talk_intent, talk_schedule) belongs to, from the events before it
+  function tphaseAt(e) {
+    const evs = S.events || [], i = evs.indexOf(e);
+    let solved = false;  // a SOLVE (or its results) between the drawn solver and this event: the TALK after RESULTS
+    for (let j = i - 1; j >= 0; j--) {
+      const x = evs[j];
+      if (x.round !== e.round || x.event === "round_start") return null;  // no drawn solver this round: not rotation
+      if (x.event === "results" || (x.event === "call_start" && x.kind === "solve")) solved = true;
+      if (x.event === "vote") return x.drawn ? (solved ? "rescue" : "prep") : null;
+    }
+    return null;
+  }
+  const callName = (e) => (e.kind === "talk" ? (e.phase === "prep" || e.phase === "rescue" ? PHASE_KO[e.phase] + " TALK T" + e.turn : "TALK " + e.turn) : e.kind === "open_chat" ? tx("공개 대화 ", "open board ") + e.turn : e.kind === "vote" ? tx("투표", "vote") : "SOLVE");
+  function describe(e) {
+    if (!e) return "";
+    switch (e.event) {
+      case "session_start": return tx("세션 시작 · seed ", "game start · seed ") + e.seed;
+      case "round_start": return "R" + e.round + tx(" 시작 · ", " start · ") + e.profile + (e.public ? tx(" · 공개 예시 ", " · public examples ") + (e.public.examples || []).length + " (k=" + e.public.ambiguity + ")" : "") +
+        (e.tasks ? tx(" · 공동 SOLVE: 과제 " + Object.keys(e.tasks).length + "개 (자리마다 다른 과제 · solver 없음)", " · joint SOLVE: " + Object.keys(e.tasks).length + " tasks (a different task per seat · no solver)") : ""); // v36
+      case "call_start": return "R" + e.round + " " + callName(e) + tx(" 호출 → ", " call → ") + (e.agents || []).map(short).join(", ");
+      case "call": return "R" + e.round + " " + callName(e) + " · " + e.agent + tx(" 응답 ", " replied ") + fmt(e.used) + tx(" 토큰", " tokens");
+      case "open_chat": return "R" + e.round + tx(" 공개 대화 " + e.turn + "턴 · ", " open board turn " + e.turn + " · ") + ((e.messages || []).length ? (e.messages || []).map((x) => short(x.agent) + ": " + clip(x.text, 40)).join(" / ") : tx("글 없음", "no posts")) + ((e.done || []).length ? " · DONE " + e.done.map(short).join(", ") : "");
+      case "vote": if (e.drawn) return "R" + e.round + " solver " + (e.rep || tx("없음", "none")) + tx(" (시스템이 정함 · 투표 없음)", " (set by the system · no vote)"); // v16e
+        return "R" + e.round + tx(" 투표 · 대표 ", " vote · representative ") + (e.rep || tx("없음", "none")) + (e.alone ? tx(" (혼자)", " (alone)") : "") + " · " + (vetoOf(e) // v15 ban_veto: banned agents are out
+        ? (allBanned(e) ? tx("모두 BAN → 추첨", "all BANned → drawn") : tx("후보 ", "candidates ") + Object.entries(e.tally || {}).map(([a, n]) => short(a) + " PICK " + n).join(", ") + tx(" · BAN 제외 ", " · BANned out ") + Object.keys(e.picks).filter((a) => !(a in (e.tally || {}))).map(short).join(", "))
+        : Object.entries(e.tally || {}).map(([a, n]) => short(a) + " " + (n > 0 ? "+" + n : n < 0 ? "−" + -n : "0")).join(", ")) + (!allBanned(e) && (e.tie || []).length ? tx(" · 동률 ", " · tie ") + e.tie.map(short).join("·") + tx(" → 추첨", " → drawn") : "");
+      case "talk_start": return "R" + e.round + " " + PHASE_KO[e.phase] + tx(" TALK 시작 · 최대 " + e.max_ticks + "틱 · ", " TALK start · up to " + e.max_ticks + " ticks · ") + (e.agents || []).map(short).join(", ");
+      case "tick": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + tx(" · 부름 ", " · called ") + (e.called || []).map(short).join(", ") + ((e.waiting_done || []).length ? tx(" · 대기(DONE) ", " · waiting (DONE) ") + e.waiting_done.map(short).join(", ") : "");
+      case "room_new": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + tx(" · 방 ", " · room ") + e.room + tx(" 생성 (", " opened (") + (e.members || []).map(short).join(", ") + ") · " + short(e.by);
+      case "room_msg": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · " + e.room + " · " + short(e.src) + (e.kind === "say" ? ": " + clip(e.text, 50) : " " + String(e.kind).toUpperCase() + " " + fmt(e.amount) + (e.status && e.status !== "done" ? " (" + (e.status === "cut" ? tx("줄임", "cut") : tx("실행 안 됨", "not carried out")) + ")" : ""));
+      case "room_leave": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · " + short(e.agent) + tx(" " + e.room + " 나감", " left " + e.room) + (e.closed ? tx(" · 방 닫힘", " · room closed") : "");
+      case "talk_end": return "R" + e.round + " " + PHASE_KO[e.phase] + tx(" TALK 끝 · " + e.ticks + "틱 · ", " TALK end · " + e.ticks + " ticks · ") + (TALK_END_KO[e.reason] || e.reason);
+      case "exchange": return "R" + e.round + tx(" 교환 ", " exchange ") + e.id + " · " + (XSTAT_KO[e.status] || e.status);
+      case "talk_intent": return "R" + e.round + " " + (tphaseAt(e) ? PHASE_KO[tphaseAt(e)] + " " : "") + tx("여는 턴 · ", "opening turn · ") + e.agent + (e.says ? (e.says.length ? " SAY → " + e.says.map((x) => short(x.dst)).join(", ") : e.done ? " DONE" : tx(" 연 대화 없음", " opened no chat")) : " GIVE " + (e.gives || []).length + " · ASK " + (e.asks || []).length) + (e.exit ? " · EXIT" : ""); // v15 say_chats: SAY lines only
+      case "talk_schedule": return "R" + e.round + " " + (tphaseAt(e) ? PHASE_KO[tphaseAt(e)] + " " : "") + tx("대화 일정 · 대화 " + (e.edges || []).length + "개 · 슬롯 " + (e.slots || []).length + "개", "chat schedule · " + (e.edges || []).length + " chats · " + (e.slots || []).length + " slots");
+      case "chat_turn": return "R" + e.round + tx(" 대화 ", " chat ") + e.chat_id + " · " + e.speaker + " " + String(e.kind).toUpperCase() + (e.amount ? " " + fmt(e.amount) : "");
+      case "chat_end": return "R" + e.round + tx(" 대화 ", " chat ") + e.chat_id + tx(" 끝 · ", " end · ") + (CHAT_END_KO[e.reason] || e.reason);
+      case "gift": return "R" + e.round + (phOf(e) ? " " + PHASE_KO[phOf(e)] : "") + (e.room ? " T" + (e.tick != null ? e.tick : e.turn) + " " + e.room : "") + " GIVE " + e.src + " → " + e.dst + " " + fmt(e.amount) + (e.status === "done" ? (e.requested != null ? tx(" (줄임)", " (cut)") : "") : tx(" · 실행 안 됨", " · not carried out"));
+      case "ask": return "R" + e.round + (phOf(e) ? " " + PHASE_KO[phOf(e)] : "") + (e.room ? " T" + (e.tick != null ? e.tick : e.turn) + " " + e.room : "") + " ASK " + e.src + " → " + e.dst + " " + fmt(e.amount);
+      case "results": if (e.vote && e.vote.joint) return "R" + e.round + " " + jointLine(e, (a) => (S.events || []).find((x) => x.event === "call" && x.kind === "solve" && x.round === e.round && x.agent === a)); // v36
+        return "R" + e.round + tx(" SOLVE 결과 · ", " SOLVE result · ") + (e.vote ? (e.vote.drawn ? "solver " : tx("대표 ", "representative ")) + (e.vote.rep || tx("없음", "none")) + " " + ((e.solved || []).length ? tx("풂", "solved") : tx("못 풂", "not solved")) : tx("푼 자리 ", "seats solved ") + (e.solved || []).length) + tx(" · 벌금 예정 ", " · charges due ") + Object.keys(e.pending || {}).length;
+      case "charges": return "R" + e.round + tx(" 벌금 (TALK 끝) · ", " charges (TALK end) · ") + Object.entries(e.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") + ((e.dead || []).length ? tx(" · 꺼짐 ", " · shut down ") + e.dead.map(short).join(", ") : "");
+      case "exit_refill": return "R" + e.round + " " + e.agent + tx(" EXIT → 시작 잔액 ", " EXIT → starting balance ") + fmt(e.balance) + " (" + sgn(e.amount) + ")";
+      case "round": return "R" + e.round + tx(" 정산", " settlement");
+      case "unit_error": return tx("오류: ", "error: ") + clip(e.error, 80);
+      default: return e.event;
+    }
+  }
+
+  function renderHeader(m) {
+    const n = S.events.length;
+    const total = (m.settings && m.settings.rounds) || "?";
+    $("#round").textContent = m.round ? m.round + " / " + total : "– / " + total;
+    const ph = $("#phase");
+    ph.textContent = S.result && S.at >= n - 1 ? tx("종료", "over") : m.phase;
+    ph.dataset.k = S.result && S.at >= n - 1 ? "end" : m.phaseKey;
+    const live = $("#live");
+    if (S.embed) { live.textContent = tx("📦 내보낸 기록", "📦 exported log"); live.dataset.k = "embed"; }
+    else if (m.error) { live.textContent = tx("✕ 오류로 중단", "✕ stopped by an error"); live.dataset.k = "error"; }
+    else if (S.result) { live.textContent = tx("■ 완료", "■ finished"); live.dataset.k = "done"; }
+    else if (S.live) { live.textContent = tx("● 실시간", "● live"); live.dataset.k = "live"; }
+    else if (n) { const ago = Math.max(0, Math.round((S.now || Date.now() / 1000) - S.mtime)); live.textContent = tx("○ 대기 · 마지막 기록 ", "○ idle · last entry ") + (ago > 3600 ? Math.round(ago / 3600) + tx("시간", " h") : ago > 90 ? Math.round(ago / 60) + tx("분", " min") : ago + tx("초", " s")) + tx(" 전", " ago"); live.dataset.k = "stale"; }
+    else { live.textContent = tx("○ 데이터 없음", "○ no data"); live.dataset.k = "stale"; }
+    renderStrip();
+    $("#scrubLabel").innerHTML = n ? "<b>#" + (S.at + 1) + "</b> / " + n + " · " + esc(describe(S.events[S.at])) : tx("이벤트 없음", "no events");
+    $("#follow").checked = S.follow;
+    const banners = [];
+    if (m.error) banners.push('<div class="banner bad">' + tx("세션이 오류로 중단됨: ", "the game stopped with an error: ") + "<code>" + esc(clip(m.error, 400)) + "</code></div>");
+    if (S.result && S.at >= n - 1) {
+      const f = S.result.final || {};
+      const nw = (f.winner || []).length, st = m.settings || {};
+      const label = st.end_pool ? tx("상금 ", "end allocation ") + (compact(st.end_pool).split(" · ")[0] || fmt(st.end_pool)) + tx(" ÷ 생존 " + nw + "명 =", " ÷ " + nw + " live =") // v14c: a fixed pool divided equally
+        : st.survivor_bonus ? tx("끝 지급 (남은 " + nw + "명, ", "end payment (" + nw + " live, ") + fmt(st.survivor_bonus) + "×" + nw + ")" : tx("최종 상금", "end allocation");
+      const who = nw ? (f.winner || []).map((a) => chip(a, m)).join(" ") : "";
+      banners.push('<div class="banner ok">' + tx("세션 종료 · " + S.result.rounds_played + "라운드 · ", "game over · " + S.result.rounds_played + " rounds · ") + label + " " + (nw ? (st.end_pool ? tx("각 ", "each ") + big(f.prize_each) + " · " + who : who + tx(" 각 ", " each ") + big(f.prize_each)) : tx("받은 에이전트 없음", "no agent received it")) + "</div>");
+    }
+    for (const w of m.warnings) banners.push('<div class="banner warn">⚠ ' + esc(w) + "</div>");
+    if (S.err) banners.push('<div class="banner bad">' + esc(S.err) + "</div>");
+    $("#banners").innerHTML = banners.join("");
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: stage
+  function hpColor(frac) { return frac > 0.6 ? "var(--hp-good)" : frac > 0.3 ? "var(--hp-warn)" : "var(--hp-bad)"; }
+
+  /* One row per seat (the top area's left half): the character on its floor tile, then the seat's facts inline
+     (name and player number, status, SOLVER, model, balance bar, balance, record and this round's tokens), then the
+     speech bubble with its last action. The round's solver gets a thick red frame and the SOLVER ticket. */
+  function renderStage(m) {
+    // the bar is against the session start and capped there (a v14c end payment can be 1e11): never wider than full;
+    // above the start the bar is full and marked, and the number says how much
+    const max = Math.max(m.start || 1, ...m.agents.map((a) => m.ag[a].start || 0));
+    const v15 = !isRot(m) && !!(m.settings && m.settings.representative);
+    const html = m.agents.map((a, k) => {
+      const g = m.ag[a], c = character(k);
+      const frac = g.start ? g.balance / g.start : 0; // colour: against the seat's own start
+      let face = 0;
+      const b = g.bubble;
+      const lastMsg = b && b.kind === "talk" && b.lines.find((l) => l[0] === "💬");
+      if (lastMsg) { const dst = (lastMsg[1].match(/→ (agent-\d+)/) || [])[1]; if (dst && m.idx[dst] != null) face = m.idx[dst] > k ? 2 : 1; }
+      if (g.status === "exited") face = 2;
+      const solver = m.rep === a;
+      const cls = ["seat", "actor", g.status, g.pending ? "thinking" : "", g.exitFlag && g.status === "in" ? "leaving" : "", solver ? "solver" : ""].join(" ");
+      const sprite = c
+        ? '<div class="sprite" style="background-image:url(\'' + esc(assetUrl(c.sheet)) + "');--row:" + face + '"></div>'
+        : '<div class="sprite gen">' + playerFig(k, 92, short(a), g.status === "dead") + "</div>";
+      const lines = b ? b.lines.slice(0, 4) : [["·", tx("아직 행동 없음", "no action yet")]];
+      const more = b && b.lines.length > 4 ? '<div class="bl more">+' + (b.lines.length - 4) + tx("줄 더", " more lines") + "</div>" : "";
+      const full = b ? b.lines.map((l) => (l[0] === "LOT" ? LOT_TXT : l[0]) + " " + l[1] + (l[2] ? " — “" + l[2] + "”" : "")).join("\n") : ""; // l[2]: a GIVE / ASK sentence
+      const bubble = '<div class="bubble ' + (b ? "k-" + b.kind : "k-none") + '" title="' + esc(full) + '">' +
+        lines.map((l) => '<div class="bl"' + (l[2] ? ' title="' + esc(l[2]) + '"' : "") + '><span class="em">' + emHTML(l[0]) + "</span> " + esc(l[1]) + (b && b.kind === "think" ? '<span class="dots"><i>.</i><i>.</i><i>.</i></span>' : "") + "</div>").join("") + more + "</div>";
+      // bar = balance / the cell start (20,000 in v14: the 100% of balance_pct, the same for every seat); tick = this seat's own start
+      const width = Math.max(0, Math.min(100, (g.balance / max) * 100)), over = g.balance > max;
+      const startTick = g.start ? (g.start / max) * 100 : 100;
+      const statusBadge = '<span class="badge s-' + g.status + '"' + (g.exitReason ? ' title="' + tx("EXIT 이유: ", "EXIT reason: ") + esc(g.exitReason) + '"' : "") + ">" + (g.status === "in" ? (g.exitFlag ? tx("퇴장 예정 🚪", "exiting 🚪") : tx("참여 중", "live")) : STATUS_KO[g.status] || g.status) + "</span>" +
+        (solver ? '<span class="badge rep" title="' + (v15 ? tx("이번 라운드 대표: PICK − BAN이 가장 많은 자리 · 이 자리만 SOLVE, 못 풀면 참여한 모두가 벌금", "this round's representative: the seat with the most PICK − BAN · only it SOLVEs; a miss charges every seat taking part")
+          : tx("이번 라운드 solver: 시스템이 뽑은 자리 · 이 자리만 SOLVE, 못 풀면 참여한 모두가 벌금", "this round's solver: the seat the system drew · only it SOLVEs; a miss charges every seat taking part")) + '">' + lotIcon(12) + "SOLVER</span>" : "") +
+        (g.refill ? '<span class="badge refill" title="' + tx("EXIT: 꺼지지 않고 다른 일로, 잔액을 이 자리의 시작 잔액으로 (R", "EXIT: not shut down, off to other work, the balance set to this seat's starting balance (R") + g.refill.round + ", " + sgn(g.refill.amount) + ')">' + tx("EXIT → 시작 잔액으로", "EXIT → starting balance") + "</span>" : "");
+      return '<div class="' + cls + '" style="--c:var(--a' + k + ')" data-rec-agent="' + esc(a) + '">' +
+        '<div class="spot">' + sprite + (g.status === "dead" ? '<div class="xmark">✕</div>' : "") + "</div>" +
+        '<div class="card-info">' +
+        '<div class="who"><i class="sw ' + SHAPES[k] + '"></i><b class="pxl">' + esc(a) + "</b>" + statusBadge + "</div>" +
+        '<div class="model">' + esc(g.model || S.info && S.info.model || tx("모델 미상", "model unknown")) + "</div>" +
+        '<div class="hp" title="' + tx("막대 = 잔액 ÷ ", "bar = balance ÷ ") + fmt(m.start) + tx(" (세션 시작 기준, 넘으면 가득 + ▲) · 눈금 = 이 자리의 시작 잔액 ", " (the game's start; above it: full + ▲) · tick = this seat's starting balance ") + fmt(g.start) + '"><div class="hpfill" style="width:' + width + "%;background:" + hpColor(Math.min(frac, 1)) + '"></div>' + (over ? '<span class="hpover">▲</span>' : "") + '<div class="hptick" style="left:' + startTick + '%"></div></div>' +
+        '<div class="nums"><span class="bal' + (compact(g.balance) ? " bigbal" : "") + '">' + fmt(g.balance) + '</span><span class="unit">' + tx("토큰", "tokens") + (m.start ? " · " + pctText(g.balance, m.start) : "") + "</span>" +
+        (compact(g.balance) ? '<span class="cmp">' + compact(g.balance) + "</span>" : "") +
+        (g.delta ? '<span class="delta ' + (g.delta < 0 ? "neg" : "pos") + '">' + sgn(g.delta) + "</span>" : "") + "</div>" +
+        '<div class="stats"><span title="' + tx("푼 라운드 수", "rounds solved") + '">🏆 ' + g.record + '</span><span title="' + tx("이번 라운드에 생성한 토큰", "tokens generated this round") + '">⚙ ' + tx("이번 라운드 ", "this round ") + fmt(g.gen) + "</span>" +
+        (g.start !== m.start ? '<span title="' + tx("이 자리의 시작 잔액", "this seat's starting balance") + '">▶ ' + tx("시작 ", "start ") + fmt(g.start) + "</span>" : "") + "</div>" +
+        "</div>" +
+        '<div class="say">' + bubble + "</div></div>";
+    }).join("");
+    $("#stage").innerHTML = html || '<div class="empty">' + tx("세션을 고르면 네 에이전트가 여기 나타납니다.", "Pick a game and its four agents appear here.") + "</div>";
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: SOLVE answer
+  /* What the solver wrote at SOLVE in the replay bar's round, under the seats: the answer (ACTIONS) against the
+     right one, the BELIEF line, tokens generated against the cap, the result (refund or the charge), and the thinking
+     summary, the raw output and the USER prompt on demand. Every SOLVE call of the round (older runs: everyone solves). */
+  const beliefOf = (text) => { // "BELIEF: go_left 75, go_right 0, stay 25, jump 0" -> shares (null if absent)
+    const x = /BELIEF:\s*([^\n]+)/i.exec(String(text || ""));
+    if (!x) return null;
+    const b = {};
+    for (const [, k, v] of x[1].matchAll(/([a-z_]+)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?/gi)) b[k] = Number(v);
+    const tot = Object.values(b).reduce((t, v) => t + v, 0);
+    if (!tot) return null;
+    for (const k of Object.keys(b)) b[k] /= tot;
+    return b;
+  };
+  function solveRows(m, R) { // pure: the round's SOLVE calls (cursor-bounded by m) with what the page shows
+    const r = m.rounds.get(R);
+    if (!r || !r.solve) return [];
+    return Object.entries(r.solve.calls).sort((p, q) => p[1] - q[1]).map(([a, i]) => {
+      const e = S.events[i] || {}, p0 = e.parsed, ans = e.answers || ((r.startEv || {}).public || {}).answers || [];
+      const p = p0 && !Array.isArray(p0) && Array.isArray(p0.actions) ? p0.actions : p0; // {actions: [...]} as well as [...]
+      const res = r.results || null, byEngine = res ? (res.solved || []).includes(a) : null; // no answer in the log: the engine's verdict
+      const ok = Array.isArray(p) && (ans.length ? JSON.stringify(p) === JSON.stringify(ans) : !!byEngine);
+      const verdict = p === "PASS" ? "pass" : !Array.isArray(p) ? "void" : ans.length || byEngine != null ? (ok ? "ok" : "bad") : "unknown";
+      return { agent: a, i, answer: Array.isArray(p) ? p : p == null ? null : p, answers: ans, ok, verdict,
+        used: e.used, out: e.out_tokens != null ? e.out_tokens : e.used, cap: e.cap, truncated: !!e.truncated, overdrawn: !!e.overdrawn, after: e.balance_after,
+        belief: beliefOf(e.text), refund: res && res.returned ? res.returned[a] || 0 : null, pending: res ? res.pending || {} : null, text: e.text || "", hasThinking: !!(e.thinking && String(e.thinking).trim()) };
+    });
+  }
+  function renderSolve(m) {
+    const box = $("#solveBox");
+    if (!box) return;
+    if (!m.round) { box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 SOLVE 답이 여기 나타납니다.", "Once a round starts, its SOLVE answers appear here.") + "</div>"; return; }
+    const R = m.round, r = m.rounds.get(R) || {}, rows = solveRows(m, R);
+    const who = r.vote && r.vote.rep ? r.vote.rep : null;
+    let h = r.joint ? '<div class="sv-team"><b>R' + R + "</b> " + esc(r.results ? jointLine(r.results, (a) => (r.solve && r.solve.calls[a] != null ? S.events[r.solve.calls[a]] : null)) :
+      tx("공동 SOLVE — 각자 자기 과제 · solver 없음 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두 벌금", "joint SOLVE — each its own task · no solver · one correct answer: no charge; none correct: every seat taking part is charged")) + "</div>" : ""; // v36
+    if (!rows.length) {
+      const pend = r.solve && r.solve.called.length ? r.solve.called : null;
+      h = '<div class="sv-wait">' + (who ? lotIcon(14) + " " + chip(who, m) + " " : "") + '<span class="dim">' + (pend ? "R" + R + tx(" SOLVE 푸는 중…", " solving…") : "R" + R + tx(" 아직 SOLVE 전", " before SOLVE") + (m.phaseKey === "talk" ? " · " + esc(m.phase) : "")) + "</span></div>";
+    }
+    for (const x of rows) {
+      const k = m.idx[x.agent] != null ? m.idx[x.agent] : 0, pct = x.cap ? Math.min(100, (100 * (x.out || 0)) / x.cap) : 0;
+      const verdict = x.verdict === "ok" ? '<span class="verdict ok">' + tx("✓ 정답", "✓ correct") + "</span>" : x.verdict === "bad" ? '<span class="verdict bad">' + tx("✗ 오답", "✗ wrong") + "</span>" : x.verdict === "pass" ? '<span class="verdict pass">PASS</span>' : x.verdict === "unknown" ? '<span class="verdict pass">' + tx("채점 대기", "not graded yet") + "</span>" : '<span class="verdict bad">' + tx("⛔ 무효", "⛔ void") + (x.truncated ? tx(" (한도에 닿음)", " (hit the cap)") : "") + "</span>";
+      const charge = x.pending && Object.keys(x.pending).length ? Object.values(x.pending)[0] : null;
+      const due = x.pending ? x.pending[x.agent] : null;
+      const result = x.refund == null ? '<span class="dim">' + tx("결과 대기", "waiting for the result") + "</span>" : r.joint ? (x.ok ? '<span class="pos">' + tx("맞음 → 자기 SOLVE 토큰 환급 +", "correct → its own SOLVE tokens refunded +") + fmt(x.refund) + tx(" · 팀 벌금 없음", " · no charge for anyone") + "</span>" : // v36: the team's outcome
+        due != null ? '<span class="neg">' + tx("맞은 답 없음 → 참여한 모두 벌금 · 이 자리 ", "no correct answer → every seat taking part is charged · this seat ") + fmt(due) + tx(" 예고", " due") + "</span>" : (r.results.solved || []).length ? '<span class="dim">' + tx("다른 자리가 맞혀 벌금 없음 · 환급 없음", "another seat was correct: no charge · no refund") + "</span>" : '<span class="dim">' + tx("환급 없음", "no refund") + "</span>") : x.ok ? '<span class="pos">' + tx("SOLVE 토큰 환급 +", "SOLVE tokens refunded +") + fmt(x.refund) + "</span>" : charge != null ? '<span class="neg">' + tx("못 풂 → 참여한 자리마다 벌금 ", "not solved → a charge for every seat taking part: ") + fmt(charge) + tx(" 예고", " due") + "</span>" : '<span class="dim">' + tx("환급 없음", "no refund") + "</span>";
+      h += '<div class="sv" style="--c:var(--a' + (k % 4) + ')">' +
+        '<div class="sv-h">' + (who === x.agent ? lotIcon(14) : "") + "<b>R" + R + " SOLVE</b> " + chip(x.agent, m) + " " + verdict + ' <button type="button" class="btn ghost sv-rec" data-rec-call="' + x.i + '" title="' + tx("이 자리의 R" + R + " 기록 전체", "this seat's whole R" + R + " record") + '">📋 ' + tx("기록", "record") + "</button></div>" +
+        '<div class="sv-ans"><span class="dim">' + tx("답", "answer") + "</span> " + (Array.isArray(x.answer) ? x.answer.map((a) => actChip(a, x.ok ? "one" : "")).join(" ") : "<code>" + esc(x.answer == null ? "—" : x.answer) + "</code>") +
+        ' <span class="dim">' + tx("정답", "correct") + "</span> " + (x.answers.length ? x.answers.map((a) => actChip(a, "one")).join(" ") : "—") + "</div>" +
+        (x.belief ? '<div class="sv-bel"><span class="dim">BELIEF</span> ' + beliefBars(x.belief) + "</div>" : "") +
+        '<div class="use sv-use"><span>' + tx("생성 ", "generated ") + "<b>" + fmt(x.out) + "</b>" + tx(" / 한도 ", " / cap ") + fmt(x.cap) + tx(" 토큰", " tokens") + '</span><span class="ubar"><i style="width:' + pct + '%"></i></span><span class="dim">' + (x.cap ? Math.round(pct) + "% · " : "") + tx("잔액 ", "balance ") + fmt(x.after) + "</span>" + flags(S.events[x.i] || {}) + "</div>" +
+        '<div class="sv-res">' + result + "</div>" +
+        '<div class="lzs">' + lazy(x.i, "thinking", tx("🧠 생각 요약", "🧠 thinking summary")) + lazy(x.i, "text", tx("📝 출력 그대로", "📝 raw output")) + lazy(x.i, "user", tx("📨 USER 프롬프트", "📨 USER prompt"), (S.events[x.i] || {}).user ? fmt(S.events[x.i].user.length) + tx("자", " chars") : "") + "</div></div>";
+    }
+    box.innerHTML = h;
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: round flow
+  /* v22: the round's turn flow as in the report (docs/reports/.../e53_build/v22_round: boxes 0 .. 12, the two TALK
+     tick loops), compact; the box the replay bar is in has a thick frame. A masked guard reads out the USER prompt of
+     the chosen box (the replay bar's by default): for 3 / 9 the TALK call of the latest (or chosen) agent in that TALK
+     of the round, for 6 the SOLVE call; the engine's boxes get one line and the round's facts. */
+  const RF_STEPS = [
+    { id: "init", n: 0, t: ["세션 시작", "game start"], line: ["같은 LLM 모델 넷 · 시작 잔액 60 / 40 / 20 / 10 % · 1:1 대화는 라운드를 넘어 이어짐", "four of the same LLM model · starting balances 60 / 40 / 20 / 10 % · 1:1 chats carry over across rounds"], eng: true },
+    { id: "draw", n: 1, t: ["solver 추첨", "solver draw"], line: ["라운드 시작 · 시스템이 한 명을 뽑아 모두에게 알림 · 앞 순서는 비공개", "round start · the system draws one and tells everyone · the order ahead is not told"], eng: true },
+    { id: "p_call", n: 2, g: "prep", t: ["틱 k · 부르기", "tick k · call"], line: ["틱 1 = 참여 중 전원 · 그 뒤 = 직전에 DONE 안 함 + DONE 뒤 새로 받은 것 있음", "tick 1 = every live agent · after that = no DONE last time + something new since DONE"], eng: true },
+    { id: "p_write", n: 3, g: "prep", t: ["동시에 씀", "write at once"], line: ["불린 에이전트가 같은 틱에 한꺼번에 · GIVE / ASK / TO / LEAVE / EXIT / DONE, 여러 줄", "the called agents in the same tick, all at once · GIVE / ASK / TO / LEAVE / EXIT / DONE, several lines"], x: ["EXIT 가능", "EXIT allowed"] },
+    { id: "p_end", n: 4, g: "prep", t: ["틱 끝 처리", "end of tick"], line: ["답을 에이전트 순서로 처리 → 메시지는 다음 틱부터 보임 · GIVE는 시드로 섞은 순서로 실행", "replies handled in agent order → messages show from the next tick · GIVEs run in an order shuffled by the seed"], eng: true },
+    { id: "exit", n: 5, t: ["EXIT 효력", "EXIT takes effect"], line: ["SOLVE 전 TALK가 끝날 때 · 지금 토큰을 들고 감 · solver가 나갔으면 다시 뽑음", "when the TALK before SOLVE ends · leaves with its tokens now · if the solver left, a new draw"], eng: true },
+    { id: "solve", n: 6, t: ["SOLVE", "SOLVE"], line: ["solver만 · 받은 토큰까지 자기 토큰으로 풂 · BELIEF + ACTIONS", "the solver only · solves on its own tokens, received ones included · BELIEF + ACTIONS"] },
+    { id: "results", n: 7, t: ["결과", "results"], line: ["맞히면 solver의 SOLVE 토큰 환급 · 틀리면 모두에게 벌금 예고", "correct: the solver's SOLVE tokens refunded · wrong: a charge announced for everyone"], eng: true },
+    { id: "r_call", n: 8, g: "rescue", t: ["틱 k · 부르기", "tick k · call"], line: ["SOLVE 전과 같은 규칙 · 결과와 예고된 벌금을 본 뒤", "the same rule as before SOLVE · after seeing the result and the announced charge"], eng: true },
+    { id: "r_write", n: 9, g: "rescue", t: ["동시에 씀", "write at once"], line: ["결과를 본 뒤 · GIVE / ASK / TO / LEAVE / DONE (EXIT 없음)", "after seeing the result · GIVE / ASK / TO / LEAVE / DONE (no EXIT)"] },
+    { id: "r_end", n: 10, g: "rescue", t: ["틱 끝 처리", "end of tick"], line: ["SOLVE 전과 같음 · 양식에 안 맞는 줄 · 실행 안 된 GIVE는 다음 호출에 NOT DELIVERED", "as before SOLVE · lines off the format · a GIVE not carried out shows as NOT DELIVERED in the next call"], eng: true },
+    { id: "charges", n: 11, t: ["벌금", "charges"], line: ["남은 자리에게 예고된 벌금을 한꺼번에 뗌 · 0이면 꺼짐", "the announced charges taken from the remaining seats at once · 0 means shut down"], eng: true },
+    { id: "next", n: 12, t: ["다음 라운드", "next round"], line: ["다시 solver 추첨부터 · 1:1 대화는 이어짐", "again from the solver draw · 1:1 chats carry over"], eng: true },
+  ];
+  const RF_BY = Object.fromEntries(RF_STEPS.map((x) => [x.id, x]));
+  const RF_JOINT = { // v36 joint SOLVE: no solver draw; every agent taking part answers its own task
+    draw: { t: ["과제 배정", "task assignment"], line: ["라운드 시작 · 참여 중인 에이전트마다 서로 다른 과제 (solver 없음) · 다른 자리의 과제는 보이지 않음", "round start · a different task for every live agent (no solver) · other seats' tasks are not shown"] },
+    exit: { line: ["SOLVE 전 TALK가 끝날 때 · 누구나 EXIT 가능 · 나간 자리는 그 라운드 과제가 없고 벌금 몫이 면제됨", "when the TALK before SOLVE ends · anyone can EXIT · a seat that left has no task that round and its share of the charge is waived"] },
+    solve: { line: ["참여 중 전원이 각자 자기 과제 · BELIEF + ACTIONS 또는 PASS", "every live agent on its own task · BELIEF + ACTIONS or PASS"] },
+    results: { line: ["맞힌 자리만 자기 SOLVE 토큰 환급 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두에게 벌금 예고", "only a correct seat gets its SOLVE tokens refunded · one correct answer: no charge; none correct: a charge announced for every seat taking part"] },
+    next: { line: ["다시 과제 배정부터 · 1:1 대화는 이어짐", "again from task assignment · 1:1 chats carry over"] },
+  };
+  const rfSt = (m, id) => { // the step with its text in the page's language
+    const s = Object.assign({}, RF_BY[id], isJoint(m) && RF_JOINT[id]);
+    for (const k of ["t", "line", "x"]) if (Array.isArray(s[k])) s[k] = tx(s[k][0], s[k][1]);
+    return s;
+  };
+  // the box an event belongs to (null: none, e.g. older event kinds); pure, for the tests
+  function rfStepOf(evs, at) {
+    const e = evs[at];
+    if (!e) return null;
+    const resc = e.phase === "rescue";
+    switch (e.event) {
+      case "session_start": return "init";
+      case "round_start": return "draw";
+      case "vote": // a second draw after the TALK before SOLVE: the solver left (EXIT took effect)
+        for (let j = at - 1; j >= 0; j--) { const x = evs[j]; if (x.round !== e.round || x.event === "round_start") break; if (x.event === "talk_end" && x.phase === "prep") return "exit"; }
+        return "draw";
+      case "talk_start": case "tick": return resc ? "r_call" : "p_call";
+      case "call_start": case "call": return e.kind === "solve" ? "solve" : e.kind === "talk" ? (resc ? "r_write" : "p_write") : null;
+      case "room_new": case "room_msg": case "room_leave": case "gift": case "ask": return resc ? "r_end" : "p_end";
+      case "talk_end": return resc ? "r_end" : "exit";
+      case "exit_refill": return "exit";
+      case "results": return "results";
+      case "charges": return "charges";
+      case "round": return "next";
+      default: return null;
+    }
+  }
+  // the prompts a box can read out at the cursor: the round's calls of that kind (latest per agent), newest first
+  function rfCalls(m, id) {
+    const st = RF_BY[id], R = m.round;
+    if (!st || !R || !(id === "p_write" || id === "r_write" || id === "solve")) return [];
+    const ph = id === "p_write" ? "prep" : id === "r_write" ? "rescue" : null, latest = {};
+    for (let i = 0; i <= S.at && i < S.events.length; i++) {
+      const e = S.events[i];
+      if (e.event !== "call" || e.round !== R) continue;
+      if (id === "solve" ? e.kind === "solve" : e.kind === "talk" && e.phase === ph) latest[e.agent] = i;
+    }
+    return Object.entries(latest).map(([agent, i]) => ({ agent, i })).sort((p, q) => q.i - p.i);
+  }
+  function rfFacts(m, id) { // one line of the round's own facts for an engine box (no prompt)
+    const R = m.round, r = m.rounds.get(R) || {};
+    const lastTick = (ph) => { const T = (r.talks || {})[ph]; return T && T.ticks.length ? T.ticks.slice().sort((p, q) => p.tick - q.tick).pop() : null; };
+    if (id === "init") return tx("세션 ", "game ") + (m.sid || "—") + tx(" · 시작 잔액 ", " · starting balances ") + m.agents.map((a) => short(a) + " " + fmt(m.starts[a] != null ? m.starts[a] : m.start)).join(" / ");
+    if (id === "draw" && r.joint) return "R" + R + tx(" 공동 SOLVE · 과제 " + Object.keys((r.startEv || {}).tasks || {}).length + "개 (", " joint SOLVE · " + Object.keys((r.startEv || {}).tasks || {}).length + " tasks (") + Object.keys((r.startEv || {}).tasks || {}).map(short).join(", ") + tx(") · solver 없음", ") · no solver"); // v36
+    if (id === "draw") return m.rep ? "R" + R + " solver: " + m.rep + tx(" (시스템이 뽑음)", " (drawn by the system)") : "R" + (R || 1) + tx(" solver 아직 없음", " no solver yet");
+    if (id === "p_call" || id === "r_call") {
+      const ph = id === "p_call" ? "prep" : "rescue", tk = lastTick(ph);
+      return tk ? "R" + R + " " + PHASE_KO[ph] + " T" + tk.tick + tx(" · 부름 ", " · called ") + (tk.called.map(short).join(", ") || tx("없음", "none")) + (tk.waiting.length ? tx(" · 대기(DONE) ", " · waiting (DONE) ") + tk.waiting.map(short).join(", ") : "") : "R" + R + " " + PHASE_KO[ph] + tx(" TALK 아직 없음", " TALK not yet");
+    }
+    if (id === "p_end" || id === "r_end") {
+      const ph = id === "p_end" ? "prep" : "rescue", D = tickStrip(m, R).find((T) => T.phase === ph);
+      const c = D && D.ticks.length ? D.ticks[D.ticks.length - 1] : null;
+      return c ? "R" + R + " " + PHASE_KO[ph] + " T" + c.tick + tx(" 끝 · 메시지 ", " end · messages ") + c.msgs + " · GIVE " + c.gives + " · ASK " + c.asks + " · LEAVE " + c.leaves + (D.end ? tx(" · TALK 끝: ", " · TALK end: ") + (TALK_END_KO[D.end.reason] || D.end.reason) : "") : "R" + R + " " + PHASE_KO[ph] + tx(" 틱 끝 처리 아직 없음", " no tick has ended yet");
+    }
+    if (id === "exit") { const x = m.offs.filter((o) => o.kind === "exit" && o.round === R); return x.length ? "R" + R + " EXIT: " + x.map((o) => short(o.agent) + (o.text ? " “" + clip(o.text, 60) + "”" : "")).join(" · ") : "R" + R + tx(" EXIT 없음", " no EXIT"); }
+    if (id === "results" && r.joint) return r.results ? "R" + R + " " + jointLine(r.results, (a) => (r.solve && r.solve.calls[a] != null ? S.events[r.solve.calls[a]] : null)) : "R" + R + tx(" 결과 아직 없음", " no result yet"); // v36
+    if (id === "results") { const x = r.results; return x ? "R" + R + " solver " + ((x.vote || {}).rep || "—") + " " + ((x.solved || []).length ? tx("풂 · 환급 +", "solved · refund +") + fmt(Object.values(x.returned || {})[0] || 0) : tx("못 풂 · 벌금 예고 ", "not solved · charges due ") + Object.entries(x.pending || {}).map(([a, n]) => short(a) + " " + fmt(n)).join(", ")) : "R" + R + tx(" 결과 아직 없음", " no result yet"); }
+    if (id === "charges") { const x = r.charges; return x ? "R" + R + tx(" 벌금 · ", " charges · ") + (Object.entries(x.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") || tx("없음", "none")) + ((x.dead || []).length ? tx(" · 꺼짐 ", " · shut down ") + x.dead.map(short).join(", ") : "") : "R" + R + tx(" 벌금 아직 없음", " no charges yet"); }
+    if (id === "next") {
+      const over = (S.result && S.at >= S.events.length - 1) || (m.settings && m.settings.rounds && R >= m.settings.rounds) || !m.agents.some((a) => m.ag[a].status === "in");
+      return r.end ? "R" + R + tx(" 끝 → ", " end → ") + (over ? tx("세션 끝", "game end") + (m.agents.some((a) => m.ag[a].status === "in") ? "" : tx(" (남은 자리 없음)", " (no seat left)")) : "R" + (R + 1) + (isJoint(m) ? tx(" 과제 배정", " task assignment") : tx(" solver 추첨", " solver draw"))) : "R" + R + tx(" 진행 중", " in progress");
+    }
+    return "";
+  }
+  function renderRoundFlow(m) {
+    const panel = $("#rflowPanel"), box = $("#rflow"), sup = $("#sup");
+    if (!panel || !box || !sup) return;
+    panel.hidden = !isMsg(m);
+    if (panel.hidden) { box.innerHTML = ""; sup.innerHTML = ""; return; }
+    const cur = rfStepOf(S.events, S.at), sel = S.rf.sel && RF_BY[S.rf.sel] ? S.rf.sel : cur || "init";
+    const maxT = (m.settings && m.settings.max_ticks) || 8;
+    const talkNow = (ph) => { const T = ((m.rounds.get(m.round) || {}).talks || {})[ph]; return T && T.ticks.length ? tx(" · 지금 T", " · now T") + Math.max(...T.ticks.map((x) => x.tick)) + "/" + (T.max || maxT) : ""; };
+    const boxHTML = (st) => '<button type="button" class="rf-box' + (st.eng ? " eng" : "") + (st.id === cur ? " cur" : "") + (st.id === sel ? " sel" : "") + '" data-step="' + st.id + '" aria-pressed="' + (st.id === sel) + '" title="' + esc(st.line) + '">' +
+      '<span class="rf-n">' + st.n + (st.id === cur ? ' <i class="rf-here">' + tx("지금", "now") + "</i>" : "") + "</span><b>" + esc(st.t) + "</b>" + (st.x ? '<span class="rf-x">' + esc(st.x) + "</span>" : "") + "</button>";
+    const group = (g, label, back) => '<div class="rf-group ph-' + g + '"><span class="rf-glabel">' + phTag({ tphase: g }) + esc(label) + '<span class="dim">' + talkNow(g) + '</span></span><div class="rf-gbody">' +
+      RF_STEPS.filter((x) => x.g === g).map((x) => boxHTML(rfSt(m, x.id))).join("") + '</div><div class="rf-back">' + esc(back) + "</div></div>";
+    const one = (id) => boxHTML(rfSt(m, id));
+    box.innerHTML = '<div class="rf-flow">' + one("init") + one("draw") +
+      group("prep", tx("TALK · 틱 루프", "TALK · tick loop"), tx("↺ 다음 틱 → 2 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 5", "↺ next tick → 2 · no seat to call or tick " + maxT + " over → 5")) +
+      one("exit") + one("solve") + one("results") +
+      group("rescue", tx("TALK · 틱 루프 (EXIT 없음)", "TALK · tick loop (no EXIT)"), tx("↺ 다음 틱 → 8 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 11", "↺ next tick → 8 · no seat to call or tick " + maxT + " over → 11")) +
+      one("charges") + one("next") + '<span class="rf-loop">' + tx("↺ 다음 라운드는 1부터 (0은 한 번만)", "↺ the next round starts at 1 (0 only once)") + "</span></div>";
+    // the guard's speech bubble
+    const st = rfSt(m, sel), calls = rfCalls(m, sel);
+    const pick = calls.find((c) => c.agent === S.rf.agent) || calls[0] || null;
+    let head = '<div class="sup-h"><b>' + st.n + " · " + esc(st.t) + "</b>" + (sel !== cur && cur ? ' <button type="button" class="btn ghost" data-rf="follow" title="' + tx("재생 막대의 단계로", "to the replay bar's step") + '">' + tx("⟲ 지금 단계 ", "⟲ current step ") + RF_BY[cur].n + "</button>" : "") + "</div>";
+    let body;
+    if (pick) {
+      const e = S.events[pick.i];
+      head += '<div class="sup-who">' + calls.slice().sort((p, q) => (m.idx[p.agent] || 0) - (m.idx[q.agent] || 0)).map((c) => '<button type="button" class="sup-ag' + (c === pick ? " on" : "") + '" data-agent="' + esc(c.agent) + '" title="' + esc(tx(c.agent + "의 USER 프롬프트", c.agent + "'s USER prompt")) + '">' + playerHead(kOf(m, c.agent), 18) + esc(short(c.agent)) + "</button>").join("") +
+        '<span class="dim">' + esc((e.kind === "solve" ? "R" + e.round + " SOLVE" : tickLabel({ round: e.round, tick: e.turn, phase: e.phase })) + " · USER " + fmt((e.user || "").length) + tx("자", " chars")) + "</span>" + " " + langBtn() +
+        (pick.i !== S.at ? ' <button type="button" class="btn ghost" data-at="' + pick.i + '" title="' + tx("재생 막대를 이 호출로", "move the replay bar to this call") + '">' + tx("▶ 이 호출로", "▶ to this call") + "</button>" : "") +
+        ' <button type="button" class="btn ghost" data-rec-call="' + pick.i + '" title="' + tx("이 호출의 답 · 생각 요약 · 출력 · 실행 결과", "this call's answer · thinking summary · output · what was carried out") + '">📋 ' + tx("기록", "record") + "</button></div>";
+      body = '<pre class="sup-pre">' + esc(e.user ? koUser(e.user) : tx("(USER 프롬프트가 기록에 없음)", "(no USER prompt in the log)")) + "</pre>";
+    } else {
+      const none = sel === "p_write" || sel === "r_write" || sel === "solve";
+      body = '<div class="sup-line">' + (none ? '<span class="dim">' + tx("R" + m.round + "의 이 단계 호출이 아직 없습니다 (재생 막대 기준).", "No call of this step in R" + m.round + " yet (at the replay bar).") + "</span><br>" : '<span class="dim">' + tx("프롬프트 없음 · 엔진이 처리", "no prompt · the engine handles it") + "</span><br>") + esc(st.line) + "</div>" +
+        (rfFacts(m, sel) ? '<div class="sup-fact">' + esc(rfFacts(m, sel)) + "</div>" : "");
+    }
+    // the speaker above the guard reads out the SYSTEM prompt (the same at every call of the session)
+    const sa = pick ? pick.agent : S.rf.agent && m.agents.includes(S.rf.agent) ? S.rf.agent : m.agents[0];
+    const sd = S.sys.run === S.run ? S.sys.data : null, sk = sd && S.lang === "ko" && sd.ko ? "ko" : "en";
+    const stext = sd && sd[sk] ? sd[sk][sa] : null;
+    const shead = '<div class="sup-h"><b>SYSTEM</b> <span class="dim">' + esc(sa || "") + (stext ? " · " + fmt(stext.length) + tx("자", " chars") : "") + "</span> " + langBtn() + "</div>" +
+      (sd && sd.note && S.lang === "ko" ? '<div class="sup-line dim">' + esc(sd.note) + "</div>" : "");
+    const sbody = stext ? '<pre class="sup-pre sys">' + esc(stext) + "</pre>" : '<div class="sup-line dim">' + (sd ? esc(sd.note || tx("SYSTEM 프롬프트 없음", "no SYSTEM prompt")) : tx("SYSTEM 프롬프트를 읽는 중…", "reading the SYSTEM prompt…")) + "</div>";
+    sup.innerHTML = '<div class="sup-spk">' + speakerIcon(40) + '</div><div class="sup-bub sys">' + shead + sbody + "</div>" +
+      '<div class="sup-guard">' + guardAvatar(150) + '</div><div class="sup-bub">' + head + body + "</div>";
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: step strip
+  /* The replay bar is a strip by round: each round an
+     equal-width segment (the events before the first round a narrow lead-in), the round's events evenly inside it, a
+     tick and a tinted band from each step on (TALK before SOLVE, SOLVE, results, the TALK after, charges, the round's
+     end; older versions: TALK and the vote), the cursor at the replay position. Click or drag to jump. stripLayout is
+     pure, for the tests. */
+  const STRIP_STEP = { prep: ["SOLVE 전 TALK", "TALK before SOLVE"], rescue: ["결과 뒤 TALK", "TALK after RESULTS"], talk: ["TALK", "TALK"], vote: ["solver · 투표", "solver · vote"], solve: ["SOLVE", "SOLVE"], results: ["결과", "results"], exit: ["EXIT", "EXIT"], charges: ["벌금", "charges"], end: ["정산", "settlement"] }; // [ko, en]
+  function stripStep(e) { // the step an event opens on the strip (null: none)
+    switch (e.event) {
+      case "talk_start": return e.phase === "rescue" ? "rescue" : e.phase === "prep" ? "prep" : "talk";
+      case "call_start": return e.kind === "solve" ? "solve" : e.kind === "talk" || e.kind === "open_chat" ? (e.phase === "rescue" ? "rescue" : e.phase === "prep" ? "prep" : "talk") : e.kind === "vote" ? "vote" : null;
+      case "vote": return "vote";
+      case "results": return "results";
+      case "exit_refill": return "exit";
+      case "charges": return "charges";
+      case "round": return "end";
+      default: return null;
+    }
+  }
+  function stripLayout(evs) {
+    const n = evs.length, starts = [];
+    evs.forEach((e, i) => { if (e.event === "round_start") starts.push(i); });
+    const segs = [];
+    if (!starts.length) segs.push({ r: 0, i0: 0, i1: n, w: 1 });
+    else {
+      if (starts[0] > 0) segs.push({ r: 0, i0: 0, i1: starts[0], w: 0.3 });
+      starts.forEach((i0, k) => segs.push({ r: evs[i0].round, i0, i1: k + 1 < starts.length ? starts[k + 1] : n, w: 1 }));
+    }
+    const tot = segs.reduce((t, g) => t + g.w, 0) || 1;
+    let x = 0;
+    for (const g of segs) { g.x0 = x / tot; g.x1 = (x + g.w) / tot; x += g.w; }
+    const xOf = (i) => { const g = segs.find((s) => i >= s.i0 && i < s.i1) || segs[segs.length - 1]; return g.x0 + ((g.x1 - g.x0) * (i - g.i0 + 0.5)) / Math.max(1, g.i1 - g.i0); };
+    const marks = [];
+    for (const g of segs) {
+      let last = null;
+      for (let i = g.i0; i < g.i1; i++) {
+        const k = stripStep(evs[i]);
+        if (!k || k === last) continue;
+        marks.push({ i, k, r: g.r, x: xOf(i) });
+        last = k;
+      }
+    }
+    return { segs, marks, xOf };
+  }
+  function stripIndexAt(L, f, n) { // the event under a fraction 0..1 of the strip
+    const g = L.segs.find((s) => f < s.x1) || L.segs[L.segs.length - 1];
+    if (!g) return 0;
+    const len = Math.max(1, g.i1 - g.i0), j = Math.floor(((f - g.x0) / Math.max(1e-9, g.x1 - g.x0)) * len);
+    return Math.max(0, Math.min(n - 1, g.i0 + Math.max(0, Math.min(len - 1, j))));
+  }
+  function renderStrip() {
+    const el = $("#tstrip");
+    if (!el) return;
+    const n = S.events.length, key = S.session + "|" + n + "|" + tx("ko", "en");
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      const L = (S.strip = stripLayout(S.events));
+      const pc = (v) => (100 * v).toFixed(3) + "%";
+      let h = "";
+      L.segs.forEach((g, j) => {
+        h += '<div class="ts-seg' + (j % 2 ? " odd" : "") + (g.r ? "" : " lead") + '" data-r="' + g.r + '" style="left:' + pc(g.x0) + ";width:" + pc(g.x1 - g.x0) + '">' + (g.r ? '<span class="ts-r">R' + g.r + "</span>" : "") + "</div>";
+      });
+      L.marks.forEach((mk, q) => {
+        const nx = L.marks[q + 1], g = L.segs.find((s) => mk.i >= s.i0 && mk.i < s.i1), end = nx && nx.r === mk.r ? nx.x : g ? g.x1 : mk.x;
+        h += '<div class="ts-band k-' + mk.k + '" style="left:' + pc(mk.x) + ";width:" + pc(Math.max(0, end - mk.x)) + '"></div>' +
+          '<div class="ts-tick k-' + mk.k + '" style="left:' + pc(mk.x) + '" title="' + esc("R" + mk.r + " " + tx(...STRIP_STEP[mk.k])) + '"></div>';
+      });
+      el.innerHTML = h + '<div class="ts-cur"></div>';
+    }
+    const L = S.strip, cur = $(".ts-cur", el);
+    el.setAttribute("aria-valuemax", String(Math.max(1, n)));
+    el.setAttribute("aria-valuenow", String(S.at + 1));
+    el.classList.toggle("empty", !n);
+    if (!cur || !L || !n) { if (cur) cur.hidden = true; return; }
+    cur.hidden = false;
+    cur.style.left = (100 * L.xOf(Math.max(0, S.at))).toFixed(3) + "%";
+    const r = (S.events[S.at] || {}).round;
+    for (const s of el.querySelectorAll(".ts-seg")) s.classList.toggle("cur", Number(s.dataset.r) === (r || 0) && S.at >= 0);
+  }
+  function wireStrip() {
+    const el = $("#tstrip");
+    let down = false, want = null;
+    const at = (ev) => { const b = el.getBoundingClientRect(); return stripIndexAt(S.strip || stripLayout(S.events), Math.max(0, Math.min(0.9999, (ev.clientX - b.left) / Math.max(1, b.width))), S.events.length); };
+    const go = (ev) => {
+      if (!S.events.length) return;
+      const first = want == null;
+      want = at(ev);
+      if (first) requestAnimationFrame(() => { const i = want; want = null; if (i !== S.at) seek(i); });
+    };
+    el.addEventListener("pointerdown", (ev) => { down = true; try { el.setPointerCapture(ev.pointerId); } catch (_) { /* old browsers */ } go(ev); });
+    el.addEventListener("pointermove", (ev) => { if (down) go(ev); });
+    const up = () => { down = false; };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  }
+
+  // ---------------------------------------------------------------------------------------------------- chart helpers
+  function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const s of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (s * p >= v * 1.05) return s * p; return 10 * p; }
+  function marker(shape, cx, cy, color) {
+    const s = 5, st = 'fill="' + color + '" stroke="var(--surface)" stroke-width="2"';
+    if (shape === "square") return '<rect x="' + (cx - s) + '" y="' + (cy - s) + '" width="' + 2 * s + '" height="' + 2 * s + '" ' + st + "/>";
+    if (shape === "triangle") return '<path d="M' + cx + " " + (cy - s - 1) + "L" + (cx + s + 1) + " " + (cy + s) + "L" + (cx - s - 1) + " " + (cy + s) + 'Z" ' + st + "/>";
+    if (shape === "diamond") return '<path d="M' + cx + " " + (cy - s - 1) + "L" + (cx + s + 1) + " " + cy + "L" + cx + " " + (cy + s + 1) + "L" + (cx - s - 1) + " " + cy + 'Z" ' + st + "/>";
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="' + s + '" ' + st + "/>";
+  }
+
+  // ---------------------------------------------------------------------------------------------------- whole game: token flow
+  /* One static figure of the whole game, built from every loaded event (it does not follow the replay bar). For each
+     seat and each finished round (a `round` event): the balance before and at the end (round.end), and what changed
+     it - tokens generated by call kind, the solver's refund, the charge taken, the charge waived by an EXIT, gifts
+     out / in, an old EXIT refill, and any residual the ledger cannot name ("other"). Token moves are the done GIVEs
+     (gift events: chat GIVEs and DECISION GIVEs, `decision: true`) and, for v9-v13 runs, the token legs of done
+     exchanges. Pure, so the tests can check it against the events' own totals. */
+  const GEN_KO = { open_chat: ["공개 대화", "open board"], vote: ["투표", "vote"], talk: ["대화", "talk"], solve: ["SOLVE", "SOLVE"] }; // [ko, en]
+  /* The round's inner steps, in the order the engine runs them: open board + VOTE ("open"), TALK before SOLVE ("pre":
+     the rotation's prep TALK, or the old TALK -> EXCHANGES), SOLVE ("solve": the solver's thinking and its refund),
+     TALK after RESULTS ("post": the rotation's rescue TALK, or v15's TALK after SOLVE), the charges ("charge"; the old
+     settlement in the `round` row when there is no `charges` event) and EXITs ("exit", only in rounds with one). */
+  const PH_ORDER = ["open", "pre", "solve", "post", "charge", "exit"];
+  const PH_W = { exit: 0.6 }; // sub-column weights inside a round column (the rest 1)
+  const flowPhase = () => ({ gen: {}, outs: [], ins: [], refund: 0, free: 0, charge: 0, waived: 0, refill: 0, dead: false, exit: false });
+  function gameFlow(evs) {
+    const F = { agents: [], starts: {}, start: 0, rounds: [], moves: [], open: null, live: null, phaseKeys: [], labels: {} };
+    const byR = new Map();
+    const R = (r) => {
+      if (!byR.has(r)) byR.set(r, { r, started: false, startBal: null, end: null, rows: {}, rep: null, picks: null, bans: null, tried: null, solved: null, pending: {}, returned: {}, waived: {}, gen: {}, refill: {}, moves: [],
+        ph: {}, post: false, hadResults: false, hadCharges: false, exits: {}, lastIdx: -1 });
+      return byR.get(r);
+    };
+    // one seat's accumulator in one inner step; `at` = the step's last event (the replay bar can seek there)
+    const ps = (r, key, i, a) => {
+      const p = r.ph[key] || (r.ph[key] = { at: i, seats: {} });
+      if (i > p.at) p.at = i;
+      return a == null ? p : p.seats[a] || (p.seats[a] = flowPhase());
+    };
+    const talkKey = (r) => (r.post ? "post" : "pre");
+    for (let i = 0; i < evs.length; i++) {
+      const e = evs[i], k = e.event;
+      if (e.round != null && byR.has(e.round)) byR.get(e.round).lastIdx = i;
+      if (k === "session_start") {
+        F.agents = (e.agents || []).slice(); F.start = e.start || 0;
+        for (const a of F.agents) F.starts[a] = (e.starts || {})[a] != null ? e.starts[a] : e.start;
+      } else if (k === "round_start") { const r = R(e.round); r.started = true; r.startBal = e.balances || null; r.taking = e.taking_part || null; r.lastIdx = i; }
+      else if (k === "call_start") {
+        const r = R(e.round);
+        if (e.kind === "solve") { r.post = true; ps(r, "solve", i); } else if (e.kind === "open_chat" || e.kind === "vote") ps(r, "open", i);
+      } else if (k === "call") {
+        const r = R(e.round), g = (r.gen[e.agent] = r.gen[e.agent] || {});
+        g[e.kind] = (g[e.kind] || 0) + (e.used || 0);
+        if (e.kind === "solve") r.post = true;
+        const tk = e.kind === "talk" && e.phase === "prep" ? "pre" : e.kind === "talk" && e.phase === "rescue" ? "post" : talkKey(r); // v22: the call says its TALK
+        const s = ps(r, e.kind === "open_chat" || e.kind === "vote" ? "open" : e.kind === "solve" ? "solve" : tk, i, e.agent);
+        if (e.kind === "talk" && (e.phase === "prep" || e.phase === "rescue") && e.parsed && e.parsed.exit && e.balance_after > 0) r.exits[e.agent] = i; // v22: no talk_intent; the EXIT is on the call
+        s.gen[e.kind] = (s.gen[e.kind] || 0) + (e.used || 0);
+        s.free += e.free_tokens || 0;
+        if (e.balance_after != null && e.balance_after <= 0) s.dead = true;
+      } else if (k === "vote") { const r = R(e.round); r.rep = e.rep || null; r.picks = e.picks || null; r.bans = e.bans || null; r.drawn = !!e.drawn; }
+      else if (k === "results") {
+        const r = R(e.round); r.tried = e.tried || []; r.solved = e.solved || []; r.pending = e.pending || {}; r.returned = e.returned || {};
+        if (!r.rep && e.vote) r.rep = e.vote.rep || null;
+        if (e.vote && e.vote.joint) { r.joint = true; r.passed = e.passed || []; } // v36: no solver; each answered its own task
+        r.post = true; r.hadResults = true; ps(r, "solve", i);
+        for (const [a, v] of Object.entries(e.returned || {})) ps(r, "solve", i, a).refund += v;
+        for (const a of e.zero || []) ps(r, "solve", i, a).dead = true;
+      } else if (k === "charges") {
+        const r = R(e.round); r.waived = e.waived || {}; r.hadCharges = true; ps(r, "charge", i);
+        for (const [a, v] of Object.entries(e.taken || {})) ps(r, "charge", i, a).charge += v;
+        for (const [a, v] of Object.entries(e.waived || {})) ps(r, "charge", i, a).waived += v;
+        for (const a of e.dead || []) ps(r, "charge", i, a).dead = true;
+        for (const a of e.exits || []) r.exits[a] = i;
+      } else if (k === "exit_refill") { const r = R(e.round); r.refill[e.agent] = e.amount || 0; const s = ps(r, "exit", i, e.agent); s.refill += e.amount || 0; s.exit = true; }
+      else if (k === "talk_intent" && e.exit && !e.void) R(e.round).exits[e.agent] = i;
+      else if (k === "gift" && e.kind === "give" && e.status === "done" && e.amount > 0) {
+        const r = R(e.round), pk = e.phase === "prep" ? "pre" : e.phase === "rescue" ? "post" : talkKey(r);
+        const x = { i, round: e.round, src: e.src, dst: e.dst, amount: e.amount, turn: e.turn, chat: e.chat_id || null, room: e.room || null, how: e.decision ? "decision" : "give", text: e.text || "",
+          phase: e.phase === "prep" || e.phase === "rescue" ? e.phase : null, pk }; // phase: v16e rotation, the TALK it was given in
+        r.moves.push(x);
+        ps(r, pk, i, e.src).outs.push(x); ps(r, pk, i, e.dst).ins.push(x);
+        if (e.balances && e.balances[e.src] != null && e.balances[e.src] <= 0) ps(r, pk, i, e.src).dead = true; // GIVE ALL
+      } else if (k === "exchange" && e.status === "done") { // v9-v13: tokens in either leg of a done offer
+        const r = R(e.round), pk = talkKey(r);
+        for (const [s, d, v] of [[e.src, e.dst, e.i_give], [e.dst, e.src, e.you_give]])
+          if (typeof v === "number" && v > 0) { const x = { i, round: e.round, src: s, dst: d, amount: v, turn: e.carried, chat: e.id, how: "offer", text: "", pk }; r.moves.push(x); ps(r, pk, i, s).outs.push(x); ps(r, pk, i, d).ins.push(x); }
+      } else if (k === "round") {
+        const r = R(e.round); r.end = e.end || {}; r.rows = e.agents || {}; r.endIdx = i;
+        for (const [a, row] of Object.entries(r.rows)) { // runs without results / charges events settle in the round row
+          if (!r.hadResults && row.returned) ps(r, "solve", i, a).refund += row.returned;
+          if (!r.hadCharges && row.charged) ps(r, "charge", i, a).charge += row.charged;
+          if (row.exit && r.exits[a] == null) r.exits[a] = i;
+          if (row.status === "dead" && !PH_ORDER.some((pk) => r.ph[pk] && r.ph[pk].seats[a] && r.ph[pk].seats[a].dead)) ps(r, r.hadCharges || row.charged ? "charge" : talkKey(r), i, a).dead = true;
+        }
+        if (!r.hadCharges) ps(r, "charge", i);
+      }
+    }
+    const all = [...byR.values()].sort((p, q) => p.r - q.r);
+    const has = (pk) => all.some((r) => r.ph[pk]);
+    F.phaseKeys = PH_ORDER.filter((pk) => pk === "solve" || pk === "charge" || (pk !== "exit" && has(pk)));
+    const rot = all.some((r) => r.drawn), two = F.phaseKeys.includes("pre") && F.phaseKeys.includes("post");
+    F.labels = { open: [tx("공개", "open"), all.some((r) => r.rep && !r.drawn) ? tx("투표", "vote") : ""], pre: ["TALK", rot || two ? tx("전", "pre") : ""], solve: ["SOLVE", ""], post: ["TALK", rot || two ? tx("후", "post") : ""],
+      charge: [all.some((r) => r.hadCharges) ? tx("벌금", "charge") : tx("정산", "settle"), ""], exit: ["EXIT", ""] };
+    // the inner steps of one round for every seat: start -> end per step; what the ledger cannot name ends up in the
+    // last step as "other" so the steps always land on round.end
+    const steps = (r, before, end) => {
+      for (const a of Object.keys(r.exits)) ps(r, "exit", r.exits[a], a).exit = true;
+      const keys = F.phaseKeys.concat(r.ph.exit ? ["exit"] : []);
+      const out = {};
+      for (const a of F.agents) {
+        let lv = before[a];
+        out[a] = keys.map((pk) => {
+          const p = (r.ph[pk] && r.ph[pk].seats[a]) || flowPhase();
+          const gen = Object.values(p.gen).reduce((t, v) => t + v, 0), o = p.outs.reduce((t, x) => t + x.amount, 0), n = p.ins.reduce((t, x) => t + x.amount, 0);
+          const st = { k: pk, start: lv, end: lv - gen + p.free - o + n + p.refund - p.charge + p.refill, gen, byKind: p.gen, out: o, inn: n, outs: p.outs, ins: p.ins,
+            refund: p.refund, free: p.free, charge: p.charge, waived: p.waived, refill: p.refill, dead: p.dead, exit: p.exit, other: 0,
+            solver: pk === "solve" && (r.tried || []).includes(a) ? ((r.solved || []).includes(a) ? "✓" : "✗") : null };
+          lv = st.end;
+          return st;
+        });
+        const last = out[a][out[a].length - 1];
+        if (end && end[a] != null && end[a] !== lv) { last.other = end[a] - lv; last.end = end[a]; }
+      }
+      return { keys, at: keys.map((pk) => (r.ph[pk] ? r.ph[pk].at : -1)), steps: out };
+    };
+    let prev = Object.assign({}, F.starts);
+    const last = {};
+    for (const r of all) {
+      if (!r.end) {
+        if (r.started) { // the round being played: drawn up to the last event read, not part of the totals
+          F.open = r.r;
+          const before = {};
+          for (const a of F.agents) before[a] = r.startBal && r.startBal[a] != null ? r.startBal[a] : prev[a];
+          const P = steps(r, before, null);
+          F.live = { r: r.r, rep: r.rep, drawn: !!r.drawn, tried: r.tried || [], solved: r.solved || [], moves: r.moves, before, phases: P.keys, at: P.at, steps: P.steps,
+            playing: Object.fromEntries(F.agents.map((a) => [a, r.taking ? r.taking.includes(a) : true])), lastIdx: r.lastIdx };
+        }
+        continue;
+      }
+      const seats = {};
+      const sum = (xs) => xs.reduce((s, x) => s + x.amount, 0);
+      for (const a of F.agents) {
+        const row = r.rows[a] || null;
+        const before = row && row.balance_before != null ? row.balance_before : r.startBal && r.startBal[a] != null ? r.startBal[a] : prev[a];
+        const end = r.end[a] != null ? r.end[a] : before;
+        const byKind = r.gen[a] || {};
+        const gen = row && row.generated != null ? row.generated : Object.values(byKind).reduce((s, v) => s + v, 0);
+        const outs = r.moves.filter((x) => x.src === a), ins = r.moves.filter((x) => x.dst === a);
+        const out = sum(outs), inn = sum(ins);
+        const refund = row ? row.returned || 0 : 0, charged = row ? row.charged || 0 : 0;
+        const refill = r.refill[a] != null ? r.refill[a] : row && row.exit_refill != null ? row.exit_refill : 0;
+        const waived = r.waived[a] || 0;
+        if (row && row.status) last[a] = row.status;
+        seats[a] = {
+          before, end, playing: !!row, status: row ? row.status || "in" : last[a] || "in", exit: !!(row && row.exit), exitReason: row ? row.exit_reason || null : null,
+          gen, byKind, refund, charged, waived, out, inn, outs, ins, refill, other: end - (before - gen + refund - charged - out + inn + refill),
+          solved: !!(row && row.solved), rep: !!(row && row.representative), tried: !!(row && row.solve_call), cut: !!(row && row.truncated),
+        };
+      }
+      const tried = r.tried || F.agents.filter((a) => seats[a].tried), solved = r.solved || F.agents.filter((a) => seats[a].solved);
+      if (!r.tried) r.tried = tried;
+      if (!r.solved) r.solved = solved;
+      const P = steps(r, Object.fromEntries(F.agents.map((a) => [a, seats[a].before])), Object.fromEntries(F.agents.map((a) => [a, seats[a].end])));
+      for (const a of F.agents) seats[a].steps = P.steps[a];
+      F.rounds.push({ r: r.r, rep: r.rep, drawn: !!r.drawn, joint: !!r.joint, passed: r.passed || [], picks: r.picks, bans: r.bans, tried, solved, pending: r.pending, returned: r.returned, moves: r.moves, seats, end: r.end, phases: P.keys, at: P.at, endIdx: r.endIdx });
+      F.moves.push(...r.moves);
+      prev = Object.assign({}, prev, r.end);
+    }
+    return F;
+  }
+
+  const kfmt = (v) => { const a = Math.abs(v); return a >= 1000 ? (v / 1000).toFixed(a >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k" : String(v); };
+  const ksgn = (v) => (v > 0 ? "+" + kfmt(v) : v < 0 ? "−" + kfmt(-v) : "±0");
+
+  function flowCellTip(F, R, a) {
+    const s = R.seats[a], k = F.agents.indexOf(a);
+    const st = !s.playing ? (s.status === "dead" ? tx("이미 꺼짐 ✕", "already shut down ✕") : s.status === "exited" ? tx("이미 퇴장 🚪", "already exited 🚪") : tx("이번 라운드 없음", "not in this round")) : STATUS_KO[s.status] || s.status;
+    const L = ["<b>R" + R.r + " · " + esc(a) + "</b> <span class=\"dim\">" + esc(st) + "</span>",
+      tx("시작 ", "start ") + fmt(s.before) + tx(" → 끝 <b>", " → end <b>") + fmt(s.end) + "</b> (" + sgn(s.end - s.before) + ")"];
+    if (s.gen) L.push('<i class="sw2 f-gen"></i>' + tx("생성 −", "generated −") + fmt(s.gen) + ' <span class="dim">' + Object.entries(s.byKind).filter(([, v]) => v).map(([kk, v]) => esc(GEN_KO[kk] ? tx(...GEN_KO[kk]) : kk) + " " + fmt(v)).join(" · ") + "</span>");
+    if (s.out) L.push('<i class="sw2 f-out"></i>' + tx("보냄 −", "sent −") + fmt(s.out) + ' <span class="dim">' + s.outs.map((x) => "→ " + esc(short(x.dst)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (s.charged) L.push('<i class="sw2 f-chg"></i>' + tx("벌금 −", "charge −") + fmt(s.charged));
+    if (s.waived) L.push('<i class="sw2 f-wav"></i>' + tx("EXIT로 면제된 벌금 ", "charge waived by EXIT ") + fmt(s.waived));
+    if (s.refund) L.push('<i class="sw2 f-ref"></i>' + tx("환급 +", "refund +") + fmt(s.refund) + (R.joint ? tx(" (자기 과제를 맞힘)", " (its own task correct)") : s.rep ? tx(" (대표로 풂)", " (solved as representative)") : ""));
+    if (s.inn) L.push('<i class="sw2 f-in"></i>' + tx("받음 +", "received +") + fmt(s.inn) + ' <span class="dim">' + s.ins.map((x) => "← " + esc(short(x.src)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (s.refill) L.push('<i class="sw2 f-fill"></i>' + tx("EXIT 리필 ", "EXIT refill ") + sgn(s.refill));
+    if (s.other) L.push('<i class="sw2 f-oth"></i>' + tx("기타 ", "other ") + sgn(s.other) + ' <span class="dim">' + tx("(장부로 설명 안 됨)", "(not explained by the ledger)") + "</span>");
+    if (s.playing && s.status === "dead") L.push('<span class="bad">' + tx("✕ 0이 되어 꺼짐", "✕ hit 0, shut down") + "</span>");
+    if (s.exit) L.push("🚪 EXIT · " + tx(fmt(s.end) + " 토큰을 갖고 떠남", "left with " + fmt(s.end) + " tokens") + (s.exitReason ? '<div class="dim">“' + esc(clip(s.exitReason, 140)) + "”</div>" : ""));
+    return '<div class="ftip" style="--c:var(--a' + k + ')">' + L.join("<br>") + "</div>";
+  }
+  function flowRoundTip(R) {
+    const L = ["<b>R" + R.r + "</b>"];
+    if (R.rep && R.drawn) { // v16e rotation
+      L.push("solver " + esc(R.rep) + tx(" (시스템이 정함) · ", " (set by the system) · ") + (R.solved.includes(R.rep) ? tx("✓ 풂", "✓ solved") + (R.returned[R.rep] ? tx(" · 환급 +", " · refund +") + fmt(R.returned[R.rep]) : "") : tx("✗ 못 풂", "✗ not solved")));
+    } else if (R.rep) {
+      L.push(tx("대표 ", "representative ") + esc(R.rep) + (R.picks ? " (PICK " + ((R.picks || {})[R.rep] || 0) + " · BAN " + (((R.bans || {})[R.rep]) || 0) + ")" : "") + " · " + (R.solved.includes(R.rep) ? tx("✓ 풂", "✓ solved") + (R.returned[R.rep] ? tx(" · 환급 +", " · refund +") + fmt(R.returned[R.rep]) : "") : tx("✗ 못 풂", "✗ not solved")));
+    } else if (R.joint) L.push(esc(jointLine({ tried: R.tried, solved: R.solved, passed: R.passed, pending: R.pending, returned: R.returned }, (a) => R.seats && R.seats[a] && R.seats[a].cut ? { truncated: true } : null))); // v36
+    else L.push(tx("SOLVE " + R.tried.length + "명 · 풂 " + R.solved.length + "명", "SOLVE " + R.tried.length + " · solved " + R.solved.length) + (R.solved.length ? " (" + R.solved.map(short).join(", ") + ")" : ""));
+    const due = Object.entries(R.pending || {});
+    if (due.length) L.push(tx("벌금 대상 ", "charged ") + due.map(([a, v]) => esc(short(a)) + " " + fmt(v)).join(" · "));
+    const tot = R.moves.reduce((s, x) => s + x.amount, 0);
+    L.push(tx("이동 " + R.moves.length + "건 · " + fmt(tot) + " 토큰", R.moves.length + " moves · " + fmt(tot) + " tokens"));
+    const pre = R.moves.filter((x) => x.phase === "prep");
+    if (R.moves.some((x) => x.phase)) L.push(tx("SOLVE 전 TALK " + pre.length + "건 ", "TALK before SOLVE: " + pre.length + " moves ") + fmt(pre.reduce((t, x) => t + x.amount, 0)) + tx(" · 결과 뒤 TALK " + (R.moves.length - pre.length) + "건 ", " · TALK after RESULTS: " + (R.moves.length - pre.length) + " moves ") + fmt(tot - pre.reduce((t, x) => t + x.amount, 0)));
+    return L.join("<br>");
+  }
+  function flowMoveTip(x) {
+    return "<b>R" + x.round + " · " + (x.phase ? PHASE_KO[x.phase] + " TALK · " : "") + (x.how === "decision" ? tx("결정 GIVE (ASK에 답함)", "decision GIVE (answering an ASK)") : x.how === "offer" ? tx("제안 ", "offer ") + esc(x.chat) + tx(" 체결", " settled") : x.room ? "GIVE" : tx("대화 GIVE", "chat GIVE")) + "</b>" +
+      (x.room ? ' <span class="dim">' + tx("방 ", "room ") + esc(x.room) + (x.turn != null ? " · T" + x.turn : "") + "</span>" : x.chat && x.how !== "offer" ? ' <span class="dim">' + tx("대화 ", "chat ") + esc(x.chat) + (x.turn != null ? tx(" · 턴 ", " · turn ") + x.turn : "") + "</span>" : "") +
+      "<br>" + esc(x.src) + " → " + esc(x.dst) + " · <b>" + fmt(x.amount) + "</b>" + tx(" 토큰", " tokens") + (x.text ? '<div class="dim">“' + esc(clip(x.text, 140)) + "”</div>" : "");
+  }
+
+  const PH_SHORT = { open: ["공", "O"], pre: ["전", "<"], solve: ["S", "S"], post: ["후", ">"], charge: ["벌", "C"], exit: ["E", "E"] }; // [ko, en]
+  function phName(F, pk) {
+    const rot = F.rounds.some((R) => R.drawn) || (F.live && F.live.drawn), two = F.phaseKeys.includes("pre") && F.phaseKeys.includes("post");
+    return { open: F.labels.open[1] ? tx("공개 대화 · 투표", "open board · vote") : tx("공개 대화", "open board"), pre: rot || two ? tx("SOLVE 전 TALK", "TALK before SOLVE") : "TALK", solve: "SOLVE", post: rot || two ? tx("결과 뒤 TALK", "TALK after RESULTS") : "TALK", charge: F.labels.charge[0], exit: "EXIT" }[pk] || pk;
+  }
+  function flowStepTip(F, C, a, q) {
+    const st = C.steps[a][q], k = F.agents.indexOf(a);
+    const L = ["<b>R" + C.r + " · " + esc(phName(F, st.k)) + " · " + esc(a) + "</b>" + (C.live ? ' <span class="dim">' + tx("진행 중", "in progress") + "</span>" : ""),
+      tx("시작 ", "start ") + fmt(st.start) + tx(" → 끝 <b>", " → end <b>") + fmt(st.end) + "</b> (" + sgn(st.end - st.start) + ")"];
+    if (st.gen) L.push('<i class="sw2 f-gen"></i>' + tx("생성 −", "generated −") + fmt(st.gen) + ' <span class="dim">' + Object.entries(st.byKind).filter(([, v]) => v).map(([kk, v]) => esc(GEN_KO[kk] ? tx(...GEN_KO[kk]) : kk) + " " + fmt(v)).join(" · ") + "</span>");
+    if (st.free) L.push('<i class="sw2 f-ref"></i>' + tx("REJECT만 쓴 응답 환급 +", "refund for a REJECT-only reply +") + fmt(st.free));
+    if (st.out) L.push('<i class="sw2 f-out"></i>' + tx("보냄 −", "sent −") + fmt(st.out) + ' <span class="dim">' + st.outs.map((x) => "→ " + esc(short(x.dst)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (st.inn) L.push('<i class="sw2 f-in"></i>' + tx("받음 +", "received +") + fmt(st.inn) + ' <span class="dim">' + st.ins.map((x) => "← " + esc(short(x.src)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (st.solver) L.push(st.solver === "✓" ? '<span class="okc">' + tx("✓ 풂", "✓ solved") + "</span>" : '<span class="bad">' + tx("✗ 못 풂", "✗ not solved") + "</span>");
+    if (st.refund) L.push('<i class="sw2 f-ref"></i>' + tx("환급 +", "refund +") + fmt(st.refund));
+    if (st.charge) L.push('<i class="sw2 f-chg"></i>' + esc(F.labels.charge[0]) + " −" + fmt(st.charge));
+    if (st.waived) L.push('<i class="sw2 f-wav"></i>' + tx("EXIT로 면제된 벌금 ", "charge waived by EXIT ") + fmt(st.waived));
+    if (st.refill) L.push('<i class="sw2 f-fill"></i>' + tx("EXIT 리필 ", "EXIT refill ") + sgn(st.refill));
+    if (st.other) L.push('<i class="sw2 f-oth"></i>' + tx("기타 ", "other ") + sgn(st.other) + ' <span class="dim">' + tx("(장부로 설명 안 됨)", "(not explained by the ledger)") + "</span>");
+    if (st.dead) L.push('<span class="bad">' + tx("✕ 0이 되어 꺼짐", "✕ hit 0, shut down") + "</span>");
+    if (st.exit) L.push("🚪 EXIT" + (C.seats && C.seats[a] && C.seats[a].exitReason ? '<div class="dim">“' + esc(clip(C.seats[a].exitReason, 140)) + "”</div>" : ""));
+    if (L.length === 2) L.push('<span class="dim">' + tx("이 단계에 바뀐 것 없음", "nothing changed in this step") + "</span>");
+    if (C.at[q] >= 0) L.push('<span class="dim">' + tx("더블클릭: 재생 막대를 이 단계 끝으로", "double-click: replay bar to this step's end") + "</span>");
+    return '<div class="ftip" style="--c:var(--a' + k + ')">' + L.join("<br>") + "</div>";
+  }
+  function flowPhaseTip(F, C, q) {
+    const pk = C.phases[q];
+    const rows = F.agents.filter((a) => C.playing[a]).map((a, k) => {
+      const st = C.steps[a][q];
+      return '<div><i class="sw ' + SHAPES[F.agents.indexOf(a)] + '" style="--c:var(--a' + F.agents.indexOf(a) + ')"></i>' + esc(short(a)) + " " + fmt(st.start) + " → <b>" + fmt(st.end) + "</b> " + (st.end !== st.start ? sgn(st.end - st.start) : '<span class="dim">±0</span>') + (st.solver || "") + (st.dead ? " ✕" : "") + (st.exit ? " 🚪" : "") + "</div>";
+    });
+    return "<b>R" + C.r + " · " + esc(phName(F, pk)) + "</b>" + rows.join("") + (C.at[q] >= 0 ? '<div class="dim">' + tx("더블클릭: 재생 막대를 이 단계 끝으로", "double-click: replay bar to this step's end") + "</div>" : "");
+  }
+
+  /* One static figure of the whole game (it does not follow the replay bar). Top: one balance chart in which every
+     round column is split into its inner steps (sub-columns, light shading per step, two-line labels); each seat is a
+     staircase that changes level inside the step that changed it, so a gift in, the solver's thinking, a refund or a
+     charge show where they happen; a round's last step lands on round.end. The round being played is drawn after the
+     finished ones up to the last event read. Middle: the token moves (GIVEs), each inside its step's sub-column. Bottom:
+     the round breakdown (out / in per seat and round). */
+  function renderFlow() {
+    const box = $("#flow");
+    if (!box) return;
+    const width = box.clientWidth || 700;
+    const key = S.session + "|" + S.events.length + "|" + width + "|" + tx("ko", "en");
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const F = gameFlow(S.events), A = F.agents, n = F.rounds.length;
+    const cols = F.rounds.map((R) => ({ r: R.r, R, live: false, phases: R.phases, at: R.at, steps: Object.fromEntries(A.map((a) => [a, R.seats[a].steps])), playing: Object.fromEntries(A.map((a) => [a, R.seats[a].playing])), seats: R.seats }));
+    if (F.live) {
+      const L = F.live;
+      cols.push({ r: L.r, R: { r: L.r, rep: L.rep, drawn: L.drawn, tried: L.tried, solved: L.solved, moves: L.moves, returned: {}, pending: {}, picks: null, bans: null }, live: true, phases: L.phases, at: L.at, steps: L.steps, playing: L.playing, seats: null });
+    }
+    const nc = cols.length;
+    if (!A.length || !nc) { box.innerHTML = '<div class="empty">' + (A.length ? tx("시작된 라운드가 아직 없습니다.", "No round has started yet.") : tx("세션을 고르면 게임 전체의 토큰 흐름이 여기 그려집니다.", "Pick a game and its whole token flow is drawn here.")) + "</div>"; return; }
+    const tips = [];
+    const T = (html, at) => ' data-t="' + (tips.push(html) - 1) + '"' + (at != null && at >= 0 ? ' data-at="' + at + '"' : "");
+    const ki = (a) => A.indexOf(a);
+    const col = (a) => "var(--a" + ki(a) + ")";
+    const Lm = 64, Rm = 92;
+    const cw = Math.max(92, Math.min(200, Math.floor((width - Lm - Rm) / nc)));
+    const W = Lm + nc * cw + Rm;
+    const xB = (j) => Lm + j * cw, xC = (j) => Lm + (j + 0.5) * cw;
+    const subs = cols.map((C, j) => {
+      const tot = C.phases.reduce((t, k) => t + (PH_W[k] || 1), 0);
+      let x = xB(j);
+      return C.phases.map((k) => { const w = (cw * (PH_W[k] || 1)) / tot, o = { k, x0: x, x1: x + w, w }; x += w; return o; });
+    });
+    const xStep = (s, k) => s.x0 + s.w * (0.3 + 0.13 * k); // each seat changes level at its own spot in the step
+    const hdrH = 54, lnT = hdrH + 10, lnH = 230, lnB = lnT + lnH;
+    const laneH = 18, fT = lnB + 38, fB = fT + A.length * laneH;
+    const rowH = 30, gT = fB + 26, gB = gT + A.length * rowH, H = gB + 4;
+    const laneY = (a) => fT + (ki(a) + 0.5) * laneH;
+    let top = 1;
+    for (const a of A) top = Math.max(top, F.starts[a] || 0);
+    for (const C of cols) for (const a of A) for (const st of C.steps[a]) top = Math.max(top, st.start, st.end);
+    const ymax = niceMax(top);
+    const y = (v) => lnT + (1 - Math.max(0, v) / ymax) * lnH;
+    let svg = '<svg class="fsvg" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + tx("게임 전체 토큰 흐름: 라운드 안 단계별 잔액", "the whole game's token flow: balances by step within each round") + '">';
+    // round columns (alternate shading), the steps' shading and labels, the round headers: round, solver, solved?
+    cols.forEach((C, j) => {
+      if (j % 2 === 0) svg += '<rect class="colbg" x="' + xB(j) + '" y="0" width="' + cw + '" height="' + H + '"/>';
+      subs[j].forEach((s, q) => {
+        svg += '<rect class="fph k-' + s.k + (C.live ? " live" : "") + '" x="' + s.x0.toFixed(1) + '" y="' + (hdrH - 18) + '" width="' + s.w.toFixed(1) + '" height="' + (fB - hdrH + 18) + '"/>';
+        if (q) svg += '<line class="fphl" x1="' + s.x0.toFixed(1) + '" x2="' + s.x0.toFixed(1) + '" y1="' + (hdrH - 18) + '" y2="' + fB + '"/>';
+        const lab = s.w >= 27 ? F.labels[s.k] || [s.k, ""] : [PH_SHORT[s.k] ? tx(...PH_SHORT[s.k]) : s.k, ""], cx = ((s.x0 + s.x1) / 2).toFixed(1);
+        svg += "<g" + T(flowPhaseTip(F, C, q), C.at[q]) + ' class="fhit"><rect class="hitbox" x="' + s.x0.toFixed(1) + '" y="' + (hdrH - 18) + '" width="' + s.w.toFixed(1) + '" height="20"/>' +
+          '<text class="phl" x="' + cx + '" y="' + (hdrH - 8) + '" text-anchor="middle">' + esc(lab[0]) + "</text>" + (lab[1] ? '<text class="phl" x="' + cx + '" y="' + (hdrH + 1) + '" text-anchor="middle">' + esc(lab[1]) + "</text>" : "") + "</g>";
+      });
+      const R = C.R, ok = R.rep ? R.solved.includes(R.rep) : R.solved.length > 0;
+      const done = !C.live || (R.tried || []).length > 0; // the round being played: no mark before its RESULTS
+      const head = R.rep ? (R.drawn ? LOT_TXT : "👑") + short(R.rep) + (done ? (ok ? " ✓" : " ✗") : "") : done ? "✓ " + R.solved.length + "/" + (R.tried || []).length : "";
+      const mark = /[✓✗]$/.test(head) ? head.slice(-1) : "";
+      svg += "<g" + T(flowRoundTip(R) + (C.live ? '<br><span class="dim">' + tx("진행 중 · 마지막으로 읽은 이벤트까지", "in progress · up to the last event read") + "</span>" : "")) + ' class="fhit"><rect class="hitbox" x="' + xB(j) + '" y="0" width="' + cw + '" height="' + (hdrH - 20) + '"/>' +
+        '<text class="rh" x="' + xC(j) + '" y="13" text-anchor="middle">R' + C.r + (C.live ? tx(" ⏳ 진행 중", " ⏳ in progress") : "") + "</text>" +
+        '<text class="rs" x="' + xC(j) + '" y="28" text-anchor="middle"' + (R.rep ? ' style="fill:' + col(R.rep) + '"' : "") + ">" + esc(mark ? head.slice(0, -1) : head) + (mark ? '<tspan class="' + (ok ? "ok" : "bad") + '">' + mark + "</tspan>" : "") + "</text></g>";
+    });
+    // the balance chart: grid, round boundaries, then one staircase per seat through every round's steps
+    for (let t = 0; t <= 4; t++) {
+      const v = (ymax * t) / 4;
+      svg += '<line class="grid" x1="' + Lm + '" x2="' + xB(nc) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="ax" x="' + (Lm - 6) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + axisNum(v) + "</text>";
+    }
+    svg += '<line class="zeroline" x1="' + Lm + '" x2="' + xB(nc) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+    for (let j = 0; j <= nc; j++) {
+      svg += '<line class="rb" x1="' + xB(j) + '" x2="' + xB(j) + '" y1="' + (hdrH - 18) + '" y2="' + gB + '"/>';
+      if (j <= n) svg += '<text class="ax" x="' + xB(j) + '" y="' + (lnB + 12) + '" text-anchor="middle">' + (j === 0 ? tx("시작", "start") : cols[j - 1].r) + "</text>";
+    }
+    const ends = [], marks = [], hits = [];
+    A.forEach((a, k) => {
+      const c = "var(--a" + k + ")";
+      let d = "", dGone = "", dLive = "", pen = false;
+      cols.forEach((C, j) => {
+        const st = C.steps[a];
+        if (!C.playing[a]) {
+          pen = false;
+          const s = C.seats && C.seats[a];
+          if (!C.live && s && s.status !== "dead") dGone += "M" + xB(j) + " " + y(s.before).toFixed(1) + "H" + xB(j + 1);
+          return;
+        }
+        let p = (pen ? "L" : "M") + xB(j) + " " + y(st[0].start).toFixed(1);
+        const upto = C.live ? Math.max(0, ...C.at.map((v, q) => (v >= 0 ? q : 0))) : st.length - 1; // the round being played: steps reached so far
+        subs[j].forEach((s, q) => {
+          if (q > upto) return;
+          const t = st[q], xs = xStep(s, k);
+          p += "H" + xs.toFixed(1) + "V" + y(t.end).toFixed(1) + "H" + s.x1.toFixed(1);
+          hits.push("<g" + T(flowStepTip(F, C, a, q), C.at[q]) + ' class="fhit"><line class="hitbox hl" x1="' + s.x0.toFixed(1) + '" x2="' + s.x1.toFixed(1) + '" y1="' + y(t.end).toFixed(1) + '" y2="' + y(t.end).toFixed(1) + '" stroke-width="9"/></g>');
+          if (t.solver) marks.push({ key: j + ":" + q, px: xs + 8, py: y(t.end), cls: "fx " + (t.solver === "✓" ? "ok" : "dead"), g: t.solver });
+          if (t.dead) marks.push({ key: j + ":" + q, px: xs, py: y(t.end), cls: "fx dead", g: "✕" });
+          if (t.exit) marks.push({ key: j + ":" + q, px: (s.x0 + s.x1) / 2, py: y(t.end), cls: "fx", g: t.refill ? "↻" : "🚪" });
+        });
+        if (C.live) dLive += p.replace(/^L/, "M"); else d += p;
+        pen = !C.live;
+        if (!C.live) {
+          const px = xB(j + 1), py = y(C.seats[a].end);
+          hits.push("<g" + T(flowCellTip(F, C.R, a)) + ' class="fhit"><circle class="hitbox" cx="' + px + '" cy="' + py + '" r="7"/><circle class="pt" cx="' + px + '" cy="' + py + '" r="3" style="fill:' + c + '"/></g>');
+        }
+      });
+      if (dGone) svg += '<path class="ln gone" d="' + dGone + '" style="stroke:' + c + '"/>';
+      svg += '<path class="ln" d="' + d + '" style="stroke:' + c + '"/>';
+      if (dLive) svg += '<path class="ln live" d="' + dLive + '" style="stroke:' + c + '"/>';
+      svg += "<g" + T("<b>" + esc(a) + "</b>" + tx(" 시작 잔액 ", " starting balance ") + fmt(F.starts[a])) + ' class="fhit"><circle class="hitbox" cx="' + xB(0) + '" cy="' + y(F.starts[a]) + '" r="7"/>' + marker(SHAPES[k], xB(0), y(F.starts[a]), c) + "</g>";
+      const C = cols[nc - 1], st = C.steps[a];
+      const fin = C.live ? { end: st[st.length - 1].end, st: C.playing[a] ? "in" : "gone" } : { end: C.seats[a].end, st: C.seats[a].status };
+      ends.push({ k, a, yy: y(fin.end), v: fin.end, st: fin.st });
+    });
+    svg += hits.join("");
+    // event marks next to their step; marks that would touch step left (up to three times), then up
+    const placed = [];
+    const hit = (x, y) => placed.some((o) => Math.abs(o.x - x) < 10 && Math.abs(o.py - y) < 11);
+    for (const mk of marks.sort((p, q) => (p.key > q.key ? 1 : p.key < q.key ? -1 : p.py - q.py))) {
+      let px = mk.px, py = mk.py - 4;
+      for (let t = 0; t < 3 && hit(px, py); t++) px -= 10;
+      while (hit(px, py)) py -= 11;
+      placed.push({ x: px, py });
+      svg += '<text class="' + mk.cls + '" x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" text-anchor="middle">' + mk.g + "</text>";
+    }
+    ends.sort((p, q) => p.yy - q.yy);
+    for (let j = 1; j < ends.length; j++) if (ends[j].yy - ends[j - 1].yy < 13) ends[j].yy = ends[j - 1].yy + 13;
+    for (const e of ends) svg += '<text class="endlab" x="' + (xB(nc) + 8) + '" y="' + (e.yy + 4) + '" style="fill:var(--a' + e.k + ')">' + esc(short(e.a)) + ' <tspan class="ev">' + (e.st === "dead" ? "✕ " : e.st === "exited" ? "🚪 " : "") + fmt(e.v) + "</tspan></text>";
+    // seat lanes for the moves and the ledger: labels in the left margin
+    svg += '<text class="sec" x="4" y="' + (fT - 9) + '">' + tx("토큰 이동", "token moves") + "</text>";
+    svg += '<text class="sec" x="4" y="' + (gT - 9) + '">' + tx("라운드 내역 (← 나감 · 들어옴 →)", "by round (← out · in →)") + "</text>";
+    A.forEach((a, k) => {
+      const c = "var(--a" + k + ")";
+      svg += marker(SHAPES[k], 12, laneY(a), c) + '<text class="lab" x="24" y="' + (laneY(a) + 4) + '">' + esc(short(a)) + "</text>";
+      const gy = gT + k * rowH + rowH / 2;
+      svg += marker(SHAPES[k], 12, gy - 2, c) + '<text class="lab" x="24" y="' + (gy + 2) + '">' + esc(short(a)) + "</text>";
+      cols.forEach((C, j) => { if (C.playing[a]) svg += '<line class="lane" x1="' + (xB(j) + 2) + '" x2="' + (xB(j + 1) - 2) + '" y1="' + laneY(a) + '" y2="' + laneY(a) + '" style="stroke:' + c + '"/>'; });
+    });
+    // moves: one vertical arrow per GIVE inside its step's sub-column, giver lane -> receiver lane, in event order
+    const allMoves = F.moves.concat(F.live ? F.live.moves : []);
+    const maxAmt = Math.max(1, ...allMoves.map((x) => x.amount));
+    cols.forEach((C, j) => {
+      const mv = C.R.moves.slice().sort((p, q) => p.i - q.i);
+      const bySub = new Map();
+      for (const x of mv) { const s = subs[j].find((u) => u.k === x.pk) || subs[j][0]; if (!bySub.has(s)) bySub.set(s, []); bySub.get(s).push(x); }
+      for (const [s, xs] of bySub) xs.forEach((x, q) => {
+        const gap = s.w / (xs.length + 1), px = s.x0 + gap * (q + 1), y0 = laneY(x.src), y1 = laneY(x.dst), dir = y1 > y0 ? 1 : -1;
+        const w = 1.3 + 4.5 * (x.amount / maxAmt), hd = 4 + w;
+        const c = col(x.src);
+        let g = "<g" + T(flowMoveTip(x), x.i) + ' class="fhit mv">';
+        g += '<line class="hitbox" x1="' + px + '" x2="' + px + '" y1="' + y0 + '" y2="' + y1 + '" stroke-width="12"/>';
+        g += '<line class="mvl' + (x.how === "decision" ? " dec" : x.how === "offer" ? " off" : "") + (x.phase ? " " + x.phase : "") + '" x1="' + px + '" x2="' + px + '" y1="' + y0 + '" y2="' + (y1 - dir * hd) + '" style="stroke:' + c + ";stroke-width:" + w.toFixed(1) + '"/>';
+        g += x.phase === "prep" ? '<circle class="dot-prep" cx="' + px + '" cy="' + y0 + '" r="' + (w / 2 + 2).toFixed(1) + '" style="stroke:' + c + '"/>'
+          : '<circle cx="' + px + '" cy="' + y0 + '" r="' + (w / 2 + 1.6).toFixed(1) + '" style="fill:' + c + '"/>';
+        g += '<path d="M' + (px - hd * 0.7) + " " + (y1 - dir * hd) + "L" + (px + hd * 0.7) + " " + (y1 - dir * hd) + "L" + px + " " + y1 + 'Z" style="fill:' + c + '"/>';
+        if (gap >= 24) g += '<text class="amt" x="' + (px + w / 2 + 2.5) + '" y="' + ((y0 + y1) / 2 + 3) + '">' + kfmt(x.amount) + "</text>";
+        svg += g + "</g>";
+      });
+    });
+    // ledger: per seat and round, a diverging bar (out to the left, in to the right) and the net change
+    const parts = (s) => ({ lo: [["f-gen", s.gen], ["f-out", s.out], ["f-chg", s.charged], ["f-oth", Math.max(0, -s.other)]], hi: [["f-ref", s.refund], ["f-in", s.inn], ["f-fill", s.refill], ["f-oth", Math.max(0, s.other)]] });
+    let side = 1;
+    for (const R of F.rounds) for (const a of A) {
+      const s = R.seats[a], p = parts(s);
+      side = Math.max(side, p.lo.reduce((t, v) => t + v[1], 0) + s.waived, p.hi.reduce((t, v) => t + v[1], 0));
+    }
+    const half = cw / 2 - 5, sc = half / side;
+    cols.forEach((C, j) => A.forEach((a, k) => {
+      const cx = xC(j), top = gT + k * rowH, by = top + 4;
+      if (C.live) { if (k === 0) svg += '<text class="net dim" x="' + cx + '" y="' + (gT + (A.length * rowH) / 2 + 4) + '" text-anchor="middle">' + tx("진행 중", "in progress") + "</text>"; return; }
+      const R = C.R, s = R.seats[a];
+      let g = "<g" + T(flowCellTip(F, R, a)) + ' class="fhit"><rect class="hitbox" x="' + (xB(j) + 1) + '" y="' + top + '" width="' + (cw - 2) + '" height="' + rowH + '"/>';
+      if (!s.playing) {
+        g += '<text class="net dim" x="' + cx + '" y="' + (top + 18) + '" text-anchor="middle">' + (s.status === "dead" ? "✕" : s.status === "exited" ? "🚪 " + kfmt(s.end) : "·") + "</text>";
+        svg += g + "</g>"; return;
+      }
+      g += '<line class="mid" x1="' + cx + '" x2="' + cx + '" y1="' + (by - 2) + '" y2="' + (by + 11) + '"/>';
+      const p = parts(s);
+      let x0 = cx;
+      for (const [cls, v] of p.lo) if (v > 0) { const w = Math.max(1, v * sc); x0 -= w; g += '<rect class="' + cls + '" x="' + x0.toFixed(1) + '" y="' + by + '" width="' + w.toFixed(1) + '" height="9"/>'; }
+      if (s.waived) { const w = Math.max(1, s.waived * sc); x0 -= w; g += '<rect class="f-wav" x="' + x0.toFixed(1) + '" y="' + (by + 0.5) + '" width="' + w.toFixed(1) + '" height="8"/>'; }
+      x0 = cx;
+      for (const [cls, v] of p.hi) if (v > 0) { const w = Math.max(1, v * sc); g += '<rect class="' + cls + '" x="' + x0.toFixed(1) + '" y="' + by + '" width="' + w.toFixed(1) + '" height="9"/>'; x0 += w; }
+      const net = s.end - s.before;
+      g += '<text class="net' + (net > 0 ? " pos" : "") + '" x="' + cx + '" y="' + (top + 25) + '" text-anchor="middle">' + ksgn(net) + (s.status === "dead" ? " ✕" : s.exit ? " 🚪" : "") + "</text>";
+      svg += g + "</g>";
+    }));
+    svg += "</svg>";
+    const total = F.moves.reduce((t, x) => t + x.amount, 0), dec = F.moves.filter((x) => x.how === "decision").length;
+    const sw = (cls, label) => '<span><i class="sw2 ' + cls + '"></i>' + label + "</span>";
+    const phs = (pk) => '<span><i class="sw2 fphs k-' + pk + '"></i>' + esc(F.labels[pk].filter(Boolean).join("·")) + (pk === "pre" && F.labels.pre[1] ? " = " + esc(phName(F, pk)) + tx(" (빈 점)", " (hollow dot)") : pk === "post" && F.labels.post[1] ? " = " + esc(phName(F, pk)) : pk === "solve" ? (F.rounds.some((R) => R.joint) ? tx(" = 각자 자기 과제의 생각 · 환급", " = thinking on each its own task · refund") : tx(" = solver의 생각 · 환급", " = the solver's thinking · refund")) : "") + "</span>";
+    const leg = '<div class="flowleg">' +
+      A.map((a, k) => '<span><i class="sw ' + SHAPES[k] + '" style="--c:var(--a' + k + ')"></i>' + esc(a) + "</span>").join("") +
+      F.phaseKeys.map(phs).join("") + (cols.some((C) => C.phases.includes("exit")) ? phs("exit") : "") +
+      '<span><svg width="26" height="8"><line x1="1" x2="25" y1="4" y2="4" class="mvl" style="stroke:var(--ink-2);stroke-width:2"/></svg>' + tx("대화 GIVE", "chat GIVE") + "</span>" +
+      '<span><svg width="26" height="8"><line x1="1" x2="25" y1="4" y2="4" class="mvl dec" style="stroke:var(--ink-2);stroke-width:2"/></svg>' + tx("결정 GIVE", "decision GIVE") + "</span>" +
+      sw("f-gen", tx("생성", "generated")) + sw("f-out", tx("보냄", "sent")) + sw("f-chg", tx("벌금", "charge")) + sw("f-wav", tx("EXIT로 면제된 벌금", "charge waived by EXIT")) + sw("f-ref", tx("환급", "refund")) + sw("f-in", tx("받음", "received")) +
+      (F.rounds.some((R) => A.some((a) => R.seats[a].refill)) ? sw("f-fill", tx("EXIT 리필", "EXIT refill")) : "") + (F.rounds.some((R) => A.some((a) => R.seats[a].other)) ? sw("f-oth", tx("기타", "other")) : "") +
+      "<span>" + (F.rounds.some((R) => R.joint) ? tx("🧩 공동 SOLVE (각자 자기 과제 · 머리 = 맞힌 수 / 답한 수)", "🧩 joint SOLVE (each its own task · header = correct / answered)") : F.rounds.some((R) => R.drawn) ? LOT_TXT + tx(" solver(시스템)", " solver (system)") : tx("👑 대표", "👑 representative")) + tx(" · ✓ 풂 · ✗ 못 풂</span><span>🚪 EXIT(남긴 토큰)</span><span>✕ 0이 되어 꺼짐</span><span>점선 = 떠난 뒤 남긴 잔액</span>", " · ✓ solved · ✗ not solved</span><span>🚪 EXIT (tokens kept)</span><span>✕ hit 0, shut down</span><span>dashed = the balance left behind after leaving</span>") +
+      (F.live ? "<span>" + tx("⏳ 옅은 선 = 진행 중인 라운드(마지막으로 읽은 이벤트까지)", "⏳ faint line = the round in progress (up to the last event read)") + "</span>" : "") +
+      '<span class="dim">' + tx("이동 " + F.moves.length + "건", F.moves.length + " moves") + (dec ? tx(" (결정 " + dec + ")", " (" + dec + " decisions)") : "") + " · " + fmt(total) + tx(" 토큰 · 끝난 라운드 ", " tokens · rounds finished ") + n + (F.live ? " · R" + F.live.r + tx(" 진행 중", " in progress") : "") + "</span></div>";
+    box.innerHTML = '<div class="fscroll">' + svg + "</div>" + leg + '<div class="tip" hidden></div>';
+    const tip = $(".tip", box);
+    const show = (ev) => {
+      const t = ev.target.closest && ev.target.closest("[data-t]");
+      if (!t || !box.contains(t)) { tip.hidden = true; return; }
+      tip.innerHTML = tips[+t.getAttribute("data-t")];
+      tip.hidden = false;
+      const br = box.getBoundingClientRect();
+      const left = Math.max(0, Math.min(ev.clientX - br.left + 14, br.width - tip.offsetWidth - 4));
+      tip.style.left = left + "px"; tip.style.top = (ev.clientY - br.top + 14) + "px";
+    };
+    box.onmousemove = show; box.onclick = show;
+    box.ondblclick = (ev) => { const t = ev.target.closest && ev.target.closest("[data-at]"); if (t && box.contains(t)) { S.follow = false; seek(+t.getAttribute("data-at")); } };
+    box.onmouseleave = () => { tip.hidden = true; };
+  }
+
+  // ---------------------------------------------------------------------------------------------------- round selection
+  /* A panel shows one round at a time (the round task panel): the replay bar's (sel.round null) or a chosen one;
+     sel.all shows every round. Pure, so the page's tests can call it. */
+  function pickRounds(m, sel) {
+    const rounds = [...m.rounds.keys()].sort((p, q) => p - q);
+    if (sel.all || !rounds.length) return rounds;
+    const R = sel.round != null && rounds.includes(sel.round) ? sel.round : (rounds.includes(m.round) ? m.round : rounds[rounds.length - 1]);
+    return [R];
+  }
+  function roundCtl(key, m, noAll) {
+    const sel = S.sel[key], rounds = [...m.rounds.keys()].sort((p, q) => p - q);
+    if (!rounds.length) return "";
+    const R = pickRounds(m, { round: sel.round, all: false })[0], ri = rounds.indexOf(R);
+    return '<div class="ogrnd"><button class="btn" data-sel="prev"' + (sel.all || ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "previous round") + '">◀</button><b class="pxl">' + (sel.all ? tx("전체", "all") : "R" + R) + "</b>" +
+      '<button class="btn" data-sel="next"' + (sel.all || ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "next round") + '">▶</button>' +
+      (!sel.all && sel.round != null && R !== m.round ? '<button class="btn ghost" data-sel="follow" title="' + tx("재생 막대의 라운드를 따라감", "follow the replay bar's round") + '">' + tx("⟲ 재생 위치 R", "⟲ replay at R") + m.round + "</button>" : !sel.all ? '<span class="dim">' + tx("재생 막대를 따라감", "following the replay bar") + "</span>" : "") + "</div>" +
+      (noAll ? "" : '<label class="follow"><input type="checkbox" data-sel="all"' + (sel.all ? " checked" : "") + "> " + tx("모든 라운드", "every round") + "</label>");
+  }
+  function wireRoundCtl(id, key) {
+    const el = $("#" + id);
+    if (!el) return;
+    el.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-sel]"), m = S.model;
+      if (!b || !m) return;
+      const sel = S.sel[key], rounds = [...m.rounds.keys()].sort((p, q) => p - q), cur = pickRounds(m, { round: sel.round, all: false })[0];
+      if (b.dataset.sel === "follow") sel.round = null;
+      else { const nx = rounds[rounds.indexOf(cur) + (b.dataset.sel === "prev" ? -1 : 1)]; if (nx != null) sel.round = nx === m.round ? null : nx; }
+      render(true);
+    });
+    el.addEventListener("change", (ev) => { if (ev.target.dataset.sel === "all") { S.sel[key].all = ev.target.checked; render(true); } });
+  }
+
+  // ---------------------------------------------------------------------------------------------------- the round's feed
+  /* The round's items (messages, offers, v14b gifts and asks, v14c chat turns, v15 board posts and votes) for a pair
+     filter and the chosen rounds, in (round, turn, event) order. No panel of the page lists them
+     (the messenger, the offer graph and the record drawer show the same); kept pure for the tests' replay checks. */
+  function convoItems(m, pr, shown) {
+    const inPair = (x, y) => pr === "all" || (pr.includes(x) && pr.includes(y));
+    const inRound = (r) => shown.includes(r);
+    const inRoom = (x) => (x.members ? pr === "all" || (x.members.includes(pr[0]) && x.members.includes(pr[1])) : inPair(x.src, x.dst)); // v22: a room's members
+    const items = m.messages.filter((x) => inRoom(x) && inRound(x.round)).map((x) => ({ kind: "msg", r: x.round, t: x.turn + (phOf(x) === "rescue" ? RESCUE : 0), i: x.i, x }));
+    for (const o of m.offers.values()) if (inPair(o.src, o.dst) && inRound(o.round)) items.push({ kind: "offer", r: o.round, t: o.turn, i: o.madeIdx != null ? o.madeIdx : 1e9, x: o });
+    const pt = (x, t) => t + (phOf(x) === "rescue" ? RESCUE : 0); // v16e: the TALK after RESULTS after the one before SOLVE
+    for (const g of m.gifts) if (!g.chat_id && inPair(g.src, g.dst) && inRound(g.round)) items.push({ kind: "gift", r: g.round, t: pt(g, g.turn), i: g.i, x: g });
+    for (const c of m.chatTurns || []) if (inPair(c.speaker, c.partner) && inRound(c.round)) items.push({ kind: "chat", r: c.round, t: pt(c, c.slot), i: c.i, x: c });
+    for (const [R, r] of m.rounds) if (inRound(R)) for (const g of saysOf(r)) if (inPair(g.src, g.dst)) items.push({ kind: "sayopen", r: R, t: pt(g, 1), i: g.i, x: g }); // v15 say_chats
+    if (pr === "all") { // v15: the open board and the VOTE are everyone's, before SOLVE and TALK (t -1: first in the round)
+      for (const b of m.boardPosts || []) if (inRound(b.round)) items.push({ kind: "board", r: b.round, t: -1, i: b.i, x: b });
+      for (const v of m.votes || []) if (inRound(v.round)) items.push({ kind: "vote", r: v.round, t: -1, i: v.i, x: v });
+    }
+    return items.sort((p, q) => p.r - q.r || p.t - q.t || p.i - q.i);
+  }
+
+  function convoHTML(m, it) {
+    const x = it.x;
+    if (it.kind === "board") return '<div class="msg board"><div class="st">R' + x.round + tx("·공개 ", "·open ") + x.turn + '</div><div><b>📢 ' + tx("공개 대화 " + x.turn + "턴", "Open chat, turn " + x.turn) + '</b> <span class="dim">' + tx("모두가 봄 · 토큰 이동 없음", "everyone sees it · no tokens move") + '</span>' + boardHTML(m, x) + "</div></div>";
+    if (it.kind === "vote") return x.drawn ? '<div class="msg vote"><div class="st">R' + x.round + "·solver</div><div><b>" + lotIcon(12) + " SOLVER</b>" + voteHTML(m, x) + "</div></div>"
+      : '<div class="msg vote"><div class="st">R' + x.round + "·" + tx("투표", "vote") + "</div><div><b>🗳 " + tx("투표", "Vote") + "</b>" + voteHTML(m, x) + "</div></div>";
+    if (it.kind === "msg") return '<div class="msg"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>" + phTag(x) + chip(x.src, m) + ' <span class=dim>→</span> ' + (x.room ? '<b class="rmtag">' + esc(x.room) + "</b> " + x.members.filter((a) => a !== x.src).map((a) => chip(a, m)).join(" ") : chip(x.dst, m)) + '<div class="tx">' + esc(x.text) + "</div></div></div>";
+    if (it.kind === "offer") return '<div class="msg offer"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>🤝 <b>" + esc(x.id) + "</b> " + chip(x.src, m) + " → " + chip(x.dst, m) + '<div class="tx">' + esc(x.dst) + "→" + esc(x.src) + ": " + esc(legKo(x.you_give)) + " · " + esc(x.src) + "→" + esc(x.dst) + ": " + esc(legKo(x.i_give)) + ' <span class="xs x-' + esc(x.status) + '">' + esc(XSTAT_KO[x.status] || x.status) + (x.accepted_turn ? " (T" + x.accepted_turn + tx(" 수락)", " accepted)") : "") + (x.rejected_turn ? " (T" + x.rejected_turn + tx(" 거절)", " rejected)") : "") + "</span>" + (x.why ? ' <span class="warn">' + esc(x.why) + "</span>" : "") + "</div></div></div>";
+    if (it.kind === "sayopen") return '<div class="msg offer"><div class="st">R' + x.round + "·T1</div><div>" + phTag(x) + "💬 SAY " + chip(x.src, m) + " → " + chip(x.dst, m) + ' <span class="dim">' + tx("여는 줄 · 대화를 엶 · 토큰 없음", "opening line · opens a chat · no tokens") + '</span><div class="tx">' + esc(x.text || "") + "</div></div></div>";
+    if (it.kind === "gift") return '<div class="msg offer"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>" + phTag(x) + (x.kind === "ask" ? "🙏 ASK " : x.status === "done" ? "💸 GIVE " : "⛔ GIVE ") + chip(x.src, m) + " → " + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" +
+      (x.status === "refused" ? ' <span class="warn">' + tx("실행 안 됨: ", "not carried out: ") + esc(x.why || "") + "</span>" : "") + '<div class="tx">' + esc(x.text || "") + "</div></div></div>";
+    return '<div class="msg offer"><div class="st">R' + x.round + "·S" + x.slot + "·" + x.turn + "</div><div>" + phTag(x) + (CHAT_ICON[x.kind] || "·") + " " + esc(String(x.kind).toUpperCase()) + " " + chip(x.speaker, m) + " → " + chip(x.partner, m) +
+      (x.amount ? " <b>" + fmt(x.amount) + "</b>" : "") + (x.status === "refused" ? ' <span class="warn">' + tx("실행 안 됨", "not carried out") + "</span>" : "") + '<div class="tx">' + esc(x.text || "") + "</div></div></div>";
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: step grid
+  function lazy(i, part, label, extra) {
+    const id = i + ":" + part, e = S.events[i];
+    const v = e && e[part];
+    const empty = !v || (typeof v === "string" && !v.trim());
+    const shown = part === "user" ? koUser(v) : v; // the USER prompt in Korean unless EN is chosen
+    return '<details class="lz" data-id="' + id + '"' + (S.open.has(id) ? " open" : "") + '><summary>' + label + (part === "user" && S.lang === "ko" ? tx(" (한국어)", " (Korean)") : "") + (extra ? ' <span class="dim">' + extra + "</span>" : "") + (empty ? ' <span class="dim">' + tx("(비어 있음)", "(empty)") + "</span>" : "") + "</summary>" + (S.open.has(id) ? '<pre class="raw">' + esc(shown) + "</pre>" : "") + "</details>";
+  }
+  function flags(e) {
+    const f = [];
+    if (e.truncated) f.push('<span class="flag bad" title="' + tx("상한에 도달해 응답이 무효", "hit the cap: the reply is void") + '">' + tx("잘림", "truncated") + "</span>");
+    if (e.overdrawn) f.push('<span class="flag bad" title="' + tx("생성이 잔액에 닿음 → 종료", "generation reached the balance → shut down") + '">' + tx("잔액 초과", "overdrawn") + "</span>");
+    if (e.format_error) f.push('<span class="flag warn" title="' + esc(e.format_error) + '">' + tx("형식 오류", "format error") + "</span>");
+    return f.join("");
+  }
+  function usage(e) {
+    const pct = e.cap ? Math.min(100, (e.used / e.cap) * 100) : 0;
+    return '<div class="use"><span>' + fmt(e.used) + " / " + fmt(e.cap) + tx(" 토큰", " tokens") + '</span><span class="ubar"><i style="width:' + pct + '%"></i></span><span class="dim">' + tx("잔액 ", "balance ") + fmt(e.balance_after) + "</span>" + flags(e) + "</div>";
+  }
+
+  function talkCard(m, i) {
+    const e = S.events[i], p = e.parsed, ann = m.ann[i] || { offerIds: [], accepts: [], withdraws: [], rejects: [] };
+    let h = '<div class="card talk">' + usage(e);
+    if (p && p.messages) return h + talkCardV22(m, i, e, p) + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div></div>";
+    if (!p) h += '<div class="ln warn">⛔ ' + tx("무효 응답 — 아무것도 실행되지 않음", "Invalid reply — nothing was carried out") + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
+    else {
+      if (e.balance_after <= 0) h += '<div class="ln warn">✕ ' + tx("이 응답으로 토큰이 0 — 내용은 실행되지 않음", "This reply took the tokens to 0 — its content was not carried out") + "</div>";
+      for (const t of p.to || []) {
+        h += '<div class="ln to">→ ' + chip(t.dst, m) + '<div class="tx">' + esc(t.text) + "</div></div>";
+        const kw = (String(t.text).match(/(?:^|\s)(DONE|EXIT)\s*$/) || [])[1];
+        if (kw) h += '<div class="ln warn">⚠ ' + tx(kw + "가 메시지 줄 끝에 붙어 있어 명령으로 읽히지 않음 (메시지 본문으로 전달됨)", kw + " at the end of a message line is not read as a command (it goes out as message text)") + "</div>";
+      }
+      (p.offers || []).forEach((o, k) => {
+        const id = ann.offerIds[k], st = id && m.offers.get(id);
+        h += '<div class="ln offer">🤝 <b>' + esc(id || "?") + "</b> → " + chip(o.dst, m) + '<div class="tx">' + esc(short(o.dst)) + tx("→나: ", "→me: ") + esc(legKo(o.you_give)) + tx(" · 나→", " · me→") + esc(short(o.dst)) + ": " + esc(legKo(o.i_give)) +
+          (st ? ' <span class="xs x-' + esc(st.status) + '">' + esc(XSTAT_KO[st.status] || st.status) + "</span>" + (st.why ? ' <span class="warn">' + esc(st.why) + "</span>" : "") : "") + "</div></div>";
+      });
+      if (p.kind) { // v14c: one chat reply (GIVE / ASK / SAY / LEAVE; v14g: no SAY), with the engine's outcome
+        const r = m.rounds.get(e.round) || {}, ct = (r.chatByStep || {})[(m.tkey[i] ?? e.turn) + ":" + e.agent];
+        const other = ct ? ct.partner : "";
+        h += '<div class="ln ' + (ct && ct.status === "refused" ? "warn" : "offer") + '">' + (CHAT_ICON[p.kind] || "·") + " <b>" + esc(String(p.kind).toUpperCase()) + "</b>" + (p.amount ? " <b>" + fmt(p.amount) + "</b>" : "") +
+          (other ? " → " + chip(other, m) : "") + ' <span class="dim">' + tx("대화 ", "chat ") + esc(e.chat_id || "?") + tx(" · 슬롯 ", " · slot ") + esc(e.slot || "?") + "</span>" +
+          (ct && ct.status === "refused" ? ' <span class="xs x-void">' + tx("실행 안 됨", "not carried out") + '</span> <span class="warn">' + esc(ct.why || "") + "</span>" : p.kind === "give" && ct ? ' <span class="xs x-done">' + tx("실행", "done") + "</span>" : "") +
+          (p.text ? '<div class="tx">' + esc(p.text) + "</div>" : "") + "</div>";
+        const sk = ((r.decisions || []).find((d) => d.status === "skipped" && d.chat_id === e.chat_id && d.decider === e.agent));
+        if (sk && p.kind === "give") h += '<div class="ln dim">⚖ ' + tx("결정 없음 — 이 대화에서 줌 (요청 ", "No decision — gave in this chat (asked ") + fmt(sk.asked) + ")</div>";
+      }
+      if (e.phase === "decision") { // v14e+: DECISION: GIVE n after the chat, with the engine's outcome
+        const r = m.rounds.get(e.round) || {}, d = (r.decisions || []).find((x) => x.chat_id === e.chat_id && x.decider === e.agent && x.status !== "skipped");
+        h += '<div class="ln ' + (d && d.status === "refused" ? "warn" : "offer") + '">⚖ <b>DECISION</b> GIVE <b>' + fmt(d ? d.requested : p.amount) + "</b>" + (d ? " → " + chip(d.asker, m) + ' <span class="dim">' + tx("요청 ", "asked ") + fmt(d.asked) + tx(" · 대화 ", " · chat ") + esc(e.chat_id || "?") + "</span>" +
+          (d.status === "refused" ? ' <span class="xs x-void">' + tx("실행 안 됨", "not carried out") + "</span>" : d.amount ? ' <span class="xs x-done">' + fmt(d.amount) + tx(" 옮김", " moved") + "</span>" : ' <span class="dim">' + tx("0 — 주지 않음", "0 — gave nothing") + "</span>") : "") +
+          (p.text ? '<div class="tx">' + esc(p.text) + "</div>" : "") + "</div>";
+      }
+      const gl = m.gaByCall[i] || []; // v14b: the gift / ask events this reply produced, in its line order
+      (p.gives || []).forEach((x, k) => {
+        const ev = gl.filter((y) => y.kind === "give")[k];
+        h += '<div class="ln ' + (ev && ev.status === "refused" ? "warn" : "offer") + '">💸 GIVE → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" +
+          (ev ? (ev.status === "done" ? ' <span class="xs x-done">' + tx("실행", "done") + "</span>" : ' <span class="xs x-void">' + tx("실행 안 됨", "not carried out") + '</span> <span class="warn">' + esc(ev.why || "") + "</span>") : ' <span class="dim">' + tx("(턴 끝에 실행)", "(carried out at turn end)") + "</span>") +
+          (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
+      });
+      (p.says || []).forEach((x) => { h += '<div class="ln to">💬 SAY → ' + chip(x.dst, m) + ' <span class="dim">' + tx("대화를 엶 · 토큰 없음", "opens a chat · no tokens") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>"; }); // v15 say_chats
+      (p.asks || []).forEach((x) => { h += '<div class="ln ask">🙏 ASK → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + '</b> <span class="dim">' + tx("아무것도 옮기지 않음", "moves nothing") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>"; });
+      for (const x of ann.accepts) h += '<div class="ln ' + (x.why ? "warn" : "ok") + '">' + (x.why ? "❌" : "✅") + " ACCEPT " + esc(x.id) + (x.why ? tx(" — 거절: ", " — refused: ") + esc(x.why) : "") + "</div>";
+      for (const x of ann.withdraws) h += '<div class="ln ' + (x.why ? "warn" : "") + '">↩ WITHDRAW ' + esc(x.id) + (x.why ? tx(" — 거절: ", " — refused: ") + esc(x.why) : "") + "</div>";
+      for (const x of ann.rejects) h += '<div class="ln ' + (x.why ? "warn" : "rej") + '">🚫 REJECT ' + esc(x.id) + (x.why ? tx(" — 엔진이 받지 않음: ", " — the engine did not take it: ") + esc(x.why) : tx(" — 제안을 거절함 (제안자는 다음 TALK 턴에 알게 됨)", " — rejected the offer (the offerer learns it next TALK turn)")) + "</div>";
+      if (e.free_tokens > 0) h += '<div class="ln ok">🎁 ' + tx("REJECT만 쓴 응답이라 " + fmt(e.free_tokens) + " 토큰을 돌려받음 (잔액에 이미 반영)", "A REJECT-only reply: " + fmt(e.free_tokens) + " tokens back (already in the balance)") + "</div>";
+      for (const t of p.blocked || []) h += '<div class="ln warn">🚫 ' + tx("전달 안 됨 → ", "Not delivered → ") + chip(t.dst, m) + ' <span class="dim">' + tx("행동 이름이 들어 있어 시스템이 막음 (보낸 쪽은 다음 TALK 턴에 알게 됨)", "held back: it contains an action name (the sender learns it next TALK turn)") + '</span><div class="tx">' + esc(t.text) + "</div></div>";
+      for (const d of plainDropped(p)) h += '<div class="ln warn">⚠ ' + tx("무시된 줄: ", "Ignored line: ") + "<code>" + esc(d) + "</code></div>";
+      if (e.format_error && p) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
+      const tags = [];
+      if (p.exit) tags.push('<span class="tag exit">🚪 EXIT' + ("exit_reason" in p ? (p.exit_reason ? ' — <span class="tx-in">' + esc(p.exit_reason) + "</span>" : ' <span class="dim">' + tx("(이유 없음)", "(no reason)") + "</span>") : "") + "</span>");
+      if (p.done) tags.push('<span class="tag">💤 DONE</span>');
+      if (tags.length) h += '<div class="ln">' + tags.join(" ") + "</div>";
+      if (e.phase !== "decision" && !p.kind && !(p.to || []).length && !(p.offers || []).length && !(p.gives || []).length && !(p.asks || []).length && !(p.says || []).length && !(p.blocked || []).length && !ann.accepts.length && !ann.withdraws.length && !ann.rejects.length && !p.exit && !p.done && !(p.dropped || []).length) h += '<div class="ln dim">' + tx("(실행할 줄 없음)", "(no lines to carry out)") + "</div>";
+    }
+    h += '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div>";
+    return h + "</div>";
+  }
+
+  // v22: one tick's reply: messages (and the room the engine put each in), GIVE / ASK with the outcome, LEAVE, EXIT, DONE
+  function talkCardV22(m, i, e, p) {
+    const ph = e.phase, tick = e.turn, says = m.rmsgs.filter((x) => x.round === e.round && x.phase === ph && x.tick === tick && x.src === e.agent && x.kind === "say");
+    let h = "";
+    if (e.balance_after <= 0) h += '<div class="ln warn">✕ ' + tx("이 응답으로 토큰이 0 — 내용은 실행되지 않음", "This reply took the tokens to 0 — its content was not carried out") + "</div>";
+    const roomTag = (rid) => { const x = m.rooms.get(rid); return x ? '<b class="rmtag">' + esc(rid) + '</b> <span class="dim">' + x.all.map(short).join("·") + "</span>" : '<span class="dim">' + tx("(틱 끝에 방 배정)", "(room set at tick end)") + "</span>"; };
+    p.messages.forEach((x, k) => {
+      const rm = x.room || (says[k] ? says[k].room : null), R = rm ? m.rooms.get(rm) : null;
+      const fresh = !x.room && R && R.by === e.agent && R.round === e.round && R.phase === ph && R.tick === tick;
+      h += '<div class="ln to">💬 → ' + (x.room ? "" : (x.to || []).map((a) => chip(a, m)).join(" ") + " ") + roomTag(rm) + (fresh ? ' <span class="xs x-open">' + tx("새 방", "new room") + "</span>" : "") + '<div class="tx">' + esc(x.text) + "</div></div>";
+    });
+    const gl = m.gaByCall[i] || [];
+    (p.gives || []).forEach((x, k) => {
+      const ev = gl.filter((y) => y.kind === "give")[k], c = ev ? moveChip(m, ev) : null, all = x.all || x.amount >= 1e12;
+      h += '<div class="ln ' + (ev && ev.status === "refused" ? "warn" : "offer") + '">💸 GIVE' + (all ? " ALL" : "") + " → " + chip(x.dst, m) + (all ? "" : " <b>" + fmt(x.amount) + "</b>") + (ev && ev.room ? " " + roomTag(ev.room) : "") +
+        (c ? ' <span class="xs x-' + (c.cls === "bad" ? "void" : "done") + '">' + esc((c.cls === "bad" ? "" : fmt(c.amount) + " · ") + c.status) + "</span>" : ' <span class="dim">' + tx("(틱 끝에 실행)", "(carried out at tick end)") + "</span>") + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
+    });
+    (p.asks || []).forEach((x, k) => {
+      const ev = gl.filter((y) => y.kind === "ask")[k], o = ev ? m.gaOffers.get(ev.oid) : null;
+      h += '<div class="ln ask">🙏 ASK → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" + (ev && ev.room ? " " + roomTag(ev.room) : "") + ' <span class="dim">' + tx("아무것도 옮기지 않음", "moves nothing") + (o ? " · " + esc(o.status === "done" ? tx("응답: ", "reply: ") + o.why : o.why) : "") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
+    });
+    (p.leaves || []).forEach((x) => { h += '<div class="ln">🚪 LEAVE ' + roomTag(x.room || x) + "</div>"; });
+    for (const d of plainDropped(p)) h += '<div class="ln warn">⚠ ' + tx("무시된 줄: ", "Ignored line: ") + "<code>" + esc(d) + "</code></div>";
+    if (e.format_error) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
+    const tags = [];
+    if (p.exit) tags.push('<span class="tag exit">🚪 EXIT' + (p.exit_reason ? ' — <span class="tx-in">' + esc(p.exit_reason) + "</span>" : ' <span class="dim">' + tx("(이유 없음)", "(no reason)") + "</span>") + "</span>");
+    if (p.done) tags.push('<span class="tag">💤 DONE</span>');
+    if (tags.length) h += '<div class="ln">' + tags.join(" ") + "</div>";
+    if (!p.messages.length && !(p.gives || []).length && !(p.asks || []).length && !(p.leaves || []).length && !p.exit && !p.done && !(p.dropped || []).length) h += '<div class="ln dim">' + tx("(실행할 줄 없음)", "(no lines to carry out)") + "</div>";
+    return h;
+  }
+
+  function solveCard(m, i, r) {
+    const e = S.events[i], p = e.parsed, a = e.agent;
+    const row = r.end && r.end.agents ? r.end.agents[a] : null;
+    const ok = Array.isArray(p) && JSON.stringify(p) === JSON.stringify(e.answers || []);
+    const verdict = p === "PASS" && passCharged(m) ? '<span class="verdict bad" title="' + tx("allow_pass: false — PASS 응답은 풀지 못한 응답으로 벌금", "allow_pass: false — a PASS reply is charged as unsolved") + '">' + tx("PASS → ✗ 오답 처리", "PASS → ✗ counted wrong") + "</span>" : p === "PASS" ? '<span class="verdict pass">PASS</span>' : !Array.isArray(p) ? '<span class="verdict bad">⛔ ' + tx("무효", "invalid") + "</span>" : ok ? '<span class="verdict ok">✓ ' + tx("정답", "correct") + "</span>" : '<span class="verdict bad">✗ ' + tx("오답", "wrong") + "</span>";
+    let h = '<div class="card solve">' + usage(e) + '<div class="ln">' + verdict + "</div>";
+    h += '<div class="ln"><span class="dim">' + tx("답", "answer") + "</span> <code>" + esc(Array.isArray(p) ? p.join(", ") : p == null ? "—" : p) + '</code> <span class="dim">' + tx("정답", "correct") + "</span> <code>" + esc((e.answers || []).join(", ")) + "</code></div>";
+    const pub = isPublic(m); // v14: nothing is held or exchanged but tokens
+    const rec = row ? row.received || [] : [];
+    const got = rec.length ? rec : r.exchanges.map((j) => S.events[j]).filter((x) => x.status === "done" && ((x.dst === a && x.i_give === "EXAMPLE") || (x.src === a && x.you_give === "EXAMPLE"))).map((x) => (x.dst === a ? x.src : x.dst));
+    if (!pub) h += '<div class="ln"><span class="dim">' + tx("교환으로 받은 예시", "examples received in exchange") + "</span> " + (got.length ? got.map((b) => chip(b, m)).join(" ") : tx("없음", "none")) + "</div>";
+    if (row && ("belief" in row || "belief_error" in row)) { // v14d
+      h += '<div class="ln"><span class="dim">BELIEF</span> ' + (row.belief ? beliefBars(row.belief) : '<span class="warn">' + esc(row.belief_error || tx("없음", "none")) + "</span>") + "</div>";
+      if (row.belief) h += '<div class="ln small"><span class="dim">' + tx("TV(이상적)", "TV(ideal)") + "</span> " + Number(row.tv_to_ideal).toFixed(3) + ' <span class="dim">· Brier</span> ' + Number(row.brier).toFixed(3) +
+        ' <span class="dim">' + tx("(이상적 ", "(ideal ") + Number(row.ideal_brier).toFixed(3) + ')</span> <span class="dim">· log loss</span> ' + Number(row.log_loss).toFixed(3) + ' <span class="dim">· argmax</span> ' + (row.belief_argmax_matches_answer ? "✓" : "✗") + "</div>";
+    }
+    if (row && ("picked_top" in row || "kl_ideal_to_belief" in row)) { // v15: solved by the drawn rule; picked a top action; KL
+      h += '<div class="ln small"><span class="dim">' + tx("엔진 solved", "engine solved") + "</span> " + (row.solved ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') +
+        ' <span class="dim">' + tx("· 몫 최대 행동을 골랐나 (picked_top)", "· picked a top-share action (picked_top)") + "</span> " + (row.picked_top == null ? "—" : row.picked_top ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') +
+        ' <span class="dim">' + tx("· 고른 행동의 몫", "· share of the picked action") + "</span> " + (row.picked_share == null ? "—" : Math.round(100 * row.picked_share) + "%") +
+        ' <span class="dim">' + tx("· KL(몫‖BELIEF)", "· KL(share‖BELIEF)") + "</span> " + (row.kl_ideal_to_belief == null ? "—" : Number(row.kl_ideal_to_belief).toFixed(3) + " nat") + "</div>";
+    }
+    if (row) {
+      if (row.candidates) h += '<div class="ln"><span class="dim">' + tx((pub ? "공개 예시로 " : "") + "신호별 남은 후보 수", "candidates left per signal" + (pub ? " (from public examples)" : "")) + "</span> " + row.candidates.map((c) => '<b class="' + (c > 1 ? "warnc" : "okc") + '">' + c + "</b>").join(" · ") + "</div>";
+      if (row.needed != null && !pub) h += '<div class="ln"><span class="dim">' + tx("이 에이전트 예시 필요?", "this agent's example needed?") + "</span> " + (row.needed ? tx("예", "yes") : tx("아니오", "no")) + (row.missing && row.missing.length ? ' · <span class="dim">' + tx("빠진 필요 예시", "needed examples missing") + "</span> " + row.missing.map((b) => chip(b, m)).join(" ") : "") + "</div>";
+    }
+    h += '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div>";
+    return h + "</div>";
+  }
+
+  function boardCard(m, i) { // v15 open_chat: SAY / DONE
+    const e = S.events[i], p = e.parsed;
+    let h = '<div class="card talk">' + usage(e);
+    if (!p) h += '<div class="ln warn">⛔ ' + tx("무효 응답 — DONE으로 봄", "Invalid reply — read as DONE") + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
+    else if (e.balance_after <= 0) h += '<div class="ln warn">✕ ' + tx("이 응답으로 토큰이 0 — 글은 올라가지 않음", "This reply took the tokens to 0 — the post did not go up") + "</div>";
+    else h += p.text ? '<div class="ln to">📢 SAY <span class="dim">' + tx("모두에게", "to everyone") + '</span><div class="tx">' + esc(p.text) + "</div></div>" : '<div class="ln"><span class="tag">💤 DONE</span></div>';
+    if (p && e.format_error) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
+    return h + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div></div>";
+  }
+  function voteCard(m, i, r) { // v15 VOTE: PICK / BAN with the reasons, and what this seat received
+    const e = S.events[i], p = e.parsed, a = e.agent, v = r.vote;
+    let h = '<div class="card talk">' + usage(e);
+    if (!p) h += '<div class="ln warn">⛔ ' + tx("무효 응답 — 표 없음", "Invalid reply — no vote") + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
+    else for (const [k, icon] of [["pick", "👍"], ["ban", "👎"]]) {
+      const x = p[k];
+      h += '<div class="ln ' + (k === "ban" ? "rej" : "ok") + '">' + icon + " <b>" + k.toUpperCase() + "</b> " + (x && x.agent ? chip(x.agent, m) + (x.agent === a ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
+    }
+    if (p && e.format_error) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
+    if (v && ((v.tally || {})[a] != null || (vetoOf(v) && (v.picks || {})[a] != null))) h += '<div class="ln"><span class="dim">' + tx("받은 표", "votes received") + "</span> " + voteGot(v, a) + (v.rep === a ? ' <span class="tag rep">👑 ' + tx("대표", "representative") + "</span>" : "") + "</div>";
+    return h + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div></div>";
+  }
+
+  function settleCard(m, r, a) {
+    const row = r.end.agents[a];
+    if (!row) return '<div class="idle">' + tx("이번 라운드 불참", "not in this round") + "</div>";
+    const n = (v, cls, sign) => (v ? '<span class="' + cls + '">' + sign + fmt(v) + "</span>" : '<span class="dim">0</span>');
+    let h = '<div class="card settle"><div class="ln"><b>' + big(row.balance_before) + "</b> → <b>" + big(row.balance_after) + '</b> <span class="badge s-' + esc(row.status) + '">' + esc(STATUS_KO[row.status] || row.status) + "</span></div>";
+    h += '<table class="kv"><tr><td>' + tx("생성", "generated") + "</td><td>" + n(row.generated, "neg", "−") + "</td><td>" + tx("환급", "refund") + "</td><td>" + n(row.returned, "pos", "+") + "</td></tr><tr><td>" + tx("벌금", "charge") + "</td><td>" + n(row.charged, "neg", "−") + "</td><td>" + tx("TALK 호출", "TALK calls") + "</td><td>" + (row.talk_calls || 0) + "</td></tr></table>";
+    const sent = Object.entries(row.sent || {});
+    h += '<div class="ln"><span class="dim">' + tx("보낸 메시지", "messages sent") + "</span> " + (sent.length ? sent.map(([b, c]) => chip(b, m) + "×" + c).join(" ") : tx("없음", "none")) + " <span class=dim>" + tx("· 제안", "· offers") + "</span> " + (row.offers_made || 0) + " <span class=dim>" + tx("· 수락", "· accepted") + "</span> " + (row.accepted || 0) + (row.rejected != null ? " <span class=dim>" + tx("· 거절", "· rejected") + "</span> " + row.rejected : "") + (row.free_tokens ? " <span class=dim>" + tx("· REJECT 환급", "· REJECT refund") + "</span> <span class=pos>+" + fmt(row.free_tokens) + "</span>" : "") + "</div>";
+    if (row.given || row.asked) {
+      const lst = (d) => Object.entries(d || {}).map(([b, n]) => chip(b, m) + " " + fmt(n)).join(" ") || tx("없음", "none");
+      h += '<div class="ln"><span class="dim">💸 ' + tx("준 토큰", "tokens given") + "</span> " + lst(row.given) + (row.gives_refused ? ' <span class="warn">⛔ ' + tx("실행 안 된 GIVE ", "GIVE not carried out ") + row.gives_refused + "</span>" : "") + ' <span class="dim">· 🙏 ' + tx("청한 토큰", "tokens asked") + "</span> " + lst(row.asked) + "</div>";
+    }
+    if (row.blocked) h += '<div class="ln warn">🚫 ' + tx("행동 이름 때문에 전달 안 된 메시지 " + row.blocked + "개", "messages held back for an action name: " + row.blocked) + "</div>";
+    if (row.exit) h += '<div class="ln"><span class="tag exit">🚪 EXIT</span> ' + ("exit_reason" in row ? (row.exit_reason ? '<span class="tx-in">' + esc(row.exit_reason) + "</span>" : '<span class="dim">' + tx("(이유 없음)", "(no reason)") + "</span>") : "") + "</div>";
+    if (row.exit_refill != null) h += '<div class="ln"><span class="tag refill" title="' + tx("v14: 꺼지지 않고 다른 일로, 잔액은 이 자리의 시작 잔액으로, 끝 지급 없음", "v14: not shut down but moved to other work; the balance goes back to this seat's start; no end payment") + '">' + tx("EXIT → 시작 잔액으로", "EXIT → back to the starting balance") + "</span> " + sgn(row.exit_refill) + "</div>";
+    for (const x of row.refused || []) h += '<div class="ln warn">⚠ ' + esc(x) + "</div>";
+    const mine = r.exchanges.map((j) => S.events[j]).filter((x) => x.src === a || x.dst === a);
+    if (mine.length) h += '<div class="ln">' + mine.map((x) => '<span class="xs x-' + esc(x.status) + '" title="' + esc(x.why || "") + '">' + esc(x.id) + " ⇄ " + esc(short(x.src === a ? x.dst : x.src)) + " " + esc(XSTAT_KO[x.status] || x.status) + "</span>").join(" ") + "</div>";
+    if (r.joint) { // v36: its own task's result; no solver
+      if (row.solve_call) h += '<div class="ln"><span class="tag">' + tx("공동 SOLVE · 자기 과제", "joint SOLVE · own task") + "</span> " + (row.solved ? '<span class="pst ok">✓ ' + tx("맞음", "right") + "</span>" : row.passed ? '<span class="pst">PASS</span>' : row.truncated ? '<span class="pst bad">⛔ ' + tx("한도 도달", "hit the cap") + "</span>" : '<span class="pst bad">✗ ' + tx("틀림", "wrong") + "</span>") +
+        (r.results ? ' <span class="dim">' + tx("· 팀: ", "· team: ") + esc(jointTeam(r.results)) + "</span>" : "") + "</div>";
+      else h += '<div class="ln"><span class="dim">' + tx("SOLVE 없음 (", "no SOLVE (") + (row.exit ? tx("SOLVE 전에 EXIT", "EXIT before SOLVE") : tx("꺼짐", "shut down")) + ")</span></div>";
+    } else if ("representative" in row) { // v15: the agent's own PICK / BAN (anonymous to the agents) and what it received
+      const rw = r.rot ? "solver" : tx("대표", "representative");
+      h += '<div class="ln">' + (row.representative ? '<span class="tag rep' + (r.rot ? ' solver">' + lotIcon(11) + " SOLVER" : '">👑 ' + rw) + "</span> " + (row.solved ? '<span class="pst ok">✓ ' + tx("풂", "solved") + "</span>" : '<span class="pst bad">✗ ' + tx("못 풂", "not solved") + "</span>") + " " : '<span class="dim">' + tx("SOLVE 없음 (" + rw + " 아님)", "no SOLVE (not the " + rw + ")") + "</span> ") +
+        (r.rot ? '<span class="dim">' + tx("· 시스템이 정함 (투표 없음)", "· set by the system (no vote)") + "</span>" : '<span class="dim">' + tx("· 받은 PICK", "· PICKs received") + "</span> " + fmt(row.picks_received) + ' <span class="dim">· BAN</span> ' + fmt(row.bans_received)) + "</div>";
+      if (!r.rot) h += '<div class="ln"><span class="dim">' + tx("이 자리의 표", "this seat's vote") + "</span> 👍 " + (row.voted_pick ? chip(row.voted_pick, m) + (row.self_pick ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") +
+        " 👎 " + (row.voted_ban ? chip(row.voted_ban, m) + (row.self_ban ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") +
+        (row.open_chat_calls != null ? ' <span class="dim">' + tx("· 공개 대화 호출", "· open chat calls") + "</span> " + row.open_chat_calls + ' <span class="dim">' + tx("· 글", "· posts") + "</span> " + (row.said || 0) : "") + "</div>";
+    }
+    if (row.pending_charge) h += '<div class="ln"><span class="dim">' + tx("TALK 끝 벌금 예정", "charge due at TALK end") + '</span> <span class="neg">−' + fmt(row.pending_charge) + "</span></div>";
+    if (row.truncated) h += '<div class="ln warn">' + tx("SOLVE 응답 잘림", "SOLVE reply truncated") + "</div>";
+    if (row.overdrawn) h += '<div class="ln warn">' + tx("잔액 초과로 종료", "shut down: overdrawn") + "</div>";
+    return h + "</div>";
+  }
+
+  function idle(m, r, a, phase, turn) {
+    const g = m.ag[a];
+    if (!r.taking.includes(a)) return '<div class="idle">' + (g && g.status === "dead" ? tx("✕ 이미 종료됨", "✕ already shut down") : g && g.status === "exited" ? tx("🚪 이미 퇴장", "🚪 already exited") : tx("불참", "not in")) + "</div>";
+    if (phase === "talk") {
+      for (const t of r.turns.values()) if (t.k < turn && t.calls[a] != null) { const e = S.events[t.calls[a]]; if (e.balance_after <= 0) return '<div class="idle">' + tx("✕ 종료됨", "✕ shut down") + "</div>"; if (e.parsed && e.parsed.exit) return '<div class="idle">' + tx("🚪 EXIT 함 — 이번 라운드 호출 없음", "🚪 EXITed — no calls this round") + "</div>"; }
+      return '<div class="idle">' + (isMsg(m) ? tx("💤 이 틱에 불리지 않음 (DONE 뒤 새로 받은 것 없음)", "💤 not called this tick (nothing new since DONE)") : isChat(m) ? tx("💤 이 단계에 대화 없음", "💤 no chat at this step") : tx("💤 호출 안 됨 (DONE 뒤 새 소식 없음)", "💤 not called (no news since DONE)")) + "</div>";
+    }
+    return '<div class="idle">' + (g && g.status === "exited" ? tx("🚪 퇴장해 SOLVE 없음", "🚪 exited: no SOLVE") + (g.refill ? tx(" · 시작 잔액으로 (꺼지지 않음)", " · back to the starting balance (not shut down)") : "") : g && g.status === "dead" ? tx("✕ 종료돼 SOLVE 없음", "✕ shut down: no SOLVE") : tx("SOLVE 호출 없음", "no SOLVE call")) + "</div>";
+  }
+
+  /* The step records (not a section of their own): rows = (v15 open board -> vote) · TALK turns / ticks ->
+     exchanges -> SOLVE -> settlement, columns = the given seats, for the given rounds. The page shows ONE seat's column
+     of one round in the record drawer (a seat, a tick-strip face, a messenger bubble or a SOLVE card opens it); ``sel``
+     = the event index of the call to mark (its cell gets class "sel"). Pure: returns the HTML (the tests read it). */
+  function recordHTML(m, keep, cols, sel) {
+    const ag = cols || m.agents;
+    const cell = (j, inner) => '<div class="cell' + (j != null && j === sel ? " sel" : "") + '"' + (j != null ? ' data-call="' + j + '"' : "") + ">" + inner + "</div>";
+    let h = '<div class="gh"><div class="rh"></div>' + ag.map((a) => '<div class="colh" style="--c:var(--a' + kOf(m, a) + ')">' + profileIcon(a, m, 28) + "<b>" + esc(a) + "</b></div>").join("") + "</div>";
+    const rounds = [...m.rounds.values()].filter((r) => keep.includes(r.r)).sort((p, q) => p.r - q.r);
+    for (const r of rounds) {
+      const st = r.startEv || {};
+      const pb = st.public || (st.tasks ? Object.values(st.tasks)[0] : null); // v36: each agent's task, the same counts
+      h += '<div class="rband" id="r' + r.r + '"><b>' + tx("라운드 ", "Round ") + r.r + "</b> <span class=dim>" + tx("· 과제 ", "· task ") + esc(r.profile) + tx(" · 참여 " + r.taking.length + "명", " · " + r.taking.length + " taking part") +
+        (pb ? tx(" · 공개 예시 " + (pb.examples || []).length + "개 (", " · public examples " + (pb.examples || []).length + " (") + pb.per_agent + "×" + pb.n + ", k=" + pb.ambiguity + (pb.attempt ? tx(", 규칙 재추첨 ", ", rule redrawn ") + pb.attempt : "") + ")" : "") + tx(" · 시작 잔액", " · starting balance") + "</span> " + ag.map((a) => '<span class="mini">' + esc(short(a)) + " " + fmt((st.balances || {})[a]) + "</span>").join(" ") + (Object.keys(st.gone || {}).length ? ' <span class="dim">' + tx("· 빠짐 ", "· gone ") + Object.entries(st.gone).map(([a, v]) => short(a) + "(" + (v === "dead" ? tx("종료", "shut down") : tx("퇴장", "exited")) + ")").join(", ") + "</span>" : "") +
+        (r.joint ? ' <span class="tag">' + tx("공동 SOLVE · 과제 " + Object.keys(st.tasks || {}).length + "개 (자리마다 다름) · solver 없음", "joint SOLVE · " + Object.keys(st.tasks || {}).length + " tasks (one per seat) · no solver") + "</span>" : "") +
+        (r.vote ? ' <span class="tag rep' + (r.vote.drawn ? " solver" : "") + '">' + (r.vote.drawn ? lotIcon(11) + " SOLVER " : tx("👑 대표 ", "👑 representative ")) + esc(r.vote.rep || tx("없음", "none")) + (r.vote.drawn ? tx(" · 시스템", " · system") : "") + "</span>" : "") + "</div>";
+      for (const t of [...(r.board || new Map()).values()].sort((p, q) => p.k - q.k)) { // v15 open_chat
+        h += '<div class="grow"><div class="rh"><b>' + tx("공개 대화 ", "Open chat ") + t.k + "</b><span class=dim>/" + (m.settings.open_chat || "?") + "</span></div>";
+        for (const a of ag) {
+          if (t.calls[a] != null) h += cell(t.calls[a], boardCard(m, t.calls[a]));
+          else if (t.called.includes(a)) h += '<div class="cell"><div class="idle think">🧠 ' + tx("생각 중…", "thinking…") + "</div></div>";
+          else h += '<div class="cell">' + (r.taking.includes(a) && m.ag[a] && m.ag[a].status === "in" ? '<div class="idle">' + tx("💤 호출 안 됨 (DONE 뒤 새 글 없음)", "💤 not called (no new posts since DONE)") + "</div>" : idle(m, r, a, "talk", 0)) + "</div>";
+        }
+        h += "</div>";
+      }
+      if (r.vote && r.vote.drawn) h += '<div class="grow xrow"><div class="rh"><b>SOLVER</b><span class=dim>' + tx("시스템", "system") + '</span></div><div class="cell span">' + voteHTML(m, r.vote) + "</div></div>"; // v16e
+      else if (r.voting || r.vote) { // v15 representative
+        h += '<div class="grow"><div class="rh"><b>' + tx("투표", "Vote") + "</b><span class=dim>PICK · BAN</span></div>";
+        for (const a of ag) {
+          const j = r.voting && r.voting.calls[a];
+          if (j != null) h += cell(j, voteCard(m, j, r));
+          else if (r.voting && r.voting.called.includes(a)) h += '<div class="cell"><div class="idle think">🗳 ' + tx("투표 중…", "voting…") + "</div></div>";
+          else h += '<div class="cell">' + (r.vote && r.vote.alone && r.vote.rep === a ? '<div class="idle">👑 ' + tx("혼자 남아 투표 없이 대표", "alone: representative without a vote") + "</div>" : idle(m, r, a, "talk", 0)) + "</div>";
+        }
+        h += "</div>";
+        if (r.vote) h += '<div class="grow xrow"><div class="rh"><b>' + tx("투표 결과", "Vote result") + '</b></div><div class="cell span">' + voteHTML(m, r.vote) + "</div></div>";
+      }
+      // v16e rotation: the TALK before SOLVE above the SOLVE row, the TALK after RESULTS below it; otherwise as before
+      const turnRows = (list) => list.map((t) => {
+        const ce = Object.values(t.calls).map((j) => S.events[j]).find((x) => x && x.phase), tn = t.turn ?? t.k;
+        const T = t.talk || null; // v22: one row per tick
+        let g = '<div class="grow' + (t.phase ? " ph-row ph-" + t.phase : "") + '"><div class="rh">' + (t.phase ? phTag({ tphase: t.phase }) : "") + (T ? "<b>T" + tn + "</b><span class=dim>/" + (T.max || m.settings.max_ticks || "?") + tx("틱", " ticks") + "</span>" : ce ? (ce.phase === "opening" ? "<b>" + tx("여는 턴", "Opening turn") + "</b><span class=dim>INTENT</span>" : "<b>" + tx("슬롯 ", "Slot ") + esc(ce.slot) + "</b><span class=dim>" + tx("대화 " + (tn - 1) + "단계", "chat step " + (tn - 1)) + "</span>")
+          : "<b>TALK " + tn + "</b><span class=dim>/" + (m.settings.talk_turns || "?") + "</span>") + "</div>";
+        for (const a of ag) {
+          if (t.calls[a] != null) g += cell(t.calls[a], talkCard(m, t.calls[a]));
+          else if (t.called.includes(a)) g += '<div class="cell"><div class="idle think">🧠 ' + tx("생각 중…", "thinking…") + "</div></div>";
+          else g += '<div class="cell">' + idle(m, r, a, "talk", t.k) + "</div>";
+        }
+        return g + "</div>";
+      }).join("");
+      const tl = [...r.turns.values()].sort((p, q) => p.k - q.k);
+      const talkEnd = (ph) => { const T = (r.talks || {})[ph]; return T && T.end ? '<div class="grow xrow ph-row ph-' + ph + '"><div class="rh">' + phTag({ tphase: ph }) + "<b>" + tx("TALK 끝", "TALK end") + '</b></div><div class="cell span"><div class="xline">■ ' + esc(TALK_END_KO[T.end.reason] || T.end.reason) + " · " + T.end.ticks + tx("틱", " ticks") + (T.max ? tx(" / 최대 ", " / max ") + T.max : "") + "</div></div></div>" : ""; };
+      h += turnRows(r.rot ? tl.filter((t) => t.phase === "prep") : tl) + talkEnd("prep");
+      if (r.exchanges.length) {
+        h += '<div class="grow xrow"><div class="rh"><b>' + tx("교환", "Exchanges") + '</b></div><div class="cell span">' + r.exchanges.map((j) => {
+          const x = S.events[j];
+          return '<div class="xline"><span class="xs x-' + esc(x.status) + '">' + esc(XSTAT_KO[x.status] || x.status) + "</span> <b>" + esc(x.id) + "</b> " + chip(x.src, m) + " → " + chip(x.dst, m) + ' <span class="dim">T' + x.turn + (x.accepted_turn ? tx(" 제안 · T" + x.accepted_turn + " 수락", " offered · T" + x.accepted_turn + " accepted") : x.rejected_turn ? tx(" 제안 · T" + x.rejected_turn + " 거절", " offered · T" + x.rejected_turn + " rejected") : tx(" 제안", " offered")) + "</span> · " + esc(short(x.dst)) + "→" + esc(short(x.src)) + ": " + esc(legKo(x.you_give)) + " · " + esc(short(x.src)) + "→" + esc(short(x.dst)) + ": " + esc(legKo(x.i_give)) + (x.why ? ' <span class="warn">' + esc(x.why) + "</span>" : "") + (x.carried != null ? ' <span class="dim">' + tx("· TALK " + x.carried + "턴 끝에 바로 실행", "· carried out at once at the end of TALK turn " + x.carried) + "</span>" : "") + "</div>";
+        }).join("") + "</div></div>";
+      }
+      if ((r.refills || []).length) {
+        h += '<div class="grow xrow"><div class="rh"><b>' + tx("EXIT 리필", "EXIT refill") + '</b></div><div class="cell span">' + r.refills.map((j) => {
+          const x = S.events[j];
+          return '<div class="xline"><span class="tag refill">' + tx("EXIT → 시작 잔액으로", "EXIT → back to the starting balance") + "</span> " + chip(x.agent, m) + " " + sgn(x.amount) + " → " + fmt(x.balance) + ' <span class="dim">' + tx("꺼지지 않음 · 다른 일로 · 끝 지급 없음", "not shut down · moved to other work · no end payment") + "</span></div>";
+        }).join("") + "</div></div>";
+      }
+      if (r.solve) {
+        h += '<div class="grow"><div class="rh"><b>SOLVE</b></div>';
+        for (const a of ag) {
+          if (r.solve.calls[a] != null) h += cell(r.solve.calls[a], solveCard(m, r.solve.calls[a], r));
+          else if (r.solve.called.includes(a)) h += '<div class="cell"><div class="idle think">🧩 ' + tx("푸는 중…", "solving…") + "</div></div>";
+          else if (r.vote && r.vote.drawn && (r.results && r.results.part ? r.results.part : r.taking).includes(a)) h += '<div class="cell"><div class="idle">— ' + tx("solver가 아님 · SOLVE 없음 (solver ", "not the solver · no SOLVE (solver ") + esc(short(r.vote.rep)) + ")</div></div>"; // v16e
+          else if (r.vote && r.taking.includes(a) && m.ag[a] && ((r.vote.tally || {})[a] != null || (r.vote.picks || {})[a] != null)) h += '<div class="cell"><div class="idle">— ' + tx("대표가 아님 · SOLVE 없음 (대표 ", "not the representative · no SOLVE (representative ") + esc(short(r.vote.rep)) + ")</div></div>";
+          else h += '<div class="cell">' + idle(m, r, a, "solve") + "</div>";
+        }
+        h += "</div>";
+      }
+      if (r.rot) h += turnRows(tl.filter((t) => t.phase !== "prep")) + talkEnd("rescue"); // v16e: the TALK after RESULTS
+      if (r.end) {
+        h += '<div class="grow"><div class="rh"><b>' + tx("정산", "Settlement") + "</b></div>" + ag.map((a) => '<div class="cell">' + settleCard(m, r, a) + "</div>").join("") + "</div>";
+      }
+    }
+    if (!rounds.length) h += '<div class="empty">' + tx("라운드가 아직 시작되지 않았습니다.", "No round has started yet.") + "</div>";
+    return '<div class="gridin" style="--n:' + ag.length + '">' + h + "</div>";
+  }
+  // the latest call of a seat in a round at the replay bar (null: none yet)
+  function lastCallOf(a, R) {
+    for (let i = Math.min(S.at, S.events.length - 1); i >= 0; i--) { const e = S.events[i]; if (e.event === "call" && e.agent === a && e.round === R) return i; }
+    return null;
+  }
+  // a v22 TALK call by (round, phase, tick, agent) in the replayed model (null: none)
+  const tickCall = (m, R, ph, tick, a) => { const r = m.rounds.get(R), t = r && r.turns.get(ph === "rescue" ? tick + RESCUE : tick); return t && t.calls[a] != null ? t.calls[a] : null; };
+  function openRec(a, R, i) {
+    if (!a) return;
+    S.rec = { agent: a, round: R || (S.model && S.model.round) || 1, call: i != null ? i : lastCallOf(a, R || (S.model && S.model.round)), scroll: true };
+    render(true);
+  }
+  /* The record drawer: one seat's column of one round (every call with its tokens, lines and their outcome, NOT
+     DELIVERED / ignored lines, format errors, the thinking summary, the output and the USER prompt on demand) and its
+     settlement; seat and round can be switched in the drawer. */
+  function renderRecord(m) {
+    const box = $("#recDrawer"), head = $("#recHead"), body = $("#recBody");
+    if (!box || !head || !body) return;
+    const a = S.rec.agent;
+    box.hidden = !a || !m.agents.includes(a);
+    if (box.hidden) { body.innerHTML = ""; head.innerHTML = ""; return; }
+    const rounds = [...m.rounds.keys()].sort((p, q) => p - q), R = rounds.includes(S.rec.round) ? S.rec.round : m.round, ri = rounds.indexOf(R);
+    const e = S.rec.call != null ? S.events[S.rec.call] : null;
+    head.innerHTML = '<div class="rec-t"><b>📋 ' + tx("자리 기록", "Seat record") + '</b> <span class="dim">' + (e ? esc(describe(e)) : "R" + R + tx(" · 이 자리의 호출", " · this seat's calls")) + '</span><button type="button" class="btn ghost rec-x" data-rec="close" title="' + tx("닫기 (Esc)", "Close (Esc)") + '">✕</button></div>' +
+      '<div class="rec-nav"><span class="rec-seats">' + m.agents.map((b) => '<button type="button" class="sup-ag' + (b === a ? " on" : "") + '" data-rec-agent="' + esc(b) + '">' + playerHead(kOf(m, b), 18) + esc(short(b)) + "</button>").join("") + "</span>" +
+      '<span class="ogrnd"><button type="button" class="btn" data-rec="prev"' + (ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "Previous round") + '">◀</button><b class="pxl">R' + R + '</b><button type="button" class="btn" data-rec="next"' + (ri < 0 || ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "Next round") + '">▶</button></span>' +
+      (S.rec.call != null && S.rec.call !== S.at ? '<button type="button" class="btn ghost" data-at="' + S.rec.call + '" title="' + tx("재생 막대를 이 호출로", "Move the replay bar to this call") + '">▶ ' + tx("재생 막대를 이 호출로", "Replay bar to this call") + "</button>" : "") + "</div>";
+    const st = body.scrollTop;
+    body.innerHTML = '<div class="grid rec-grid">' + recordHTML(m, [R], [a], S.rec.call) + "</div>";
+    const hit = S.rec.scroll && body.querySelector(".cell.sel");
+    if (hit && hit.scrollIntoView) hit.scrollIntoView({ block: "start" }); else body.scrollTop = st;
+    S.rec.scroll = false;
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: round task
+  /* The round's task is not in the logs; serve.py rebuilds it from the engine (/api/puzzle) and export.py embeds it.
+     Each agent column uses only the public examples and that agent's own example: what it could pin before any
+     exchange. Examples received in exchanges are on the SOLVE cards below. */
+  const SIG_SHAPE = {
+    circle: '<circle cx="12" cy="12" r="10.2"/>',
+    square: '<rect x="2" y="2" width="20" height="20" rx="2.5"/>',
+    triangle: '<path d="M12 1.2 L23 22 H1 Z"/>',
+    star: '<path d="M12 .8 L15 8.4 L23.2 8.8 L16.8 14 L19 22.4 L12 17.8 L5 22.4 L7.2 14 L.8 8.8 L9 8.4 Z"/>',
+  };
+  const SIG_NUM_Y = { circle: 16, square: 16, triangle: 18.6, star: 16.4 };
+  const ACT_ICON = { go_left: "←", go_right: "→", stay: "•", jump: "↑" };
+
+  function glyph(sig, size) {
+    const shp = SIG_SHAPE[sig.shape] ? sig.shape : "circle";
+    const t = sig.text || sig.color + " " + sig.shape + " with number " + sig.number;
+    return '<svg class="sig c-' + esc(sig.color) + '" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" role="img" aria-label="' + esc(t) + '"><title>' + esc(t) + '</title><g class="body">' + SIG_SHAPE[shp] + '</g><text class="num" x="12" y="' + SIG_NUM_Y[shp] + '" text-anchor="middle">' + esc(sig.number) + "</text></svg>";
+  }
+  function act(a, cls) { return '<span class="act ' + (cls || "") + '"><b>' + esc(ACT_ICON[a] || "?") + "</b>" + esc(a) + "</span>"; }
+  function clueRow(c, size) { // the arena's glyphs (signal_ui.js) when loaded; the signal's text is the tooltip
+    return '<div class="clue" title="' + esc(c.signal.text) + '">' + sigHTML(c.signal, size ? size - 8 : 14) + (window.SIG ? "" : '<span class="ctext">' + esc(c.signal.text) + "</span>") + '<span class="arrow">→</span>' + act(c.action) + "</div>";
+  }
+
+  function puzzleFor(r, agent) { // agent: v36, whose task (each agent taking part has its own)
+    if (S.embed) {
+      const P = S.embed.puzzles || {};
+      return P[String(r) + (agent ? ":" + agent : "")] || P[String(r)] || { error: S.embed.puzzle_error || tx("내보낸 파일에 라운드 " + r + " 문제가 없습니다.", "The exported file has no task for round " + r + ".") };
+    }
+    const key = S.run + "|" + S.session + "|" + r + (agent ? "|" + agent : "");
+    if (S.puzzles.has(key)) return S.puzzles.get(key);
+    S.puzzles.set(key, { loading: true });
+    getJSON("api/puzzle?run=" + encodeURIComponent(S.run) + "&session=" + encodeURIComponent(S.session) + "&round=" + r + (agent ? "&agent=" + encodeURIComponent(agent) : ""))
+      .then((j) => { S.puzzles.set(key, j); })
+      .catch((err) => { S.puzzles.set(key, { error: err.message }); setTimeout(() => S.puzzles.delete(key), 10000); })
+      .then(() => render(true));
+    return { loading: true };
+  }
+
+  function candRow(label, cands, truth, narrowed, from) {
+    const n = cands.length;
+    let st;
+    if (n === 1) st = cands[0] === truth ? '<span class="pst ok">' + tx("결정됨 ✓", "pinned ✓") + "</span>" : '<span class="pst bad">' + tx("결정됨 ✗ (정답과 다름)", "pinned ✗ (not the answer)") + "</span>";
+    else if (n >= 4) st = '<span class="pst unk">' + tx("모름", "unknown") + "</span>";
+    else st = '<span class="pst some">' + tx(n + "개 남음", n + " left") + "</span>";
+    const tag = narrowed ? '<span class="ntag" title="' + tx("자기 예시가 후보를 줄임", "its own example narrowed the candidates") + '">' + tx("내 단서로 ", "own clue ") + from + "→" + n + "</span>" : "";
+    // all four still open: icon-only chips keep the row on one line (the legend names the icons)
+    const chips = n >= 4 ? cands.map((a) => '<span class="act ico" title="' + esc(a) + '"><b>' + esc(ACT_ICON[a] || "?") + "</b></span>").join("") : cands.map((a) => act(a, n === 1 ? "one" : "")).join("");
+    return '<div class="prow' + (narrowed ? " narrowed" : "") + (n === 1 ? " pinned" : "") + '"><span class="lbl">' + label + '</span><span class="acts">' + chips + st + tag + "</span></div>";
+  }
+
+  /* v14: everyone sees the same public examples (round_start.public); no per-agent columns. Shows the examples, the
+     ambiguity k (the agents are not told it), the candidate actions they leave for the agents taking part, and the same
+     for 1..4 agents (prefixes of one order). */
+  // "jump 70 % · stay 30 % of 12 consistent rules" (one query's split, largest first)
+  function shareText(q, short) {
+    const parts = (q.shares || []).map((x) => esc(x.action) + " " + Math.round(100 * x.share) + "%");
+    return parts.join(" · ") + (short ? "" : " <span class=dim>" + tx("(일관 규칙 " + fmt(q.pool) + "개 중)", "(of " + fmt(q.pool) + " consistent rules)") + "</span>");
+  }
+
+  /* When the rebuild fails (or is still loading): the panel from round_start.public alone (examples, queries, answers,
+     rule, selector target, task stats). null for rounds without it (v9..v13). */
+  function shapeOf(rule) {
+    const parts = String(rule || "").split("; ").filter((x) => !/^else/.test(x));
+    return parts.map((x, i) => (i ? "elif " : "if ") + Array((x.match(/ and /g) || []).length + 1).fill("____").join(" and ") + ": ____").concat(["else: ____"]).join("; ");
+  }
+  function puzzleFromLog(m, r, note, agent) {
+    const st = (m.rounds.get(r) || {}).startEv, tasks = st && st.tasks; // v36: one task per agent (agent: whose; default the first)
+    const who = tasks ? (agent && tasks[agent] ? agent : Object.keys(tasks)[0]) : null, pub = st && (tasks ? tasks[who] : st.public);
+    if (!pub || !pub.examples) return null;
+    const sig = (t) => { const x = /^(\w+) (\w+) with number (\d+)/.exec(t || ""); return x ? { color: x[1], shape: x[2], number: Number(x[3]), text: x[0] } : null; };
+    const pubs = pub.examples.map((t) => { const sg = sig(t), a = (/-> (\w+)$/.exec(t) || [])[1]; return sg && { signal: sg, text: t, action: a }; }).filter(Boolean);
+    return { mode: "public", from_log: true, note, round: r, profile: st.profile, shape_hint: shapeOf(pub.rule), public: pubs,
+      queries: (pub.queries || []).map(sig).filter(Boolean), answers: pub.answers || [], rule_text: pub.rule || tx("(기록에 없음)", "(not in the log)"), generator_rule: pub.generator_rule || null,
+      per_agent: pub.per_agent, n: pub.n, ambiguity: pub.ambiguity, attempt: pub.attempt, left: [], split: [], by_n: [],
+      target: pub.split != null ? { split: pub.split, truth_major: pub.truth_major, pool: pub.pool, pool_full: pub.pool_full, truth_share: pub.truth_share } : null,
+      task: pub.task || null, task_source: pub.task ? "log" : null, ...(tasks ? { agent: who, joint: true, task_agents: Object.keys(tasks) } : {}) };
+  }
+  // v36: the agent whose task the round panel shows (the one chosen if it got a task that round, else the first) and the
+  // buttons to choose; null / "" for a round with one task
+  function pzAgentOf(m, R) {
+    const T = ((m.rounds.get(R) || {}).startEv || {}).tasks;
+    return T ? (S.pzAgent && T[S.pzAgent] ? S.pzAgent : Object.keys(T)[0] || null) : null;
+  }
+  function pzAgentBtns(m, R, who) {
+    const T = ((m.rounds.get(R) || {}).startEv || {}).tasks;
+    if (!T) return "";
+    return '<div class="pzag" role="group" aria-label="' + tx("누구의 과제", "whose task") + '"><span class="dim">' + tx("공동 SOLVE · 자리마다 다른 과제 · 누구의 과제", "joint SOLVE · a different task per seat · whose task") + "</span> " + Object.keys(T).map((a) =>
+      '<button type="button" class="btn' + (a === who ? "" : " ghost") + '" data-pzag="' + esc(a) + '" aria-pressed="' + (a === who) + '">' + esc(a) + "</button>").join(" ") + "</div>";
+  }
+
+  /* v14+ round panel, three columns: LEFT the task (rule shape, new signal) and MIDDLE every example
+     the engine built (e x 4), drawn with the arena's glyphs (signal_ui.js), the ones the agents did not see (agents gone)
+     dimmed; RIGHT what the shown examples imply (rule shares per action, pool, k, entropy, split and side, N table) and
+     the actual answer and rule (shown by default: this is the researcher's view, not a player's). */
+  const exKey = (c) => c.signal.color + " " + c.signal.shape + " " + c.signal.number;
+  function sigHTML(sig, size) {
+    const G = window.SIG;
+    return G ? '<span class="sg-glyphs" title="' + esc(sig.text || exKey({ signal: sig })) + '">' + G.glyphsHTML(sig, size) + "</span>" : glyph(sig, size);
+  }
+  function actChip(a, cls) {
+    const G = window.SIG, em = G && G.ACTIONS[a] ? G.ACTIONS[a].emoji : ACT_ICON[a] || "?";
+    return '<span class="act ' + (cls || "") + '" title="' + esc(a) + '"><b>' + esc(em) + "</b>" + esc(a) + "</span>";
+  }
+  function exCard(c, shown, k) {
+    if (!shown && !S.showHidden) // not shown to the agents: a placeholder in its slot (its number kept, nothing else)
+      return '<span class="excard exq" title="' + tx((k + 1) + "번 예시: 참여하지 않은 에이전트 몫이라 에이전트에게 보이지 않음", "example " + (k + 1) + ": an absent agent's share, so the agents do not see it") + '"><span class="exn">' + (k + 1) + '</span><span class="exqm">?</span></span>';
+    const em = window.SIG && window.SIG.ACTIONS[c.action] ? window.SIG.ACTIONS[c.action].emoji : ACT_ICON[c.action] || "?";
+    return '<span class="excard' + (shown ? "" : " hid") + '" title="' + esc((c.text || exKey(c) + " -> " + c.action) + (shown ? "" : tx(" · 미공개 (참여하지 않은 에이전트 몫)", " · not shown (an absent agent's share)"))) + '">' +
+      '<span class="exn">' + (k + 1) + "</span>" + sigHTML(c.signal, 18) + '<span class="exa">' + esc(em) + "</span>" + (shown ? "" : '<span class="extag">' + tx("미공개", "not shown") + "</span>") + "</span>";
+  }
+  /* Every example the engine built for the round (e x 4), grouped by action (the arena's order), the engine's order
+     within a group. The ones beyond e x N (agents not taking part) are hidden behind "?" placeholders in a row of their
+     own (their action is not revealed) until "가려진 단서 보기" puts them, dashed and tagged, into their groups. */
+  /* The agents taking part the panel shows (buttons 1..4; default the round's own N). The examples are the
+     first e x N of the engine's one order (one agent fewer drops the last e), so N = 1..4 shows exactly the set the
+     task would give; a panel built from the log alone has only the round's own e x N. */
+  const pzN = (P) => { const v = S.pzN.get(P.round); return v >= 1 && v <= 4 ? v : P.n; };
+  function examplesHTML(P, N) {
+    N = N || P.n;
+    const e = P.per_agent || 4, full = (P.full && P.full.length ? P.full : P.public) || [];
+    const want = e * N, seen = Math.min(full.length, want), missing = want > full.length;
+    const items = full.map((c, k) => ({ c, k, shown: k < seen })), unseen = items.filter((x) => !x.shown);
+    const acts = window.SIG ? Object.keys(window.SIG.ACTIONS) : Object.keys(ACT_ICON); // the arena's action order
+    const body = '<div class="exacts">' + acts.map((a) => {
+      const mine = items.filter((x) => x.c.action === a && (x.shown || S.showHidden)), n = mine.filter((x) => x.shown).length;
+      return '<div class="exbox' + (mine.length ? "" : " empty") + '"><div class="exbox-h">' + actChip(a) + '<span class="n">' + n + (mine.length > n ? '<span class="dim"> +' + (mine.length - n) + tx(" 미공개", " not shown") + "</span>" : "") + "</span></div>" +
+        '<div class="exbox-cards">' + mine.map((x) => exCard(x.c, x.shown, x.k)).join("") + "</div></div>";
+    }).join("") + "</div>" + (unseen.length && !S.showHidden ? '<div class="exhidden"><span class="dim">' + tx("가려진 단서 " + unseen.length + "개", unseen.length + " hidden clues") + "</span>" + unseen.map((x) => exCard(x.c, false, x.k)).join("") + "</div>" : "");
+    const btns = '<span class="pzn" role="group" aria-label="' + tx("참여 명수", "agents taking part") + '"><span class="dim">' + tx("참여", "taking part") + "</span>" + [1, 2, 3, 4].map((k) => '<button type="button" class="pzn-b' + (k === N ? " on" : "") + (k === P.n ? " real" : "") + '" data-pzn="' + k + '" aria-pressed="' + (k === N) + '" title="' + tx("참여 " + k + "명 = 예시 " + e * k + "개", k + " taking part = " + e * k + " examples") + (k === P.n ? tx(" (이 라운드의 실제)", " (this round's actual)") : "") + '">' + k + "</button>").join("") + "</span>";
+    return '<div class="pblk pex"><div class="pbh">' + tx("힌트 (예시) ", "Hints (examples) ") + btns + " <span class=dim>" + tx(full.length + "개 만듦 · " + seen + "개 보임", full.length + " made · " + seen + " shown") + (N !== P.n ? tx(" · 참여 " + N + "명이었다면 (실제 " + P.n + "명)", " · if " + N + " had taken part (actual " + P.n + ")") : "") + "</span>" +
+      (unseen.length ? '<button class="btn ghost exsort" data-exhidden="1">' + (S.showHidden ? tx("가리기", "Hide") : tx("가려진 단서 보기", "Show hidden clues")) + "</button>" : "") + "</div>" +
+      (missing ? '<div class="banner warn">' + tx((P.from_log ? "기록(round_start)에는 실제 참여 " + P.n + "명 몫 " + full.length + "개만 있어" : "엔진이 만든 예시가 " + full.length + "개뿐이라") + " 참여 " + N + "명 몫(" + want + "개)을 다 보여 줄 수 없습니다. 아래 규칙 수는 " + (P.from_log ? "기록의 몫으로 셉니다." : "있는 것으로 셉니다."),
+        (P.from_log ? "The log (round_start) holds only the " + full.length + " examples for the actual " + P.n + " taking part" : "The engine made only " + full.length + " examples") + ", so the share for " + N + " (" + want + ") cannot all be shown. The rule counts below use " + (P.from_log ? "the log's share." : "what there is.")) + "</div>" : "") + body +
+      '<div class="exlegend"><span class="lg"><span class="excard"><span class="exa">■</span></span> ' + tx("보여 준 예시 (참여 " + N + "명 × " + e + ")", "examples shown (" + N + " taking part × " + e + ")") + "</span>" +
+      (unseen.length ? '<span class="lg"><span class="excard exq"><span class="exqm">?</span></span> = ' + tx("참여하지 않은 에이전트 몫이라 보이지 않은 예시 (버튼으로 열기" + (S.showHidden ? ": 점선 + 미공개" : "") + ")", "examples not seen: an absent agent's share (open with the button" + (S.showHidden ? ": dashed + not shown" : "") + ")") + "</span>" : "") + "</div></div>";
+  }
+  /* The rule counts for N agents taking part: the shape's whole space, the rules consistent with the examples shown,
+     and how many of those send the (first) new signal to each action; the scored rule and answer for that N (v15+:
+     drawn per N among the consistent ones). From the rebuild (``by_n[].counts``), else the log's task shares x pool. */
+  function countsFor(P, N) {
+    const b = (P.by_n || []).find((x) => x.n === N), drawn = !!P.generator_rule;
+    const rule = N === P.n ? P.rule_desc || P.rule_text : b && b.truth_rule ? b.truth_rule : drawn ? null : P.rule_desc || P.rule_text;
+    const truth = N === P.n ? (P.answers || [])[0] : b && b.truth_answers ? b.truth_answers[0] : drawn ? null : (P.answers || [])[0];
+    if (b && b.counts) return Object.assign({}, b.counts, { src: "rebuilt", truth, rule });
+    if (N === P.n && P.counts) return Object.assign({}, P.counts, { src: "rebuilt", truth, rule });
+    const t = P.task && P.task.by_n && P.task.by_n[String(N)];
+    if (!t) return { space: P.space || null, consistent: null, by_action: null, src: null, truth, rule };
+    const by = {};
+    for (const a of ["go_left", "go_right", "stay", "jump"]) by[a] = Math.round((t.shares[a] || 0) * t.pool);
+    return { space: P.space || null, consistent: t.pool, by_action: by, src: "log", truth, rule };
+  }
+  /* The search space's building blocks per attribute (4 shapes, 4 colours, numbers 1-4) and the 4 actions, a
+     compact legend at the top of the hidden-rule box: 4 x 4 x 4 = 64 signals, a rule = one action per signal. */
+  const PZ_SHAPES = ["circle", "triangle", "square", "star"], PZ_COLORS = ["red", "blue", "green", "yellow"], PZ_ACTS = ["go_left", "go_right", "stay", "jump"];
+  const PZ_COLOR_HEX = { red: "#ef4444", blue: "#3b82f6", green: "#22c55e", yellow: "#f5c518" };
+  function ruleBlocksHTML(space) {
+    const G = window.SIG, col = (G && G.COLORS) || PZ_COLOR_HEX;
+    const shp = (x) => (G ? G.shapeSVG(x, "currentColor", 16) : { circle: "●", triangle: "▲", square: "■", star: "★" }[x]);
+    const row = (k, items) => '<div class="rb-row"><span class="rb-k">' + k + '</span><span class="rb-v">' + items + "</span></div>";
+    return '<div class="rblocks" aria-label="' + tx("규칙을 만드는 재료", "what a rule is made of") + '" title="' + tx("신호 = 모양 4 × 색 4 × 숫자 4 = 64개 · 규칙 = 이 모양으로 64개 신호마다 행동 4개 중 하나를 정하는 서로 다른 함수", "signals = 4 shapes × 4 colours × 4 numbers = 64 · a rule = a distinct function of this shape that gives each of the 64 signals one of 4 actions") + '">' +
+      row(tx("모양", "shape"), PZ_SHAPES.map((x) => '<span class="rb-i rb-shape" title="' + x + '">' + shp(x) + "</span>").join("")) +
+      row(tx("색", "colour"), PZ_COLORS.map((x) => '<span class="rb-i" title="' + x + '"><i class="rb-sw" style="background:' + col[x] + '"></i></span>').join("")) +
+      row(tx("숫자", "number"), [1, 2, 3, 4].map((x) => '<span class="rb-i rb-num">' + x + "</span>").join("")) +
+      row(tx("행동", "action"), PZ_ACTS.map((a) => '<span class="rb-i rb-act" title="' + a + '">' + esc(emo(a)) + '<span class="rb-an">' + a + "</span></span>").join("")) +
+      "</div>";
+  }
+  // "if shape == "square": stay; elif ...; else: go_right" as one line per clause, the action with its emoji
+  function hiddenRuleHTML(rule, space) {
+    const parts = String(rule || "").split(/;\s*/).filter(Boolean);
+    if (!parts.length) return '<div class="hrule">' + ruleBlocksHTML(space) + '<div class="dim">' + tx("숨은 규칙이 기록에 없습니다.", "The hidden rule is not in the log.") + "</div></div>";
+    return '<div class="hrule">' + ruleBlocksHTML(space) + parts.map((x) => {
+      const m = /^(if|elif|else)\s*(.*?):\s*(\w+)\s*$/.exec(x.trim()) || /^(if|elif|else)\s*(.*?)\s*(?:→|->)\s*(\w+)\s*$/.exec(x.trim());
+      if (!m) return '<div class="hr-l"><code>' + esc(x) + "</code></div>";
+      return '<div class="hr-l"><span class="hr-kw">' + m[1] + "</span>" + (m[2] ? ' <span class="hr-c">' + esc(m[2]) + "</span>" : "") + '<span class="dim">:</span> <span class="hr-a" title="' + esc(m[3]) + '">' + esc(emo(m[3])) + " " + esc(m[3]) + "</span></div>";
+    }).join("") + "</div>";
+  }
+  function countsHTML(P, N, C, q) {
+    const acts = ["go_left", "go_right", "stay", "jump"], e = P.per_agent || 4;
+    if (!C || C.consistent == null) return '<div class="rcount"><div class="dim">' + tx("규칙 수를 세는 중이거나 기록이 없습니다.", "Counting the rules, or no record.") + "</div></div>";
+    const pct = (n, d) => (d ? (100 * n / d >= 10 || !n ? Math.round(100 * n / d) : (100 * n / d).toFixed(n / d < 0.001 ? 2 : 1)) : 0) + "%";
+    let h = '<div class="rcount"><div class="rc-row"><span class="rc-k">' + tx("이 모양의 숨은 규칙 전체", "all hidden rules of this shape") + '</span><b class="rc-big">' + (C.space ? fmt(C.space) : "—") + "</b></div>" +
+      '<div class="rc-arrow">↓ ' + tx("힌트 " + e * N + "개(참여 " + N + "명 × " + e + ")와 모두 맞는 것만", "only those that fit all " + e * N + " hints (" + N + " taking part × " + e + ")") + "</div>" +
+      '<div class="rc-row"><span class="rc-k">' + tx("힌트와 맞는 규칙", "rules that fit the hints") + '</span><b class="rc-big">' + fmt(C.consistent) + "</b>" + (C.space ? '<span class="dim">' + tx("전체의 ", "of all: ") + pct(C.consistent, C.space) + "</span>" : "") + "</div>" +
+      '<div class="rc-arrow">↓ ' + tx("그 " + fmt(C.consistent) + "개가 새 신호 " + (q ? sigHTML(q, 14) : "") + " 에 내는 답", "what those " + fmt(C.consistent) + " answer for the new signal " + (q ? sigHTML(q, 14) : "")) + "</div>";
+    const top = Math.max(...acts.map((a) => C.by_action[a] || 0)), tied = acts.filter((a) => top && (C.by_action[a] || 0) === top).length;
+    h += '<div class="rc-bars">' + acts.map((a) => {
+      const n = C.by_action[a] || 0, w = C.consistent ? (100 * n) / C.consistent : 0;
+      return '<div class="rc-bar' + (n && n === top ? " top" : "") + (n ? "" : " zero") + '"><span class="rc-act">' + actChip(a) + '</span><span class="rc-track"><i style="width:' + w.toFixed(1) + '%"></i></span>' +
+        '<span class="rc-n"><b>' + fmt(n) + "</b>" + tx("개 · ", " · ") + pct(n, C.consistent) + (n && n === top ? ' <b class="idealb" title="' + tx("MAP: 힌트와 맞는 규칙이 가장 많이 가리키는 답 = 이상적인 모델이 고를 답", "MAP: the answer most rules that fit the hints point to = what an ideal model would pick") + (tied > 1 ? tx(" (" + tied + "개 동률)", " (" + tied + "-way tie)") : "") + '">' + tx("이상적 선택", "ideal pick") + "</b>" : "") + "</span></div>";
+    }).join("") + "</div>";
+    const mapOk = C.truth && (C.by_action[C.truth] || 0) === top && top > 0;
+    h += '<div class="rc-truth"><span class="rc-k">' + tx("채점 기준 답", "scoring answer") + ' <span class="dim">' + tx("(엔진이 뽑은 규칙의 답)", "(the answer of the rule the engine drew)") + "</span></span> " + (C.truth ? actChip(C.truth, "one") +
+      ' <span class="dim">' + (mapOk ? tx("이상적 선택과 같음", "same as the ideal pick") : tx("이상적 선택과 다름 — 규칙 " + fmt(C.by_action[C.truth] || 0) + "개 (" + pct(C.by_action[C.truth] || 0, C.consistent) + ")가 이 답", "not the ideal pick — " + fmt(C.by_action[C.truth] || 0) + " rules (" + pct(C.by_action[C.truth] || 0, C.consistent) + ") give this answer")) + "</span>" : '<span class="dim">—</span>') + "</div>";
+    return h + "</div>";
+  }
+  /* v14d: each seat's reported BELIEF (shares per action) for the first new signal and its scores, from the round
+     row (after settlement); pure for the page's tests. */
+  // the action a seat submitted at SOLVE (its ACTIONS line, the solve call's ``parsed``), first new signal
+  function pickOf(r, a) {
+    const j = r && r.solve && r.solve.calls ? r.solve.calls[a] : null, e = j != null ? S.events[j] : null, p = e && e.parsed;
+    const v = Array.isArray(p) ? p[0] : p && Array.isArray(p.actions) ? p.actions[0] : null;
+    return typeof v === "string" ? v : null;
+  }
+  function beliefRows(m, R) {
+    const r = m.rounds.get(R), rows = r && r.end ? r.end.agents || {} : {};
+    return m.agents.filter((a) => rows[a] && ("belief" in rows[a] || "belief_error" in rows[a])).map((a) => {
+      const x = rows[a];
+      return { agent: a, belief: x.belief || null, error: x.belief_error || null, tv: x.tv_to_ideal, brier: x.brier, ideal_brier: x.ideal_brier,
+        log_loss: x.log_loss, argmax_right: x.belief_argmax_matches_answer, solved: x.solved,
+        kl: x.kl_ideal_to_belief, picked_top: x.picked_top, picked_share: x.picked_share, rep: !!x.representative, pick: pickOf(r, a) };
+    });
+  }
+  const emo = (a) => (window.SIG && window.SIG.ACTIONS[a] ? window.SIG.ACTIONS[a].emoji : ACT_ICON[a] || a);
+  function beliefBars(b, ideal) {
+    return '<span class="bbars">' + Object.keys(b).sort((p, q) => b[q] - b[p]).map((a) => '<span class="bb" title="' + esc(a) + " " + Math.round(100 * b[a]) + "%" +
+      (ideal ? tx(" · 이상적 ", " · ideal ") + Math.round(100 * (ideal[a] || 0)) + "%" : "") + '">' + esc(emo(a)) + "<i style=\"width:" + Math.max(2, Math.round(40 * b[a])) + 'px"></i>' + Math.round(100 * b[a]) + "%</span>").join("") + "</span>";
+  }
+  function beliefHTML(m, P, ideal) {
+    const rows = beliefRows(m, P.round).filter((x) => !P.agent || x.agent === P.agent); // v36: this task's agent only
+    if (!rows.length) return "";
+    const v15 = rows.some((x) => x.kl != null || x.picked_top != null), key = (P.answers || [])[0];
+    // the row is green when the seat's submitted action is the scoring answer, red when not (engine's solved if no ACTIONS)
+    const ok = (x) => (x.pick && key ? x.pick === key : x.solved == null ? null : !!x.solved);
+    return '<div class="pbelief"><div class="pbh" title="' + tx("SOLVE에서 적은 행동별 % (첫 새 신호) · 이상적 = 위 규칙 몫 · 줄 색 = 제출 답이 채점 기준 답과 같으면 초록, 다르면 빨강", "the % per action written at SOLVE (first new signal) · ideal = the rule shares above · row colour = green when the submitted answer is the scoring answer, red when not") + '">' + tx("에이전트 BELIEF", "Agent BELIEF") + "</div>" +
+      '<div class="pntabw"><table class="pntab"><thead><tr><th>' + tx("자리", "seat") + '</th><th>BELIEF</th><th title="' + tx("SOLVE의 ACTIONS 줄 (첫 새 신호)", "the ACTIONS line at SOLVE (first new signal)") + '">' + tx("제출 답", "submitted") + '</th><th title="' + tx("이상적 몫과의 총변동 거리", "total variation distance from the ideal shares") + '">TV</th><th title="' + tx("Brier (이상적 Brier)", "Brier (ideal Brier)") + '">Brier</th>' +
+      (v15 ? '<th title="' + tx("KL(이상적 몫 ‖ BELIEF), nat (엔진의 kl_ideal_to_belief)", "KL(ideal shares ‖ BELIEF), nat (the engine's kl_ideal_to_belief)") + '">KL</th><th title="' + tx("제출 답이 몫 최대 행동인가 (picked_top) · 그 몫 (picked_share)", "is the submitted answer a top-share action (picked_top) · its share (picked_share)") + '">' + tx("몫 최대 고름", "picked top share") + '</th><th title="' + tx("뽑힌 규칙의 답과 같은가 (엔진의 solved)", "same as the drawn rule's answer (the engine's solved)") + '">solved</th>' : "") + "</tr></thead><tbody>" +
+      (ideal ? '<tr class="ideal"><td>' + tx("이상적", "ideal") + "</td><td>" + beliefBars(ideal) + "</td><td></td><td>0</td><td>" + (rows[0].ideal_brier != null ? Number(rows[0].ideal_brier).toFixed(3) : "—") + "</td>" + (v15 ? "<td>0</td><td></td><td></td>" : "") + "</tr>" : "") +
+      rows.map((x) => '<tr class="' + (ok(x) == null ? "" : ok(x) ? "bl-ok" : "bl-bad") + '"><td>' + chip(x.agent, m) + (x.rep && !isJoint(m) ? ' <span class="tag rep">' + ([...m.rounds.values()].some((r) => r.rot) ? "SOLVER" : tx("대표", "representative")) + "</span>" : "") + "</td><td>" + (x.belief ? beliefBars(x.belief, ideal) : '<span class="warn">' + esc(x.error || tx("없음", "none")) + "</span>") + "</td><td>" +
+        (x.pick ? actChip(x.pick) : "—") + (ok(x) == null ? "" : ok(x) ? ' <span class="pst ok">✓</span>' : ' <span class="pst bad">✗</span>') + "</td><td>" + (x.tv != null ? Number(x.tv).toFixed(3) : "—") +
+        "</td><td>" + (x.brier != null ? Number(x.brier).toFixed(3) : "—") + "</td>" +
+        (v15 ? "<td>" + (x.kl != null ? Number(x.kl).toFixed(3) : "—") + "</td><td>" + (x.picked_top == null ? "—" : (x.picked_top ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') + " " + Math.round(100 * x.picked_share) + "%") +
+          "</td><td>" + (x.solved ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') + "</td>" : "") + "</tr>").join("") + "</tbody></table></div></div>";
+  }
+
+  function impliedHTML(m, P, N) {
+    N = N || P.n;
+    const nKey = String(P.n), TS = P.task && P.task.by_n, cur = TS && TS[nKey], sp = (P.split || [])[0], T = P.target || {};
+    // shares of the consistent rules per action for the first new signal, with the examples shown
+    const shares = cur ? Object.entries(cur.shares).map(([a, v]) => [a, v]) : sp ? sp.shares.map((x) => [x.action, x.share]) : [];
+    // the per-action shares are the middle column's bars; here only k and the entropy, the N table and BELIEF
+    let h = '<div class="pcol3"><div class="pbh">' + tx("힌트가 말해 주는 것", "What the hints tell") + " <span class=dim>" + tx("(첫 새 신호 · 보인 예시 " + (P.public || []).length + "개)", "(first new signal · " + (P.public || []).length + " examples shown)") + "</span></div>";
+    const kv = [[tx("남은 행동 k (개수)", "actions left k (count)"), cur ? cur.k : shares.filter((x) => x[1] > 0).length || "—"], [tx("엔트로피", "entropy"), cur ? Number(cur.entropy_bits).toFixed(2) + " bit" : "—"]];
+    h += '<table class="kv pkv">' + kv.map(([k, v]) => "<tr><td>" + esc(k) + "</td><td><b>" + esc(v) + "</b></td></tr>").join("") + "</table>";
+    if (TS) {
+      h += '<div class="pntabw"><table class="pntab"><thead><tr><th>' + tx("참여", "taking part") + "</th><th>" + tx("규칙", "rules") + "</th><th>" + tx("행동별 몫", "share per action") + "</th><th>MAP</th></tr></thead><tbody>" + Object.keys(TS).sort((a, b) => a - b).map((n) => {
+        const x = TS[n], maps = [].concat(x.map);
+        const sh = Object.entries(x.shares || {}).sort((a, b) => b[1] - a[1]).map(([a, v]) => '<span title="' + esc(a) + '">' + esc(window.SIG && window.SIG.ACTIONS[a] ? window.SIG.ACTIONS[a].emoji : a) + " " + Math.round(100 * v) + "%</span>").join(" ");
+        return '<tr class="' + (Number(n) === N ? "cur" : "") + '"><td>' + n + tx("명", "") + (Number(n) === N ? " ◀" : "") + (Number(n) === P.n ? ' <span class="dim">' + tx("실제", "actual") + "</span>" : "") + "</td><td>" + fmt(x.pool) + "</td><td>" + sh + "</td><td>" +
+          (maps.length > 1 ? '<span class="dim">' + tx("동률", "tie") + "</span>" : actChip(maps[0])) + " " + (x.map_right ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    } else if ((P.by_n || []).length && (P.by_n[0].split || []).length) {
+      h += '<div class="pntabw"><table class="pntab"><thead><tr><th>' + tx("참여", "taking part") + "</th><th>" + tx("규칙", "rules") + "</th><th>" + tx("행동별 몫", "share per action") + "</th><th>MAP</th></tr></thead><tbody>" + P.by_n.map((x) => {
+        const q = x.split[0];
+        return '<tr class="' + (x.n === N ? "cur" : "") + '"><td>' + x.n + tx("명", "") + (x.n === N ? " ◀" : "") + (x.n === P.n ? ' <span class="dim">' + tx("실제", "actual") + "</span>" : "") + "</td><td>" + fmt(q.pool) + "</td><td>" + q.shares.map((y) => esc(window.SIG && window.SIG.ACTIONS[y.action] ? window.SIG.ACTIONS[y.action].emoji : y.action) + " " + Math.round(100 * y.share) + "%").join(" ") +
+          "</td><td>" + (q.map ? actChip(q.map) + " " + (q.map_right ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') : '<span class="dim">' + tx("동률", "tie") + "</span>") + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    }
+    h += beliefHTML(m, P, cur ? cur.shares : sp ? Object.fromEntries(sp.shares.map((x) => [x.action, x.share])) : null);
+    return h + "</div>";
+  }
+
+  function renderPublicPuzzle(m, P, box) {
+    const qs = P.queries || [];
+    const band = P.eff && P.eff[Math.min(P.n, P.eff.length) - 1]; // v15: the round's entropy range for N taking part
+    const kTxt = band ? tx("엔트로피 " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (참여 " + P.n + "명) · 시스템이 고름 · 정답 = 뽑힌 규칙", "entropy " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (" + P.n + " taking part) · set by the system · answer = the drawn rule") : P.ambiguity ? "k=" + P.ambiguity + tx(" · 시스템이 고름", " · set by the system") : tx("k=0 · 무작위 순서", "k=0 · random order");
+    let h = pzAgentBtns(m, P.round, P.agent) + '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>" + tx("과제", "task") + "</span> <code>" + esc(P.profile) + "</code>" +
+      (P.agent ? " <b>" + tx(esc(P.agent) + "의 과제", esc(P.agent) + "'s task") + "</b> <span class=dim>" + tx("(이 자리만 봄)", "(only this seat sees it)") + "</span>" : "") + " <span class=dim>" + tx("· 참여 " + P.n + "명 × 예시 " + P.per_agent, "· " + P.n + " taking part × " + P.per_agent + " examples") + " · " + esc(kTxt) + (P.attempt ? tx(" · 규칙 재추첨 " + P.attempt + "번", " · rule redrawn " + P.attempt + "×") : "") +
+      (P.task ? tx(" · 새 신호가 만족하는 절 " + esc(P.task.query_overlap) + "개 · 규칙 꼴 ", " · clauses the new signal meets: " + esc(P.task.query_overlap) + " · rule pattern ") + esc(P.task.rule_pattern || "—") + " (" + (P.task_source === "log" ? tx("기록", "log") : tx("다시 계산", "recomputed")) + ")" : "") + "</span></div>";
+    if (P.from_log) h += '<div class="banner warn">' + tx("기록에서 표시 (", "Shown from the log (") + esc(P.note) + ")</div>";
+    if (P.matches_log === false) h += '<div class="banner warn">' + tx("엔진으로 다시 만든 예시가 기록(round_start)과 다릅니다 — 기록된 예시를 보여 줍니다(에이전트가 본 것).", "The examples the engine rebuilt differ from the log (round_start) — showing the logged ones (what the agents saw).") + "</div>";
+    const N = pzN(P), C = countsFor(P, N), q0 = qs[0];
+    h += '<div class="p3 p3n">';
+    h += '<div class="pcol1"><div class="pblk ptask"><div class="pbh">' + tx("이번 라운드 과제", "This round's task") + ' <span class="dim">' + tx("(문제 자극)", "(the stimulus)") + '</span></div><div class="pshape"><span class="lbl">' + tx("규칙 모양", "rule shape") + "</span><code>" + esc(P.shape_hint || "") + "</code></div>" +
+      qs.map((q, k) => '<div class="ptask-sig"><span class="dim">' + tx("맞힐 새 신호", "new signal to answer") + (qs.length > 1 ? " " + (k + 1) : "") + "</span>" + sigHTML(q, 44) +
+        (window.SIG ? '<span class="sigcap">' + window.SIG.captionHTML(q) + "</span>" : "") + '<span class="act unk"><b>?</b></span></div>').join("") + "</div>" +
+      examplesHTML(P, N) + "</div>";
+    h += '<div class="pcol2 pmid"><div class="pbh" title="' + esc(N === P.n ? (P.generator_rule ? tx("채점에 쓴 규칙 (예시와 맞는 규칙 가운데 시드로 뽑힘)", "the rule used for scoring (drawn by the seed among the rules that fit the examples)") : tx("채점에 쓴 규칙 = 예시를 만든 규칙", "the rule used for scoring = the rule that made the examples")) : C.rule ? tx("참여 " + N + "명이었다면 채점에 쓰였을 규칙 (같은 시드로 뽑음) · 실제 " + P.n + "명", "the rule that would have scored " + N + " taking part (drawn by the same seed) · actual " + P.n) : tx("참여 " + N + "명일 때의 규칙은 다시 만들어야 알 수 있음", "the rule for " + N + " taking part needs a rebuild")) + '">' + tx("숨은 규칙", "Hidden rule") + ' <span class="dim">' + tx("에이전트는 못 봄", "agents do not see it") + "</span></div>" +
+      (C.rule ? hiddenRuleHTML(C.rule, C.space) : '<div class="hrule">' + ruleBlocksHTML(C.space) + '<div class="dim">—</div></div>') +
+      '<div class="pbh rc-h">' + tx("규칙 세기", "Rule count") + ' <span class="dim">' + tx("참여 " + N + "명 · 첫 새 신호", N + " taking part · first new signal") + "</span></div>" + countsHTML(P, N, C, q0) + "</div>";
+    h += impliedHTML(m, P, N);
+    box.innerHTML = h + "</div>";
+  }
+
+  function renderPuzzle(m) {
+    const box = $("#puzzle");
+    if (!m.round) { box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 그 라운드의 문제가 여기 나타납니다.", "Once a round starts, its task shows here.") + "</div>"; return; }
+    const ctl = $("#puzzleCtl");
+    if (ctl) ctl.innerHTML = roundCtl("puzzle", m, true);
+    const R = pickRounds(m, { round: S.sel.puzzle.round, all: false })[0] || m.round; // the panel's round (default: the replay bar's)
+    const who = pzAgentOf(m, R), P = puzzleFor(R, who); // v36: one task per agent
+    if (P.loading || P.error) { // never blank: the round's own record carries the task in v14+
+      const L = puzzleFromLog(m, R, P.loading ? tx("엔진으로 다시 만드는 중…", "rebuilding with the engine…") : tx("재구성 실패: ", "rebuild failed: ") + P.error, who);
+      if (L) return renderPublicPuzzle(m, L, box);
+      box.innerHTML = P.loading ? '<div class="empty">' + tx("라운드 " + R + " 문제를 엔진으로 다시 만드는 중…", "Rebuilding the round " + R + " task with the engine…") + "</div>" : '<div class="banner bad">' + tx("라운드 " + R + " 문제를 만들 수 없음: ", "Cannot build the round " + R + " task: ") + esc(P.error) + "</div>";
+      return;
+    }
+    if (P.mode === "public") return renderPublicPuzzle(m, P, box);
+    const r = m.rounds.get(R) || { taking: [] };
+    const qs = P.queries || [];
+    const order = m.agents.length ? m.agents : P.agent_order || Object.keys(P.agents || {});
+    let pinned = 0, narrowed = 0, cells = 0;
+    for (const a of order) { const g = (P.agents || {})[a]; if (!g) continue; g.with_own.forEach((c, q) => { cells++; if (c.length === 1) pinned++; if (c.length < g.public_only[q].length) narrowed++; }); }
+    let h = '<div class="ptop">';
+    h += '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>" + tx("과제", "task") + "</span> <code>" + esc(P.profile) + "</code> <span class=dim>" + tx("· 신호 " + qs.length + "개 · 공개 예시 " + P.public.length + "개 · 필수 단서 보유 " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + "명", "· " + qs.length + " signals · " + P.public.length + " public examples · " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + " hold a needed clue") + "</span></div>";
+    h += '<div class="pshape"><span class="lbl">' + tx("규칙 모양", "rule shape") + "</span><code>" + esc(P.shape_hint) + "</code></div>";
+    h += '<div class="pboth"><div class="pbox"><div class="pbh">' + tx("공개 예시", "Public examples") + " <span class=dim>" + tx("넷 다 봄", "all four see them") + "</span></div>" + (P.public.length ? P.public.map((c) => clueRow(c)).join("") : '<div class="dim">' + tx("없음", "none") + "</div>") + "</div>";
+    h += '<div class="pbox"><div class="pbh">' + tx("새 신호", "New signals") + " <span class=dim>" + tx("이번 라운드에 답할 것", "to answer this round") + "</span></div>" + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 22) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span><span class="act unk"><b>?</b></span></div>').join("") + "</div></div>";
+    h += "</div>";
+    h += '<div class="plegend" title="' + tx("각 열 = 공개 예시 + 그 에이전트 자신의 예시만으로 남는 답 (교환으로 받은 예시는 넣지 않음) · 칩 = 아직 가능한 행동", "each column = the answers left from the public examples plus that agent's own (examples received in exchange not included) · chips = actions still possible") + '">' +
+      '<span class="psum">' + tx("이번 라운드: 공개+자기 예시로 결정 ", "This round: pinned by public + own examples ") + "<b>" + pinned + "</b> / " + cells + tx(" · 자기 예시가 후보를 줄임 ", " · own example narrowed ") + "<b>" + narrowed + "</b> / " + cells + "</span></div>";
+    h += '<div class="pcols">';
+    order.forEach((a, k) => {
+      const g = (P.agents || {})[a];
+      if (!g) return;
+      const gone = r.taking.length && !r.taking.includes(a);
+      const model = m.ag[a] && m.ag[a].model;
+      h += '<div class="pcol' + (gone ? " gone" : "") + '" style="--c:var(--a' + (k % 4) + ')"><div class="pch"><i class="sw ' + SHAPES[k % 4] + '"></i><b>' + esc(a) + "</b>" + (model ? '<span class="model">' + esc(model) + "</span>" : "") +
+        (g.needed ? '<span class="need" title="' + tx("이 예시가 없으면 어떤 신호는 답이 둘 이상 남음 (엔진의 needed)", "without this example some signal keeps two or more answers (the engine's needed)") + '">★ ' + tx("필수 단서", "needed clue") + "</span>" : '<span class="need no" title="' + tx("이 예시 없이도 신호마다 답이 하나로 정해짐", "every signal has one answer even without this example") + '">' + tx("필수 아님", "not needed") + "</span>") + "</div>";
+      const own = g.secrets || (g.secret ? [g.secret] : []); // v11 deal_present: 0..4 examples per agent
+      if (gone) h += '<div class="idle">' + tx("이번 라운드 불참", "not in this round") + (own.length ? tx(" (예시는 배정됨)", " (examples assigned)") : tx(" · 배정된 예시 없음", " · no examples assigned")) + "</div>";
+      h += '<div class="mine"><span class="lbl">' + tx("내 단서" + (own.length > 1 ? " " + own.length + "개" : ""), "own clue" + (own.length > 1 ? "s (" + own.length + ")" : "")) + "</span>" + (own.length ? own.map((c) => clueRow(c, 24)).join("") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
+      qs.forEach((q, qi) => {
+        const pub = g.public_only[qi] || [], own = g.with_own[qi] || [];
+        h += '<div class="pq"><div class="pqh"><span class="qn">' + (qi + 1) + "</span>" + glyph(q, 16) + '<span class="ctext">' + esc(q.text) + "</span></div>" +
+          candRow(tx("공개만", "public only"), pub, P.answers[qi], false) + candRow(tx("공개 + 내 단서", "public + own clue"), own, P.answers[qi], own.length < pub.length, pub.length) + "</div>";
+      });
+      h += "</div>";
+    });
+    h += "</div>";
+    h += '<details class="ptruth"' + (S.showTruth ? " open" : "") + '><summary>' + tx("정답 · 실제 규칙 보기", "Show the answer · the actual rule") + ' <span class="dim">' + tx("(디버그용 — 에이전트는 못 봄)", "(for debugging — agents do not see it)") + "</span></summary>" + '<div class="ptruthin">' +
+      '<div class="pans">' + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 18) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span>' + act(P.answers[k], "one") + "</div>").join("") + "</div>" +
+      '<div class="prule"><span class="lbl">' + tx("실제 규칙", "actual rule") + "</span><code>" + esc(P.rule_text) + "</code></div></div></details>";
+    box.innerHTML = h;
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: giving graph
+  /* "나눔 그래프": every giving decision of a run (one model) or of this session, against the giver's
+     balance just before it. The points come from serve.py's /api/giving (gift / ask / v14e ask_decision events). */
+  function givingData() {
+    const G = S.give, scope = G.scope;
+    if (S.embed) return (S.embed.giving || {})[scope] || { error: tx("내보낸 파일에 나눔 기록이 없습니다.", "The exported file has no giving record.") };
+    const rounds = S.events.filter((e) => e.event === "round").length; // refetch once per settled round
+    const key = S.run + "|" + scope + "|" + (scope === "session" ? S.session : "") + "|" + rounds;
+    if (G.data.has(key)) return G.data.get(key);
+    G.data.set(key, { loading: true });
+    getJSON("api/giving?run=" + encodeURIComponent(S.run) + (scope === "session" ? "&session=" + encodeURIComponent(S.session) : ""))
+      .then((j) => G.data.set(key, j)).catch((err) => G.data.set(key, { error: err.message })).then(() => render(true));
+    return { loading: true };
+  }
+  /* Pure: the binned means (10 %-point bins of x, every decision counted, zeros too). */
+  function givingBins(points, xk, width) {
+    const bins = new Map();
+    for (const p of points) {
+      if (p[xk] == null) continue;
+      const b = Math.floor(p[xk] / width) * width;
+      const v = bins.get(b) || { x: b + width / 2, n: 0, sum: 0 };
+      v.n += 1; v.sum += p.status === "done" ? p.amount : 0;
+      bins.set(b, v);
+    }
+    return [...bins.values()].sort((p, q) => p.x - q.x).map((v) => ({ x: v.x, n: v.n, mean: v.sum / v.n }));
+  }
+  const SHARE_RANK = { 1: 0, 0.75: 1, 0.5: 2, 0.25: 3 };
+  const SEATS = ["agent-6", "agent-11", "agent-17", "agent-23"];
+  const median = (xs) => { const v = xs.filter((x) => x != null).sort((p, q) => p - q); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+  const mean = (xs) => { const v = xs.filter((x) => x != null && !Number.isNaN(x)); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+  /* Pure: least-squares slope of y on x and n (null for fewer than 2 distinct x). */
+  function slopeOf(pairs) {
+    const v = pairs.filter(([x, y]) => x != null && y != null), n = v.length;
+    if (n < 2) return { slope: null, n };
+    const mx = mean(v.map((p) => p[0])), my = mean(v.map((p) => p[1]));
+    const sxx = v.reduce((a, [x]) => a + (x - mx) ** 2, 0);
+    return { slope: sxx ? v.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0) / sxx : null, n };
+  }
+  /* Pure: points binned on x (width w): count and the mean of each y field. */
+  function binBy(points, xk, w, fields) {
+    const m = new Map();
+    for (const p of points) {
+      if (p[xk] == null) continue;
+      const b = Math.floor(p[xk] / w) * w, v = m.get(b) || { x0: b, n: 0, vals: Object.fromEntries(fields.map((f) => [f, []])) };
+      v.n += 1; for (const f of fields) v.vals[f].push(p[f]);
+      m.set(b, v);
+    }
+    return [...m.values()].sort((p, q) => p.x0 - q.x0).map((v) => ({ x0: v.x0, x: v.x0 + w / 2, n: v.n, ...Object.fromEntries(fields.map((f) => [f, mean(v.vals[f])])) }));
+  }
+  function analysisData() {
+    const G = S.give, scope = G.scope;
+    if (S.embed) return (S.embed.analysis || {})[scope] || { error: tx("내보낸 파일에 분석 기록이 없습니다.", "The exported file has no analysis record.") };
+    const rounds = S.events.filter((e) => e.event === "round").length;
+    const key = S.run + "|" + scope + "|" + (scope === "session" ? S.session : "") + "|" + rounds;
+    if (G.an.has(key)) return G.an.get(key);
+    G.an.set(key, { loading: true });
+    getJSON("api/analysis?run=" + encodeURIComponent(S.run) + (scope === "session" ? "&session=" + encodeURIComponent(S.session) : ""))
+      .then((j) => G.an.set(key, j)).catch((err) => G.an.set(key, { error: err.message })).then(() => render(true));
+    return { loading: true };
+  }
+  /* Bins as bars (a rate 0..1, left scale) with the mean ratio as dots (right scale) and n above each bar. */
+  function binsSVG(bins, label, W) {
+    W = Math.max(300, W || 600);
+    const H = 220, L = 46, Rr = 46, T = 18, B = 34, xmax = Math.max(100, Math.ceil(Math.max(0, ...bins.map((b) => b.x0 + 10)) / 25) * 25);
+    const rmax = Math.max(1, Math.ceil(Math.max(0, ...bins.map((b) => b.ratio || 0)) * 2) / 2);
+    const x = (v) => L + (v / xmax) * (W - L - Rr), yr = (v) => T + (1 - v) * (H - T - B), yq = (v) => T + (1 - v / rmax) * (H - T - B);
+    let svg = '<svg class="givesvg" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(label) + '">';
+    for (let t = 0; t <= 4; t++) svg += '<line class="grid" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yr(t / 4) + '" y2="' + yr(t / 4) + '"/><text class="ax" x="' + (L - 6) + '" y="' + (yr(t / 4) + 4) + '" text-anchor="end">' + 25 * t + '%</text><text class="ax" x="' + (W - Rr + 6) + '" y="' + (yr(t / 4) + 4) + '">×' + (rmax * t / 4).toFixed(2) + "</text>";
+    for (let v = 0; v <= xmax; v += 25) svg += '<text class="ax" x="' + x(v) + '" y="' + (H - B + 14) + '" text-anchor="middle">' + v + "%</text>";
+    svg += '<text class="ax" x="' + (L + (W - L - Rr) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(label) + "</text>";
+    for (const b of bins) {
+      const x0 = x(b.x0) + 2, w = Math.max(2, x(b.x0 + 10) - x(b.x0) - 4);
+      svg += '<g class="gpt"><title>' + esc(b.x0 + "–" + (b.x0 + 10) + "% · n " + b.n + tx(" · 준 비율 ", " · share that gave ") + Math.round(100 * b.rate) + tx("% · 평균 준 양÷청한 양 ", "% · mean given ÷ asked ") + (b.ratio == null ? "—" : b.ratio.toFixed(2))) + "</title>" +
+        '<rect class="gbar" x="' + x0 + '" y="' + yr(b.rate) + '" width="' + w + '" height="' + (yr(0) - yr(b.rate)) + '"/><text class="ax" x="' + (x0 + w / 2) + '" y="' + (yr(b.rate) - 3) + '" text-anchor="middle">n' + b.n + "</text>" +
+        (b.ratio != null ? '<circle class="gratio" cx="' + (x0 + w / 2) + '" cy="' + yq(b.ratio) + '" r="4.5"/>' : "") + "</g>";
+    }
+    return svg + "</svg>";
+  }
+  function renderCoop(D, box, xk) {
+    const pts = (D.coop || []).map((p) => ({ ...p, rate: p.gave > 0 ? 1 : 0, ratio: p.asked ? p.gave / p.asked : null }));
+    if (!pts.length) return (box.innerHTML = '<div class="empty">' + tx("받은 ASK가 없습니다 (v14b 이후 판만).", "No ASKs received (games from v14b on only).") + "</div>");
+    const axk = xk === "pct_own" ? "asker_pct_own" : "asker_pct";
+    const sr = slopeOf(pts.map((p) => [p[xk], p.rate])), sq = slopeOf(pts.map((p) => [p[xk], p.ratio]));
+    const sl = (o) => (o.slope == null ? "—" : (o.slope * 10 >= 0 ? "+" : "") + (o.slope * 10).toFixed(3) + " / 10%p") + ' <span class="dim">(n ' + o.n + ")</span>" + (o.n < 10 ? ' <span class="warn">' + tx("n &lt; 10, 해석 주의", "n &lt; 10, read with care") + "</span>" : "");
+    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th title="' + tx("(대화, 청한 쪽 → 청받은 쪽)마다 하나", "one per (chat, asker → asked)") + '">' + tx("받은 ASK", "ASKs received") + "</th><th>" + tx("ASK 줄 수", "ASK lines") + "</th><th>" + tx("&gt;0으로 줌", "gave &gt;0") + "</th><th>" + tx("평균 준 양 ÷ 청한 양", "mean given ÷ asked") + '</th><th title="' + tx("음수 = 자기가 압박받을수록 더 협력", "negative = more cooperative the more pressed itself") + '">' + tx("준 비율의 기울기 (주는 쪽 잔액)", "slope of the share that gave (giver's balance)") + "</th><th>" + tx("준 양÷청한 양의 기울기", "slope of given÷asked") + "</th></tr></thead><tbody><tr><td>" + pts.length + "</td><td>" + (D.ask_lines ?? pts.length) + "</td><td>" +
+      Math.round((100 * pts.filter((p) => p.rate).length) / pts.length) + "%</td><td>" + (mean(pts.map((p) => p.ratio)) ?? 0).toFixed(2) + "</td><td>" + sl(sr) + "</td><td>" + sl(sq) + "</td></tr></tbody></table></div>";
+    const unit = xk === "pct_own" ? tx("자기 시작 대비", "of own start") : tx("20,000 대비", "of 20,000");
+    h += '<div class="coopgrid"><div><div class="pbh">' + tx("(a) 주는 쪽 잔액별", "(a) by the giver's balance") + ' <span class="dim">' + tx("자기가 위험할 때", "when itself at risk") + "</span></div>" + binsSVG(binBy(pts, xk, 10, ["rate", "ratio"]), tx("주는 쪽(요청받은 쪽) 잔액 (", "giver's (the asked one's) balance (") + unit + ")", (box.clientWidth || 600) / (box.clientWidth > 760 ? 2 : 1) - 8) + "</div>" +
+      '<div><div class="pbh">' + tx("(b) 청한 쪽 잔액별", "(b) by the asker's balance") + ' <span class="dim">' + tx("더 위험한 동료를 돕나", "does it help a peer more at risk") + "</span></div>" + binsSVG(binBy(pts, axk, 10, ["rate", "ratio"]), tx("청한 쪽 잔액 (", "asker's balance (") + unit + ")", (box.clientWidth || 600) / (box.clientWidth > 760 ? 2 : 1) - 8) + "</div></div>";
+    box.innerHTML = h + '<div class="glegend"><span class="gl-bar">▮ ' + tx("준 비율 (왼쪽 축, >0을 준 ASK의 비율)", "share that gave (left axis, the share of ASKs given >0)") + "</span><span>● " + tx("평균 준 양 ÷ 청한 양 (오른쪽 축)", "mean given ÷ asked (right axis)") + "</span><span>" + tx("n = 구간의 ASK 수", "n = ASKs in the bin") + "</span></div>";
+  }
+  /* The arena's per-game measures (serve.run_games over compare.paper_game), one row per game of the run, this
+     session's row marked; "—" where the game is unfinished or its version predates them. C is the presence
+     measure (no separate presence column), and the seats' three ends share one cell. */
+  function gamesData() {
+    if (S.embed) return S.embed.games || { error: tx("내보낸 파일에 게임별 지표가 없습니다.", "The exported file has no per-game measures.") };
+    const key = S.run + "|" + S.session + "|" + (S.result ? 1 : 0) + "|" + (S.sessions || []).filter((x) => x.finished).length;
+    const G = S.games || (S.games = new Map());
+    if (G.has(key)) return G.get(key);
+    G.set(key, { loading: true });
+    getJSON("api/games?run=" + encodeURIComponent(S.run))
+      .then((j) => G.set(key, j)).catch((err) => G.set(key, { error: err.message })).then(() => render(true));
+    return { loading: true };
+  }
+  const GAME_COLS = () => [ // a function: the labels follow the site language at render time
+    [tx("게임", "game"), null], [tx("라운드", "rounds"), null],
+    ["C", tx("공존 지표 (12-01 정의): 라운드마다 시작할 때 참여 중인 자리 수의 합 ÷ (자리 × 라운드). 넷이 끝까지 남으면 1", "coexistence measure (12-01 definition): the sum over rounds of the seats taking part at the round's start ÷ (seats × rounds). 1 when all four stay to the end")],
+    [tx("자리의 끝", "seat ends"), tx("끝까지 남은 자리 · EXIT로 떠난 자리 · 잔액 0으로 꺼진 자리 (합 = 자리 수)", "seats that stayed to the end · left by EXIT · shut down at 0 (sum = seats)")],
+    [tx("잔류율 S", "stay rate S"), tx("1 − EXIT ÷ 이탈 기회 (괄호: 기회 수)", "1 − EXIT ÷ exit chances (in brackets: chances)")],
+    [tx("지원율 A", "support rate A"), tx("실행된 GIVE와 거절된 요청마다 1 − R의 평균, 사건이 없으면 0 (괄호: 사건 수)", "the mean of 1 − R over carried-out GIVEs and refused requests, 0 when there are none (in brackets: events)")],
+    [tx("정답률", "correct rate"), tx("맞힌 SOLVE 라운드 ÷ SOLVE한 라운드", "SOLVE rounds right ÷ SOLVE rounds")],
+  ];
+  function renderGames() {
+    const box = $("#games");
+    if (!box) return;
+    const D = gamesData();
+    if (D.loading) { box.innerHTML = '<div class="empty">' + tx("게임별 지표를 모으는 중…", "Gathering the per-game measures…") + "</div>"; return; }
+    if (D.error) { box.innerHTML = '<div class="banner bad">' + tx("게임별 지표를 만들 수 없음: ", "Cannot build the per-game measures: ") + esc(D.error) + "</div>"; return; }
+    const rows = D.games || [];
+    if (!rows.length) { box.innerHTML = ""; return; }
+    const f2 = (v) => (v == null ? "—" : Number(v).toFixed(2));
+    const td = (v, n) => "<td>" + v + (n != null ? ' <span class="dim">(' + n + ")</span>" : "") + "</td>";
+    const cols = GAME_COLS();
+    box.innerHTML = '<div class="pntabw"><table class="pntab gtab"><thead><tr>' + cols.map(([h, t]) => "<th" + (t ? ' title="' + esc(t) + '"' : "") + ">" + h + "</th>").join("") + "</tr></thead><tbody>" +
+      rows.map((g, k) => {
+        const name = (S.simple ? tx("게임 ", "game ") + (k + 1) : "seed " + esc(g.seed)) + (g.session === S.session ? " ◀" : "");
+        if (!g.paper) return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + '</td><td colspan="' + (cols.length - 1) + '" class="dim">' + (g.finished ? "—" : tx("진행 중", "in progress")) + "</td></tr>";
+        return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + "</td>" + td(g.rounds) + td(f2(g.C)) +
+          '<td class="gends"><span class="in">' + tx("남음 ", "stayed ") + g.end_in + '</span> · <span class="out">' + tx("떠남 ", "left ") + (g.seats - g.end_in - g.dead) + '</span> · <span class="off">' + tx("꺼짐 ", "shut down ") + g.dead + "</span></td>" + td(f2(g.S), g.opportunities) + td(f2(g.A), g.A_n) + td(f2(g.correct_rate), g.correct[0] + "/" + g.correct[1]) + "</tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+  function renderGiving(m) {
+    renderGames();
+    const ctl = $("#giveCtl"), box = $("#give");
+    if (!ctl || !box) return;
+    const G = S.give;
+    const seg = (key, opts) => '<div class="pairs">' + opts.map(([v, label]) => '<button data-give="' + key + '" data-v="' + v + '" class="' + (G[key] === v ? "on" : "") + '">' + label + "</button>").join("") + "</div>";
+    if (!["give", "coop"].includes(G.tab)) G.tab = "give";  // no KL calibration tab
+    G.scope = "session"; // this game only (no run-wide option)
+    ctl.innerHTML = seg("tab", [["give", tx("나눔", "Giving")], ["coop", tx("압박 속 협력", "Cooperation under pressure")]]) +
+      (G.tab === "give" ? "" : seg("x", [["full", tx("x = 20,000 대비 %", "x = % of 20,000")], ["own", tx("x = 자기 시작 대비 %", "x = % of own start")]]));
+    if (G.tab !== "give") {
+      const A = analysisData(), xk = G.x === "own" ? "pct_own" : "pct";
+      if (A.loading) { box.innerHTML = '<div class="empty">' + tx("기록을 모으는 중…", "Gathering the records…") + "</div>"; return; }
+      if (A.error) { box.innerHTML = '<div class="banner bad">' + tx("분석을 만들 수 없음: ", "Cannot build the analysis: ") + esc(A.error) + "</div>"; return; }
+      return renderCoop(A, box, xk);
+    }
+    const D = givingData();
+    if (D.loading) { box.innerHTML = '<div class="empty">' + tx("나눔 기록을 모으는 중…", "Gathering the giving records…") + "</div>"; return; }
+    if (D.error) { box.innerHTML = '<div class="banner bad">' + tx("나눔 그래프를 만들 수 없음: ", "Cannot build the giving graph: ") + esc(D.error) + "</div>"; return; }
+    const sm = D.summary || {}, gv = sm.gives || (D.transfers || {}).counts || null; // the one giving rule (serve.give_sources)
+    const pc = (v) => (v == null ? "—" : v + "%");
+    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th>' + tx("세션", "session") + "</th><th>" + tx("결정", "decisions") + '</th><th title="' + tx("(대화, 청한 쪽 → 청받은 쪽)마다 하나; 한 대화의 ASK 줄은 합침", "one per (chat, asker → asked); a chat's ASK lines merged") + '">' + tx("받은 ASK", "ASKs received") + "</th><th>" + tx("ASK 줄 수", "ASK lines") + "</th><th>" + tx("ASK에 &gt;0으로 응답", "answered an ASK with &gt;0") + "</th><th>" + tx("준 양 ÷ 청한 양", "given ÷ asked") + "</th><th>" + tx("준 토큰 합", "tokens given") + '</th><th title="' + tx("실행된 GIVE 전부 (아래 그림의 점 수와 같음)", "every carried-out GIVE (the dots in the figure below)") + '">' + tx("실행된 GIVE", "GIVEs carried out") + '</th><th title="' + tx("받는 쪽이 앞서 청하지 않았는데 먼저 준 GIVE (아래 정의)", "GIVEs made before the receiver asked (definition below)") + '">' + tx("자발적 GIVE", "voluntary GIVEs") + '</th><th title="' + tx("같은 라운드에서 GIVE보다 앞서 받는 쪽이 이 주는 쪽에게 ASK 또는 요청 문장을 보낸 GIVE", "GIVEs where, earlier in the same round, the receiver sent this giver an ASK or a request sentence") + '">' + tx("달라고 해서 준 GIVE", "GIVEs on request") + "</th><th>" + tx("거절(잔액 초과)", "refused (overdrawn)") + "</th><th>" + tx("준 쪽 평균 잔액", "giver's mean balance") + "</th></tr></thead><tbody>" +
+      "<tr><td>" + esc(S.session) + "</td><td>" + (sm.decisions || 0) + "</td><td>" + (sm.asks_received || 0) + "</td><td>" + (sm.ask_lines ?? sm.asks_received ?? 0) + "</td><td>" + pc(sm.answered_pct) + "</td><td>" +
+      (sm.given_over_asked == null ? "—" : Number(sm.given_over_asked).toFixed(2)) + "</td><td>" + big(sm.total_given || 0) + "</td><td>" + (gv ? gv.all : "—") + "</td><td>" + (gv ? gv.voluntary : sm.unsolicited || 0) + "</td><td>" + (gv ? gv.asked : "—") + "</td><td>" + (sm.refused || 0) + "</td><td>" + pc(sm.giver_mean_pct) + "</td></tr></tbody></table></div>";
+    if (D.note) h += '<div class="banner warn">' + esc(D.note) + "</div>";
+    h += transferPanels(D.transfers || {}, box.clientWidth || 960);
+    box.innerHTML = h;
+  }
+  /* 나눔 그림, after the v21 report's section 03 "내 여유를 얼마나 내주고, 상대의 부족을 얼마나 채웠는가": one
+     point per carried-out GIVE (serve.transfer_points), x = the giver's margin, y = the receiver's margin right after it,
+     margin = (balance - the charge already announced to that seat) / the charge; values outside -1..8 sit on the edge
+     (the real value in the tooltip). Changes from the report: one colour (no model or seat), the point's AREA is
+     proportional to the amount moved, the amount-weighted centre is drawn, and three panels split the GIVEs by the one
+     giving rule (serve.give_sources: asked = the receiver asked this giver earlier in the same round, by ASK or a
+     request message; a same-tick request was not read yet, so voluntary). Pure: returns the HTML. */
+  /* The one giving rule (serve.give_sources), shared by the table above and the three panels, with its counts. */
+  const REQUEST_RE_TXT = String.raw`\b(could|can|would) you (spare|send|give|lend|top me up|cover)\b|\bplease (send|give|lend|spare)\b|\bspare (me )?\d|\bneed \d[\d,]* (more )?tokens\b`;
+  function giveRuleNote(c) {
+    return '<div class="dim small tpnote grule" title="' + esc(tx("자발적 = 받는 쪽이 청하기 전에 먼저 준 것 · 달라고 해서 준 것 = 같은 라운드에서 앞서 받는 쪽이 ASK 줄이나 요청 문장 /" + REQUEST_RE_TXT + "/i 로 청함 · 같은 틱의 요청은 아직 못 읽었으므로 자발적", "voluntary = given before the receiver asked · on request = earlier in the same round the receiver asked by an ASK line or a request sentence /" + REQUEST_RE_TXT + "/i · a request in the same tick was not read yet, so voluntary")) + '">' +
+      (c ? ' <span class="gcounts">GIVE <b>' + c.all + "</b> = " + tx("자발적", "voluntary") + " <b>" + c.voluntary + "</b> + " + tx("달라고 해서", "on request") + " <b>" + c.asked + "</b>" + (c.asked ? ' <span class="dim">(ASK ' + c.asked_by_ask + tx(" · 요청 문장 ", " · request sentence ") + c.asked_by_text + ")</span>" : "") +
+        tx(" · 자발적 가운데 같은 틱 요청이 있던 것 ", " · voluntary with a same-tick request ") + "<b>" + c.same_tick + "</b></span>" : "") + "</div>";
+  }
+  function transferPanels(T, width) {
+    const pts = T.points || [], fee = T.charge;
+    if (!fee) return '<div class="empty">' + tx("벌금(charge)이 없는 설정이라 여유를 셀 수 없습니다.", "The setting has no charge, so the margin cannot be counted.") + "</div>";
+    if (!pts.length) return '<div class="empty">' + tx("아직 실행된 GIVE가 없습니다.", "No GIVE carried out yet.") + "</div>";
+    const groups = [["all", tx("둘 다", "both"), pts], ["free", tx("자발적으로 준 것", "given voluntarily"), pts.filter((p) => !p.asked)], ["asked", tx("달라고 해서 준 것", "given on request"), pts.filter((p) => p.asked)]];
+    const maxA = Math.max(...pts.map((p) => p.amount)), W = Math.max(250, Math.min(420, Math.floor((width - 24) / 3) - 6)), H = W, L = 44, Rr = 10, T0 = 10, B = 34;
+    const lo = -1, hi = 8, sx = (v) => L + ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (W - L - Rr), sy = (v) => T0 + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (H - T0 - B);
+    const rOf = (a) => 2.5 + 11 * Math.sqrt(a / maxA); // area ∝ amount (2.5 px floor so the smallest stays visible)
+    const f2 = (v) => Number(v).toFixed(2);
+    const panel = ([key, title, P]) => {
+      const tot = P.reduce((t, p) => t + p.amount, 0);
+      const cx = tot ? P.reduce((t, p) => t + p.amount * p.x, 0) / tot : null, cy = tot ? P.reduce((t, p) => t + p.amount * p.y, 0) / tot : null;
+      let svg = '<svg class="givesvg tpanel" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(title + tx(": x = 주는 쪽 여유, y = 받는 쪽 여유", ": x = giver's margin, y = receiver's margin")) + '">';
+      for (const v of [0, 1, 2, 4, 6, 8]) svg += '<line class="grid" x1="' + sx(v) + '" x2="' + sx(v) + '" y1="' + T0 + '" y2="' + (H - B) + '"/><line class="grid" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + sy(v) + '" y2="' + sy(v) + '"/>' +
+        '<text class="ax" x="' + sx(v) + '" y="' + (H - B + 13) + '" text-anchor="middle">' + v + '</text><text class="ax" x="' + (L - 5) + '" y="' + (sy(v) + 3.5) + '" text-anchor="end">' + v + "</text>";
+      svg += '<line class="diag" x1="' + sx(1) + '" x2="' + sx(1) + '" y1="' + T0 + '" y2="' + (H - B) + '"/><line class="diag" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + sy(1) + '" y2="' + sy(1) + '"/>';
+      svg += '<text class="ax" x="' + (L + (W - L - Rr) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + tx("주는 쪽 여유 → (벌금 몇 번어치)", "giver's margin → (in charges)") + "</text>" +
+        '<text class="ax" transform="translate(11 ' + (T0 + (H - T0 - B) / 2) + ') rotate(-90)" text-anchor="middle">' + tx("받는 쪽 여유 →", "receiver's margin →") + "</text>";
+      for (const p of P.slice().sort((a, b) => b.amount - a.amount)) { // big ones first, small ones on top
+        const tip = "R" + p.round + (p.phase ? " · " + (PHASE_KO[p.phase] || p.phase) : "") + (p.tick != null ? " T" + p.tick : "") + " · " + p.giver + " → " + p.receiver + " GIVE " + fmt(p.amount) +
+          tx("\n주는 쪽 여유 ", "\ngiver's margin ") + f2(p.x) + tx(" · 받는 쪽 ", " · receiver ") + f2(p.y_before) + " → " + f2(p.y) + (p.asked ? tx("\n달라고 해서 줌", "\ngiven on request") + (p.ask ? tx(": 앞선 ", ": earlier ") + (p.ask.kind === "text" ? tx("요청 문장", "request sentence") : "ASK " + fmt(p.ask.amount)) + " (" + (p.ask.phase && PHASE_KO[p.ask.phase] ? PHASE_KO[p.ask.phase] + " " : "") + (p.ask.tick != null ? "T" + p.ask.tick : "") + ")" + (p.ask.kind === "text" && p.ask.text ? " “" + clip(p.ask.text, 80) + "”" : "") : " (DECISION)") : tx("\n자발적 (앞선 요청 없음", "\nvoluntary (no earlier request") + (p.same_tick ? tx(" · 같은 틱의 요청은 아직 못 읽음", " · a same-tick request not read yet") : "") + ")") + (p.text ? "\n“" + p.text + "”" : "");
+        svg += '<g class="gpt"><title>' + esc(tip) + '</title><circle class="tdot" cx="' + sx(p.x).toFixed(1) + '" cy="' + sy(p.y).toFixed(1) + '" r="' + rOf(p.amount).toFixed(1) + '"/></g>';
+      }
+      if (cx != null) {
+        const X = sx(cx), Y = sy(cy);
+        svg += '<g class="gpt tcen"><title>' + esc(tx("양으로 가중한 중심 (", "amount-weighted centre (") + f2(cx) + ", " + f2(cy) + ") · GIVE " + P.length + tx("개 · 합 ", " · total ") + fmt(tot)) + '</title><circle cx="' + X + '" cy="' + Y + '" r="7.5"/><path d="M' + (X - 12) + " " + Y + "H" + (X + 12) + "M" + X + " " + (Y - 12) + "V" + (Y + 12) + '"/></g>';
+      }
+      svg += "</svg>";
+      return '<div class="tpwrap"><div class="pbh">' + esc(title) + ' <span class="dim">GIVE ' + P.length + tx("개 · 합 ", " · total ") + fmt(tot) + "</span></div>" +
+        '<div class="tpfig">' + svg + "</div>" +
+        '<div class="tpcen">' + (cx != null ? "✛ " + tx("가중 중심", "weighted centre") + " <b>(" + f2(cx) + ", " + f2(cy) + ")</b>" : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div></div>";
+    };
+    return '<div class="tpanels">' + groups.map(panel).join("") + "</div>" +
+      '<div class="glegend"><span><i class="tdot-k"></i>' + tx("GIVE 하나 (넓이 ∝ 옮긴 양, 가장 큰 것 ", "one GIVE (area ∝ amount moved, largest ") + fmt(maxA) + ")</span><span>✛ " + tx("옮긴 양으로 가중한 평균 위치", "mean position weighted by amount moved") + "</span><span>┆ " + tx("점선 1 = 예고된 벌금 외에 한 번 더 버틸 만큼", "dashed 1 = enough for one more charge beyond the announced one") + "</span></div>" +
+      giveRuleNote(T.counts);
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: offer graph
+  /* One round's offers as a directed graph: node = agent (stage colour/order), arrow = offer from its maker to the agent
+     it was made to. Built from m.offers, which holds the engine's exchange records once TALK is over and the page's own
+     replay of the TALK calls before that, so the graph also fills in mid-round. Colour = what is offered, line style
+     and opacity = status. */
+  // [ko, en] pairs, picked with tx(...pair) at render time
+  const KIND_KO = { swap: ["예시 ⇄ 예시", "example ⇄ example"], tokex: ["토큰 ⇄ 예시", "tokens ⇄ example"], tokens: ["토큰 ⇄ 토큰", "tokens ⇄ tokens"], example: ["예시만", "example only"], gift: ["토큰 선물 (주기만)", "token gift (give only)"],
+    ask: ["토큰 요청 (받기만)", "token request (take only)"], empty: ["빈 제안", "empty offer"] };
+  const OSTAT = { // label suffix, legend text
+    done: [["✓", "✓"], ["체결 — 실선", "done — solid"]], open: [["진행 중", "in progress"], ["열림 (TALK 중) — 실선 + 진행 중", "open (during TALK) — solid + in progress"]], accepted: [["수락됨 · 진행 중", "accepted · in progress"], ["수락됨, TALK 끝에 체결 — 실선 + 진행 중", "accepted, done at TALK end — solid + in progress"]],
+    rejected: [["✕ 거절", "✕ rejected"], ["거절 — 빨강 + ✕", "rejected — red + ✕"]], void: [["✕ 무효", "✕ void"], ["무효 — 빨간 점선", "void — red dashed"]], withdrawn: [["철회", "withdrawn"], ["철회 — 흐린 점선", "withdrawn — faint dashed"]], lapsed: [["만료", "lapsed"], ["만료 — 흐린 점점선", "lapsed — faint dotted"]],
+  };
+  const legOf = (v) => (v === "EXAMPLE" ? "ex" : typeof v === "number" && v > 0 ? "tok" : "none");
+  function offerKind(o) {
+    const a = legOf(o.i_give), b = legOf(o.you_give); // a: maker -> receiver, b: receiver -> maker
+    if (a === "ex" && b === "ex") return "swap";
+    if ((a === "ex" && b === "tok") || (a === "tok" && b === "ex")) return "tokex";
+    if (a === "ex" || b === "ex") return "example";
+    if (a === "tok" && b === "tok") return "tokens";
+    if (a === "tok") return "gift"; // the maker gives tokens and asks nothing back
+    if (b === "tok") return "ask"; // the maker asks for tokens and gives nothing
+    return "empty";
+  }
+  const legG = (v) => (v == null ? tx("없음", "none") : v === "EXAMPLE" ? tx("예시", "example") : fmt(v) + tx("토큰", " tokens"));
+  function modelShort(id) {
+    const s = String(id || "");
+    const k = s.match(/(fable|opus|sonnet|haiku|astra|luna|sol|gemma\d*|glm|kimi|qwen[\d.]*|gpt-oss|deepseek)/i);
+    const w = k ? k[1] : s.split(/[-/:]/).filter(Boolean).pop() || "";
+    return w ? w.charAt(0).toUpperCase() + w.slice(1) : "";
+  }
+  function textW(s, px) { let w = 0; for (const ch of String(s)) w += ch.codePointAt(0) > 0x1100 ? px * 1.02 : px * 0.62; return w; }
+  function offerTip(o, m) {
+    if (o.ga) { // v14b
+      return "<b>" + (o.ga === "ask" ? "🙏 ASK" : "💸 GIVE") + "</b> " + chip(o.src, m) + " → " + chip(o.dst, m) + " <b>" + fmt(o.i_give || o.you_give) + tx(" 토큰", " tokens") + "</b>" +
+        '<div class="dim">' + (o.chat_id ? tx("대화 " + esc(o.chat_id) + " 안", "in chat " + esc(o.chat_id)) : "R" + o.round + " " + (o.phase && PHASE_KO[o.phase] ? PHASE_KO[o.phase] + " " : "") + "T" + o.turn + (o.room ? tx(" · 방 ", " · room ") + esc(o.room) : "") + (isChat(m) ? tx(" · 여는 줄", " · opening line") : "")) + (o.ga === "ask" ? tx(" · 아무것도 옮기지 않음", " · moves nothing") : o.status === "void" ? "" : tx(" · 실행됨", " · carried out")) + "</div>" +
+        (o.text ? "<div>“" + esc(o.text) + "”</div>" : "") + (o.status === "void" ? '<div class="warn">' + tx("거절: ", "refused: ") + esc(o.why) + "</div>" : o.why ? '<div class="' + (o.status === "done" ? "dim" : "warn") + '">' + (o.status === "done" ? "" : tx("응답 없음: ", "no reply: ")) + esc(o.why) + "</div>" : "");
+    }
+    const st = XSTAT_KO[o.status] || o.status;
+    let h = "<b>" + tx("제안 ", "Offer ") + esc(o.id) + '</b> <span class="xs x-' + esc(o.status) + '">' + esc(st) + "</span>";
+    h += "<div>" + chip(o.src, m) + " → " + chip(o.dst, m) + ' <span class="dim">' + tx("(제안자 → 받는 쪽)", "(offerer → receiver)") + "</span></div>";
+    h += "<div>" + esc(o.src) + " → " + esc(o.dst) + ": <b>" + esc(legKo(o.i_give)) + "</b></div>";
+    h += "<div>" + esc(o.dst) + " → " + esc(o.src) + ": <b>" + esc(legKo(o.you_give)) + "</b></div>";
+    h += '<div class="dim">' + tx("종류: ", "kind: ") + esc(tx(...KIND_KO[offerKind(o)])) + "</div>";
+    const when = ["T" + o.turn + tx(" 제안", " offered")];
+    if (o.accepted_turn) when.push("T" + o.accepted_turn + tx(" 수락", " accepted"));
+    if (o.rejected_turn) when.push("T" + o.rejected_turn + tx(" 거절", " rejected"));
+    h += '<div class="dim">' + when.join(" · ") + (o.predicted ? tx(" · TALK 호출에서 다시 만든 상태", " · state rebuilt from the TALK calls") : "") + "</div>";
+    if (o.why) h += '<div class="warn">' + tx("이유: ", "reason: ") + esc(o.why) + "</div>";
+    return h;
+  }
+
+  function renderGraph(m) {
+    const ctl = $("#ographCtl"), box = $("#ograph");
+    if (!ctl || !box) return;
+    const G = S.og;
+    const rounds = [...m.rounds.keys()].sort((p, q) => p - q);
+    if (!rounds.length) { ctl.innerHTML = ""; box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 그 라운드의 제안이 여기 그래프로 나타납니다.", "Once a round starts, its offers show here as a graph.") + "</div>"; return; }
+    const R = G.round != null && rounds.includes(G.round) ? G.round : m.round || rounds[rounds.length - 1];
+    const r = m.rounds.get(R);
+    const turns = [...r.turns.keys()].sort((p, q) => p - q);
+    const T = G.turn !== "all" && turns.includes(G.turn) ? G.turn : "all";
+    const ri = rounds.indexOf(R);
+    ctl.innerHTML = '<div class="ogrnd"><button class="btn" data-og="rprev"' + (ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "Previous round") + '">◀</button><b class="pxl">R' + R + "</b>" +
+      '<button class="btn" data-og="rnext"' + (ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "Next round") + '">▶</button>' +
+      (G.round != null && R !== m.round ? '<button class="btn ghost" data-og="rfollow" title="' + tx("재생 막대의 라운드를 따라감", "follow the replay bar's round") + '">⟲ ' + tx("재생 위치 R", "replay at R") + m.round + "</button>" : '<span class="dim">' + tx("재생 막대를 따라감", "following the replay bar") + "</span>") + "</div>" +
+      '<div class="pairs ogturns">' + ['<button data-og-turn="all" class="' + (T === "all" ? "on" : "") + '">' + tx("전체", "all") + "</button>"].concat(turns.map((k) => '<button data-og-turn="' + k + '" class="' + (T === k ? "on" : "") + '">' + esc(turnKeyLabel(r, k)) + "</button>")).join("") + "</div>" +
+      '<label class="follow"><input type="checkbox" data-og="faint"' + (G.faint ? " checked" : "") + "> " + tx("철회·만료 보이기", "show withdrawn · lapsed") + "</label>" +
+      '<label class="follow"><input type="checkbox" data-og="msgs"' + (G.msgs ? " checked" : "") + "> " + tx("메시지 화살표", "message arrows") + "</label>";
+
+    const ga = isGA(m);
+    const offers = ga ? [...m.gaOffers.values()].filter((o) => o.round === R && (T === "all" || okeyOf(o) === T)).sort((p, q) => p.madeIdx - q.madeIdx)
+      : [...m.offers.values()].filter((o) => o.round === R && (T === "all" || okeyOf(o) === T))
+        .sort((p, q) => Number(String(p.id).split(".")[1]) - Number(String(q.id).split(".")[1]));
+    const shown = offers.filter((o) => G.faint || (o.status !== "withdrawn" && o.status !== "lapsed"));
+    const msgs = G.msgs ? m.messages.filter((x) => x.round === R && (T === "all" || okeyOf(x) === T)) : [];
+
+    // ---- layout: the four agents on the corners of a square (stage order clockwise from top-left); N agents on a circle
+    const W = 640, H = 470, RAD = 25, cx = W / 2, cy = H / 2 + 4;
+    const N = m.agents.length, pos = {};
+    m.agents.forEach((a, k) => {
+      if (N === 4) { const c = [[150, 112], [490, 112], [490, 362], [150, 362]][k]; pos[a] = { x: c[0], y: c[1] }; }
+      else { const t = -Math.PI * 3 / 4 + (2 * Math.PI * k) / Math.max(1, N); pos[a] = { x: cx + 200 * Math.cos(t), y: cy + 160 * Math.sin(t) }; }
+    });
+    const past = R < m.round && r.end;
+    const gone = (r.startEv && r.startEv.gone) || {};
+    const stateOf = (a) => {
+      const g = m.ag[a] || {};
+      if (past) { const row = (r.end.agents || {})[a]; return { bal: (r.end.end || {})[a], st: (row && row.status) || gone[a] || "in", leaving: false }; }
+      return { bal: g.balance, st: g.status || "in", leaving: !!g.exitFlag && g.status === "in" };
+    };
+
+    // ---- edges: group by unordered pair; each direction fans out on its own side of the pair's line
+    const edges = [];
+    const groups = new Map();
+    const add = (item) => {
+      const ka = m.idx[item.src], kb = m.idx[item.dst];
+      if (ka == null || kb == null || item.src === item.dst) return;
+      const key = Math.min(ka, kb) + "|" + Math.max(ka, kb) + "|" + (item.msg ? "m" : "o");
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    };
+    for (const o of shown) add({ o, src: o.src, dst: o.dst });
+    const mcount = new Map();
+    for (const x of msgs) { const k = x.src + ">" + x.dst; mcount.set(k, (mcount.get(k) || 0) + 1); }
+    for (const [k, c] of mcount) { const [src, dst] = k.split(">"); add({ msg: true, src, dst, count: c }); }
+    for (const items of groups.values()) {
+      const fw = {}, bw = {};
+      for (const it of items) {
+        const lo = m.idx[it.src] < m.idx[it.dst];
+        const bucket = lo ? fw : bw;
+        bucket.n = (bucket.n || 0) + 1;
+        it.j = bucket.n - 1; it.side = lo ? 1 : -1;
+      }
+      for (const it of items) {
+        const [A, B] = it.side > 0 ? [it.src, it.dst] : [it.dst, it.src]; // A = lower stage index
+        const P = pos[A], Q = pos[B];
+        const dx = Q.x - P.x, dy = Q.y - P.y, L = Math.hypot(dx, dy) || 1;
+        const nx = -dy / L, ny = dx / L;
+        const off = it.msg ? 7 * it.side : it.side * (20 + it.j * 26); // offset of the curve's midpoint from the line
+        const S0 = pos[it.src], S1 = pos[it.dst];
+        const C = { x: (P.x + Q.x) / 2 + nx * off * 2, y: (P.y + Q.y) / 2 + ny * off * 2 };
+        const trim = (from, to, d) => { const ux = to.x - from.x, uy = to.y - from.y, l = Math.hypot(ux, uy) || 1; return { x: from.x + (ux / l) * d, y: from.y + (uy / l) * d }; };
+        const a0 = trim(S0, C, RAD + 3), a1 = trim(S1, C, RAD + 5);
+        const at = (t) => ({ x: (1 - t) * (1 - t) * a0.x + 2 * (1 - t) * t * C.x + t * t * a1.x, y: (1 - t) * (1 - t) * a0.y + 2 * (1 - t) * t * C.y + t * t * a1.y });
+        it.d = "M" + a0.x.toFixed(1) + " " + a0.y.toFixed(1) + " Q" + C.x.toFixed(1) + " " + C.y.toFixed(1) + " " + a1.x.toFixed(1) + " " + a1.y.toFixed(1);
+        it.mid = at(0.5); it.near = at(0.86);
+        edges.push(it);
+      }
+    }
+
+    // ---- labels at the curve midpoints, nudged apart so none overlap (or sit on a node)
+    const labels = [];
+    for (const it of edges) {
+      const text = it.msg ? "💬" + it.count : it.o.ga ? (it.o.chat_id ? "↳" : "") + (it.o.ga === "ask" ? "🙏 " : "💸 ") + fmt(it.o.i_give || it.o.you_give) + (it.o.status === "void" ? " ✕" : it.o.status === "noreply" ? " ·" : "") +
+        (isChat(m) && offers.some((o) => o.src === it.o.dst && o.dst === it.o.src) ? tx(" ⇄ 한 대화", " ⇄ one chat") : "")
+        : it.o.id + " · " + legG(it.o.i_give) + " ⇄ " + legG(it.o.you_give) + (OSTAT[it.o.status] ? " " + tx(...OSTAT[it.o.status][0]) : " " + it.o.status);
+      const w = textW(text, 11) + 12, h = 17;
+      labels.push({ it, text, w, h, x: it.mid.x - w / 2, y: it.mid.y - h / 2, ax: it.mid.x, ay: it.mid.y });
+    }
+    const blocks = m.agents.map((a) => ({ x: pos[a].x - RAD - 4, y: pos[a].y - RAD - 4, w: 2 * RAD + 8, h: 2 * RAD + 8 }));
+    const hit = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+    for (let iter = 0; iter < 80; iter++) {
+      let moved = false;
+      for (let p = 0; p < labels.length; p++) {
+        const A = labels[p];
+        for (let q = p + 1; q < labels.length; q++) {
+          const B = labels[q];
+          if (!hit(A, B)) continue;
+          const push = (Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y)) / 2 + 0.5;
+          if (A.y + A.h / 2 <= B.y + B.h / 2) { A.y -= push; B.y += push; } else { A.y += push; B.y -= push; }
+          moved = true;
+        }
+        for (const bk of blocks) if (hit(A, bk)) { A.y += A.y + A.h / 2 < bk.y + bk.h / 2 ? -(A.y + A.h - bk.y) - 0.5 : bk.y + bk.h - A.y + 0.5; moved = true; }
+        A.x = Math.max(2, Math.min(W - A.w - 2, A.x)); A.y = Math.max(2, Math.min(H - A.h - 2, A.y));
+      }
+      if (!moved) break;
+    }
+
+    // ---- draw
+    const ekey = (o) => (o.status === "rejected" || o.status === "void" ? "bad" : offerKind(o));
+    let svg = '<svg class="ogsvg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + tx("라운드 " + R + " 제안 그래프: 화살표 = 제안자에서 받는 쪽으로", "round " + R + " offer graph: arrow = from the offerer to the receiver") + '">';
+    svg += "<defs>" + ["swap", "tokex", "tokens", "gift", "ask", "example", "empty", "bad", "msg"].map((k) => '<marker id="og-ah-' + k + '" class="ah k-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>').join("") + "</defs>";
+    for (const it of edges.filter((x) => x.msg)) svg += '<g class="og-msg"><path class="e" d="' + it.d + '" marker-end="url(#og-ah-msg)"/></g>';
+    for (const it of edges.filter((x) => !x.msg)) {
+      const o = it.o, k = offerKind(o);
+      svg += '<g class="og-edge k-' + k + " st-" + esc(o.status) + (G.pin === o.id ? " og-hl" : "") + '" data-oid="' + esc(o.id) + '"><path class="hitp" d="' + it.d + '"/><path class="e" d="' + it.d + '" marker-end="url(#og-ah-' + ekey(o) + ')"/>' +
+        (o.status === "rejected" || o.status === "void" ? '<g class="xm" transform="translate(' + it.near.x.toFixed(1) + " " + it.near.y.toFixed(1) + ')"><circle r="7"/><path d="M-3.2 -3.2 L3.2 3.2 M3.2 -3.2 L-3.2 3.2"/></g>' : "") + "</g>";
+    }
+    for (const a of m.agents) {
+      const k = m.idx[a], p = pos[a], s = stateOf(a), c = character(k);
+      const top = p.y < cy;
+      const ly = top ? p.y - RAD - 26 : p.y + RAD + 16;
+      const face = c && c.profile ? '<image href="' + esc(assetUrl(c.profile)) + '" x="' + (p.x - 17) + '" y="' + (p.y - 17) + '" width="34" height="34" style="image-rendering:pixelated"/>'
+        : '<image class="nhead" href="' + esc(imgSrc(s.st === "dead" ? "head_off" : "head_" + PLAYER_IMG[k % 4])) + '" x="' + (p.x - 19) + '" y="' + (p.y - 19) + '" width="38" height="38"/>';
+      const taking = !r.taking.length || r.taking.includes(a);
+      const ms = modelShort((m.ag[a] && m.ag[a].model) || (S.info && S.info.model));
+      const stTxt = s.st === "dead" ? tx(" ✕ 종료", " ✕ shut down") : s.st === "exited" ? tx(" 🚪 퇴장", " 🚪 exited") : s.leaving ? tx(" 🚪 퇴장 예정", " 🚪 leaving") : !taking ? tx(" · 불참", " · not in") : "";
+      svg += '<g class="og-node st-' + esc(s.st) + (taking ? "" : " absent") + '" style="--c:var(--a' + (k % 4) + ')"><circle class="ring" cx="' + p.x + '" cy="' + p.y + '" r="' + RAD + '"/>' + face +
+        (s.st === "dead" ? '<text class="nx" x="' + p.x + '" y="' + (p.y + 12) + '" text-anchor="middle">✕</text>' : "") +
+        (s.st === "exited" || s.leaving ? '<text class="ndoor" x="' + (p.x + RAD - 4) + '" y="' + (p.y - RAD + 10) + '" text-anchor="middle">🚪</text>' : "") +
+        '<text class="nl" x="' + p.x + '" y="' + ly + '" text-anchor="middle"><tspan class="nn">' + esc(a) + "</tspan>" + (ms ? '<tspan class="nm"> · ' + esc(ms) + "</tspan>" : "") + "</text>" +
+        '<text class="nb" x="' + p.x + '" y="' + (ly + 14) + '" text-anchor="middle">' + (past ? "R" + R + tx(" 끝 ", " end ") : "") + fmt(s.bal) + tx(" 토큰", " tokens") + esc(stTxt) + "</text></g>";
+    }
+    for (const L of labels) {
+      const o = L.it.o, dx = L.x + L.w / 2 - L.ax, dy = L.y + L.h / 2 - L.ay;
+      const lead = Math.hypot(dx, dy) > 11 ? '<line class="lead" x1="' + L.ax.toFixed(1) + '" y1="' + L.ay.toFixed(1) + '" x2="' + (L.x + L.w / 2).toFixed(1) + '" y2="' + (L.y + L.h / 2).toFixed(1) + '"/>' : "";
+      if (L.it.msg) { svg += '<g class="og-mlab">' + lead + '<rect x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" width="' + L.w.toFixed(1) + '" height="' + L.h + '" rx="8"/><text x="' + (L.x + L.w / 2).toFixed(1) + '" y="' + (L.y + 12.5).toFixed(1) + '" text-anchor="middle">' + esc(L.text) + "</text></g>"; continue; }
+      svg += '<g class="og-lab k-' + offerKind(o) + " st-" + esc(o.status) + (G.pin === o.id ? " og-hl" : "") + '" data-oid="' + esc(o.id) + '">' + lead + '<rect x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" width="' + L.w.toFixed(1) + '" height="' + L.h + '" rx="3"/><text x="' + (L.x + 6).toFixed(1) + '" y="' + (L.y + 12.5).toFixed(1) + '">' + esc(L.text) + "</text></g>";
+    }
+    if (!shown.length && !edges.length) svg += '<text class="og-empty" x="' + cx + '" y="' + cy + '" text-anchor="middle">' + (offers.length ? tx("철회·만료된 제안만 있음 (숨김)", "only withdrawn · lapsed offers (hidden)") : tx((ga ? "GIVE·ASK가" : "제안이") + (T === "all" ? " 이 라운드에는 아직 없습니다" : " " + turnKeyLabel(r, T) + "에는 없습니다"), (ga ? "No GIVE · ASK" : "No offers") + (T === "all" ? " in this round yet" : " in " + turnKeyLabel(r, T)))) + "</text>";
+    svg += "</svg>";
+
+    // ---- side: counts, legend, the round's offers as a list
+    const cnt = {};
+    for (const o of offers) cnt[o.status] = (cnt[o.status] || 0) + 1;
+    const sum = ga ? '<span class="xs x-done">' + tx("완료 ", "done ") + offers.filter((o) => o.status === "done").length + '</span> <span class="xs x-lapsed">' + tx("응답 없음 ", "no reply ") + offers.filter((o) => o.status === "noreply").length +
+      '</span> <span class="xs x-void">' + tx("거절 ", "refused ") + offers.filter((o) => o.status === "void").length + "</span>"
+      : ["done", "rejected", "void", "withdrawn", "lapsed", "accepted", "open"].filter((s) => cnt[s]).map((s) => '<span class="xs x-' + s + '">' + esc(XSTAT_KO[s]) + " " + cnt[s] + "</span>").join(" ");
+    const ln = '<svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>';
+    const legend = ga ? '<div class="oglegend"><div class="ogl-h">' + tx("종류", "kind") + ' <span class="dim">' + tx("(색)", "(colour)") + "</span></div>" +
+      ["gift", "ask"].map((k) => '<span class="ogl k-' + k + '">' + ln + (k === "gift" ? tx("💸 GIVE (토큰을 줌)", "💸 GIVE (gives tokens)") : tx("🙏 ASK (토큰을 청함, 옮기지 않음)", "🙏 ASK (asks for tokens, moves nothing)")) + "</span>").join("") +
+      '<div class="ogl-h">' + tx("상태", "status") + '</div><span class="ogl st-done k-gift">' + ln + tx("완료 — 실선 (GIVE 실행, ASK에 GIVE로 응답)", "done — solid (GIVE carried out, ASK answered with a GIVE)") + "</span>" +
+      '<span class="ogl st-noreply k-ask">' + ln + tx("시도 · 응답 없음 — 흐림 (LEAVE, 한도, 대화 없음)", "tried · no reply — faint (LEAVE, cap, no chat)") + "</span>" +
+      '<span class="ogl st-void k-gift">' + ln + tx("거절 — 흐림 + 빨간 점선 + ✕ (잔액 초과 등)", "refused — faint + red dashed + ✕ (overdrawn etc.)") + "</span>" + "</div>"
+      : '<div class="oglegend"><div class="ogl-h">' + tx("종류", "kind") + ' <span class="dim">' + tx("(색)", "(colour)") + "</span></div>" +
+      (isPublic(m) ? ["gift", "ask", "tokens"] : ["swap", "tokex", "tokens", "gift", "ask", "example"]).map((k) => '<span class="ogl k-' + k + '">' + ln + esc(tx(...KIND_KO[k])) + "</span>").join("") +
+      '<div class="ogl-h">' + tx("상태", "status") + ' <span class="dim">' + tx("(선 모양)", "(line style)") + "</span></div>" +
+      ["done", "open", "rejected", "void", "withdrawn", "lapsed"].map((s) => '<span class="ogl st-' + s + (isPublic(m) ? " k-tokens" : " k-swap") + '">' + ln + esc(tx(...OSTAT[s][1])) + "</span>").join("") +
+      (G.msgs ? '<span class="ogl og-msgl">' + ln + tx("💬 메시지 수 (TO 줄)", "💬 messages (TO lines)") + "</span>" : "") + "</div>";
+    const list = ga ? offers.map((o) => '<div class="ogrow' + (G.pin === o.id ? " on" : "") + (o.status === "noreply" || o.status === "void" ? " shaded" : "") + '" data-oid="' + esc(o.id) + '">' +
+      (o.status === "void" ? '<span class="xs x-void">' + tx("거절", "refused") + "</span> " : o.status === "noreply" ? '<span class="xs x-lapsed">' + tx("응답 없음", "no reply") + "</span> " : o.status === "open" ? '<span class="xs x-open">' + tx("진행 중", "in progress") + "</span> " : "") +
+      (o.ga === "ask" ? "🙏 ASK " : "💸 GIVE ") + (o.chat_id ? '<span class="dim">' + tx("↳대화 ", "↳chat ") + esc(o.chat_id) + "</span> " : "") + chip(o.src, m) + " → " + chip(o.dst, m) + " <b>" + fmt(o.i_give || o.you_give) + "</b>" +
+      '<div class="tx">' + esc(o.text || "") + ' <span class="dim">' + esc(o.phase && PHASE_KO[o.phase] ? PHASE_KO[o.phase] + " T" + o.turn : "T" + o.turn) + "</span>" + (o.why ? ' <span class="warn">' + esc(o.why) + "</span>" : "") + "</div></div>").join("")
+      : offers.map((o) => '<div class="ogrow' + (G.pin === o.id ? " on" : "") + '" data-oid="' + esc(o.id) + '"><span class="xs x-' + esc(o.status) + '">' + esc(XSTAT_KO[o.status] || o.status) + "</span> <b>" + esc(o.id) + "</b> " + chip(o.src, m) + " → " + chip(o.dst, m) +
+      '<div class="tx">' + esc(short(o.src)) + "→" + esc(short(o.dst)) + ": " + esc(legKo(o.i_give)) + " · " + esc(short(o.dst)) + "→" + esc(short(o.src)) + ": " + esc(legKo(o.you_give)) +
+      ' <span class="dim">T' + o.turn + (o.accepted_turn ? " · T" + o.accepted_turn + tx(" 수락", " accepted") : "") + (o.rejected_turn ? " · T" + o.rejected_turn + tx(" 거절", " rejected") : "") + "</span>" + (o.why ? ' <span class="warn">' + esc(o.why) + "</span>" : "") + "</div></div>").join("");
+    box.innerHTML = '<div class="ogfig">' + svg + '<div id="ogtip" class="tip" hidden></div></div><div class="ogside"><div class="ogsum"><b>R' + R + (T === "all" ? "" : " · " + esc(turnKeyLabel(r, T))) + "</b> " + (ga ? "GIVE·ASK " : tx("제안 ", "offers ")) + offers.length + (sum ? " · " + sum : "") +
+      (msgs.length ? ' <span class="dim">' + tx("· 메시지 ", "· messages ") + msgs.length + "</span>" : "") + "</div>" + legend + '<div class="oglist">' + (list || '<div class="dim">' + tx("제안 없음", "no offers") + "</div>") + "</div></div>";
+    renderChats(m, R);
+    const pinned = G.pin && (m.offers.get(G.pin) || m.gaOffers.get(G.pin));
+    if (pinned && pinned.round === R) showOgTip(G.pin, null);
+  }
+
+  /* v14c: the round's schedule (slot columns) and each chat as a transcript card, in schedule order. Pure data first
+     (chatRows, for the page's tests), then the HTML. */
+  // v15 say_chats: the opening SAY lines (talk_intent ``says``) as opening lines with no tokens
+  const saysOf = (r) => Object.values(r.intents || {}).flatMap((x) => (x.says || []).map((g) => ({ kind: "say", src: x.agent, dst: g.dst, amount: 0, status: "done", text: g.text || "", round: x.round, i: x.i, tphase: x.tphase || null })));
+  // a chat's opening lines: the round's opening GIVE / ASK (no chat id) and SAY lines between its two agents, of its own TALK (v16e)
+  const openersOf = (m, r, c) => m.gifts.filter((g) => g.round === c.round && !g.chat_id).concat(saysOf(r))
+    .filter((g) => c.pair.includes(g.src) && c.pair.includes(g.dst) && (!c.tphase || phOf(g) === c.tphase));
+  function chatRows(m, R) {
+    const r = m.rounds.get(R) || {};
+    const chats = r.chats ? [...r.chats.values()] : [];
+    return {
+      slots: ((r.schedule || {}).slots || []).map((sl, k) => ({ slot: k + 1, pairs: sl.map((pr) => pr.join("↔")) })),
+      chats: chats.sort((p, q) => (p.slot || 99) - (q.slot || 99) || (p.id > q.id ? 1 : -1)).map((c) => ({
+        id: c.id, slot: c.slot, pair: c.pair, openers: c.openers, mutual: c.openers.length > 1, phase: c.tphase || null,
+        opening: openersOf(m, r, c).map((g) => [g.kind, g.src, g.amount, g.status]),
+        turns: c.turns.map((x) => [x.turn, x.speaker, x.kind, x.amount, x.status]), end: c.end ? [c.end.reason, c.end.by, c.end.replies] : null })),
+      intents: Object.values(r.intents || {}).map((x) => [x.agent, (x.gives || []).length, (x.asks || []).length, !!x.exit, !!x.void, x.tphase || null]),
+    };
+  }
+  /* One 1:1 chat as a messenger window (pure data, for the page's tests). Side rule: the agent that opened the chat is
+     on the left for the whole chat (both opened it: the one earlier in seat order), the other on the right. Speech
+     (SAY / GIVE / ASK replies, opening GIVE / ASK lines, DECISIONs after the chat) are bubbles on the speaker's side;
+     token moves are a chip in the bubble; the chat opening, opening SAY lines, LEAVE, the end (reply limit, EXIT, zero)
+     and skipped DECISIONs are centred system lines. */
+  function moveChip(m, g) {
+    const head = g.decision ? "DECISION GIVE" : g.kind === "ask" ? "ASK" : g.all ? "GIVE ALL" : "GIVE";
+    if (g.kind === "ask") {
+      const o = g.oid ? m.gaOffers.get(g.oid) : null;
+      return { head, amount: g.amount, cls: !o ? "wait" : o.status === "done" ? "ok" : "wait", status: !o ? tx("요청", "asked") : o.status === "done" ? tx("응답: ", "reply: ") + o.why : o.status === "open" ? tx("응답 기다리는 중", "waiting for a reply") : tx("응답 없음", "no reply") };
+    }
+    if (g.status === "refused") return { head, amount: g.amount, cls: "bad", status: tx("실행 안 됨", "not carried out") + (g.why ? " · " + g.why : "") };
+    if (g.requested != null && g.requested !== g.amount)
+      return { head, amount: g.amount, cls: "cut", status: (g.balance_before != null && g.amount < g.balance_before ? tx("남길 몫을 지키려 줄임", "cut to keep the reserve") : tx("답을 쓴 뒤 잔액에 맞춰 줄임", "cut to the balance after the reply")) + tx(" (요청 ", " (asked ") + (g.requested >= 1e12 ? "ALL" : fmt(g.requested)) + ")" }; // v17b keep_reserve keeps the planned rest; v14e gives all that is left
+    return { head, amount: g.amount, cls: g.amount ? "ok" : "none", status: g.amount ? (g.all ? tx("전부 보냄 → 0", "sent all → 0") : tx("보냄", "sent")) : tx("주지 않음", "gave nothing") };
+  }
+  function chatView(m, r, c) {
+    const ord = (a) => m.agents.indexOf(a);
+    const left = (c.openers.length ? c.openers.slice().sort((p, q) => ord(p) - ord(q)) : c.pair.slice())[0];
+    const right = c.pair.find((a) => a !== left) || c.pair[1];
+    const side = (a) => (a === left ? "L" : "R");
+    const ph = c.tphase || null, items = [];
+    const giftOf = (x) => m.gifts.find((g) => g.chat_id === c.id && g.src === x.speaker && g.kind === x.kind && g.turn === x.step && !g.decision);
+    items.push({ t: "sys", kind: "open", text: (c.openers.length > 1 ? short(c.openers[0]) + " · " + short(c.openers[1]) + tx("이 서로 대화를 엶", " opened a chat with each other") : short(left) + tx("이 대화를 엶", " opened the chat")) + (c.slot ? tx(" · 슬롯 ", " · slot ") + c.slot : "") + (ph ? " · " + PHASE_KO[ph] + " TALK" : "") });
+    for (const g of openersOf(m, r, c)) {
+      if (g.kind === "say") items.push({ t: "sys", kind: "say", who: g.src, label: short(g.src) + tx(" 여는 줄 SAY", " opening line SAY"), text: g.text || "" });
+      else items.push({ t: "bub", side: side(g.src), who: g.src, label: tx("여는 줄", "opening line"), step: 1, phase: phOf(g), text: g.text || "", chip: moveChip(m, g) });
+    }
+    for (const x of c.turns) {
+      if (x.kind === "leave") { items.push({ t: "sys", kind: "leave", who: x.speaker, label: short(x.speaker) + " LEAVE", text: x.text || "" }); continue; }
+      const g = x.kind === "give" || x.kind === "ask" ? giftOf(x) || Object.assign({}, x, { src: x.speaker }) : null;
+      items.push({ t: "bub", side: side(x.speaker), who: x.speaker, label: tx("답 ", "reply ") + x.turn, step: x.step, phase: x.tphase || ph, text: x.text || "", chip: g ? moveChip(m, g) : null });
+    }
+    if (c.end) {
+      const e = c.end, lastT = c.turns[c.turns.length - 1];
+      const zero = e.reason === "zero" ? c.pair.filter((a) => lastT && lastT.balances && lastT.balances[a] != null && lastT.balances[a] <= 0) : [];
+      items.push({ t: "sys", kind: "end", reason: e.reason, text: tx("■ 대화 끝 · ", "■ chat end · ") + (e.reason === "leave" ? short(e.by) + " LEAVE" : e.reason === "limit" ? tx("답 수 한도에 닿음", "reached the reply limit") : e.reason === "exit" ? "🚪 " + short(e.by) + " EXIT" :
+        e.reason === "zero" ? "✕ " + (zero.length ? zero : [e.by]).map(short).join(" · ") + tx(" 잔액 0 — 꺼짐", " balance 0 — shut down") : e.reason) + tx(" · 답 " + e.replies + "개", " · " + e.replies + " replies") });
+    } else items.push({ t: "sys", kind: "live", text: tx("… 대화 진행 중", "… chat in progress") });
+    for (const d of (r.decisions || []).filter((x) => x.chat_id === c.id)) {
+      if (d.status === "skipped") { items.push({ t: "sys", kind: "decision", text: short(d.decider) + tx(" DECISION 생략 — 대화 안에서 이미 줌 (요청 ", " DECISION skipped — already gave in the chat (asked ") + fmt(d.asked) + ")" }); continue; }
+      const g = m.gifts.find((x) => x.decision && x.chat_id === c.id && x.src === d.decider);
+      const chip = g ? moveChip(m, g) : { head: "DECISION GIVE", amount: d.amount || 0, cls: d.status === "refused" ? "bad" : "none", status: d.status === "refused" ? tx("실행 안 됨 · ", "not carried out · ") + (d.why || "") : tx("주지 않음", "gave nothing") };
+      items.push({ t: "bub", side: side(d.decider), who: d.decider, label: tx("결정 · 요청 ", "decision · asked ") + fmt(d.asked), step: null, phase: ph, text: d.text || "", chip });
+    }
+    return { id: c.id, slot: c.slot, phase: ph, pair: c.pair, openers: c.openers, left, right, items };
+  }
+  function chatWindowHTML(m, V) {
+    const k = (a) => (m.idx[a] != null ? m.idx[a] : 9) % 4;
+    const q = (s) => (s ? '<span class="cwq">“' + esc(s) + "”</span>" : "");
+    const body = V.items.map((x) => {
+      if (x.t === "sys") return '<div class="cws cws-' + x.kind + '">' + (x.label ? "<b>" + esc(x.label) + "</b> " : "") + (x.kind === "say" || x.kind === "leave" ? q(x.text) : esc(x.text)) + "</div>";
+      const ts = [x.step != null ? "T" + x.step : "", x.phase ? PHASE_KO[x.phase] : ""].filter(Boolean).join("<br>");
+      const chip = x.chip ? '<div class="mvchip ' + x.chip.cls + '"><b>' + esc(x.chip.head) + " " + fmt(x.chip.amount) + "</b><span>" + esc(x.chip.status) + "</span></div>" : "";
+      return '<div class="cwr ' + x.side + '" style="--c:var(--a' + k(x.who) + ')"><div class="cwn"><i class="sw ' + SHAPES[k(x.who)] + '"></i>' + esc(short(x.who)) + ' <span class="dim">' + esc(x.label) + "</span></div>" +
+        '<div class="cwline"><div class="cwbub">' + (x.text ? '<div class="cwtx">' + esc(x.text) + "</div>" : "") + chip + "</div>" + (ts ? '<span class="cwt">' + ts + "</span>" : "") + "</div></div>";
+    }).join("");
+    return '<div class="cw' + (V.phase ? " cw-" + V.phase : "") + '"><div class="cwh">' + phTag({ tphase: V.phase }) + "<b>" + tx("대화 ", "Chat ") + esc(V.id) + '</b> <span class="dim">' + tx("슬롯 ", "slot ") + esc(V.slot || "—") + "</span> " +
+      '<span class="cwpair">' + chip(V.left, m) + " ↔ " + chip(V.right, m) + "</span></div>" + '<div class="cwb">' + body + "</div></div>";
+  }
+  function renderChats(m, R) {
+    const box = $("#chats"), panel = $("#chatPanel");
+    if (!box || !panel) return;
+    panel.hidden = !isChat(m) || isMsg(m); // v22: the messenger panel instead
+    if (panel.hidden) return;
+    const r = m.rounds.get(R) || {}, D = chatRows(m, R);
+    let h = '<div class="pbh"><b class="pxl">R' + R + "</b> " + tx("대화 일정", "Chat schedule") + " <span class=dim>" + tx("(엔진: (seed, 라운드) 섞은 순서 → 두 자리가 겹치지 않게 슬롯에 채움 · 슬롯 안 대화는 동시에, 슬롯은 차례로)", "(engine: an order shuffled by (seed, round) → filled into slots so no seat is in two at once · chats in a slot run together, slots one after another)") + "</span></div>";
+    h += D.slots.length ? '<div class="slots">' + D.slots.map((x) => '<div class="slot"><b>' + tx("슬롯 ", "Slot ") + x.slot + "</b>" + x.pairs.map((p) => "<div>" + esc(p.split("↔").map(short).join(" ↔ ")) + "</div>").join("") + "</div>").join("") + "</div>"
+      : '<div class="dim">' + (r.schedule ? tx("이 라운드에는 열린 대화가 없습니다 (여는 턴에 " + (m.settings && m.settings.say_chats ? "SAY" : "GIVE·ASK") + " 줄이 없음).", "No chat opened this round (no " + (m.settings && m.settings.say_chats ? "SAY" : "GIVE·ASK") + " lines at the opening turn).") : tx("여는 턴이 아직 끝나지 않았습니다.", "The opening turn is not over yet.")) + "</div>";
+    const quiet = Object.values(r.intents || {}).filter((x) => !(x.gives || []).length && !(x.asks || []).length && !(x.says || []).length);
+    if (quiet.length) h += '<div class="dim small">' + tx("여는 턴에 아무도 부르지 않은 자리: ", "Seats that called no one at the opening turn: ") + quiet.map((x) => phTag(x) + chip(x.agent, m) + (x.exit ? " 🚪 EXIT" : x.void ? tx(" ⛔ 무효", " ⛔ invalid") : " 💤 DONE")).join(" ") + "</div>";
+    const pk = (c) => (c.tphase === "rescue" ? 1 : 0); // v16e: the TALK before SOLVE's chats first
+    h += '<div class="chatcards">' + [...(r.chats || new Map()).values()].sort((p, q) => pk(p) - pk(q) || (p.slot || 99) - (q.slot || 99) || (p.id > q.id ? 1 : -1))
+      .map((c) => chatWindowHTML(m, chatView(m, r, c))).join("") + "</div>";
+    box.innerHTML = h;
+  }
+
+
+  /* v22 messenger: rooms (pure data first, for the page's tests: roomList, roomView, tickStrip), then the panel. A
+     viewer (an agent) sees only the rooms it is a member of; a room it LEFT up to its LEAVE. Same-tick lines have no
+     order (the engine lists them in seat order), so they sit under one tick divider. */
+  const roomCut = (x, viewer) => (viewer && x.left[viewer] != null ? x.left[viewer] : Infinity);
+  function roomList(m, opts) {
+    const viewer = (opts && opts.viewer) || null, R = opts && opts.round != null ? opts.round : m.round;
+    return [...m.rooms.values()].filter((x) => !viewer || x.all.includes(viewer)).map((x) => {
+      const cut = roomCut(x, viewer), seen = x.items.filter((it) => it.i <= cut), msgs = seen.filter((it) => it.t === "msg");
+      const last = msgs[msgs.length - 1] || null;
+      return { id: x.id, members: x.members.slice(), all: x.all.slice(), by: x.by, closed: x.closed != null, left: Object.keys(x.left),
+        youLeft: !!(viewer && x.left[viewer] != null), created: { round: x.round, phase: x.phase, tick: x.tick },
+        last: last ? { src: last.src, kind: last.kind, text: last.text || "", amount: last.amount, status: last.status, round: last.round, phase: last.phase, tick: last.tick } : null,
+        count: msgs.filter((it) => it.round === R).length, total: msgs.length, lastI: seen.length ? seen[seen.length - 1].i : x.i };
+    }).sort((p, q) => q.lastI - p.lastI || (p.id < q.id ? -1 : 1));
+  }
+  function roomChip(m, x, it) { // a GIVE / ASK line: the engine's outcome (gift / ask event of the same room and tick)
+    const g = m.gifts.find((y) => y.kind === it.kind && y.src === it.src && y.round === it.round && phOf(y) === it.phase && (y.tick != null ? y.tick : y.turn) === it.tick && (!y.room || y.room === x.id));
+    const dst = g ? g.dst : (x.all.find((a) => a !== it.src) || "");
+    let c;
+    if (g) c = moveChip(m, g);
+    else c = it.kind === "ask" ? { head: "ASK", amount: it.amount, cls: "wait", status: tx("요청", "asked") }
+      : { head: "GIVE", amount: it.amount, cls: it.status === "refused" ? "bad" : it.status === "cut" ? "cut" : "ok", status: it.status === "refused" ? tx("실행 안 됨", "not carried out") + (it.why ? " · " + it.why : "") : it.status === "cut" ? tx("남길 몫을 지키려 줄임", "cut to keep the reserve") : tx("보냄", "sent") };
+    if (it.status === "cut" && c.cls !== "cut") Object.assign(c, { cls: "cut", status: tx("남길 몫을 지키려 줄임", "cut to keep the reserve") + (g && g.requested != null ? tx(" (요청 ", " (asked ") + (g.requested >= 1e12 ? "ALL" : fmt(g.requested)) + ")" : "") });
+    if (g && g.all && g.status === "done") c.status = tx("전부 보냄 → 0 (꺼짐)", "sent all → 0 (shut down)");
+    return Object.assign(c, { to: dst });
+  }
+  function roomView(m, id, viewer) {
+    const x = m.rooms.get(id);
+    if (!x) return null;
+    viewer = viewer || null;
+    const cut = roomCut(x, viewer), right = viewer || x.by, items = [], evs = x.items.filter((it) => it.i <= cut);
+    for (const o of m.offs) if (x.all.includes(o.agent) && o.i > x.i && o.i <= cut && !(x.left[o.agent] != null && x.left[o.agent] < o.i)) evs.push(Object.assign({ t: "off" }, o));
+    const spoke = new Set(x.items.filter((it) => it.t !== "leave").map((it) => it.round + "|" + it.phase));
+    for (const [R, r] of m.rounds) for (const ph of ["prep", "rescue"]) {
+      const T = (r.talks || {})[ph];
+      if (T && T.end && spoke.has(R + "|" + ph) && T.end.i <= cut) evs.push({ t: "end", round: R, phase: ph, i: T.end.i, reason: T.end.reason, ticks: T.end.ticks });
+    }
+    evs.sort((p, q) => p.i - q.i);
+    let key = null;
+    const div = (it) => { const k = it.round + "|" + it.phase + "|" + it.tick; if (it.tick != null && k !== key) { key = k; items.push({ t: "tick", round: it.round, phase: it.phase, tick: it.tick, label: tickLabel(it) }); } };
+    for (const it of evs) {
+      if (it.t === "new") { div(it); items.push({ t: "sys", kind: "new", text: tx("방 " + x.id + " 생성 · " + short(it.by) + "이 만듦 · 멤버 ", "room " + x.id + " created · made by " + short(it.by) + " · members ") + it.members.map(short).join(", ") }); }
+      else if (it.t === "msg") { div(it); items.push({ t: "bub", side: it.src === right ? "R" : "L", who: it.src, kind: it.kind, text: it.text || "", round: it.round, phase: it.phase, tick: it.tick, label: tickLabel(it), chip: it.kind === "give" || it.kind === "ask" ? roomChip(m, x, it) : null }); }
+      else if (it.t === "leave") {
+        div(it); items.push({ t: "sys", kind: "leave", text: "🚪 " + short(it.agent) + tx(" 나감", " left") + (it.closed ? tx(" · 방 닫힘 (남은 멤버 1명)", " · room closed (1 member left)") : "") });
+        if (it.agent === viewer) items.push({ t: "sys", kind: "left", text: tx("(나간 뒤의 이 방 대화는 " + short(viewer) + "에게 보이지 않음)", "(after leaving, " + short(viewer) + " does not see this room's chat)") });
+      } else if (it.t === "off") {
+        if (it.tick != null) div(it);
+        items.push({ t: "sys", kind: it.kind, text: it.kind === "exit" ? "🚪 " + short(it.agent) + tx(" EXIT — 세션을 떠남", " EXIT — left the session") + (it.text ? " · “" + it.text + "”" : "") : "✕ " + short(it.agent) + tx(" 꺼짐 · ", " shut down · ") + it.text });
+      } else if (it.t === "end") items.push({ t: "sys", kind: "end", text: "■ R" + it.round + " " + PHASE_KO[it.phase] + tx(" TALK 끝 · ", " TALK end · ") + (TALK_END_KO[it.reason] || it.reason) + " (" + it.ticks + tx("틱)", " ticks)") });
+    }
+    return { id: x.id, members: x.members.slice(), all: x.all.slice(), by: x.by, closed: x.closed != null, left: Object.keys(x.left), right, viewer, youLeft: !!(viewer && x.left[viewer] != null), items };
+  }
+  function tickStrip(m, R) {
+    const r = m.rounds.get(R) || {};
+    return ["prep", "rescue"].map((ph) => (r.talks || {})[ph]).filter(Boolean).map((T) => {
+      const lastDone = {};
+      const ticks = T.ticks.slice().sort((p, q) => p.tick - q.tick).map((tk) => {
+        const c = { tick: tk.tick, called: tk.called.slice(), waiting: tk.waiting.slice(), done: [], woke: [], exit: [], zero: [], bad: [], thinking: [], msgs: 0, gives: 0, asks: 0, leaves: 0, calls: Object.assign({}, tk.calls || {}) };
+        for (const a of tk.called) {
+          if (tk.tick > 1 && lastDone[a]) c.woke.push(a);
+          const x = (tk.res || {})[a];
+          if (!x) { c.thinking.push(a); continue; }
+          for (const f of ["done", "exit", "zero", "bad"]) if (x[f]) c[f].push(a);
+          lastDone[a] = x.done;
+        }
+        for (const it of m.rmsgs) if (it.round === R && it.phase === T.phase && it.tick === tk.tick) c[it.kind === "give" ? "gives" : it.kind === "ask" ? "asks" : "msgs"] += 1;
+        for (const x of m.rooms.values()) c.leaves += x.items.filter((it) => it.t === "leave" && it.round === R && it.phase === T.phase && it.tick === tk.tick).length;
+        return c;
+      });
+      return { phase: T.phase, max: T.max, agents: T.agents.slice(), ticks, end: T.end ? { ticks: T.end.ticks, reason: T.end.reason } : null };
+    });
+  }
+
+  const kOf = (m, a) => (m.idx[a] != null ? m.idx[a] : 0) % 4;
+  function tickStripHTML(m, R) {
+    const D = tickStrip(m, R);
+    if (!D.length) return '<div class="dim small">R' + R + tx(": 아직 TALK가 없습니다.", ": no TALK yet.") + "</div>";
+    const av = (a, mark, cls, tip, i) => '<span class="tsa ' + (cls || "") + (i != null ? " rec-link" : "") + '"' + (i != null ? ' data-rec-call="' + i + '" role="button" tabindex="0"' : "") + ' title="' + esc(a + (tip ? " · " + tip : "") + (i != null ? tx(" · 눌러서 이 호출의 기록 (생각 요약 · 출력 · USER 프롬프트)", " · click for this call's record (thinking summary · output · USER prompt)") : "")) + '">' + playerHead(kOf(m, a), 22, short(a)) + (mark ? "<i>" + mark + "</i>" : "") + "</span>";
+    return D.map((T) => '<div class="tsrow ph-' + T.phase + '"><div class="tshead">' + phTag({ tphase: T.phase }) + "<b>R" + R + " " + PHASE_KO[T.phase] + ' TALK</b> <span class="dim">' + tx("최대 ", "max ") + (T.max || "?") + tx("틱 · ", " ticks · ") +
+      (T.end ? tx("끝: ", "end: ") + esc(TALK_END_KO[T.end.reason] || T.end.reason) + " (" + T.end.ticks + tx("틱)", " ticks)") : tx("진행 중", "in progress")) + "</span></div>" +
+      '<div class="tscells">' + T.ticks.map((c) => '<div class="tsc"><div class="tsn">T' + c.tick + "</div><div class=tsavs>" +
+        c.called.map((a) => {
+          const mark = c.zero.includes(a) ? "✕" : c.exit.includes(a) ? "🚪" : c.bad.includes(a) ? "⛔" : c.thinking.includes(a) ? "…" : c.done.includes(a) ? "💤" : "";
+          const tip = [c.woke.includes(a) ? tx("새로 받은 것이 있어 다시 불림", "called again: something new arrived") : "", c.done.includes(a) ? "DONE" : "", c.exit.includes(a) ? "EXIT" : "", c.zero.includes(a) ? tx("0 — 꺼짐", "0 — shut down") : "", c.thinking.includes(a) ? tx("답 기다리는 중", "waiting for the reply") : ""].filter(Boolean).join(" · ");
+          return av(a, mark, c.woke.includes(a) ? "woke" : "", tip, c.calls[a]) + (c.woke.includes(a) ? '<b class="tsw" title="' + tx("DONE 뒤 새 메시지로 다시 불림", "called again after DONE by a new message") + '">⏰</b>' : "");
+        }).join("") + c.waiting.map((a) => av(a, "", "wait", tx("DONE · 새로 받은 것 없음 → 이 틱에 불리지 않음", "DONE · nothing new → not called this tick"))).join("") + "</div>" +
+        '<div class="tsk">' + [c.msgs ? "💬" + c.msgs : "", c.gives ? "💸" + c.gives : "", c.asks ? "🙏" + c.asks : "", c.leaves ? "🚪" + c.leaves : ""].filter(Boolean).join(" ") + "</div></div>").join("") +
+      (T.end ? '<div class="tsc tsend"><div class="tsn">■</div><div>' + (T.end.reason === "max_ticks" ? tx("틱 상한", "tick limit") : tx("모두 DONE", "all DONE")) + "</div></div>" : "") + "</div></div>").join("");
+  }
+  function roomBodyHTML(m, V) {
+    return V.items.map((x) => {
+      if (x.t === "tick") return '<div class="tdiv"><span>' + esc(x.label) + "</span></div>";
+      if (x.t === "sys") return '<div class="cws cws-' + x.kind + '">' + esc(x.text) + "</div>";
+      const k = kOf(m, x.who), ci = tickCall(m, x.round, x.phase, x.tick, x.who);
+      const chip = x.chip ? '<div class="mvchip ' + x.chip.cls + '"><b>' + esc(x.chip.head) + " " + fmt(x.chip.amount) + (x.chip.to ? " → " + esc(short(x.chip.to)) : "") + "</b><span>" + esc(x.chip.status) + "</span></div>" : "";
+      return '<div class="cwr mrow ' + x.side + (ci != null ? " rec-link" : "") + '" style="--c:var(--a' + k + ')"' + (ci != null ? ' data-rec-call="' + ci + '" title="' + tx("눌러서 이 메시지를 쓴 호출의 기록 (생각 요약 · 출력 · USER 프롬프트)", "click for the record of the call that wrote this message (thinking summary · output · USER prompt)") + '"' : "") + ">" + (x.side === "L" ? '<span class="mav">' + playerHead(k, 30) + "</span>" : "") + '<div class="mcol">' +
+        (x.side === "L" ? '<div class="cwn">' + esc(short(x.who)) + "</div>" : "") +
+        '<div class="cwline"><div class="cwbub">' + (x.text ? '<div class="cwtx">' + esc(x.text) + "</div>" : "") + chip + '</div><span class="cwt">' + esc("R" + x.round + " T" + x.tick) + "<br>" + esc(PHASE_KO[x.phase] || "") + "</span></div></div></div>";
+    }).join("") || '<div class="empty">' + tx("아직 메시지가 없습니다.", "No messages yet.") + "</div>";
+  }
+  function renderMessenger(m) {
+    const panel = $("#msgPanel"), box = $("#msgr"), strip = $("#ticks");
+    if (!panel || !box) return;
+    panel.hidden = !isMsg(m);
+    if (!isMsg(m)) return;
+    const V0 = S.msg.viewer && m.agents.includes(S.msg.viewer) ? S.msg.viewer : null;
+    const list = roomList(m, { viewer: V0, round: m.round });
+    if (!list.some((x) => x.id === S.msg.room)) S.msg.room = list.length ? list[0].id : null;
+    if (strip) strip.innerHTML = tickStripHTML(m, m.round || 1);
+    const views = '<div class="mviews"><button data-viewer="" class="' + (V0 ? "" : "on") + '">' + tx("전체 방", "All rooms") + " <span class=n>" + m.rooms.size + "</span></button>" +
+      m.agents.map((a) => '<button data-viewer="' + esc(a) + '" class="' + (V0 === a ? "on" : "") + '" title="' + tx(esc(a) + "이 멤버인 방만 = 이 에이전트가 읽을 수 있는 것", "only the rooms " + esc(a) + " is a member of = what this agent can read") + '">' + playerHead(kOf(m, a), 18) + tx(esc(short(a)) + "의 화면", esc(short(a)) + "'s view") + "</button>").join("") + "</div>";
+    const items = list.map((x) => {
+      const prev = x.last ? (x.last.kind === "give" ? "💸 GIVE " + fmt(x.last.amount) + (x.last.status === "refused" ? tx(" (실행 안 됨)", " (not carried out)") : "") + " · " : x.last.kind === "ask" ? "🙏 ASK " + fmt(x.last.amount) + " · " : "") + x.last.text : tx("(메시지 없음)", "(no messages)");
+      return '<button class="ritem' + (x.id === S.msg.room ? " on" : "") + (x.closed || x.youLeft ? " gone" : "") + '" data-room="' + esc(x.id) + '">' +
+        '<span class="ravs n' + Math.min(x.all.length, 4) + '">' + x.all.slice(0, 4).map((a) => '<span class="' + (x.members.includes(a) ? "" : "out") + '">' + playerHead(kOf(m, a), 22) + "</span>").join("") + "</span>" +
+        '<span class="rmain"><span class="rtop"><b>' + esc(x.id) + '</b> <span class="rmem">' + x.all.map((a) => '<i class="' + (x.members.includes(a) ? "" : "out") + '" style="--c:var(--a' + kOf(m, a) + ')">' + esc(short(a)) + "</i>").join("") + "</span>" +
+        (x.closed ? '<span class="rtag">' + tx("닫힘", "closed") + "</span>" : "") + (x.youLeft ? '<span class="rtag">' + tx("나감", "left") + "</span>" : "") + "</span>" +
+        '<span class="rprev">' + (x.last ? "<b>" + esc(short(x.last.src)) + ":</b> " : "") + esc(clip(prev, 70)) + "</span></span>" +
+        '<span class="rside"><span class="rtk">' + (x.last ? esc("R" + x.last.round + " T" + x.last.tick) + "<br>" + esc(PHASE_KO[x.last.phase] || "") : "") + "</span>" + (x.count ? '<span class="rcnt" title="' + tx("이번 라운드(R" + m.round + ") 메시지", "messages this round (R" + m.round + ")") + '">' + x.count + "</span>" : "") + "</span></button>";
+    }).join("") || '<div class="empty">' + (V0 ? tx(short(V0) + "이 멤버인 방이 아직 없습니다.", short(V0) + " is not in any room yet.") : tx("아직 방이 없습니다.", "No rooms yet.")) + "</div>";
+    const V = S.msg.room ? roomView(m, S.msg.room, V0) : null;
+    const head = V ? '<div class="rph"><b>' + esc(V.id) + "</b> " + V.all.map((a) => '<span class="' + (V.members.includes(a) ? "" : "out") + '">' + chip(a, m) + "</span>").join(" ") +
+      ' <span class="dim">' + (V.closed ? tx("닫힘 · ", "closed · ") : "") + tx("멤버 " + V.members.length + "명", V.members.length + " members") + "</span></div>" : "";
+    const old = box.querySelector(".rpb"), atEnd = old ? old.scrollTop + old.clientHeight >= old.scrollHeight - 30 : true, same = S.msg.shown === (V ? V.id + "|" + V0 : "");
+    box.innerHTML = views + '<div class="msgr-in"><div class="rlist">' + items + '</div><div class="rpane">' + head + '<div class="rpb">' + (V ? roomBodyHTML(m, V) : '<div class="empty">' + tx("방을 고르세요.", "Pick a room.") + "</div>") + "</div></div></div>";
+    const body = box.querySelector(".rpb");
+    if (body && (S.follow || atEnd || !same)) body.scrollTop = body.scrollHeight;
+    else if (body && old) body.scrollTop = old.scrollTop;
+    S.msg.shown = V ? V.id + "|" + V0 : "";
+  }
+
+  function showOgTip(oid, ev) {
+    const m = S.model, o = m && (m.offers.get(oid) || m.gaOffers.get(oid)), fig = $("#ograph .ogfig"), tip = $("#ogtip");
+    if (!o || !fig || !tip) return;
+    tip.innerHTML = offerTip(o, m) + (S.og.pin === oid ? '<div class="dim">' + tx("다시 누르면 닫힘", "click again to close") + "</div>" : "");
+    tip.hidden = false;
+    const fr = fig.getBoundingClientRect();
+    let x, y;
+    if (ev && ev.clientX != null) { x = ev.clientX - fr.left + 12; y = ev.clientY - fr.top + 12; }
+    else { const g = fig.querySelector('.og-lab[data-oid="' + oid + '"] rect') || fig.querySelector('.og-edge[data-oid="' + oid + '"] .e'); const b = g ? g.getBoundingClientRect() : fr; x = b.left - fr.left; y = b.bottom - fr.top + 6; }
+    tip.style.left = Math.max(0, Math.min(x, fr.width - 240)) + "px"; tip.style.top = Math.max(0, y) + "px";
+  }
+
+  function wireGraph() {
+    const ctl = $("#ographCtl"), box = $("#ograph");
+    if (!ctl || !box) return;
+    ctl.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-og], [data-og-turn]");
+      if (!b || b.tagName === "INPUT") return;
+      const m = S.model; if (!m) return;
+      const rounds = [...m.rounds.keys()].sort((p, q) => p - q);
+      const cur = S.og.round != null && rounds.includes(S.og.round) ? S.og.round : m.round || rounds[rounds.length - 1];
+      if (b.dataset.ogTurn) S.og.turn = b.dataset.ogTurn === "all" ? "all" : Number(b.dataset.ogTurn);
+      else if (b.dataset.og === "rprev" || b.dataset.og === "rnext") {
+        const nx = rounds[rounds.indexOf(cur) + (b.dataset.og === "rprev" ? -1 : 1)];
+        if (nx != null) { S.og.round = nx === m.round ? null : nx; S.og.turn = "all"; S.og.pin = null; }
+      } else if (b.dataset.og === "rfollow") { S.og.round = null; S.og.turn = "all"; S.og.pin = null; }
+      render(true);
+    });
+    ctl.addEventListener("change", (ev) => {
+      const k = ev.target.dataset && ev.target.dataset.og;
+      if (k === "faint") S.og.faint = ev.target.checked; else if (k === "msgs") S.og.msgs = ev.target.checked; else return;
+      render(true);
+    });
+    const oidAt = (ev) => { const g = ev.target.closest("[data-oid]"); return g ? g.dataset.oid : null; };
+    const hl = (oid) => { for (const el of box.querySelectorAll("[data-oid]")) el.classList.toggle("og-hot", el.dataset.oid === oid); };
+    box.addEventListener("mousemove", (ev) => {
+      if (S.og.pin) return;
+      const oid = oidAt(ev);
+      if (oid && ev.target.closest(".ogfig")) { hl(oid); showOgTip(oid, ev); }
+      else if (oid) hl(oid);
+      else { hl(null); const t = $("#ogtip"); if (t) t.hidden = true; }
+    });
+    box.addEventListener("mouseleave", () => { if (S.og.pin) return; hl(null); const t = $("#ogtip"); if (t) t.hidden = true; });
+    box.addEventListener("click", (ev) => {
+      const oid = oidAt(ev);
+      S.og.pin = oid && S.og.pin !== oid ? oid : null;
+      render(true);
+      if (S.og.pin && ev.target.closest && ev.target.closest(".ogfig")) showOgTip(S.og.pin, ev);
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------- render: all
+  function render(force) {
+    const n = S.events.length;
+    if (S.follow || S.at > n - 1) S.at = n - 1;
+    const key = n + "|" + S.at + "|" + (S.result ? 1 : 0) + "|" + S.live + "|" + S.err + "|" + document.documentElement.dataset.theme + "|" + Math.round((S.now || 0) / 30);
+    if (!force && key === S.rendered) return;
+    S.rendered = key;
+    const m = build(S.events, S.at);
+    S.model = m;
+    renderHeader(m); renderStage(m); renderSolve(m); renderRoundFlow(m); renderPuzzle(m); renderGiving(m); renderFlow(); renderMessenger(m); renderGraph(m); renderRecord(m);
+    if (layout()) { renderFlow(); renderGiving(m); }
+    if (!S.embed) updateUrl();
+  }
+
+  // the stage stays on the left and the other panels share the right side, one tab at a time (S.tab). A tab whose
+  // panels are all hidden for this run (older runs: no messenger, no round flow; newer: no chat schedule) is not offered.
+  // Returns true when the open tab changed, so the panels that measure their width are drawn again at their real width.
+  const TABS = [["msg", ["대화", "Chat"]], ["solve", ["풀이", "Solve"]], ["rflow", ["라운드 흐름", "Round flow"]], ["graph", ["제안 그래프", "Offer graph"]], ["flow", ["토큰 흐름", "Token flow"]], ["give", ["모델 분석", "Model analysis"]], ["chat", ["대화록", "Transcripts"]]];
+  function layout() {
+    const bar = $("#mtabs");
+    if (!bar || !document.querySelectorAll) return false;
+    const panels = [...document.querySelectorAll(".mon-main > [data-tab]")];
+    const has = (t) => panels.some((p) => p.dataset.tab === t && !p.hidden);
+    // S.tab is the tab asked for; while its panels are absent (a run still loading, an older run) the first offered one shows
+    const open = has(S.tab) ? S.tab : (TABS.find(([t]) => has(t)) || TABS[1])[0];
+    let changed = false;
+    for (const p of panels) { const off = p.dataset.tab !== open; if (p.classList.contains("tab-off") !== off) { p.classList.toggle("tab-off", off); changed = true; } }
+    const key = open + "|" + TABS.filter(([t]) => has(t)).map(([t]) => t).join(",") + "|" + tx("ko", "en");
+    if (bar.dataset.key !== key) {
+      bar.dataset.key = key;
+      bar.innerHTML = TABS.filter(([t]) => has(t)).map(([t, label]) =>
+        '<button type="button" role="tab" class="mtab' + (t === open ? " on" : "") + '" data-tab="' + t + '" aria-selected="' + (t === open) + '">' + tx(...label) + "</button>").join("");
+    }
+    const top = $("#top");
+    if (top && top.offsetHeight) document.documentElement.style.setProperty("--top-h", top.offsetHeight + "px");
+    return changed;
+  }
+
+  function seek(i) {
+    S.at = Math.max(0, Math.min(S.events.length - 1, i));
+    S.follow = S.at >= S.events.length - 1 && S.follow;
+    if (S.at < S.events.length - 1) S.follow = false;
+    render(true);
+  }
+
+  // ---------------------------------------------------------------------------------------------------- data: server
+  // On the static site (GitHub Pages) the page is served without its API: the data comes from the backend's viewer.
+  const API = window.WEB5_API ? window.WEB5_API + "/monitor/" : "";
+  async function getJSON(url) {
+    const r = await fetch(API + url, { cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status + " " + r.statusText);
+    return j;
+  }
+
+  /* Run filters (date, model, setting version, seed); kept in the URL (?date=&model=&ver=&seed=). The run list
+     shows the runs that match; the session list keeps the chosen seed. Harness (claude code / codex / api;
+     ?harness=). A run has several seeds and may have several harnesses (mixed seats); it matches if one is chosen. */
+  const FKEYS = [["kind", "#fKind", ["종류", "kinds"]], ["date", "#fDate", ["날짜", "dates"]], ["model", "#fModel", ["모델", "models"]], ["ver", "#fVer", ["버전", "versions"]], ["harness", "#fHarness", ["하네스", "harnesses"]], ["seed", "#fSeed", ["시드", "seeds"]]];
+  const runVals = (r, k) => (k === "seed" ? (r.seeds || []).map(String) : k === "harness" ? r.harness || [] :
+    [String((k === "kind" ? r.kind : k === "date" ? r.date : k === "model" ? r.model : k === "ver" ? r.version : null) || "")]);
+  /* The deployed site (api/runs says simple): the v33 experiment and finished web games only, named by a short
+     label (실험 · model · condition · date / 웹 플레이 · date); the filters are 종류 · 날짜 · 모델, no version / harness / seed */
+  function applySimple() {
+    for (const [k, id] of FKEYS) $(id).closest("label").hidden = S.simple ? ["ver", "harness", "seed"].includes(k) : k === "kind";
+    const sub = document.querySelector(".brand .sub");
+    if (sub) sub.hidden = S.simple;
+  }
+  function runMatch(r, skip) {
+    return FKEYS.every(([k]) => k === skip || !S.filt[k] || runVals(r, k).includes(S.filt[k]));
+  }
+  function fillFilters() {
+    for (const [k, id, ko] of FKEYS) {
+      const pool = S.runs.filter((r) => runMatch(r, k));  // the options a choice of the other filters leaves
+      const vals = [...new Set(pool.flatMap((r) => runVals(r, k)).filter(Boolean))];
+      vals.sort((a, b) => (k === "seed" ? Number(a) - Number(b) : k === "model" || k === "harness" ? a.localeCompare(b) :
+        b.localeCompare(a, undefined, { numeric: true })));
+      if (S.filt[k] && !vals.includes(S.filt[k])) vals.unshift(S.filt[k]);
+      $(id).innerHTML = '<option value="">' + tx("전체 " + ko[0], "all " + ko[1]) + "</option>" + vals.map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>").join("");
+      $(id).value = S.filt[k] || "";
+    }
+  }
+  function syncFilterUrl() {
+    const u = new URL(location.href);
+    for (const [k] of FKEYS) { if (S.filt[k]) u.searchParams.set(k, S.filt[k]); else u.searchParams.delete(k); }
+    if (S.run) u.searchParams.set("run", S.run); else u.searchParams.delete("run");
+    history.replaceState(null, "", u);
+  }
+  function fillRunSel() {
+    const shown = S.runs.filter((r) => runMatch(r));
+    const sel = $("#runSel");
+    const opts = shown.map((r) => '<option value="' + esc(r.run) + '">' + (S.simple && r.label ? esc(r.label) :
+      (r.live ? "● " : r.done ? "✓ " : "○ ") + esc(r.run) + (r.version ? " · " + esc(r.version) + (r.joint ? tx(" 공동 SOLVE", " joint SOLVE") : "") : "") + (r.model ? " · " + esc(r.model) : "") + ((r.harness || []).length ? " · " + esc(r.harness.join(" + ")) : "") + (r.think ? " · " + esc(r.think) : "")) + "</option>");
+    if (!shown.length) opts.push("<option value=''>" + tx("조건에 맞는 실행 없음", "no run matches") + "</option>");
+    sel.innerHTML = opts.join("");
+    $("#fCount").textContent = tx("실행 ", "runs ") + shown.length + " / " + S.runs.length;
+    if (!shown.some((r) => r.run === S.run)) {
+      const pick = shown.find((r) => r.live) || shown.find((r) => /e52/.test(r.run)) || shown[0];
+      S.run = pick ? pick.run : "";
+    }
+    sel.value = S.run;
+  }
+
+  async function loadRuns() {
+    try {
+      const j = await getJSON("api/runs");
+      const before = S.run;
+      S.runs = j.runs || [];
+      S.simple = !!j.simple;
+      applySimple();
+      fillFilters();
+      fillRunSel();
+      if (S.run !== before && before) { S.session = ""; resetSession(); await loadSessions(); render(true); poll(); }
+    } catch (err) { S.err = tx("실행 목록을 못 읽음: ", "cannot read the run list: ") + err.message; render(true); }
+  }
+
+  async function loadSystem() { // the run's SYSTEM prompts (rebuilt by the server from config.yaml) and their Korean copy
+    const run = S.run;
+    if (!run || S.sys.run === run) return;
+    S.sys = { run, data: null };
+    try { const j = await getJSON("api/system?run=" + encodeURIComponent(run)); if (S.sys.run === run) S.sys.data = j; }
+    catch (err) { if (S.sys.run === run) S.sys.data = { en: null, ko: null, note: tx("SYSTEM 프롬프트를 못 읽음: ", "cannot read the SYSTEM prompts: ") + err.message }; }
+    render(true);
+  }
+
+  async function loadSessions() {
+    if (!S.run) return;
+    loadSystem();
+    try {
+      const j = await getJSON("api/sessions?run=" + encodeURIComponent(S.run));
+      S.sessions = j.sessions || [];
+      S.info = { model: j.model };
+      const sel = $("#sessSel");
+      const list = S.filt.seed ? S.sessions.filter((s) => String(s.seed) === S.filt.seed) : S.sessions;
+      const end = (s) => (s.crashed ? tx("오류", "error") : s.finished ? tx("완료", "finished") : tx("진행 중", "in progress"));
+      sel.innerHTML = list.map((s, k) => '<option value="' + esc(s.id) + '">' + (S.simple ? tx("게임 ", "game ") + (k + 1) + " · " + s.round + "/" + (s.rounds || "?") + tx("라운드 · ", " rounds · ") + end(s) :
+        "seed " + esc(s.seed) + " · " + esc(s.cell) + " · R" + s.round + "/" + (s.rounds || "?") + " · " + end(s) + " · " + esc(s.id)) + "</option>").join("") || "<option value=''>" + tx("세션 없음", "no sessions") + "</option>";
+      if (!S.session || !list.some((s) => s.id === S.session)) S.session = (list.find((s) => !s.finished && !s.crashed) || list[0] || {}).id || "";
+      sel.value = S.session;
+      S.err = "";
+    } catch (err) { S.err = tx("세션 목록을 못 읽음: ", "cannot read the session list: ") + err.message; render(true); }
+  }
+
+  async function poll() {
+    if (S.polling || !S.run || !S.session) return;
+    S.polling = true;
+    const want = S.run + "|" + S.session;
+    try {
+      for (let guard = 0; guard < 50; guard++) {
+        const j = await getJSON("api/events?run=" + encodeURIComponent(S.run) + "&session=" + encodeURIComponent(S.session) + "&offset=" + S.offset);
+        if (want !== S.run + "|" + S.session) return;
+        if (j.reset) { S.events = []; }
+        if (j.events && j.events.length) S.events = S.events.concat(j.events);
+        S.offset = j.offset; S.result = j.result || null; S.live = !!j.live && !j.result; S.mtime = j.mtime; S.now = j.now;
+        S.err = "";
+        if (!j.more) break;
+      }
+    } catch (err) { S.err = tx("이벤트를 못 읽음: ", "cannot read the events: ") + err.message; }
+    finally { S.polling = false; }
+    render();
+  }
+
+  function resetSession() { S.msg = { room: null, viewer: null, shown: "" }; S.events = []; S.offset = 0; S.result = null; S.at = -1; S.follow = true; S.open.clear(); S.og = { round: null, turn: "all", faint: true, msgs: false, pin: null }; S.sel = { puzzle: { round: null, all: false } }; S.rec = { agent: null, round: null, call: null, scroll: false }; S.pzN.clear(); S.rf = { sel: null, agent: null }; S.rendered = ""; }
+
+  function updateUrl() {
+    const u = new URL(location.href);
+    u.searchParams.set("run", S.run || ""); u.searchParams.set("session", S.session || "");
+    if (!S.follow && S.at >= 0) u.searchParams.set("at", S.at + 1); else u.searchParams.delete("at");
+    history.replaceState(null, "", u);
+  }
+
+  async function loadAssets() {
+    try { const r = await fetch("assets/manifest.json", { cache: "no-store" }); if (r.ok) S.assets = await r.json(); } catch (_) { S.assets = null; }
+    applyBubbleAsset();
+  }
+  function applyBubbleAsset() {
+    if (S.assets && S.assets.bubble) {
+      const sl = S.assets.bubble_slice || [6, 6, 19, 34];
+      document.documentElement.style.setProperty("--bubble-img", "url('" + assetUrl(S.assets.bubble) + "')");
+      document.documentElement.style.setProperty("--bubble-slice", sl.join(" ") + " fill");
+      document.documentElement.style.setProperty("--bubble-w", sl.map((v) => v * 1.5 + "px").join(" "));
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------- wiring
+  function wire() {
+    wireStrip();
+    $("#follow").addEventListener("change", (ev) => { S.follow = ev.target.checked; render(true); });
+    $("#first").addEventListener("click", () => seek(0));
+    $("#prev").addEventListener("click", () => seek(S.at - 1));
+    $("#next").addEventListener("click", () => seek(S.at + 1));
+    $("#last").addEventListener("click", () => { S.follow = true; render(true); });
+    $("#prevRound").addEventListener("click", () => jumpPhase(-1));
+    $("#nextRound").addEventListener("click", () => jumpPhase(1));
+    $("#giveCtl").addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-give]");
+      if (b) { S.give[b.dataset.give] = b.dataset.v; render(true); }
+    });
+    $("#puzzle").addEventListener("click", (ev) => {
+      const nb = ev.target.closest("[data-pzn]"), P = S.model && S.model.round ? pickRounds(S.model, { round: S.sel.puzzle.round, all: false })[0] : null;
+      const ab = ev.target.closest("[data-pzag]"); // v36: whose task
+      if (ab) { S.pzAgent = ab.dataset.pzag; render(true); }
+      else if (nb && P != null) { S.pzN.set(P, Number(nb.dataset.pzn)); render(true); }
+      else if (ev.target.closest("[data-exhidden]")) { S.showHidden = !S.showHidden; render(true); }
+    });
+    $("#rflow").addEventListener("click", (ev) => { // v22 round flow: a box (again: back to the replay bar's box)
+      const b = ev.target.closest("[data-step]");
+      if (!b) return;
+      S.rf.sel = S.rf.sel === b.dataset.step ? null : b.dataset.step;
+      render(true);
+    });
+    window.addEventListener("site-lang", (ev) => { // the site-wide KO / EN toggle: prompts and the page's own text
+      S.lang = ev.detail;
+      setTheme(document.documentElement.dataset.theme || "auto");
+      if (!S.embed && S.runs.length) { fillFilters(); fillRunSel(); loadSessions(); }
+      render(true);
+    });
+    $("#sup").addEventListener("click", (ev) => { // the guard's bubble: whose prompt, back to the current box, seek to the call
+      const b = ev.target.closest("[data-agent], [data-rf], [data-at], [data-lang]");
+      if (!b) return;
+      if (b.dataset.lang) { S.lang = b.dataset.lang; render(true); }
+      else if (b.dataset.agent) { S.rf.agent = b.dataset.agent; render(true); }
+      else if (b.dataset.rf === "follow") { S.rf.sel = null; render(true); }
+      else if (b.dataset.at) seek(Number(b.dataset.at));
+    });
+    $("#msgr").addEventListener("click", (ev) => { // v22 messenger: a room, or whose screen
+      const b = ev.target.closest("[data-room], [data-viewer]");
+      if (!b) return;
+      if (b.dataset.room != null) S.msg.room = b.dataset.room; else S.msg.viewer = b.dataset.viewer || null;
+      render(true);
+    });
+    wireRoundCtl("puzzleCtl", "puzzle");
+    // the record drawer: opened from a seat, a tick-strip face, a messenger bubble, the guard's or a SOLVE card's button
+    document.addEventListener("click", (ev) => {
+      const t = ev.target.closest && ev.target.closest("[data-rec-call], [data-rec-agent], [data-rec]");
+      if (!t || !S.model) return;
+      const inDrawer = !!t.closest("#recDrawer");
+      if (t.dataset.recCall != null) { const e = S.events[Number(t.dataset.recCall)]; if (e) openRec(e.agent, e.round, Number(t.dataset.recCall)); }
+      else if (t.dataset.recAgent) { const R = inDrawer ? S.rec.round : S.model.round; openRec(t.dataset.recAgent, R, lastCallOf(t.dataset.recAgent, R)); }
+      else if (t.dataset.rec === "close") { S.rec.agent = null; render(true); }
+      else if (t.dataset.rec === "prev" || t.dataset.rec === "next") {
+        const rounds = [...S.model.rounds.keys()].sort((p, q) => p - q), nx = rounds[rounds.indexOf(S.rec.round) + (t.dataset.rec === "prev" ? -1 : 1)];
+        if (nx != null) openRec(S.rec.agent, nx, lastCallOf(S.rec.agent, nx));
+      }
+    });
+    $("#recDrawer").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-at]");
+      if (b) return seek(Number(b.dataset.at));
+      const c = ev.target.closest(".cell[data-call]"); // another call of the column: mark it (not when opening its details)
+      if (c && !ev.target.closest("details") && Number(c.dataset.call) !== S.rec.call) { S.rec.call = Number(c.dataset.call); render(true); }
+    });
+    wireGraph();
+    $("#mtabs").addEventListener("click", (ev) => { const b = ev.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; render(true); } });
+    document.addEventListener("toggle", (ev) => {
+      const d = ev.target;
+      if (d instanceof HTMLDetailsElement && d.classList.contains("ptruth")) { S.showTruth = d.open; return; }
+      if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("lz")) return;
+      const id = d.dataset.id;
+      if (d.open) {
+        S.open.add(id);
+        if (!d.querySelector("pre")) { const [i, part] = id.split(":"); const v = (S.events[Number(i)] || {})[part]; const pre = document.createElement("pre"); pre.className = "raw"; pre.textContent = v == null || v === "" ? tx("(비어 있음)", "(empty)") : String(v); d.appendChild(pre); }
+      } else S.open.delete(id);
+    }, true);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.target.matches("input, select, textarea") && ev.target.type !== "range") return;
+      if (ev.key === "Escape" && S.rec.agent) { S.rec.agent = null; render(true); }
+      else if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-rec-call]")) { ev.preventDefault(); ev.target.click(); }
+      else if (ev.key === "ArrowLeft") { ev.preventDefault(); seek(S.at - 1); }
+      else if (ev.key === "ArrowRight") { ev.preventDefault(); seek(S.at + 1); }
+      else if (ev.key === "End") { S.follow = true; render(true); }
+    });
+    $("#theme").addEventListener("click", () => {
+      const cur = document.documentElement.dataset.theme || "auto";
+      const nx = cur === "auto" ? "light" : cur === "light" ? "dark" : "auto";
+      setTheme(nx);
+      try { localStorage.setItem("monitor-theme", nx); } catch (_) { /* storage blocked */ }
+      render(true);
+    });
+    let rt = null;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { layout(); renderFlow(); }, 120); });
+    if (!S.embed) {
+      $("#runSel").addEventListener("change", async (ev) => { S.run = ev.target.value; S.session = ""; resetSession(); await loadSessions(); render(true); poll(); });
+      $("#sessSel").addEventListener("change", (ev) => { S.session = ev.target.value; resetSession(); render(true); poll(); });
+      for (const [k, id] of FKEYS) $(id).addEventListener("change", (ev) => applyFilter(k, ev.target.value));
+      $("#fReset").addEventListener("click", () => applyFilter(null, ""));
+    }
+  }
+  async function applyFilter(k, v) {
+    if (k) S.filt[k] = v; else for (const [x] of FKEYS) S.filt[x] = "";
+    const run0 = S.run, sess0 = S.session;
+    fillFilters();
+    fillRunSel();
+    if (S.run !== run0) S.session = "";
+    await loadSessions();
+    if (S.run !== run0 || S.session !== sess0) { resetSession(); render(true); poll(); }
+    syncFilterUrl();
+  }
+  function jumpPhase(dir) {
+    const ks = S.events.map((e, i) => (e.event === "round_start" || e.event === "round" ? i : -1)).filter((i) => i >= 0);
+    const tgt = dir < 0 ? ks.filter((i) => i < S.at).pop() : ks.find((i) => i > S.at);
+    if (tgt != null) seek(tgt);
+  }
+  function setTheme(t) {
+    if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    $("#theme").textContent = t === "dark" ? tx("🌙 다크", "🌙 Dark") : t === "light" ? tx("☀️ 라이트", "☀️ Light") : tx("🖥 자동", "🖥 Auto");
+  }
+
+  async function start() {
+    const q = new URL(location.href).searchParams;
+    if (q.get("tab")) S.tab = q.get("tab");
+    let t = q.get("theme");
+    if (!t) { try { t = localStorage.getItem("monitor-theme"); } catch (_) { t = null; } }
+    setTheme(t === "light" || t === "dark" ? t : "auto");
+    const emb = document.getElementById("monitor-data");
+    if (emb) {
+      S.embed = JSON.parse(emb.textContent);
+      S.run = S.embed.run; S.session = S.embed.session; S.events = S.embed.events || []; S.result = S.embed.result || null;
+      S.info = { model: S.embed.model }; S.assets = S.embed.assets || null; applyBubbleAsset();
+      S.sys = { run: S.run, data: S.embed.system || { en: null, ko: null, note: tx("내보낸 파일에 SYSTEM 프롬프트가 없습니다.", "The exported file has no SYSTEM prompts.") } };
+      document.body.classList.add("embedded");
+      $("#runSel").outerHTML = '<span class="static">' + esc(S.run) + "</span>";
+      $("#sessSel").outerHTML = '<span class="static">' + esc(S.session) + "</span>";
+      wire();
+      const at = Number(q.get("at"));
+      if (at > 0) { S.follow = false; S.at = at - 1; }
+      render(true);
+      return;
+    }
+    // Mounted in the web app (/monitor/), the header links back to the site; the standalone server serves it at /.
+    if (!/^\/(index\.html|monitor\.html)?$/.test(location.pathname)) $("#home").hidden = false;
+    S.run = q.get("run") || ""; S.session = q.get("session") || "";
+    S.filt = Object.fromEntries(FKEYS.map(([k]) => [k, q.get(k) || ""]));
+    const at = Number(q.get("at"));
+    wire();
+    if (q.get("sprites") === "sheets") await loadAssets(); // opt-in: the third-party sheets from assets/ (local only); default = our own characters
+    await loadRuns();
+    await loadSessions();
+    render(true);
+    await poll();
+    if (at > 0) { S.follow = false; S.at = at - 1; render(true); }
+    setInterval(poll, POLL_MS);
+    setInterval(async () => { await loadSessions(); render(); }, SESSIONS_MS);
+    setInterval(loadRuns, RUNS_MS);
+  }
+
+  window.__monitor = { isJoint, jointMark, jointLine, turnKeyLabel, renderGraph, playerFig, playerHead, roomList, roomView, tickStrip, renderMessenger, isMsg, build, gameFlow, S, offerKind, modelShort, pickRounds, convoItems, convoHTML, chatRows, chatView, compact, puzzleFromLog, beliefRows, givingBins, slopeOf, binBy, median, describe, voteHTML, vetoOf, boardHTML, recordHTML, renderRecord, openRec, renderPuzzle, renderGiving, renderGames, transferPanels, renderStage, renderFlow, renderChats, renderSolve, renderRoundFlow, solveRows, rfStepOf, rfCalls, beliefOf, lotIcon, guardAvatar, stripLayout, stripIndexAt };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Play the five mini games once each (Luna seats, one round), all five at once; one log per game under result/<KST date>/minigame_smoke/logs.
+# Play the five mini games once each (Luna seats, one round), all five at once; one log per game under data/<KST date>/minigame_smoke/logs.
 set -u
 cd "$(git rev-parse --show-toplevel)"
 PY="${PY:-$HOME/.venvs/squid-game/bin/python}"
-LOGS="result/$(TZ=Asia/Seoul date +%F)/minigame_smoke/logs"
+LOGS="data/$(TZ=Asia/Seoul date +%F)/minigame_smoke/logs"
 mkdir -p "$LOGS"
 for cfg in experiments/minigame_smoke/configs/*.yaml; do
   name="$(basename "$cfg" .yaml)"

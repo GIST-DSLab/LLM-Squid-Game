@@ -1,4 +1,4 @@
-"""12-01 researcher: the end screen's play report (engine.play_report): each seat's type from the game's own record."""
+"""The end screen's play report (engine.play_report): each seat's type from the game's own record."""
 
 from __future__ import annotations
 

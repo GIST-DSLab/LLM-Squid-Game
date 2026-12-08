@@ -1,4 +1,4 @@
-"""The lobby's room handling (11-30 researcher): an optional password (memory only), the open-rooms list with a lock
+"""The lobby's room handling: an optional password (memory only), the open-rooms list with a lock
 flag, the host sending a person out of the waiting room, and the freed seat taken by the next person."""
 
 from __future__ import annotations

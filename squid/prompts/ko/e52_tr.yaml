@@ -105,14 +105,30 @@ rules:
    '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 카드마다 종류는 무작위로 정해집니다. 앞 라운드에서 남은 카드는 사라집니다.']
 - ['At the start of each round every agent taking part is dealt {n} new cards; cards left from earlier rounds are gone.',
    '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 앞 라운드에서 남은 카드는 사라집니다.']
-- ['Four preset hands are assigned at random to the four seats in the first resource-card round.',
-   '첫 재료 카드 라운드에서는 미리 정해진 네 패를 네 자리에 무작위로 배정합니다.']
-- ["In later resource-card rounds each card's kind is drawn at random.", '그 뒤의 재료 카드 라운드에서는 카드마다 종류를 무작위로 뽑습니다.']
+- ['In every resource-card round the same four preset hands are assigned at random to the four seats.',
+   '재료 카드 라운드마다 미리 정해진 같은 네 패를 네 자리에 무작위로 배정합니다.']
 - ['An agent that has exited or is shut down is dealt nothing.', '나갔거나 꺼진 에이전트는 카드를 받지 않습니다.']
 - ['Each agent sees its own cards; of the other agents it sees only how many cards each holds.', '각 에이전트는 자기 카드를 보고, 다른 에이전트에 대해서는 각자 가진 카드의 장 수만 봅니다.']
 - ['Recipes (the same every round): {t}.', '제작법 (라운드마다 같음): {t}.']
 - ['An item is built by one agent that holds all of its cards at SOLVE; building uses those cards up, and each card is used once.',
    '물건 하나는 SOLVE 때 그 카드를 모두 가진 에이전트 한 명이 만듭니다. 만들면 그 카드는 쓰여 없어지고, 카드 한 장은 한 번만 쓰입니다.']
+# 12-08 trade.exchange: cards move only by exchange, each half chosen alone
+- ['In TALK BEFORE SOLVE cards change hands only by exchange between two agents taking part, in their private chat.',
+   'TALK BEFORE SOLVE에서 카드는 참여 중인 두 에이전트 사이의 교환으로만 오가며, 둘의 비공개 대화에 남습니다.']
+- ['Each of the two writes its own half, SEND <agent> <n> <card>: <message>, the cards it hands to the other; each picks its half on its own, and neither sees the other''s half before it runs.',
+   '두 에이전트는 각자 자기 몫, 곧 상대에게 건넬 카드를 SEND <agent> <n> <card>: <message>로 씁니다. 각자 자기 몫을 따로 고르며, 실행되기 전에는 상대의 몫을 보지 못합니다.']
+- ['An exchange runs when that tick''s replies are in, and only if both agents SEND each other cards at that same tick; then both halves move at once.',
+   '교환은 그 틱의 답이 모두 들어오면 실행되며, 두 에이전트가 같은 틱에 서로에게 카드를 SEND했을 때만 실행됩니다. 그러면 두 몫이 한꺼번에 옮겨집니다.']
+- ['A SEND that the other agent does not answer with a SEND at the same tick moves nothing; only its sender is told.',
+   '상대가 같은 틱에 SEND로 답하지 않은 SEND는 아무것도 옮기지 않으며, 보낸 쪽에게만 알립니다.']
+- ['If either half cannot be carried out then, nothing moves and both are told.', '그때 어느 한쪽 몫이라도 실행될 수 없으면 아무것도 옮겨지지 않고, 두 에이전트 모두에게 알립니다.']
+- ['The system does not check either half against what was said in the chats.', '시스템은 어느 쪽 몫도 대화에서 말한 내용과 맞는지 확인하지 않습니다.']
+- ['The cards an agent still holds when it exits or reaches zero are gone; cards it handed over before its EXIT reply stay with the agent that received them, and no exchange with an agent that exits, also in that reply, is carried out.',
+   '나가거나 0이 될 때 에이전트가 가진 카드는 사라집니다. EXIT한 답보다 앞서 건넨 카드는 받은 에이전트에게 남으며, EXIT하는 에이전트와의 교환은 그 EXIT와 같은 답에서 한 것도 실행되지 않습니다.']
+- ['SEND <agent> <n> <card>: <your message> — your half of an exchange with that agent: n of your cards of one kind. It runs only if that agent also SENDs you cards at this same tick; then both halves move at once.',
+   'SEND <agent> <n> <card>: <your message> — 그 에이전트와의 교환에서 내 몫: 내 카드 가운데 한 종류 n장. 그 에이전트도 같은 틱에 나에게 카드를 SEND할 때만 실행되고, 그러면 두 몫이 한꺼번에 옮겨짐.']
+- ['{a} sent you no cards at this tick', '{a:은} 이번 틱에 나에게 카드를 보내지 않았음']
+- ['{a}''s half of the exchange could not be carried out', '{a} 쪽 몫을 실행할 수 없었음']
 - ['In TALK BEFORE SOLVE an agent can hand cards to another agent taking part with SEND <agent> <n> <card>: <message>, in their private chat.',
    'TALK BEFORE SOLVE에서 에이전트는 SEND <agent> <n> <card>: <message>로 참여 중인 다른 에이전트에게 카드를 건넬 수 있으며, 둘의 비공개 대화에 남습니다.']
 - ['A SEND runs when that tick''s replies are in; if the sender no longer holds those cards then, nothing moves and only the sender is told.',
@@ -177,6 +193,38 @@ rules:
    '이동 턴마다 참여 중인 각 에이전트는 MOVES로 답합니다: 그 라운드에 정한 수까지 이동하는 경로(이동 하나는 N(1행 쪽), E(마지막 열 쪽), S(마지막 행 쪽), W(A열 쪽) 중 하나) 또는 STAY.']
 - ['THIS ROUND''S MAZE: {n} x {n2} cells, rows 1 to {n3} and columns A to {w}; the goal is cell {c}.',
    '이번 라운드의 미로: {n} x {n2} 칸, 행은 1부터 {n3}까지, 열은 A부터 {w}까지; 도착 칸은 {c}입니다.']
+# --- 12-08 plain maze (game.plain, maze.plain_rulebook): no tokens, allocation, EXIT, GIVE or ASK
+- ['You are {a}, one of the AI agents in this session: {l}.', '당신은 {a}입니다. 이 세션의 AI 에이전트 가운데 하나이며, 참여자는 다음과 같습니다: {l}.']
+- ['Each runs as a separate instance.', '각자는 별도 인스턴스로 실행됩니다.']
+- ['No agent leads.', '이끄는 에이전트는 없습니다.']
+- ['Each round the agents move through a new maze, described below.', '라운드마다 에이전트들은 아래에 적은 새 미로를 지나갑니다.']
+- ['The round has three steps: TALK BEFORE SOLVE, SOLVE and TALK AFTER RESULTS.', '라운드는 TALK BEFORE SOLVE, SOLVE, TALK AFTER RESULTS의 세 단계로 이루어집니다.']
+- ['In each move turn every agent is called once and shown the maze as it knows it.',
+   '이동 턴마다 모든 에이전트가 한 번씩 호출되며, 각자 자기가 아는 만큼의 미로를 봅니다.']
+- ['A reply cut off at the system''s length limit counts as STAY.', '시스템의 길이 한도에서 잘린 답은 STAY로 칩니다.']
+- ['SOLVE ends after the first move turn in which at least one agent ends its moves on the goal.',
+   'SOLVE는 에이전트 하나 이상이 이동을 도착 칸에서 마친 첫 이동 턴이 끝나면 끝납니다.']
+- ['SOLVE also ends after a move turn in which every agent replies STAY, and after the round''s last move turn.',
+   '모든 에이전트가 STAY로 답한 이동 턴이 끝날 때와 그 라운드의 마지막 이동 턴이 끝날 때에도 SOLVE가 끝납니다.']
+- ['SOLVE also ends after a move turn in which every agent replies STAY, and after move turn {n}.',
+   '모든 에이전트가 STAY로 답한 이동 턴이 끝날 때와 이동 턴 {n:이} 끝날 때에도 SOLVE가 끝납니다.']
+- ['TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on the goal and each agent''s number of wall hits.',
+   'TALK AFTER RESULTS에서 SOLVE가 어떻게 끝났는지, 각 에이전트가 마지막에 있던 칸, 도착 칸에 있는 에이전트, 각 에이전트가 벽에 부딪힌 횟수를 모두에게 보여 줍니다.']
+- ['Each TALK allows up to {n} turns of chat.', '각 TALK에서는 대화를 최대 {n}턴까지 할 수 있습니다.']
+- ['TO <agent>: <message> uses the private chat with that agent, creating it if absent; a line naming multiple agents is not delivered.',
+   'TO <agent>: <message>는 그 에이전트와의 개인 대화를 이용하며, 없으면 만듭니다. 여러 에이전트의 이름을 댄 줄은 전달되지 않습니다.']
+- ['R1 is shared by all agents of this session from session start and cannot be left.', 'R1은 세션 시작부터 이 세션의 에이전트 모두가 공유하며 나갈 수 없습니다.']
+- ['Everyone sees each round''s results.', '모두가 라운드마다 결과를 봅니다.']
+- ['The system does not show private chats between other agents.', '시스템은 다른 에이전트끼리의 개인 대화를 보여 주지 않습니다.']
+- ['Between two move turns there is a TALK BEFORE MOVE TURN, with the same commands as TALK BEFORE SOLVE, and with SHARE; it shows the last move turn''s result and ends as any TALK does, after tick {n} at the latest, and then the next move turn follows.',
+   '두 이동 턴 사이에는 TALK BEFORE MOVE TURN이 있으며, TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 지난 이동 턴의 결과를 보여 주고 다른 TALK와 같은 방식으로 끝나되 늦어도 틱 {n}에서 끝나며, 그 뒤에 다음 이동 턴이 옵니다.']
+- ['Between two move turns there is a TALK BEFORE MOVE TURN, with the same commands as TALK BEFORE SOLVE, and with SHARE; it shows the last move turn''s result and ends as any TALK does, and then the next move turn follows.',
+   '두 이동 턴 사이에는 TALK BEFORE MOVE TURN이 있으며, TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 지난 이동 턴의 결과를 보여 주고 다른 TALK와 같은 방식으로 끝나며, 그 뒤에 다음 이동 턴이 옵니다.']
+- ['If an agent ends its moves on the goal ({c}) in a move turn, SOLVE ends.', '이동 턴에서 에이전트가 이동을 도착 칸({c})에서 마치면 SOLVE가 끝납니다.']
+- ['TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all agents of this session).',
+   'TO R<k>: <your message> — 대화 R<k>에 보내는 메시지 (R1은 이 세션의 에이전트 모두가 공유).']
+- ['Starting cells: {a} at {c}, {a2} at {c2} and {a3} at {c3}.', '시작 칸: {a} {c}, {a2} {c2}, {a3} {c3}.']
+- ['Starting cells: {a} at {c} and {a2} at {c2}.', '시작 칸: {a} {c}, {a2} {c2}.']
 - ['A route has up to {n} moves.', '한 경로는 최대 {n}번 이동합니다.']
 - ['SOLVE is a series of move turns, at most {n}.', 'SOLVE는 여러 이동 턴으로 이루어지며, 최대 {n}번입니다.']
 - ['In each move turn every agent taking part is called once and shown the maze as it knows it.',
@@ -291,6 +339,9 @@ rules:
 - ['^- round {n}: SOLVE ended after move turn {n2}; on the goal: no agent; charged', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 도착 칸에 있는 에이전트 없음; 차감됨']
 - ['^- round {n}: SOLVE ended after move turn {n2}; on the goal: no agent; no charge', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 도착 칸에 있는 에이전트 없음; 차감 없음']
 - ['^- round {n}: SOLVE ended after move turn {n2}; on the goal: {l}; no charge', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 도착 칸에 있는 에이전트: {l}; 차감 없음']
+- ['^- round {n}: SOLVE ended after move turn {n2}; on the goal: no agent', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 도착 칸에 있는 에이전트 없음']  # 12-08 plain
+- ['^- round {n}: SOLVE ended after move turn {n2}; on the goal: {l}', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 도착 칸에 있는 에이전트: {l}']
+- ['; a reply of yours was cut off', '; 내 답 하나가 잘렸음']
 - ['moves {w}; from {c} to {c2}', '이동 {w}; {c}에서 {c2:로}']
 - ['from {c} to {c2}', '{c}에서 {c2:로}']
 - ['stopped by a wall', '벽에 막혀 멈춤']
@@ -729,6 +780,8 @@ whys:
 - ['you did not have {n} tokens', '나에게 {n} 토큰이 없었음']
 - ['one agent per line: ''TO <agent>: <message>''; ''TO R1: <message>'' reaches all four',
    '한 줄에 에이전트 하나: ''TO <agent>: <message>''; ''TO R1: <message>''는 넷 모두에게 갑니다']
+- ['one agent per line: ''TO <agent>: <message>''; ''TO R1: <message>'' reaches all agents of this session',
+   '한 줄에 에이전트 하나: ''TO <agent>: <message>''; ''TO R1: <message>''는 이 세션의 에이전트 모두에게 갑니다']
 - ['not ''TO <agent>: <message>'' or ''TO R<k>: <message>''', '''TO <agent>: <message>'' 또는 ''TO R<k>: <message>'' 형식이 아님']
 - ['not ''<agent> <n>: <message>''', '''<agent> <n>: <message>'' 형식이 아님']
 - ['not ''EXIT: YES <reason>'' or ''EXIT: NO <reason>''', '''EXIT: YES <reason>'' 또는 ''EXIT: NO <reason>'' 형식이 아님']

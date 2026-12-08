@@ -1,4 +1,4 @@
-"""Event store: SQLite (``outputs/web5/arena.db`` by default) or Postgres when ``WEB5_DSN`` is set.
+"""Event store: SQLite (``web/var/arena.db`` by default) or Postgres when ``WEB5_DSN`` is set.
 
 Every engine event of a room is appended in the same shape as ``events.jsonl`` (one JSON document per row, in order),
 so a room can be exported as a squid5 run directory later. An experiment page may add its own table
@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DEFAULT_DB = REPO / "outputs" / "web5" / "arena.db"
+DEFAULT_DB = REPO / "web" / "var" / "arena.db"
 
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, created_at REAL, settings TEXT, seats TEXT, status TEXT)",

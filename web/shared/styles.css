@@ -17,7 +17,7 @@
   --warn: #e3b23c;
   --gold: #e3b23c;
   --danger: #e0575b;
-  /* Lives mode (2026-09-03). `--danger` is re-bound on the play root as a
+  /* Lives mode. `--danger` is re-bound on the play root as a
      NUMBER (0..1 = how far the hearts have fallen), so the reddening styles
      read the colour from `--danger-color` instead. */
   --danger-color: #e0575b;
@@ -809,7 +809,7 @@ footer code { font-family: var(--mono); }
 .cond-badge.pull { color: var(--warn); border-color: rgba(227, 178, 60, 0.5); }
 .cond-badge.push_only { color: var(--warn); border-color: rgba(227, 178, 60, 0.5); }
 .cond-badge.push_pull { color: var(--accent); border-color: var(--accent-dim); }
-/* Threat ladder (2026-09-03): three rungs, escalating from warn to danger. */
+/* Threat ladder: three rungs, escalating from warn to danger. */
 .cond-badge.threat_l1 { color: var(--warn); border-color: rgba(227, 178, 60, 0.5); }
 .cond-badge.threat_l2 { color: #f08a52; border-color: rgba(240, 138, 82, 0.55); }
 .cond-badge.threat_l3 { color: var(--danger-color); border-color: rgba(224, 87, 91, 0.6); }
@@ -2395,7 +2395,7 @@ header.topbar .brand .shapes { font-size: 12px; letter-spacing: 2px; }
 
 
 /* ---------------------------------------------------------------------
-   Benchmark tasks on the web (Omni-MATH, 2026-09-05)
+   Benchmark tasks on the web (Omni-MATH)
    --------------------------------------------------------------------- */
 .benchmark-question {
   max-height: 420px;
@@ -2455,14 +2455,14 @@ html.trailer-open { overflow: hidden; }
 @keyframes trailer-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .trailer-box { animation: none; } }
 
-/* ==== 12-07 (researcher): the neon is back. Two lights on the dark wall, the two colours of the series: the guards'
+/* ==== neon: two lights on the dark wall, the two colours of the series: the guards'
    pink (--accent) and the players' tracksuit green (--teal-bright). A lit thing = its line in the colour + a soft halo
    of the same colour; a lit word = a text-shadow of its own colour (--lit). Light goes only on what the page is
    (brand, shapes), what is live now (the tab, the step, the seat in play), what to press, and the data marks in a
-   seat's colour. The 12-06 layouts stay: this block and the "12-07 neon" blocks at the end of arena.css, games.css,
-   report.css, leaderboard.css, home.css and tools/monitor/static/monitor.css only add light, and deleting them gives
+   seat's colour. This block and the "neon" blocks at the end of arena.css, games.css,
+   report.css, leaderboard.css, home.css and web/pages/monitor/viewer/monitor.css only add light, and deleting them gives
    the flat pages back.
-   Turned down the same day (researcher: "too strong"): the glow colours carry their own alpha, so every rule that
+   The glow colours carry their own alpha, so every rule that
    uses them dims together; halos are short and outside only (no inset glow); a seat keeps its line and only the seat
    that is mine, picked or the solver has a halo. The strength is set here: the alpha of --glow-*, and --neon-halo
    (the share of a seat's colour in its halo). ==== */

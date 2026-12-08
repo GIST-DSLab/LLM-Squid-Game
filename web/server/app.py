@@ -22,12 +22,12 @@ Rooms (part 2)
     GET  /api/live                          the games in play: arena rooms {code, game, host, seats, round, watch} and
                                             registered models' evaluation games {model, owner, lineup, game, link};
                                             ``admin``: the asker may force-stop
-    POST /api/rooms/{code}/export           write a squid5 run dir under outputs/web5/runs/<code>/ -> {dir}
+    POST /api/rooms/{code}/export           write a squid5 run dir under data/web5/runs/<code>/ -> {dir}
     GET  /api/rooms/{code}/events           the event log: in full once the game has ended; before that with no task,
                                             answers, seed, token amounts, chats, moves or anything an agent wrote
                                             (engine.public_events)
     Every started room also writes its engine events live to WEB5_RUNS_ROOT/<date>_<code>/ (default
-    result/2026-10-05/web5_arena/runs of the main checkout), the run-dir layout tools/monitor/serve.py reads.
+    data/2026-10-05/web5_arena/runs of the main checkout), the run-dir layout squid/tools/monitor/serve.py reads.
     A room plays the model runs' game, 5.2 v33 (squid/configs/e52v33_public_sol4.yaml; see engine.py): the system draws
     the solver, TALK BEFORE SOLVE (the messenger: ticks, rooms R1..., EXIT: YES|NO before SOLVE, never by the round's
     solver unless alone), SOLVE (solver only; people watch an LLM solver), RESULTS, TALK AFTER RESULTS (the task and both
@@ -45,9 +45,9 @@ Models
 Pages that can come and go (web/pages/<page>)
     each folder adds its own routes and files through ``mount(app, store)``, e.g. the 5.1 probe (web/pages/probe:
     /probe.html, /api/probe); none is named here, so deleting a folder drops that page and nothing else
-Game logs (tools/monitor inside this app; see server/monitor.py)
+Game logs (squid/tools/monitor inside this app; see server/monitor.py)
     GET  /monitor/                          the viewer page; its API is /monitor/api/{runs,sessions,events,puzzle}
-                                            over WEB5_MONITOR_ROOT (default: result/ of the main checkout)
+                                            over WEB5_MONITOR_ROOT (default: data/ of the main checkout)
 Leaderboard (leaderboard.html)
     GET  /api/leaderboard?runs=e52_v33/[&csv=1]   the paper's body table (CogSci 2027 KO Table 1) per model: coexistence
                                             retention C (the rank, closed and open-weight models apart), risk rounds
@@ -57,7 +57,7 @@ Leaderboard (leaderboard.html)
     GET  /api/leaderboard/humans            the page's people tab: finished rooms with a person, one row per game by C
 Config
     WEB5_CORS_ORIGINS (comma-separated; default localhost dev origins + GitHub Pages), WEB5_DSN (Postgres) or
-    WEB5_DB_PATH (SQLite file), WEB5_EXPORT_ROOT (default outputs/web5/runs), WEB5_RUNS_ROOT (live run dirs),
+    WEB5_DB_PATH (SQLite file), WEB5_EXPORT_ROOT (default data/web5/runs), WEB5_RUNS_ROOT (live run dirs),
     WEB5_MONITOR_ROOT (the game-log viewer's root).
 """
 
@@ -115,7 +115,7 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     runs = runs_root or default_runs_root()
     site = Site(store=store or Store(), runs_root=runs,
                 monitor_root=Path(monitor_root or default_monitor_root(runs)).expanduser(),
-                export_root=export_root or Path(os.environ.get("WEB5_EXPORT_ROOT") or (REPO / "outputs" / "web5" / "runs")),
+                export_root=export_root or Path(os.environ.get("WEB5_EXPORT_ROOT") or (REPO / "data" / "web5" / "runs")),
                 client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1", clock=clock)
     site.accounts = Accounts(site.store, clock)
     site.registered = RegisteredModels(site.store, clock)

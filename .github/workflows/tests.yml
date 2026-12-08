@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The suites never read the LFS payloads under outputs/.
+          # The suites never read the LFS payloads under data/.
           lfs: false
 
       - uses: astral-sh/setup-uv@v5

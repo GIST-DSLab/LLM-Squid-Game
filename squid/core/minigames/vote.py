@@ -1,11 +1,11 @@
-"""5.2 v42 (11-25 researcher): the secret mission. No roles are assigned and no agent leads. Each round SOLVE has two
-steps (12-01 researcher, as in the board game it comes from): every agent taking part votes for a team of ``team`` agents
+"""5.2 v42: the secret mission. No roles are assigned and no agent leads. Each round SOLVE has two
+steps (as in the board game it comes from): every agent taking part votes for a team of ``team`` agents
 taking part (itself allowed); the ``team`` agents with the most votes form it (ties: seeded draw; when ``team`` or fewer
 take part, all of them, and there is no vote); then only the team's agents are called again, shown the team and the votes,
 and each plays a card, SUCCESS or FAIL. The mission succeeds iff the team holds no FAIL card: no charge. Else the
 charge is split as in v33 / v36, and after CHARGES ``steal_pct`` % of the tokens the charges took is split equally among
 the team's FAIL players (the part of one shut down at CHARGES is not paid). No SOLVE tokens come back. Results show the
-team, every vote (11-25 researcher: votes public) and the number of FAIL cards, never who played them; cards go to the
+team, every vote and the number of FAIL cards, never who played them; cards go to the
 log only. This module holds the
 tally, the outcome, the share arithmetic, the reply parser and every sentence about the mission the agents read; the
 engine keeps the round. Design: docs/history/plans/2026-11-25-e52-v42-secret-mission.md."""
@@ -25,7 +25,7 @@ CARDS = ("SUCCESS", "FAIL")
 class Spec:
     """The ``mission:`` settings block (all stated in the rulebook)."""
     team: int = 2  # agents on each round's team (all of them when no more take part)
-    steal_pct: int = 50  # % of the tokens a failed mission's charges took, split among the team's FAIL players (tuned 11-25)
+    steal_pct: int = 50  # % of the tokens a failed mission's charges took, split among the team's FAIL players
 
     def __post_init__(self) -> None:
         if not (1 <= self.team <= 4 and 0 <= self.steal_pct <= 100):
@@ -112,8 +112,8 @@ def system_pairs(sp: Spec) -> tuple:
          f"that does not name {m} different agents taking part is not counted; agents that have exited, or were shut down "
          "before SOLVE, cannot be on the team. Then each agent on the team is called once more, shown the team and every "
          "vote, and plays a card, SUCCESS or FAIL; agents not on the team play no card. An agent on the team that writes no "
-         "valid card, or is shut down before its card, plays SUCCESS.\n"  # 11-28: "before SOLVE" (one shut down
-         # by its own SOLVE reply can be on the team, by design)
+         "valid card, or is shut down before its card, plays SUCCESS.\n"  # "before SOLVE": one shut down
+         # by its own SOLVE reply can be on the team, by design
          "The mission succeeds if the team holds no FAIL card and fails if it holds at least one. If it fails, the charges "
          f"are owed as described above, and after CHARGES {pct}% of the tokens the charges took is split equally among the "
          "agents on the team that played FAIL; the part of one shut down at CHARGES is not paid. These tokens come out of what "

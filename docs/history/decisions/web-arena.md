@@ -1,0 +1,247 @@
+# 웹 아레나 코드의 결정 기록 (2026-12-08 코드 주석에서 옮김)
+
+이 문서는 `web/pages/arena/`의 코드 주석과 docstring에 있던 날짜 붙은 결정과 이력을 원문 그대로 옮긴 것이다. 코드에는 지금 하는 일만 남겼다. 줄 번호는 2026-12-08 옮기기 전 기준이다. 항목 하나는 바꾼 주석 하나이고(여러 줄 주석은 한 문단으로 이음), 긴 docstring은 바꾼 문장만 옮겼다(`…`).
+
+## web/pages/arena/__init__.py
+
+- `mount` (L34): 12-05: no room runs yet, so a held-token entry still open is a game the server went down in
+- `mount` (L35): 12-08: a refusal a person reads is "Korean\nEnglish"; the arena page shows the half in the site's language (arena.js api)
+- `held_ok` (L38): 12-05 (arena/held.py): a logged-in person sits down only holding the largest seat start; anonymous play as before.
+- `models` (L72-75): What the lobby offers for model seats; ``available`` says whether the server holds the key (never its value). The deployed server lists its experiment seats only to a request with the seat code (header X-Seat-Code), except the open ones (WEB5_OPEN_SEATS), listed to everyone. 12-08 researcher: a site admin (WEB5_ADMINS) logged in gets every seat without the code (``seat_admin``).
+- `trial_ok` (L101): 12-05 (arena/trial.py): on the deployed server, an address starts a few games a window without a login.
+- `create_room` (L136): the code is never stored; 12-08: an admin needs none
+- `create_room` (L145): logged in: the seat is the Owner's (anonymous otherwise, as before)
+- `start` (L186): 12-05: each anonymous person's game counts against their address's trial games
+- `force_stop` (L274): An admin (WEB5_ADMINS) ends a room in the lobby or in play, whoever still takes part (12-04 researcher).
+- `live_games` (L287-289): The games in play on this server, for the lobby's list over its two cards (12-04 researcher): every arena room in play (``watch``: its run dir and session in the game-log viewer, which follows it live) and every registered model's evaluation game in play (``link``: the same viewer). ``admin``: the asker may force-stop a room.
+
+## web/pages/arena/engine.py
+
+- `module` docstring (L14-15, v39 sentence): … ``version: "v39"`` is the invisible-wall maze on the v36 round (``game.maze``; 11-26 third revision: SOLVE is up to ``max_turns`` move turns) …
+- `module` docstring (L41-47): A person does not generate tokens, so stand-ins are charged: on a SOLVE screen the seconds it is open x ``rate``; on a TALK screen the characters typed into its message boxes x ``char_rate`` (every character typed, deleted ones too; the page counts them and sends the count with the reply, 11-20 researcher: a TALK screen no longer drains with time; 12-01 researcher: a TALK inside SOLVE, phase "move" (the maze's TALK before a move turn, the minefield's TALK AT SOLVE, where the board is in view), is charged like SOLVE, its seconds x ``rate``, and never its characters).
+- `SEAT_CODE` (L187-190): The deployed server offers only the experiment seats named in WEB5_SEATS (CLIs logged in on that VM: Claude Code with its setup token, Codex with its own device login), and only to a room maker who gives WEB5_SEAT_CODE (the researchers); without the code it offers none, as before. The seats named in WEB5_OPEN_SEATS (12-04 researcher: public_luna) are offered to everyone, code or not, within the same model-room limits (LIMITS).
+- `HUMAN_RATE` (L267): a person's tokens per second on an open SOLVE screen (11-20 researcher: a quarter of 40; 11-19: was balance_pct / 1200 = 83.3)
+- `HUMAN_CHAR_RATE` (L268): a person's tokens per character typed on a TALK screen (11-20 researcher: TALK by typing, not time; a fifth of 10)
+- `talk_timeout_s` (L292): one TALK screen (11-20 researcher: an hour)
+- `rooms_of` (L498): 12-01: "move" = a maze
+- `results_of` (L522): v39 (11-26 third): how SOLVE ended, each agent's cells, wall hits (where: *me*'s own only),
+- `board_result` (L564): 11-30: a variant round's holes
+- `maze_result` (L568-571): v39 (11-26 third): a results event's ``maze`` as everyone is told it: how SOLVE ended (``end``: goal | stay | cap | gone, after move turn ``last``), who is on the goal, each agent's cells and wall-hit count, whose SOLVE tokens came back, and per move turn each agent's cell, whether a wall stopped it and whether it is on the goal (never where the wall is). ``met`` = no charge (an agent on the goal).
+- `trade_of` (L627): 12-08
+- `mines_of` (L633-635): v38: *me*'s board this round as its prompts show it: the public cells, its own area's cells (numbers), its area, the dark areas (agents gone at the round's start), and the round's numbers. 12-01: *hidden* (the TALK before SOLVE) shows no cell; ``got`` = the cells shared with *me* by each sharer (and when), ``shared_to`` = whom *me* shared with.
+- `mines_of` (L636): 11-30: the round's settings (a variant)
+- `terms_of` (L651-653): 12-01 researcher: the round's conditions, one short line each, for the strip over every game screen: the end allocation, when the charge falls, whose SOLVE tokens come back, the game's own cost, EXIT, and zero (in that order; ``k`` picks the page's icon). Each line also in English (12-08: ``t_en``, ``d_en``; the page shows the site's language).
+- `variant_label` (L702): 11-30: the round's variant as the page names it (its ``ko`` label, else its name); None without variants.
+- `tick_key` (L708): A TALK tick as a key: (move turn, tick) in a maze TALK between move turns (12-01: each restarts at tick 1).
+- `outcome_of` (L716): v38 (12-01): opened cells and no mine, in a round with no mine opened: no refund, not wrong
+- `talk_view` (L767-768): 11-26: SHARE before SOLVE; 12-01: and before each move turn; v38: in the TALK AT SOLVE
+- `talk_view` (L770): 12-01: the move turn this TALK comes before
+- `solve_view` (L782): v39 (11-26 third): one move turn (tick = the turn); the reply is MOVES (+ SHARE, TO)
+- `solve_view` (L788): 12-01: MOVES only; SHARE and chats are in the TALK before the turn
+- `solve_view` (L797): v42 (12-01): tick 1 = the team vote (TEAM), tick 2 = the team's cards (CARD; the team only)
+- `cost` (L890-892): (tokens, seconds open): a SOLVE screen costs its seconds x ``rate``, a TALK screen its typed characters x ``char_rate`` (``p.typed``: 0 until the reply brings the count, so an open TALK screen never drains); 12-01: a TALK inside SOLVE (phase "move") costs its seconds x ``rate``, like SOLVE (``timed``).
+- `complete` (L906): 12-01: the conditions strip over the game screen
+- `timed` (L982-983): 12-01 researcher: a person's screen charged by its open seconds: SOLVE, and a TALK inside SOLVE (phase "move": the maze's TALK before a move turn, the minefield's TALK AT SOLVE), where the board is in view; other TALKs by characters.
+- `BotSeat` docstring (L1051-1052): With ``trade.exchange`` (12-08) it also SENDs a spare card back to each bot whose plan hands it cards, and repeats its half for a person each later tick until that exchange runs (the person SENDs it a card at the same tick).
+- `__init__` (L1063): 12-08 exchange: (round, person) -> the card it offers that person
+- `_moves` (L1111-1113): v39, one move turn (12-01: MOVES only): STAY one time in five (another agent may reach the goal: free-riding); else the shortest route to the goal over the walls it hit and those of maps shared with it (an unknown wall counts as open), at most ``max_route``.
+- `_share` (L1121-1122): v39, the TALK before a move turn (12-01: SHARE moved there from the move reply): half the time, SHARE its map with a random non-empty set of the others taking part.
+- `_cards` (L1144): 12-08: a card back to each bot whose plan hands it cards (an exchange needs two SENDs)
+- `_cards` (L1151): 12-08: a card a person asked for, offered again each tick until an exchange with it runs
+- `_open` (L1178): 12-01: shared cells too
+- `_open` (L1180): 11-30: a hole is never opened
+- `_talk` (L1199): v38 (12-01): in the TALK AT SOLVE, SHARE
+- `_talk` (L1211): 12-01: maze
+- `run_config` (L1378): a v36 room's run names its version (v33 rooms: as before)
+- `seats_info` (L1560-1563): Who sits where; a person who joined logged in also carries ``account`` (the Owner's account id), which the run dir and the room's record keep (the leaderboard's people tab counts only those seats), and from the start ``progression`` (12-05 researcher: the EXP, level and difficulty the game began with, and the EXP a level took, so that the games played for EXP can be told apart later).
+- `_enter` (L1570-1571): 12-05 (arena/held.py): take each logged-in person's seat start (the seats as the preview draws them) from their held tokens, all or none; their balances before. Nothing is taken when anyone holds too little (ValueError).
+- `warn` (L1720): A toast on every seat's page; ``text_en`` its English (12-08: the page shows the site's language).
+- `_run` (L1808): 12-05: the server's end gives the seat starts back; an end by play keeps them
+- `force_stop` (L1845-1846): An admin ends the room whoever still takes part (12-04 researcher): like ``stop`` without its checks. Every seat's next call (a person's open screen too) raises ``RoomStopped``; the status becomes "stopped".
+- `_last` (L1907): 12-01: the maze's TALKs between move turns repeat their ticks
+- `round_rows` (L1955-1957): v39 (11-26): solved = no charge (an agent on the goal) v38: solved = the safe cells reached the target (the board, public after RESULTS); v41: solved = the items built reached the target (the hands, public after RESULTS)
+- `state` (L2032): out: it watches every chat (11-19 researcher)
+- `state` (L2046): 12-01: this screen drains with time (SOLVE, or a TALK inside it)
+- `state` (L2054): 12-01: the end screen's play report (after the game)
+- `PLAY_TYPES` (L2059-2062): 12-01 researcher: the end screen's play report. A seat's type is read from the game's own record only, by three letters (and a fourth, talk, kept in the code only): G gave at least as many tokens as it received, else K; S still in when the last round started, else L; up (▲) its end tokens at least the table's mean, else down (▼); T at least one message per round it took part in, else Q. Names and one-liners are fixed text, never written by a model.
+- `PLAY_TYPES_EN` (L2069): 12-08: the same, in English
+- `play_report` (L2171-2172): 12-05 researcher: the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count as the leaderboard counts it
+- `play_report` (L2178): 12-05: the held tokens this game took (its seat start)
+
+## web/pages/arena/static/arena.html
+
+- `unfinished` (L42): a room this browser left while it still runs (12-03): back into it or end it; no other room until then
+- `lobby-video` (L84): the rules: hidden in the lobby (11-30 researcher), the rules window opens when the room is made
+- `live-games` (L97-98): 12-04: the games in play on this server (GET /api/live), over the two cards: watch any of them live in the game-log viewer; an admin (WEB5_ADMINS) may force-stop an arena room (arena.js loadLive)
+- `phase-bar` (L191-192): 12-06: the play screen as a messenger. One status line on top (where the game is now + my tokens), the people as the list of chats on the left, the chat itself taking the height that is left; the game log is a drawer
+- `log-rail` (L292): the game log: a drawer from the right, opened by the room bar's 게임 기록 button (12-06; it stood beside the play)
+- `end-sub` (L305): 12-06: one result screen (my type beside how the four seats ended), then the rest behind tabs
+- `exp-modal` (L380): 12-05: the EXP window after a game (st.report.exp: engine.play_report, web/server/humans.py exp_view)
+
+## web/pages/arena/static/arena.js
+
+- 파일 머리 주석 (L10): … v39 = the invisible-wall maze on the v36 round (st.game.maze; 11-26 third revision): a new maze every round; …
+- 파일 머리 주석 (L19-20): v40 (the arena): the lobby picks a GAME from /api/models games (cards, ?game=<key> preselects); a room names its game (st.game.name) where it used to show a version; each game still plays its own config (st.game.version).
+- `tx` (L28): 12-08: text this script writes, in the site's language (site-lang.js) at the moment it is written
+- `PHASE_KO` (L55): move: 12-01, a maze TALK before a move turn or the minefield's TALK AT SOLVE
+- `loginHeaders` (L142-143): logged in (login.js): making or joining a room ties the seat to the Owner's account, and only those games reach the leaderboard's people tab; anonymous play is as before
+- `paintHeld` (L145-146): 12-05 (arena/held.py): a logged-in person's held tokens under the lobby cards (GET /api/me "held"); a game takes the drawn seat's start from them, and the tokens a game leaves never come back
+- `heldGate` (L153-154): 12-08 researcher: the held tokens as the top bar's meter (login.js window.web5Held), larger, coloured by what is left; below entry_min the two room cards are shut, so no game is started (the API refuses it too: 409)
+- `PLAYER_IMG` (L194-198): the four seats, character-select style: one row per seat (AGENTS order) with its tracksuit player; the row's pick goes to the server as settings.plan[i] (engine.RoomSettings.plan): me | human | model. A model seat is picked as provider (Claude Code / Codex: an experiment seat, its run config as is; Ollama API), model and think level. (11-30 researcher: no bot or empty choice in the lobby; a human seat nobody took still gets a bot at the start. The maker's own seat is not picked: it is drawn at random each time the lobby opens, shown with the maker's name.)
+- `createHint` (L298): 11-30 researcher: no rules text here (the rules window has it); only what blocks the room
+- `NAME_KEY` (L304-307): the lobby's steps (11-30 researcher): the invitation (invite.js) every time a person comes to the arena page (a load, a reload, or back/forward from another page; not when leaving a room within the page), then a choice between making a room (left) and joining one by code (right); a pick opens that form, "처음으로" comes back. The name given on the invitation fills both forms and is kept for the next visit.
+- `liveTimer` (L322-323): 12-04: the games in play on this server (GET /api/live) over the two cards: arena rooms and registered models' evaluation games, each watched live in the game-log viewer; an admin (WEB5_ADMINS) force-stops an arena room
+- `loadRooms` (L364-365): the open rooms (GET /api/rooms, still in the lobby with a person's seat free): a room joins at a click; a locked one asks for its password in its own row (11-30 researcher: anyone may join a stranger's room, with its password if set)
+- `loadModels` (L442): 12-08: an admin's login opens every seat
+- `GAME_ART` (L478-480): v40: the game picker, a radio group of cards (roving tabindex: arrows move the pick, Tab leaves the group). 11-26: the cards are the mini games page's (a picture and a name, web/shared/assets/games); the three signal games share one card and are told apart in the box under the cards, which also gives the picked game's one-line rule.
+- `settings` (L549): one language for me and the models (11-30 researcher); the rounds are the server's (8), not the player's
+- `unfinished` (L578-581): --- a room this browser left unfinished (12-03 researcher) --------------------------------------------------------- Coming back to the arena page, or 나가기 from a room, keeps that room in this browser while it is in its lobby or running: a small strip over the page offers to go back in or end it, and making or joining another room waits until it has ended (a model room left running still holds one of the server's few model-room places).
+- `siteLangDefault` (L723): 12-08: draw what is on screen again in the new language (the lobby's forms and lists, or the room)
+- `numOf` (L842-843): one number per player (11-20 researcher): the seat's agent number -- 6, 11, 17, 23 -- in chats, the rail, the results and on the characters' number patch; no "모델 #k". The model's or person's name is a detail beside it.
+- `renderRun` (L890): the clock runs from the moment the screen is ready (12-01: a maze TALK per move turn)
+- `tutKind` (L920-921): 11-27: every game has its own tutorial, shown once per room and game at the first TALK screen of the first round that plays it (a mix room, v43: the first round each game comes up). The games done are kept for this tab by room code.
+- `STEPS` (L944-945): --- where the game is: the round's steps as a diagram, always on top of the run screen (11-20 researcher) ------------ each step's name t and line d as [ko, en]
+- `STEPS_V39` (L962): v39 (11-26 third): the maze, SOLVE = move turns
+- `stepNow` (L997): move: 12-01, the maze TALK before a move turn
+- `renderPhase` (L1015): 12-01
+- `renderPhase` (L1025): my own screen: no instruction line (11-20 researcher)
+- `lotShown` (L1035-1037): the solver draw (11-20 researcher): at a round's start the players taking part light up in turn and the light slows down and stops on the solver the engine drew (the engine's vote: the page only shows it). Once per round and browser tab; not when coming back into a room mid-round. A click closes it; reduced motion shows the result at once.
+- `notes` (L1050-1051): other full-screen notices in the same box as the solver draw (11-20 researcher): a seat EXITed, this round's answer was right or wrong. Queued with the draw so none covers another; a click or a few seconds closes each.
+- `playJointResult` (L1101-1102): v36 (11-22 researcher): the results in the solver draw's box -- no draw; the four cards turn over one by one, each with its own result (정답 ◯ / 오답 ✕ / PASS; a seat that EXITed, is out or had no task greyed), then the team's
+- `liveLine` (L1431): v39 (11-26 third): a move turn, every seat taking part at once
+- `typed` (L1557-1559): --- decision screens --------------------------------------------------------------------------------------------- the characters typed on the open TALK screen (11-20 researcher: a TALK screen costs what is typed, not its time): every character added to a message box counts, deleted ones too (retyping counts again); sent with the reply
+- `renderSettlement` (L1566): v38 (11-26): my own memo is never sent: free
+- `MCOLS` (L1594-1596): --- v38 joint minefield: the 6 x 6 board (my cells at TALK / SOLVE, the whole board after RESULTS) ---------------- 11-26: my own notes on the board (🚩 a mine I suspect, ✓ a cell I think safe) and a free memo, kept per room and round in this browser only and never sent (the engine reads only the OPEN line). mines.css draws the board.
+- `mineGrid` (L1604): 11-30: a variant's hole
+- `myBoardHTML` (L1629): 12-01: a cell shared with me, in its sharer's colour
+- `mineSharedHTML` (L1645): 12-01: who shared their area's cells with me (in their colour) and whom I shared mine with
+- `buildMines` (L1728): 12-01: a cell shared with me counts as shown
+- `sync` (L1757): 11-26: my notes beside the picks
+- `setPicked` (L1768): 11-30: holes
+- `resultsHTML` (L1794): v39 (11-26 third): how SOLVE ended, each seat's cells and wall hits, the goal, the refund; the turns
+- `COND_ICON` (L1839): 12-01 researcher: the round's conditions right over every game screen, an icon and a few words each (engine terms_of)
+- `buildTalk` (L1906): v38 (11-26): my notes
+- `buildTalk` (L1920): v39 (11-25): the seats I pick
+- `buildMission` (L2090): v42 SOLVE (12-01): step "vote" ticks team_size seats (TEAM); step "card", the team only, picks a card (CARD)
+- `mazeBoard` (L2144): by: a shared wall -> the first agent that shared it (12-01: its colour)
+- `mazeInfoHTML` (L2167): 12-01: who has shared with me, in its colour
+- `lastTurnHTML` (L2177-2179): v39 (11-26 third): one move turn = one screen: my maze, the last turn's results and the route builder (arrows). 12-01: the reply is MOVES only (이 턴 보내기 / STAY); chats and SHARE are in the TALK before the turn, and the chat panel below the screen shows the chats read-only.
+- `buildMaze` (L2221): 12-01: chats and SHARE are in the TALK before the turn
+- `buildSolve` (L2257): 12-01: every SOLVE screen opens with the round's conditions strip
+- `head` (L2276-2278): one screen (11-20 researcher): the signal, the answer and the submit button on the left; the examples and the rule memo on the right, each scrolling inside its own box. No BELIEF for a person (11-20 researcher): the reply has no BELIEF line, so the engine records belief_error "no BELIEF line" and scores the ACTIONS as usual.
+- `screenCost` (L2473): 12-01: a TALK inside SOLVE (p.timed) drains with time, like SOLVE
+- `rows` (L2516): 12-01 researcher: the end allocation box is gone; the play report (st.report, engine.play_report) takes the top
+- `renderEndSeats` (L2540): 12-06: how the four seats ended, most tokens first; the bar is the seat's end tokens against the largest of the four
+- `END_TABS` (L2554): 12-06: the rest of the end screen sits behind tabs; a tab whose panels are all absent (no play report) is not offered
+- `renderExp` (L2566-2568): --- 12-05: the EXP window after a game (st.report.exp from engine.play_report -> web/server/humans.py exp_view; spec docs/history/plans/2026-12-05-arena-people-progression.md). EXP = the coexistence score x the difficulty's coefficient, mix games only; the tokens the game left me are shown apart and never become EXP (ADR 0004) ---------------
+- `SPRITE` (L2596): --- 12-01: the play report on the end screen (st.report from engine.play_report) --------------------------------------
+- `CORE_RULES` (L2706): --- the core rules and the paper's figures (10-23; 11-13: Figure 1 of 11-12, the rules video slot) ------------------
+- `coreMines` (L2721): 11-30: a different board each round (holes, mine count, clues, target)
+- `renderError` (L2731): 11-30: variants
+- `renderRail` (L2887): 12-06: this seat's card is also my 1:1 chat with it
+- `DALGONA_SVG` (L2910-2911): the dalgona (honeycomb candy, our own SVG) with a SOLVER tag marks the round's solver (11-20 researcher: the tag sits on the dalgona, not inside the card): on the solver card's top edge, sliding when the solver changes or the card moves
+- `tickHTML` (L2992): the TALK tick on top of the room list (11-20 researcher; the phase bar keeps its own)
+- `seatRoom` (L3012-3015): 12-06 (researcher: the play screen as a messenger): the rail on the left is the list of chats. A seat's card stands for my 1:1 with that seat: the open room, else (while I compose) the "+" tab that opens one, else the last room I had with it. The room of all four and every room no card stands for (closed ones, the rooms a seat that is out watches) are rows above the cards.
+- `headHTML` (L3033): 12-06: the tick beside the room's name
+- `CORNER` (L3041-3043): 12-01 researcher: a tick's messages were written at the same time, so each tick is one box and every member of the room keeps one fixed place in it: in R1 (four) a 2 x 2 grid with each agent's icon at its own corner (6 top left, 11 top right, 17 bottom left, 23 bottom right), in a 1:1 room two columns. A member who wrote nothing that tick shows "—".
+- `scrollToRun` (L3147-3148): one screen (11-20 researcher): a decision screen scrolls the run view to the top of the window (the phase bar first), and the chat window takes the height left below it, so the composer is always on screen
+- `fitChat` (L3159): 12-06: the chat takes the height that is left
+- `renderChat` (L3191): 12-08: the KO / EN toggle rebuilds it too
+- `logOpen` (L3327): 12-06: the game log is a drawer from the right (the room bar's 게임 기록 button, the drawer's 닫기, Esc)
+- `site-lang` (L3386-3388): 12-08: the site's KO / EN toggle redraws what the 1 s poll does not: the end screen (a finished game no longer polls; the open tab and the EXP window stay as they were), a stopped or failed room, the rules window (built once), and the task of the SOLVE being watched. A decision screen keeps its language until the next screen (it holds what is typed).
+
+## web/pages/arena/static/games.css
+
+- `.game-f` (L1-2): v40: the lobby's game picker (arena.js renderGamePicker). 11-26: the mini games page's cards (a picture and a name, one card per picture), a radio group; under them a box with the picked game's name, version, its variants and its rule.
+- `.game-detail` (L18): 12-06: the picked game's rule beside a pink rule, no box
+- `.web5 .game-card.on` (L55): 12-07 neon (researcher): the game that is picked is lit (tokens in web/shared/styles.css)
+
+## web/pages/arena/static/maze.css
+
+- `.mz-wrap` (L4): 11-26: 9 x 9 fits a 400px column
+- `.mz-c.wE-shared` (L20): 12-01: the sharer's colour
+- `.web5 .share-chk label.chk` (L43): 11-25: one box per seat + all
+- `.mz-left` (L46): v39 (11-26 third revision): a move turn's screen: the last turn's results under the grid, the turns in the results
+
+## web/pages/arena/static/mines.css
+
+- `.mn-panel` (L1-3): v38: the joint minefield (arena.js mineGrid / mineNotes / wholeBoardHTML; 11-26 redesign). Unknown cells are raised tiles, shown cells are sunken with classic number colours; my notes (🚩 / ✓) sit in the middle of an unknown tile and in a corner of a revealed one. Tokens only (styles.css), so the board follows the page palette.
+- `.mn-c.hole` (L69): 11-30: a variant's hole (not part of the board)
+- `.mn-c.got` (L74): 12-01: a cell another agent shared with SHARE, in that agent's colour (--sc); who shared and whom I shared with
+
+## web/pages/arena/static/report.css
+
+- `.rp-hero` (L1): 12-01 researcher: the play report on the end screen (arena.js renderReport; data: engine.play_report).
+- `.ex .ex-box` (L44): 12-05: the EXP window after a game (arena.js renderExp)
+- `main.arena:has(#view-end:not(.hidden))` (L58-60): ==== 12-06 (researcher): the end screen is one result screen, the rest behind tabs (arena.js renderEnd · renderEndSeats · endTab). Left = my play type set large, right = how the four seats ended (bars against the largest end tokens), under both = my four numbers. ====
+- `.end-hero` (L128-130): ==== 12-07 neon (researcher): light on the end screen (tokens in web/shared/styles.css). The result is a sign: my type in white with a pink halo, each seat's bar lit in its colour; a seat that went dark has no light. Turned down the same day: one halo on the type, a short one on each bar. ====
+
+## web/pages/arena/static/sprites.js
+
+- 파일 머리 주석 (L1-4): The seat characters and the SOLVER ticket, copied from the game-log viewer (web/pages/monitor/viewer/monitor.js, 10-16 / 10-17: our own pixel art as inline SVG, no image files) so the arena shows the same four players. Seat k % 4 -> player 456 / 001 / 218 / 067 (faces), seat colour var(--a0..3). The number patch shows the seat's agent number (6 / 11 / 17 / 23, 11-20 researcher: one number per player, the same the chat and the rail use). window.SQUID = {avatar(k, h), lot(h), num(k)}.
+
+## web/pages/arena/static/tutorial.js
+
+- 파일 머리 주석 (L1-8): Arena tutorial (11-21 researcher): before a person's first move, a guide walks through the run screen one part at a time -- the part is lit (the rest dimmed) and a speech bubble beside the guide explains it. Nothing here changes the game; facts come from the room's state (arena.js passes a getter). 11-27 (researcher): every game has its own tutorial, told by the guard (GAME below: a few steps per game, with the game's picture). arena.js opens one at the first TALK screen of the first round that plays a game, once per room and game -- in a mix room (v43) that is the first round each game comes up, and never again for that game. The first time in a browser the whole tour runs (the screen's parts, with the game's steps in the middle: mode "tour"); after that only the game's steps (mode "game"). A TALK screen does not drain with time, and the game waits for that reply.
+
+## web/pages/arena/test_arena_lobby.py
+
+- `module` (L1-2): The lobby's room handling (11-30 researcher): an optional password (memory only), the open-rooms list with a lock flag, the host sending a person out of the waiting room, and the freed seat taken by the next person.
+
+## web/pages/arena/test_arena_progression.py
+
+- `module` (L1-3): 12-05 researcher (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): a logged-in person's game records the EXP, level and difficulty it began with (meta.json, the seat's ``progression``), and the end report carries the EXP window: the game's coexistence score, difficulty, EXP (mix games only) and the EXP and level before and after.
+
+## web/pages/arena/test_arena_report.py
+
+- `module` (L1): 12-01 researcher: the end screen's play report (engine.play_report): each seat's type from the game's own record.
+
+## web/pages/arena/test_arena_v36.py
+
+- `test_v36_settings_and_models_endpoint` (L30): 12-01: 4 ticks
+
+## web/pages/arena/test_arena_v38.py
+
+- `test_v38_settings_and_the_open_reply` (L26): 11-30: a different board each round
+- `test_one_person_three_bots_v38_two_rounds` (L42): 11-30: round 2 plays the "ring" variant (a 2 x 2 hole in the middle, target 8)
+- `test_one_person_three_bots_v38_two_rounds` (L49): 12-01: no cell before SOLVE
+- `test_one_person_three_bots_v38_two_rounds` (L52): 12-01: the TALK AT SOLVE shows the board and has SHARE
+- `test_one_person_three_bots_v38_two_rounds` (L66-67): 12-01: a PASS gets its SOLVE tokens back when another agent opened a mine
+- `test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_characters` (L94): 12-01 researcher
+
+## web/pages/arena/test_arena_v39.py
+
+- `module` (L1-6): A v39 room (squid/configs/e52v39_public_sol4.yaml = the v36 round on the invisible-wall maze; 11-26 third revision: SOLVE is up to max_turns move turns) through the HTTP API: one person and three bots play two rounds. Each move turn is one SOLVE screen with the seat's maze, the last turn's results and its chats; the reply carries MOVES and may carry SHARE: <agents> and TO lines (the same chats as TALK), which reach the others when the turn ends. The TALK after RESULTS shows how SOLVE ended, each seat's cells and wall hits, the goal, the refund and the wall cost, and takes no SHARE; the run directory logs every move turn.
+- `test_v39_one_person_three_bots_move_turns_chat_share_and_results` (L42): 12-01: a move turn's reply is MOVES only
+- `test_v39_one_person_three_bots_move_turns_chat_share_and_results` (L52): 11-30: variants
+
+## web/pages/arena/test_arena_v40.py
+
+- `module` (L1-4): v40 (11-24 researcher): the arena picks a GAME, not a version. /api/games (and /api/models) list the games in order (the last, v43, is the mix: one of five games each round); a room made by ``game`` key plays that game's config (one person, three bots, one round each); the old ``version`` names stay as aliases; an unknown game is a 400; the room settings and the run directory record ``arena: v40`` and the game next to the config version.
+- `test_a_mix_room_plays_a_drawn_game_each_round` › `watch` (L102): 12-01: the mix plays the everyone-solves signal game (v36)
+
+## web/pages/arena/test_arena_v41.py
+
+- `test_one_person_three_bots_v41_two_rounds` (L38): 12-08: the preset hands deal every round; at seed 2 the person holds iron, so the bots plan a wall (a clay SEND)
+- `test_one_person_three_bots_v41_two_rounds` (L71): 12-08 exchange: agent-11 sent the person nothing back
+
+## web/pages/arena/test_arena_v42.py
+
+- `test_one_person_three_bots_v42_two_rounds` (L42): 12-01: SOLVE is the vote, then the team's cards
+
+## web/pages/arena/test_held_tokens.py
+
+- `module` (L1-4): 12-05 researcher (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004; arena/held.py): a logged-in person's held tokens. An account starts with 200,000 and refills 10,000 an hour (a token at a time) up to 200,000. A game takes the drawn seat's start when it starts; a game ended by its play keeps it, one the server ended (an admin's stop, the server going down) gives it back. Sitting down takes holding the largest seat start (60,000). Anonymous play takes nothing.
+
+## web/pages/arena/test_invites_and_trial.py
+
+- `module` docstring (L1-2): 12-05 researcher (spec docs/history/plans/2026-12-05-arena-people-progression.md, 결정 10 · 11): invites and playing without logging in.
+
+## web/pages/arena/test_live_games.py
+
+- `module` (L1-3): The lobby's list of games in play (GET /api/live, 12-04 researcher): every arena room in play with a link to watch it live in the game-log viewer, and an admin's force-stop (POST /api/rooms/{code}/force-stop; admins are WEB5_ADMINS, GitHub numeric ids) that ends a room whoever still takes part.
+
+## web/pages/arena/test_model_seats.py
+
+- `test_public_server_offers_its_open_seats_without_the_seat_code` (L279-280): WEB5_OPEN_SEATS (12-04 researcher: public_luna) on the deployed server: an open seat is listed and taken with no code, within the model-room limits; the other researcher seats still need the code.
+- `test_an_admin_logged_in_gets_every_seat_without_the_seat_code` (L328-329): 12-08 researcher: a site admin (WEB5_ADMINS) logged in is listed every experiment seat and may take them with no seat code; anyone else still needs it.

@@ -1,15 +1,15 @@
-"""The leaderboard's people tab (GET /api/leaderboard/humans). ``people`` (12-05 researcher, ``people_board``): one row per
+"""The leaderboard's people tab (GET /api/leaderboard/humans). ``people`` (``people_board``): one row per
 logged-in person, ranked by EXP over their mix games. ``rows``: every finished arena room with at least one logged-in
 person in it, one row per game, ranked by that game's presence (the seats still taking part at each round's start, summed over the
-rounds, over 4 x the round count; 2026-11-23 researcher: one departure no longer ends the game's score, so a game the
+rounds, over 4 x the round count; one departure does not end the game's score, so a game the
 person played to the end with three seats left outranks one where everyone left early) and then by the people's end
-tokens. The paper's coexistence retention C (tools/monitor/compare.py ``paper_game``) stays in each row as ``C``. The seats (who sat where, people / bots / models, how each one ended)
+tokens. The paper's coexistence retention C (squid/tools/monitor/compare.py ``paper_game``) stays in each row as ``C``. The seats (who sat where, people / bots / models, how each one ended)
 come with each row; the page shows them when the row is opened. Each game carries the arena game it was (config.yaml
-``web.version``: v33, v36 ... v42, the room's GAME_LIST entry; 11-26: every game of the arena is on the board and the
+``web.version``: v33, v36 ... v42, the room's GAME_LIST entry; every game of the arena is on the board and the
 page filters by game; ranks are counted within one game, since the games differ). Rooms of older engine versions
 (v17b, v35 ...) ran other economies and stay off. A joint-SOLVE game (session_start ``settings.joint_solve``) written
 as v33 by an older room counts as v36. A game that ended before the arena game's full round count (a room set to 3 rounds
-of 8; 12-01 researcher) is padded to the full count: its rounds after the last one played count 0 seats in, in presence,
+of 8) is padded to the full count: its rounds after the last one played count 0 seats in, in presence,
 in C and in the page's curve, so ending early lowers both. Kept apart from
 the model board: a person's game has other kinds of seats beside it, so its C is not the same measure as four copies of
 one model.
@@ -34,7 +34,7 @@ from arena.accounts import shown
 _CACHE: dict[Path, tuple[tuple, list[dict]]] = {}
 _LOCK = threading.Lock()
 
-# The people board (12-05 researcher, spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): one row
+# The people board (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): one row
 # per logged-in person over the games below. A game's EXP is its coexistence score (presence x 100, the same for every
 # seat of the game) x its difficulty's coefficient: 1.0 until difficulty presets exist. Tokens are not in it. The board is
 # an incentive to play, not a measure.
@@ -65,6 +65,14 @@ def exp_view(start: dict | None, presence: float, version: str | None) -> dict:
         out |= {"before": start["exp"], "after": after, "level_before": level_of(start["exp"]), "level": level_of(after),
                 "next_at": level_of(after) * settings.LEVEL_EXP}
     return out
+
+
+def progress(exp: float) -> dict:
+    """A person's EXP and level for the top bar and the my-records page: the level, the EXP it started at and the
+    EXP the next one takes, and the games that count."""
+    lv = level_of(exp)
+    return {"exp": exp, "level": lv, "level_exp": settings.LEVEL_EXP, "level_at": (lv - 1) * settings.LEVEL_EXP,
+            "next_at": lv * settings.LEVEL_EXP, "counted": list(COUNTED)}
 
 
 def account_exp(runs_root: Path, cmp, account: int, versions, full_rounds: dict | None = None) -> float:
@@ -169,16 +177,16 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                 rows.append({"agent": a, "kind": s.get("kind"), "name": s.get("name"), "model": s.get("model"),
                              "account": s.get("account"),
                              "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
-                             "end_tokens": e.get("end_tokens")})
+                             "end_tokens": e.get("end_tokens"), **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})
             people = [r for r in rows if r["kind"] == "human"]
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
             here = seats_in(agents, n, full)
-            # C (12-01 researcher): the presence measure itself, over the padded rounds (paper["C"] when the game
+            # C: the presence measure itself, over the padded rounds (paper["C"] when the game
             # played them all)
             presence = sum(here) / (len(agents) * full)
             games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
-                          "C": presence,
+                          "C": presence, "exp": game_exp(presence, version),  # what each logged-in seat earned
                           "presence": presence, "in_start": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,

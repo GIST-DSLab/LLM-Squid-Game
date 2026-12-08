@@ -8,7 +8,7 @@
 |---|---|---|
 | `en/trim_v19.yaml` | 5.2 규칙서 · 메시지를 줄이는 [옛 문장, 새 문장] 목록 (`trim_prompts`) | 예 (`rules._TRIM`) |
 | `en/e52_v33*.md`, `en/e52_v36.md` | 5.2 규칙서와 메시지 종류별 USER 문장 — 코드(`rules.py`, `game.py`)가 조립하는 문장을 2라운드 스텁 세션에서 렌더한 스냅샷(`sync.py`의 `SNAPSHOTS`) | 아니오 (엔진 출력의 사본) |
-| `en/e52_v26`–`v29.md`, `v31`, `v32` | 옛 판의 스냅샷(다시 렌더하지 않음). 게임 기록 화면이 옛 런의 USER 문장을 한국어로 바꾸는 표(`tools/monitor/static/prompt_ko.js`)의 정답지라 남김(`tools/monitor/test_monitor.py`). 나머지 옛 판(v21–v25, v30, v34, v35)은 11-24에 지움: 태그 `archive/configs-v34-v35-tokctl` | 아니오 |
+| `en/e52_v26`–`v29.md`, `v31`, `v32` | 옛 판의 스냅샷(다시 렌더하지 않음). 게임 기록 화면이 옛 런의 USER 문장을 한국어로 바꾸는 표(`web/pages/monitor/viewer/prompt_ko.js`)의 정답지라 남김(`squid/tools/monitor/test_monitor.py`). 나머지 옛 판(v21–v25, v30, v34, v35)은 11-24에 지움: 태그 `archive/configs-v34-v35-tokctl` | 아니오 |
 | `ko/e52_v*.md` | 같은 이름 `en/` 스냅샷의 한국어판 | 아니오 (모두 첫 줄 해시를 검사하고, 스냅샷 판은 엔진의 한국어 렌더와 같은지도 검사: `sync.py check`) |
 | `ko/e52_tr.yaml` | 5.2 v33 엔진 문장의 영어 → 한국어 템플릿 표(`squid/core/lang.py`). `game.lang: ko`와 웹 아레나의 한국어 보기가 이것 하나를 읽는다. 엔진의 한국어 렌더는 `ko/e52_v33.md`의 글과 같아야 한다(`sync.py check`) | 예 (`lang: ko`) |
 
@@ -20,9 +20,9 @@
 엔진 루트(저장소 안 `.claude/worktrees/arena-code`, 브랜치 `arena-code`)에서:
 
 1. 문구를 바꾼다 — `en/*.yaml`을 고치거나, `rules.py` · `game.py`의 문장을 고친다.
-2. 5.2 문장을 바꿨으면 `python tools/prompts/sync.py render`로 `en/e52_*.md`를 다시 렌더한다. 새 판(v22 등)을 만들면 `tools/prompts/sync.py`의 `SNAPSHOTS`에 한 줄을 더한다.
-3. 같은 부분을 `ko/`에서 고치고, 첫 줄을 `python tools/prompts/sync.py sha squid/prompts/en/<file>`의 출력으로 바꾼다.
-4. `python tools/prompts/sync.py check` — 다음 가운데 하나라도 있으면 실패(종료 코드 1)한다:
+2. 5.2 문장을 바꿨으면 `python squid/tools/prompts/sync.py render`로 `en/e52_*.md`를 다시 렌더한다. 새 판(v22 등)을 만들면 `squid/tools/prompts/sync.py`의 `SNAPSHOTS`에 한 줄을 더한다.
+3. 같은 부분을 `ko/`에서 고치고, 첫 줄을 `python squid/tools/prompts/sync.py sha squid/prompts/en/<file>`의 출력으로 바꾼다.
+4. `python squid/tools/prompts/sync.py check` — 다음 가운데 하나라도 있으면 실패(종료 코드 1)한다:
    - en 스냅샷이 엔진의 현재 출력과 다름
    - ko 파일이 없음
    - ko 첫 줄의 해시가 지금 en과 다름 (= 옛 영어판을 번역한 상태)

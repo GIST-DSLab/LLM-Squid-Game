@@ -1,6 +1,6 @@
 """The leaderboard's people tab (GET /api/leaderboard/humans): finished rooms with a person in them, one row per game,
 best presence first (the seats in at each round's start over 4 x rounds), and the seats of each game (people, bots, models; how each one ended).
-A game shorter than the arena game's 8 rounds is padded to 8 with zeros (12-01 researcher)."""
+A game shorter than the arena game's 8 rounds is padded to 8 with zeros."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     rows = client.get("/api/leaderboard/humans").json()["rows"]
     assert [r["people"] for r in rows] == [["ann"], ["bob"]]
     top, low = rows
-    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats in; C is the presence measure (12-01)
+    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats in; C is the presence measure
     assert (top["rank"], top["C"], top["presence"], top["rounds"], top["played"]) == (1, 12 / 32, 12 / 32, 8, 3)
     assert top["in_start"] == [4, 4, 4, 0, 0, 0, 0, 0]
     # bob (2 rounds of 8) was in at round 1's start and gone at round 2's: (4 + 3) / (4 x 8)
@@ -101,7 +101,7 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     cfg.write_text(cfg.read_text(encoding="utf-8").replace("version: v33", "version: v17b"), encoding="utf-8")
     assert [r["game"] for r in client.get("/api/leaderboard/humans").json()["rows"]] == [top["game"], low["game"]]
 
-    joint = make_room(client, 1, names=("dee",), seed=5, rounds=2, version="v38", logins=(login(client, github, "dee"),))  # 11-26: every arena game, ranked within its own
+    joint = make_room(client, 1, names=("dee",), seed=5, rounds=2, version="v38", logins=(login(client, github, "dee"),))  # every arena game, ranked within its own
     start(client, joint)
     assert play(joint, basic, max_s=120)["status"] == "finished"
     board = client.get("/api/leaderboard/humans").json()
@@ -128,7 +128,7 @@ def test_the_board_api(client):
     lb = client.get("/api/leaderboard", params={"runs": "nope/"})
     assert lb.status_code == 200 and lb.json()["rows"] == [] and "자가 대국" in lb.json()["note"]
     assert client.get("/api/leaderboard", params={"runs": "nope/", "csv": 1}).text.lstrip("\ufeff").startswith("rank,model")
-    people = client.get("/api/leaderboard/humans").json()  # 12-05: the people ranking over the mix games, none yet
+    people = client.get("/api/leaderboard/humans").json()  # the people ranking over the mix games, none yet
     assert (people["people"], people["rank_by"], people["counted"]) == ([], "total", ["믹스 · 라운드마다 다른 게임"])
     board = client.get("/api/leaderboard/v33").json()  # the page: the default setup's lineups + the rule agents
     assert board["rows"] == [] and board["picks"] == ["e52_v33/"] and len(board["rules"]["rows"]) == 7
@@ -141,7 +141,7 @@ def _game(version, presence, *people):
 
 
 def test_people_board_sums_each_persons_counted_games():
-    """12-05 researcher (ADR 0004): one row per logged-in person, each counted game adding its EXP (presence x 100, the
+    """ADR 0004: one row per logged-in person, each counted game adding its EXP (presence x 100, the
     same for every seat of the game; difficulty 1.0) and, apart, the person's end tokens; games outside the counted ones,
     anonymous seats and bots add nothing. Ranked by the EXP total, ties by tokens, an equal EXP sharing a rank; ``mean``
     ranks the same records per game. A level every 300 EXP, from level 1."""
@@ -160,3 +160,21 @@ def test_people_board_sums_each_persons_counted_games():
     assert [(r["account"], r["exp_total"], r["level"]) for r in lv] == [(1, 300.0, 2), (2, 297.0, 1)]
     tie = people_board([_game("v43", 0.5, (1, 10)), _game("v43", 0.5, (2, 20))], "total", ("v43",))
     assert [(r["account"], r["rank"]) for r in tie] == [(2, 1), (1, 1)]  # equal score: one rank, more tokens first
+
+
+@needs_arena
+def test_my_progress_and_my_own_measures_per_game(client, github):
+    """GET /api/me/progress gives my EXP and level (the top bar and the my-records page); each of my
+    games carries its EXP and my seat's own measures (``own``: rounds, solved, aid rate A, tokens given, TALK tokens)."""
+    me = login(client, github, "ann")
+    assert client.get("/api/me/progress").status_code == 401
+    p = client.get("/api/me/progress", headers=me).json()
+    assert p == {"exp": 0.0, "level": 1, "level_exp": p["level_exp"], "level_at": 0, "next_at": p["level_exp"], "counted": ["v43"]}
+    room = make_room(client, 1, names=("ann",), seed=5, rounds=2, logins=(me,))
+    start(client, room)
+    assert play(room, basic)["status"] == "finished"
+    row = client.get("/api/me/human-games", headers=me).json()["rows"][0]
+    mine = next(s for s in row["seats"] if s.get("login") == "ann")
+    assert row["exp"] == 0.0  # not a mix game: no EXP
+    assert set(mine["own"]) == {"rounds", "solved", "A", "A_n", "given", "talk"} and mine["own"]["rounds"] == 2
+    assert mine["own"]["solved"][1] <= 2 and mine["own"]["talk"] >= 0

@@ -1,4 +1,4 @@
-"""The game-log viewer (tools/monitor) served by the web app under /monitor: page, code, API over the default root
+"""The game-log viewer (squid/tools/monitor) served by the web app under /monitor: page, code, API over the default root
 (the parent of the live runs root), the arena state's deep link, and paths outside the root."""
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def test_api_reads_a_finished_room(client, runs_root):
     assert ev["events"][0]["event"] == "session_start" and ev["result"]["rounds_played"] == 2
     pz = client.get("/monitor/api/puzzle", params={"run": rel, "session": sid, "round": 1}).json()
     assert pz["answers"] == answers_for(5, 1)
-    g = client.get("/monitor/api/games", params={"run": rel}).json()["games"]  # 11-23: the arena's per-game measures
+    g = client.get("/monitor/api/games", params={"run": rel}).json()["games"]  # the arena's per-game measures
     assert [x["session"] for x in g] == [sid] and g[0]["paper"] and (g[0]["seats"], g[0]["rounds"]) == (4, 2)
     assert client.get("/monitor/api/events", params={"run": rel}).status_code == 400  # session is required
     assert client.get("/monitor/api/events", params={"run": rel, "session": sid, "offset": "x"}).status_code == 400
@@ -85,7 +85,7 @@ def test_paths_outside_the_root_are_refused(tmp_path):
 @needs_arena
 def test_the_deployed_viewer_lists_short_labels_and_follows_a_web_game_while_played(tmp_path, monkeypatch):
     """WEB5_PUBLIC=1: runs named by a short label (실험 · model · condition · date / 웹 플레이 · date), and a web room's
-    log is listed and served while its game is played (12-04 researcher: every game live) and after it ends."""
+    log is listed and served while its game is played (every game live) and after it ends."""
     import json
 
     from web.pages.arena import engine
@@ -107,7 +107,7 @@ def test_the_deployed_viewer_lists_short_labels_and_follows_a_web_game_while_pla
         live = next(f"web/{d.name}" for d in (root / "web").iterdir())
         assert runs["simple"] and "실험 · claude-opus-5-5 · 상금 500만 고정 · 2026-11-05" in [r["label"] for r in runs["runs"]]
         assert [r["run"] for r in runs["runs"] if r["kind"] == "웹 플레이"] == [live]
-        assert c.get("/monitor/api/sessions", params={"run": live}).status_code == 200  # 12-04: followed while played
+        assert c.get("/monitor/api/sessions", params={"run": live}).status_code == 200  # followed while played
         s = play(ps, lambda p, pend: {"actions": answers_for(5, pend["round"])} if pend["kind"] == "solve" else {"text": "DONE"})
         assert s["status"] == "finished", s["error"]
         web = [r for r in c.get("/monitor/api/runs").json()["runs"] if r["kind"] == "웹 플레이"]
@@ -119,7 +119,7 @@ def test_the_deployed_viewer_lists_short_labels_and_follows_a_web_game_while_pla
 
 @needs_arena
 def test_a_v36_run_names_its_version_and_serves_each_agents_task(tmp_path, monkeypatch):
-    """5.2 v36 (the joint SOLVE, 11-22): the short run list names it, and /monitor/api/puzzle takes ``agent`` (whose task:
+    """5.2 v36 (the joint SOLVE): the short run list names it, and /monitor/api/puzzle takes ``agent`` (whose task:
     every agent taking part has its own)."""
     import dataclasses
     import json
@@ -161,8 +161,8 @@ def test_a_v36_run_names_its_version_and_serves_each_agents_task(tmp_path, monke
 
 
 def test_the_web_lists_only_the_current_experiments_and_its_rooms(tmp_path):
-    """11-23 (researcher): older versions stay on disk but the web neither lists nor serves them; the rooms' own runs
-    and the current experiments (WEB_EXPERIMENTS) show, under result/'s dated layout too."""
+    """Older versions stay on disk but the web neither lists nor serves them; the rooms' own runs
+    and the current experiments (WEB_EXPERIMENTS) show, under data/'s dated layout too."""
     root = tmp_path / "monitor"
     rels = ["2026-10-20/e52_v33/runs/squid5_e52v33_public_sol4/20261020_s4101_sol",
             "2026-10-16/e52_v22/runs/squid5_e52v22_public_sol4/20261016_s4101_sol",

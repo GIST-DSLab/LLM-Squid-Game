@@ -1,6 +1,6 @@
-"""The game-log viewer (``tools/monitor``) inside the web app, under ``/monitor``.
+"""The game-log viewer (``squid/tools/monitor``) inside the web app, under ``/monitor``.
 
-    GET /monitor/                               the page (tools/monitor/monitor.html)
+    GET /monitor/                               the page (web/pages/monitor/viewer/monitor.html)
     GET /monitor/static/<file>                  its code; /monitor/assets/<file> the optional sprites (404 if absent)
     GET /monitor/api/runs                       run dirs under the root that hold events.jsonl, newest first
     GET /monitor/api/sessions?run=REL
@@ -12,9 +12,9 @@
     GET /monitor/compare.html                   모델 비교; /monitor/api/compare?runs=... and /monitor/api/compare.csv
 
 The page asks for ``api/...``, ``static/...`` and ``assets/...`` relative to itself, so the same file works here and
-under the standalone ``python3 tools/monitor/serve.py``. Every route is serve.py's own function; nothing is copied.
-The root defaults to ``WEB5_MONITOR_ROOT`` or result/ of the main checkout, so the experiment runs and the web rooms
-(``result/2026-10-05/web5_arena/runs``) both show.
+under the standalone ``python3 squid/tools/monitor/serve.py``. Every route is serve.py's own function; nothing is copied.
+The root defaults to ``WEB5_MONITOR_ROOT`` or data/ of the main checkout, so the experiment runs and the web rooms
+(``data/2026-10-05/web5_arena/runs``) both show.
 """
 
 from __future__ import annotations
@@ -28,13 +28,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from arena.settings import EXPERIMENT  # the registered models' games, under the rooms' runs root
 from web.server.runs import NO_STORE, load_compare, load_serve
 
-# 2026-11-23 (researcher): the web shows only the current experiments and the web rooms; older versions (v9-v32, v34,
-# v35, smoke and calibration runs) stay on disk and in git and in the standalone viewer (tools/monitor/serve.py)
+# the web shows only the current experiments and the web rooms; older versions (v9-v32, v34,
+# v35, smoke and calibration runs) stay on disk and in git and in the standalone viewer (squid/tools/monitor/serve.py)
 WEB_EXPERIMENTS = ("e52_v33", "e52_v33ab", "e52_v33so", "e52_v36", "web5_arena", "web5_arena_gcloud")
 
 
 def experiment_of(rel: str) -> str:
-    """The experiment folder of a run path: ``2026-10-20/e52_v33/runs/...`` (result/) or ``e52_v33/...`` (a flat root)."""
+    """The experiment folder of a run path: ``2026-10-20/e52_v33/runs/...`` (data/) or ``e52_v33/...`` (a flat root)."""
     parts = rel.split("/")
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", parts[0]):
         parts = parts[1:]
@@ -46,8 +46,8 @@ CONDITIONS = {"split600k": "상금 60만 분할", "flat5m": "상금 500만 고�
 
 def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, live: str | None = None) -> APIRouter:
     """``rooms``: the web rooms' run dirs relative to the root (the deployed server), named "웹 플레이" or "등록 모델" in the
-    short list; every room shows while it is played (12-04 researcher: all games live, like a registered model's, though
-    a person in the room could read the others' 1:1 chats there). ``simple``: the page shows a short run list (11-19).
+    short list; every room shows while it is played (all games live, like a registered model's, though
+    a person in the room could read the others' 1:1 chats there). ``simple``: the page shows a short run list.
     ``live``: the rooms' run dirs relative to the root, always listed; any other run shows only if its experiment is
     in ``WEB_EXPERIMENTS`` (a hidden run answers 404 as if absent)."""
     sv = load_serve()
@@ -178,7 +178,7 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
             return answer(lambda: sv.run_games(run_dir_of(q.get("run", "")), q.get("session") or None, load_compare()))
         if route == "giving":  # the "나눔 그래프": a run's (or a session's) giving decisions
             return answer(lambda: sv.run_giving(run_dir_of(q.get("run", "")), q.get("session") or None))
-        if route == "system":  # 10-19: each agent's SYSTEM prompt (rebuilt from config.yaml) and its Korean copy
+        if route == "system":  # each agent's SYSTEM prompt (rebuilt from config.yaml) and its Korean copy
             return answer(lambda: sv.run_system(run_dir_of(q.get("run", ""))))
         if route == "puzzle":
             try:

@@ -6,8 +6,8 @@
 모듈이 없는 `mode: game` 설정뿐이라 이 폴더를 지워도 엔진·웹·테스트는 그대로 돈다.
 
 ```bash
-experiments/minigame_smoke/run.sh                 # 다섯 개를 동시에, 로그는 result/<KST 날짜>/minigame_smoke/logs/
+experiments/minigame_smoke/run.sh                 # 다섯 개를 동시에, 로그는 data/<KST 날짜>/minigame_smoke/logs/
 python -m squid run experiments/minigame_smoke/configs/e52v38_luna4_1round.yaml   # 하나만
 ```
 
-런은 `result/<KST 날짜>/minigame_smoke/runs/<name>/`에 쌓인다.
+런은 `data/<KST 날짜>/minigame_smoke/runs/<name>/`에 쌓인다.

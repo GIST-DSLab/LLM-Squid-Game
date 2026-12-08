@@ -39,7 +39,7 @@
 </header>
 
 <main class="arena">
-  <!-- a room this browser left while it still runs (12-03): back into it or end it; no other room until then -->
+  <!-- a room this browser left while it still runs: back into it or end it; no other room until then -->
   <div id="unfinished" class="unfinished hidden" role="status">
     <span class="uf-text"><span class="lang-ko">하던 방(</span><span class="lang-en">Your room (</span><b class="mono" id="uf-code"></b><span class="lang-ko">)이 아직 </span><span class="lang-en">) is still </span><span id="uf-what">진행 중</span><span class="lang-ko">입니다. 이어서 할까요, 끝낼까요?</span><span class="lang-en">. Go back to it, or end it?</span></span>
     <span class="uf-btns"><button type="button" class="primary tiny" id="uf-resume"><span class="lang-ko">이어하기</span><span class="lang-en">Resume</span></button><button type="button" class="ghost tiny danger" id="uf-end"><span class="lang-ko">끝내기</span><span class="lang-en">End it</span></button></span>
@@ -81,7 +81,7 @@
       <div class="lobby-glow" aria-hidden="true"></div>
       <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MULTIPLAYER ARENA <span class="ptag" id="ptag">5.2 v40 · 게임 5개</span></span>
       <h1 class="lobby-title"><span class="lang-ko">아레나 · <em>4인 방</em></span><span class="lang-en">Arena · <em>rooms of four</em></span></h1>
-      <!-- the rules: hidden in the lobby (11-30 researcher), the rules window opens when the room is made -->
+      <!-- the rules: hidden in the lobby, the rules window opens when the room is made -->
       <div class="lobby-core" hidden>
         <div class="lobby-rules-row">
           <div class="rules-video-slot" id="lobby-video"></div>
@@ -94,7 +94,7 @@
 
     <!-- after the invitation: make a room (left) or join one by code (right); a pick opens that form (arena.js lobbyStep) -->
     <div id="lobby-choice" class="lobby-choice hidden">
-      <!-- 12-04: the games in play on this server (GET /api/live), over the two cards: watch any of them live in the
+      <!-- the games in play on this server (GET /api/live), over the two cards: watch any of them live in the
            game-log viewer; an admin (WEB5_ADMINS) may force-stop an arena room (arena.js loadLive) -->
       <section class="live-games" id="live-games" style="grid-column: 1 / -1" aria-labelledby="live-h">
         <div class="room-list-head"><h3 class="live-h" id="live-h"><span class="lang-ko">지금 진행 중인 게임</span><span class="lang-en">Games in play now</span> <span class="small muted" id="live-note">읽는 중…</span></h3>
@@ -188,7 +188,7 @@
 
   <!-- 3. running session -->
   <section id="view-run" class="hidden">
-   <!-- 12-06: the play screen as a messenger. One status line on top (where the game is now + my tokens), the people as
+   <!-- the play screen as a messenger. One status line on top (where the game is now + my tokens), the people as
         the list of chats on the left, the chat itself taking the height that is left; the game log is a drawer -->
    <div class="run-hud">
      <!-- where the game is now: the round and its steps as a diagram (always on screen) -->
@@ -289,7 +289,7 @@
     </div>
 
     </div>
-    <!-- the game log: a drawer from the right, opened by the room bar's 게임 기록 button (12-06; it stood beside the play) -->
+    <!-- the game log: a drawer from the right, opened by the room bar's 게임 기록 button -->
     <aside class="panel log-rail" id="log-rail" aria-label="게임 기록" data-en-aria-label="Game log">
       <button type="button" class="ghost tiny log-close" id="log-close" aria-label="게임 기록 닫기" data-en-aria-label="Close the game log"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button>
       <h3 class="panel-title h-shape s-square"><span class="lang-ko">게임 기록</span><span class="lang-en">Game log</span> <span class="muted small title-note"><span class="lang-ko">(이 에이전트에 보인 것만 · 새 라운드가 위)</span><span class="lang-en">(only what this agent saw · newest round on top)</span></span></h3>
@@ -302,7 +302,7 @@
 
   <!-- 4. end -->
   <section id="view-end" class="hidden">
-    <!-- 12-06: one result screen (my type beside how the four seats ended), then the rest behind tabs -->
+    <!-- one result screen (my type beside how the four seats ended), then the rest behind tabs -->
     <div class="end-top">
       <h1 class="end-h1"><span class="end-kicker" aria-hidden="true">&#9675; &#9651; &#9633;</span><span class="lang-ko">세션 종료</span><span class="lang-en">Session over</span> <span class="muted small" id="end-sub"></span></h1>
       <div class="row end-actions">
@@ -377,7 +377,7 @@
   </div>
 </div>
 
-<!-- 12-05: the EXP window after a game (st.report.exp: engine.play_report, web/server/humans.py exp_view) -->
+<!-- the EXP window after a game (st.report.exp: engine.play_report, web/server/humans.py exp_view) -->
 <div id="exp-modal" class="modal ex hidden" role="dialog" aria-modal="true" aria-labelledby="ex-title">
   <div class="modal-box ex-box">
     <h2 id="ex-title" class="ex-title">이번 판 경험치</h2>

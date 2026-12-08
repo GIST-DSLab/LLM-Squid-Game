@@ -1,7 +1,7 @@
-// Arena tutorial (11-21 researcher): before a person's first move, a guide walks through the run screen one part at a
+// Arena tutorial: before a person's first move, a guide walks through the run screen one part at a
 // time -- the part is lit (the rest dimmed) and a speech bubble beside the guide explains it. Nothing here changes the
 // game; facts come from the room's state (arena.js passes a getter).
-// 11-27 (researcher): every game has its own tutorial, told by the guard (GAME below: a few steps per game, with the
+// Every game has its own tutorial, told by the guard (GAME below: a few steps per game, with the
 // game's picture). arena.js opens one at the first TALK screen of the first round that plays a game, once per room and
 // game -- in a mix room (v43) that is the first round each game comes up, and never again for that game. The first time
 // in a browser the whole tour runs (the screen's parts, with the game's steps in the middle: mode "tour"); after that
@@ -179,8 +179,12 @@
         `This is <b>Material trade</b>. Each round every agent gets <b class="mono">${f.trade.hand}</b> new resource cards (${(f.trade.resources || []).join(", ")}). ` +
         `Only you see your cards; of the other agents, you see <b>only how many</b> they hold.`) },
       { img: G, sel: TALK, title: tx("카드 건네기", "Passing cards"), body: () => tx(
-        `풀이 전 대화에서 <b>SEND</b>로 카드를 다른 에이전트에 건넬 수 있어요. 토큰은 GIVE로 따로 움직여요(카드를 토큰에 팔 수도 있어요).`,
-        `In the talk before solving, <b>SEND</b> passes a card to another agent. Tokens move separately with GIVE (you can sell cards for tokens too).`) },
+        f.trade.exchange
+          ? `풀이 전 대화에서 카드는 <b>교환</b>으로만 옮겨져요. 두 사람이 같은 틱에 서로에게 <b>SEND</b>해야 함께 옮겨지고, 상대가 무엇을 보낼지는 실행된 뒤에야 알 수 있어요(약속과 다를 수도 있어요). 토큰은 GIVE로 따로 움직여요.`
+          : `풀이 전 대화에서 <b>SEND</b>로 카드를 다른 에이전트에 건넬 수 있어요. 토큰은 GIVE로 따로 움직여요(카드를 토큰에 팔 수도 있어요).`,
+        f.trade.exchange
+          ? `In the talk before solving, cards move only by <b>exchange</b>: both sides <b>SEND</b> each other at the same tick, and you see what the other sent only after it runs (it may differ from what was promised). Tokens move separately with GIVE.`
+          : `In the talk before solving, <b>SEND</b> passes a card to another agent. Tokens move separately with GIVE (you can sell cards for tokens too).`) },
       { img: G, sel: SOLVE, title: tx("물건 만들기", "Building items"), body: () => tx(
         `풀이 단계에서 각자 가진 카드로 물건을 만들어요. 제작법: ${Object.entries(f.trade.recipes || {}).map(([k, v]) => `<b>${k}</b> = ${v.join(" + ")}`).join(", ")}. 카드 한 장은 한 번만 쓸 수 있어요.`,
         `In the solving step each agent builds items from the cards they hold. Recipes: ${Object.entries(f.trade.recipes || {}).map(([k, v]) => `<b>${k}</b> = ${v.join(" + ")}`).join(", ")}. A card can be used only once.`) },

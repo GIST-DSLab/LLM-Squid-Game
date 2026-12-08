@@ -90,7 +90,7 @@ curl -s https://34-22-73-222.sslip.io/api/difficulties
 ## 데이터
 
 ```bash
-gcloud storage rsync -r gs://<ID>-arena-runs/runs result/<KST 날짜>/web5_arena_gcloud/runs   # 끝난 판
+gcloud storage rsync -r gs://<ID>-arena-runs/runs data/<KST 날짜>/web5_arena_gcloud/runs   # 끝난 판
 PROJECT=<ID> bash web/deploy/vm/deploy.sh ssh   # VM 안: /opt/arena/data/arena.db, /opt/arena/data/runs/
 ```
 

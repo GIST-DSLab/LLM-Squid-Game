@@ -276,7 +276,7 @@ def test_public_server_offers_researcher_seats_only_with_the_seat_code(client, f
 
 
 def test_public_server_offers_its_open_seats_without_the_seat_code(client, fake, monkeypatch, tmp_path):
-    """WEB5_OPEN_SEATS (12-04 researcher: public_luna) on the deployed server: an open seat is listed and taken with no code,
+    """WEB5_OPEN_SEATS (public_luna) on the deployed server: an open seat is listed and taken with no code,
     within the model-room limits; the other researcher seats still need the code."""
     monkeypatch.setattr(engine, "PUBLIC", True)
     monkeypatch.setenv("SQUID5_SANDBOXED", "1")
@@ -322,3 +322,25 @@ def test_an_experiment_seat_takes_the_lobbys_think_level():
     assert (api.kind, api.model, api.think) == ("ollama", "gpt-oss:20b", "high")
     with pytest.raises(ValueError, match="think must be one of"):
         engine.RoomSettings(plan=[{"who": "me"}, {"who": "model", "seat": seat, "think": "max"}, {"who": "human"}, {"who": "human"}])
+
+
+def test_an_admin_logged_in_gets_every_seat_without_the_seat_code(client, github, monkeypatch):
+    """A site admin (WEB5_ADMINS) logged in is listed every experiment seat and may take them with no
+    seat code; anyone else still needs it."""
+    from web.testing import login
+    monkeypatch.setattr(engine, "PUBLIC", True)
+    monkeypatch.setenv("SQUID5_SANDBOXED", "1")
+    monkeypatch.setattr(engine, "PUBLIC_MODELS", ["gpt-oss:120b"])
+    monkeypatch.setattr(engine, "SEATS", {n: d for n, d in engine._seats().items() if n in ("public_opus", "public_sol")})
+    monkeypatch.setattr(engine, "SEAT_CODE", "lab-code-123")
+    monkeypatch.setattr(engine, "LIMITS", {"model_rooms": 5, "per_ip_hour": 10, "daily_tokens": 10**9})
+    monkeypatch.setenv("WEB5_ADMINS", "777")
+    admin, guest = login(client, github, "boss", id=777), login(client, github, "guest", id=778)
+    m = client.get("/api/models", headers=admin).json()
+    assert {s["seat"] for s in m["seats"]} == {"public_opus", "public_sol"} and m["seat_admin"] and m["seat_code_ok"]
+    assert client.get("/api/models", headers=guest).json()["seats"] == []
+    plan = [{"who": "me"}, {"who": "model", "seat": "public_opus"}, {"who": "model", "seat": "public_sol"},
+            {"who": "model", "model": "gpt-oss:120b"}]
+    body = {"host_name": "ann", "lang": "en", "settings": {"plan": plan, "rounds": 1, "seed": SEED}}
+    assert client.post("/api/rooms", json=body, headers=guest).status_code == 403
+    assert client.post("/api/rooms", json=body, headers=admin).status_code != 403  # past the code (the CLIs may refuse)

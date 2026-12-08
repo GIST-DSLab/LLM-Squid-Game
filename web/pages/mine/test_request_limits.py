@@ -104,7 +104,7 @@ def test_the_my_records_page_shows_the_uses_left_and_the_next_allowed_time(clien
     clock.advance(HOURS_12)
     assert client.get("/api/mine", headers=owner).json()["limits"] == fresh
 
-    page = client.get("/submit.html").text  # new requests are asked for on the submit page (12-03)
+    page = client.get("/submit.html").text  # new requests are asked for on the submit page
     assert 'id="sub-limits"' in page
     js = client.get("/submit.js").text
     assert "data.limits" in js and "next_at" in js  # the uses left and when, and a refusal's next allowed time

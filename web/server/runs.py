@@ -1,4 +1,4 @@
-"""Where the site's runs live and the game-log tools (tools/monitor) that read them, shared by the pages that show
+"""Where the site's runs live and the game-log tools (squid/tools/monitor) that read them, shared by the pages that show
 runs: the arena (its rooms write run dirs and link to their logs), the leaderboard and the game-log viewer.
 """
 
@@ -18,14 +18,14 @@ NO_STORE = {"Cache-Control": "no-store"}  # the viewer polls; serve.py sends the
 
 def default_runs_root() -> Path:
     env = os.environ.get("WEB5_RUNS_ROOT")
-    return Path(env).expanduser() if env else repo_root() / "result" / "2026-10-05" / "web5_arena" / "runs"
+    return Path(env).expanduser() if env else repo_root() / "data" / "2026-10-05" / "web5_arena" / "runs"
 
 
-SERVE = REPO / "tools" / "monitor" / "serve.py"
+SERVE = REPO / "squid" / "tools" / "monitor" / "serve.py"
 
 
 def load_serve():
-    """tools/monitor/serve.py (not a package), loaded once by path so its run-index caches are shared."""
+    """squid/tools/monitor/serve.py (not a package), loaded once by path so its run-index caches are shared."""
     name = "squid5_monitor_serve"
     mod = sys.modules.get(name)
     if mod is None:
@@ -37,7 +37,7 @@ def load_serve():
 
 
 def load_compare():
-    """tools/monitor/compare.py, bound to the same loaded serve module (one cache)."""
+    """squid/tools/monitor/compare.py, bound to the same loaded serve module (one cache)."""
     name = "squid5_monitor_compare"
     mod = sys.modules.get(name)
     if mod is None:
@@ -50,13 +50,13 @@ def load_compare():
 
 
 def default_monitor_root(runs_root: Path) -> Path:
-    """WEB5_MONITOR_ROOT; else result/ of the main checkout when the rooms' runs live there (experiment runs and web
+    """WEB5_MONITOR_ROOT; else data/ of the main checkout when the rooms' runs live there (experiment runs and web
     rooms both show), else the parent of ``runs_root``."""
     env = os.environ.get("WEB5_MONITOR_ROOT")
     if env:
         return Path(env).expanduser()
     from squid.core.config import repo_root
-    result, runs = repo_root() / "result", Path(runs_root).expanduser()
+    result, runs = repo_root() / "data", Path(runs_root).expanduser()
     return result if result in runs.parents else runs.parent
 
 
@@ -71,7 +71,7 @@ def run_rel(root: Path, run_dir: Path | None) -> str | None:
 
 
 def registered_pick(monitor_root: Path, runs_root: Path) -> str | None:
-    """The registered models' games (arena.settings.EXPERIMENT under the runs root) as a pick of tools/monitor/compare.py
+    """The registered models' games (arena.settings.EXPERIMENT under the runs root) as a pick of squid/tools/monitor/compare.py
     (a path prefix relative to the monitor root), or None if the runs root lies outside the monitor root."""
     from arena.settings import EXPERIMENT
 

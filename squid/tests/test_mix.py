@@ -1,4 +1,4 @@
-"""5.2 v43 mix (11-27 researcher; game.mix): each round plays one game of the mix, drawn with the seed, under that game's
+"""5.2 v43 mix (game.mix): each round plays one game of the mix, drawn with the seed, under that game's
 settings, state and rulebook; a session without a mix is untouched."""
 
 from __future__ import annotations

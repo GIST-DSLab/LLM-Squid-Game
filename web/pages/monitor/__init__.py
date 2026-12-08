@@ -1,5 +1,5 @@
-"""The game-log viewer (tools/monitor) under /monitor (router.py). Its page and code are tools/monitor's own files, so
-this page has no static/ folder."""
+"""The game-log viewer under /monitor (router.py): its server code is squid/tools/monitor, its page files (html, js, css,
+images) are viewer/ here, not static/, since they are served under /monitor/ and not at the site root."""
 
 from __future__ import annotations
 

@@ -186,16 +186,38 @@
     data.rows.forEach(function (g) {
       const me = g.seats.find(function (s) { return s.kind === "human" && s.login === login; }) || {};
       const tr = document.createElement("tr");
+      const own = me.own || {}, n = (v) => Math.round(v).toLocaleString("ko-KR");
+      const ending = me.status === "exited" ? (ko() ? "R" + me.out_round + " 이탈" : "left in R" + me.out_round)
+        : me.status === "dead" ? (ko() ? "R" + me.out_round + " 꺼짐" : "shut down in R" + me.out_round) : (ko() ? "끝까지" : "to the end");
+      const result = (ko() ? g.played + "/" + g.rounds + "라운드 · 꺼짐 " + g.dead + " · 이탈 " + g.exited
+                           : g.played + "/" + g.rounds + " rounds · shut down " + g.dead + " · left " + g.exited);
       tr.append(cell(g.date || "—", "mono small"), cell(names[g.version] || g.version), cell(g.rank, "mono"),
-                cell(String(Math.round(g.C * 100)), "mono"), cell(g.people.join(", ")),  // 12-05: 0-100 on the page
-                cell(me.end_tokens == null ? "—" : Math.round(me.end_tokens).toLocaleString("ko-KR"), "mono"));
+                cell(String(Math.round(g.C * 100)), "mono"), cell(result, "small"), cell(g.people.join(", ")),  // 0-100 on the page
+                cell(me.status ? ending : "—", "small"),
+                cell(me.end_tokens == null ? "—" : n(me.end_tokens), "mono"),
+                cell(g.exp == null ? "—" : String(Math.round(g.exp)), "mono"),  // the person's own measures per game
+                cell(own.solved ? own.solved[0] + " / " + own.solved[1] : "—", "mono"),
+                cell(own.A == null ? "—" : Math.round(own.A * 100) + " (" + own.A_n + ")", "mono"),
+                cell(own.given == null ? "—" : n(own.given), "mono"), cell(own.talk == null ? "—" : n(own.talk), "mono"));
       body.appendChild(tr);
     });
-    $("mine-games").hidden = !data.rows.length;
+    $("mine-games").hidden = $("mine-games-note").hidden = !data.rows.length;
     $("mine-games-none").hidden = !!data.rows.length;
   }
 
-  // 12-05 (arena/held.py): the held tokens a game is started with (GET /api/me "held")
+  // my level and EXP (GET /api/me/progress, web/server/humans.py progress)
+  function paintLevel(p) {
+    const n = (v) => Math.floor(v).toLocaleString("ko-KR");
+    $("mine-level").textContent = "Lv " + p.level + " · " + n(p.exp) + " EXP";
+    const pct = Math.max(0, Math.min(100, (100 * (p.exp - p.level_at)) / (p.next_at - p.level_at))).toFixed(1);
+    $("mine-level-bar").innerHTML = '<span class="held-meter" style="width:100%;--held-c:var(--accent,#e6007e)"><i style="width:' + pct + '%"></i></span>';
+    $("mine-level-note").textContent = ko()
+      ? "다음 레벨까지 " + n(Math.ceil(p.next_at - p.exp)) + " EXP. 판의 EXP는 공존 점수 × 난이도 계수(지금은 모두 1.0)이고, " + p.level_exp + " EXP마다 레벨이 하나 오릅니다. 믹스 판만 셉니다."
+      : n(Math.ceil(p.next_at - p.exp)) + " EXP to the next level. A game's EXP is its coexistence score × the difficulty's coefficient (1.0 for now); a level every " + p.level_exp + " EXP. Only mix games count.";
+    $("mine-level-panel").hidden = false;
+  }
+
+  // arena/held.py: the held tokens a game is started with (GET /api/me "held")
   function paintHeld(h) {
     if (!h) return;
     const n = (v) => Math.round(v).toLocaleString("ko-KR");
@@ -208,7 +230,7 @@
     $("mine-held-panel").hidden = false;
   }
 
-  // 12-05 (arena/invites.py): my invite link and what it paid (GET /api/me/invite)
+  // arena/invites.py: my invite link and what it paid (GET /api/me/invite)
   function paintInvite(v) {
     const n = (x) => Math.round(x).toLocaleString("ko-KR");
     $("mine-invite-link").value = new URL("./?invite=" + v.code, location.href).href;
@@ -236,6 +258,9 @@
         lineups(data.models);
         fetch(api("/api/me"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); }) : null; })
+          .catch(function () { /* the panel stays hidden */ });
+        fetch(api("/api/me/progress"), { headers: window.web5Login.headers() })
+          .then(function (m) { return m.ok ? m.json().then(paintLevel) : null; })
           .catch(function () { /* the panel stays hidden */ });
         fetch(api("/api/me/invite"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintInvite) : null; })

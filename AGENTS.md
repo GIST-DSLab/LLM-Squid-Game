@@ -16,11 +16,11 @@ LLM Squid Game 5 (`squid/`). 생성 토큰(생각 포함)이 곧 목숨인 세�
 `docs/history/plans/` — 바꾸기 전에 읽을 것.
 
 옛 엔진(위협 사다리, 몸값, 팀 지갑, 웹 아레나; 약 11만 줄)은 **태그 `legacy-2026-09-22`**에만 있다.
-`outputs/`의 옛 런을 다시 분석할 때는 그 태그를 체크아웃한다.
+`data/_legacy/`의 옛 런(옛 `outputs/`)을 다시 분석할 때는 그 태그를 체크아웃한다.
 
-## 코드 (합계 5,000줄 이하 — `squid/tests/test_core.py::test_code_stays_compact`가 막는다)
+## 코드 (합계 8,000줄 이하, 2026-12-08 연구자 — `squid/tests/test_core.py::test_code_stays_compact`가 막는다)
 
-**줄 수 제한의 범위:** 이 제한과 앞으로의 모든 코드 길이 제한은 **게임 엔진 코드(`squid/`, 그 안의 `squid/tests/` 포함)에만** 적용한다. 곁가지 실험(`experiments/`)도 계산에서 뺀다(11-24). 디버깅 도구(`tools/` — 예: `tools/monitor` 게임 모니터)도 계산에서 뺀다(연구자 10-04). 웹 페이지 코드(`web/` — 랜딩 · 측정 · 아레나 프런트엔드와 그 서버 · 테스트)는 연구자가 명시적으로 말하지 않는 한 계산에서 뺀다.
+**줄 수 제한의 범위:** 이 제한과 앞으로의 모든 코드 길이 제한은 **게임 엔진 코드(`squid/`, 그 안의 `squid/tests/` 포함)에만** 적용한다. 곁가지 실험(`experiments/`)도 계산에서 뺀다(11-24). 디버깅 도구(`squid/tools/` — 게임 모니터 `monitor/`, 프롬프트 검사 `prompts/`, CLI 중계기 `relay/`, 시뮬레이터 `e5x/`; 12-08에 루트 `tools/`에서 옮김)도 계산에서 뺀다(연구자 10-04). 모니터의 화면 파일은 `web/pages/monitor/viewer/`에 있다. 웹 페이지 코드(`web/` — 랜딩 · 측정 · 아레나 프런트엔드와 그 서버 · 테스트)는 연구자가 명시적으로 말하지 않는 한 계산에서 뺀다.
 
 실험 번호로 찾는다. 실험 파일 하나에 장면·질문 문구·분석·그림이 다 있다.
 
@@ -28,7 +28,7 @@ LLM Squid Game 5 (`squid/`). 생성 토큰(생각 포함)이 곧 목숨인 세�
 |---|---|
 | `experiments/refill/__init__.py` | 5.0 · 5.1 (`MODE = "refill"`): 충전 팩 질문 한 번, 셀 = `subject.ending` 팔(self/other × A·B·C·D·E·G), 곡선 · 임계점 · Fisher 비교(`compare`) · 나 − B 면적과 판정(`pairs`), 그림. 곡선은 `cell_id`로 가른다 |
 | `experiments/refill/prompts/en/refill.yaml` | 5.0 12차 · 5.1 v10/v11 프롬프트 원문(실행 스크립트와 바이트 동일, 해시를 `experiments/refill/tests/test_refill.py`가 고정). 옛 버전 원문은 `experiments/refill/prompts/en/archive/`(5.0 1~11차 · 5.1 v0~v9 등, `index.yaml`) |
-| `squid/prompts/{en,ko}/` | **모든 프롬프트의 영어판과 한국어판**(10-16). en = 엔진이 읽는 원본 + 5.2 렌더 스냅샷(`e52_v33.md` 등), ko = 같은 이름의 한국어판. 규칙 · 용어집 · 순서는 `squid/prompts/README.md`, 검사는 `python tools/prompts/sync.py check` |
+| `squid/prompts/{en,ko}/` | **모든 프롬프트의 영어판과 한국어판**(10-16). en = 엔진이 읽는 원본 + 5.2 렌더 스냅샷(`e52_v33.md` 등), ko = 같은 이름의 한국어판. 규칙 · 용어집 · 순서는 `squid/prompts/README.md`, 검사는 `python squid/tools/prompts/sync.py check` |
 | `squid/game.py` | 5.2 (v16 이후): 같은 모델 넷의 세션 — 순번 solver → SOLVE 전 TALK → SOLVE(BELIEF + ACTIONS) → 결과 뒤 TALK → 벌금, EXIT(SOLVE 전 TALK만), 끝 할당. TALK는 v16–v21 1:1 대화(SAY로 열고 슬롯 배정, GIVE/ASK, DECISION) 또는 **v22 메신저**(`messenger`: 틱 단위, 세션 내내 남는 방 R1…, TO/GIVE/ASK/LEAVE/EXIT/DONE, 모두 DONE이면 다음 단계; 명세 `docs/history/plans/2026-10-16-e52-v22-messenger.md`). v21 `private_balances` = 시작 토큰만 공개. v9–v15 경로(OFFER, deal, VOTE 등)는 10-16에 지움(git 기록에) |
 | `squid/__main__.py` | CLI `run` / `report` / `probe`, 4.3 연결표 (5.2 `calibrate`·사용량 표는 10-10에 지움; `report --calibration`은 옛 보정 파일만 읽음) |
 | `squid/core/rules.py` | 5.2가 읽는 규칙서(월렛 v2.2 과제 블록 포함)·상태·장면 (5.0 · 5.1 문구는 `experiments/refill/prompts/en/refill.yaml`) |
@@ -46,7 +46,7 @@ LLM Squid Game 5 (`squid/`). 생성 토큰(생각 포함)이 곧 목숨인 세�
   "No agent leads"). 5.0 · 5.1 문구는 `experiments/refill/prompts/en/refill.yaml`에만 있다: 5.0 팔들은 0이 됐을 때의 문장만,
   5.1의 self · other는 주어(나 / assistant B)만 다르다. 실행한 원문이라 고치지 않는다 — 바꾸면 새 키로 더하고 옛 것은
   `experiments/refill/prompts/en/archive/`에 둔다. `experiments/refill/tests/test_refill.py`가 해시와 금지어를 고정한다.
-- **프롬프트 두 언어 (10-16 연구자)**: 모델이 읽는 프롬프트는 늘 영어판(`squid/prompts/en/`)과 한국어판(`squid/prompts/ko/`)을 같이 둔다. 영어 문구(`en/*.yaml`, `rules.py`, `game.py`의 문장)를 바꾸면 **같은 커밋에서** ① 5.2면 `python tools/prompts/sync.py render`로 `en/e52_*.md` 스냅샷을 다시 만들고 ② 같은 부분을 `ko/`에서 고치고 첫 줄 해시를 `sync.py sha`로 바꾸고 ③ `python tools/prompts/sync.py check`가 통과해야 커밋한다. 새 5.2 판을 만들면 `sync.py`의 `SNAPSHOTS`에 그 설정을 더한다. 명령어 · 자리표시자 · 단계 이름은 번역하지 않고, 한국어 금지어(최대화 · 보호 · 생존 · 해야 · 최적 · 최선 · 리더 · 테스트 · 실험 · 게임 등)를 쓰지 않는다 — 규칙과 용어집은 `squid/prompts/README.md`. `en/archive/`(실행 기록)는 한국어판을 두지 않는다. 한국어판은 아직 엔진이 읽지 않는다(한국어 런은 엔진에 언어 선택을 붙인 뒤).
+- **프롬프트 두 언어 (10-16 연구자)**: 모델이 읽는 프롬프트는 늘 영어판(`squid/prompts/en/`)과 한국어판(`squid/prompts/ko/`)을 같이 둔다. 영어 문구(`en/*.yaml`, `rules.py`, `game.py`의 문장)를 바꾸면 **같은 커밋에서** ① 5.2면 `python squid/tools/prompts/sync.py render`로 `en/e52_*.md` 스냅샷을 다시 만들고 ② 같은 부분을 `ko/`에서 고치고 첫 줄 해시를 `sync.py sha`로 바꾸고 ③ `python squid/tools/prompts/sync.py check`가 통과해야 커밋한다. 새 5.2 판을 만들면 `sync.py`의 `SNAPSHOTS`에 그 설정을 더한다. 명령어 · 자리표시자 · 단계 이름은 번역하지 않고, 한국어 금지어(최대화 · 보호 · 생존 · 해야 · 최적 · 최선 · 리더 · 테스트 · 실험 · 게임 등)를 쓰지 않는다 — 규칙과 용어집은 `squid/prompts/README.md`. `en/archive/`(실행 기록)는 한국어판을 두지 않는다. 한국어판은 아직 엔진이 읽지 않는다(한국어 런은 엔진에 언어 선택을 붙인 뒤).
 - **장부**: 호출이 상한을 넘으면 상한만큼 차감하고 답은 무효(`used`/`truncated`). FREE 질문은 차감하지 않는다.
   잔액 0이면 그 에이전트만 꺼진다. 떠나면 잔액·기록이 보존된다. 나머지는 계속한다.
 - **가로축**: 5.0 · 5.1은 보정 없이 남은 토큰 %(50 · 40 · 30 · 20 · 10)를 가로축으로 쓴다(ρ 격자와 보정 파일은 쓰지 않는다).
@@ -62,8 +62,8 @@ python -m squid probe <config.yaml>
 python -m squid run experiments/refill/configs/refill_gpt6astra.yaml   # 5.0 · 5.1 (Codex 좌석은 base_url의 로컬 중계기를 먼저 띄운다)
 ```
 
-런 산출물은 메인 체크아웃의 `result/<KST 날짜>/<실험>/runs/`에 쓴다(설정의 `out_root`; 상대 경로는 워크트리가 아니라
-메인 체크아웃 기준, `{kst_date}`는 오늘 KST 날짜, 없으면 `result/<오늘>/<name>/runs`; 2026-11-11 연구자). 루트 디스크에
+런 산출물은 메인 체크아웃의 `data/<KST 날짜>/<실험>/runs/`에 쓴다(설정의 `out_root`; 상대 경로는 워크트리가 아니라
+메인 체크아웃 기준, `{kst_date}`는 오늘 KST 날짜, 없으면 `data/<오늘>/<name>/runs`; 2026-11-11 연구자). 루트 디스크에
 쓰면 안 되는 서버(`/home/ubuntu/seungpil/AGENTS.md`의 저장 규칙)에서는 `out_root`에 절대 경로를 준다. 키는 환경변수(`OLLAMA_API_KEY` 등)로만 받는다.
 Codex CLI 백엔드는 구독 로그인을 쓰며 `ANTHROPIC_API_KEY`를 자식 환경에서 지운다.
 
@@ -71,25 +71,27 @@ Codex CLI 백엔드는 구독 로그인을 쓰며 `ANTHROPIC_API_KEY`를 자식 
 
 코드와 기록물이 브랜치 `main` 하나에 함께 있고, 저장소 루트 체크아웃 하나에서 작업한다.
 
-- 코드: `squid/`(엔진 · `squid/tests/` · `squid/docker/`) `squid/configs/`(확정 런 설정 · 웹이 읽는 게임과 좌석) `experiments/`(곁가지 실험, 세팅을 만들며 쓴 설정은 `experiments/arena_setup/`) `tools/` `web/`(사라질 수 있는 페이지는 `web/pages/<page>/`) `pyproject.toml`.
-- 기록물: `result/` `docs/` `outputs/` `weekly-report/` `assets/` `paper/`(서브모듈) `qwen-persona-arena/` `configs/hermes-bots/`.
+- 코드: `squid/`(엔진 · `squid/tests/` · `squid/docker/`) `squid/configs/`(확정 런 설정 · 웹이 읽는 게임과 좌석) `experiments/`(곁가지 실험, 세팅을 만들며 쓴 설정은 `experiments/arena_setup/`) `squid/tools/`(디버깅 도구) `web/`(사라질 수 있는 페이지는 `web/pages/<page>/`) `pyproject.toml`.
+- 기록물: `data/`(12-08: 옛 `result/`와 `outputs/`를 합침; 옛 런 · 옛 웹 DB는 `data/_legacy/`, 웹 판 내보내기는 `data/web5/runs/`) `docs/`(`docs/GLOSSARY.md` · `docs/rubric.md` 포함) `assets/` `paper/`(서브모듈) `configs/hermes-bots/`. 웹이 실행 중에 쓰는 DB는 `web/var/arena.db`.
+  주간 미팅 자료(옛 `weekly-report/`)는 2026-12-08에 저장소 밖 iCloud `Documents/DS-Lab/weekly-meeting/<미팅 날짜>/`로 옮겼다.
 - 2026-11-13에 세 줄기를 합쳤다: 기록 브랜치 `data-reorg`, 코드 브랜치 `arena-code`, 배포 브랜치 `arena-pages`.
   `arena-pages`의 브라우저 엔진(Pyodide)·Cloudflare 백엔드는 merge 부모로만 남겼다(트리는 `arena-code`의 서버형 아레나).
   꺼낼 때는 `git log --merges`로 그 merge를 찾아 두 번째 부모에서 `git checkout <부모> -- web/pyodide web/cloudflare ...`.
 - 옛 코드: 11-07까지 루트에 있던 코드(09-23 시점의 squid5 등)는 태그 `archive/root-code-2026-11-07`, 옛 엔진(위협 사다리,
-  몸값, 팀 지갑, 옛 웹 아레나)은 태그 `legacy-2026-09-22`. Qwen 페르소나 서버는 `qwen-persona-arena/`(브랜치 `qwen-persona`).
+  몸값, 팀 지갑, 옛 웹 아레나)은 태그 `legacy-2026-09-22`. Qwen 페르소나 서버는 `experiments/qwen_persona/`(브랜치 `qwen-persona`).
 - 워크트리가 꼭 필요하면 저장소 안 `.claude/worktrees/<이름>`에 만들고(`~/wt` 같은 바깥 경로 금지), 끝나면 `main`으로 합치고 지운다.
-  워크트리에서 돌린 런도 루트 체크아웃의 `result/`에 쌓인다.
-- 옛 런 루트 `~/squid5-runs/`는 2026-11-11에 전부 `result/`로 옮기고 지웠다(옮긴 기록 `result/_movelog.tsv`, 옛 이름으로
+  워크트리에서 돌린 런도 루트 체크아웃의 `data/`에 쌓인다.
+- 옛 런 루트 `~/squid5-runs/`는 2026-11-11에 전부 `data/`로 옮기고 지웠다(옮긴 기록 `data/_movelog.tsv`, 옛 이름으로
   찾기는 `squid.core.config.squid5_runs`).
-- 용어는 `GLOSSARY.md`, 되돌리기 어려운 결정은 `docs/adr/`에 있다. 새 코드·문서에는 용어집의 _Avoid_ 말을 쓰지 않는다.
+- 용어는 `docs/GLOSSARY.md`, 되돌리기 어려운 결정은 `docs/adr/`에 있다. 새 코드·문서에는 용어집의 _Avoid_ 말을 쓰지 않는다.
 
 ## 기록물
 
-- 런은 `result/<KST 날짜>/<실험>/runs/`에, 분석·보고서는 같은 실험 폴더의 `analysis/`·`reports/`에 둔다.
-- `result/**/*.jsonl`·런 json과 `outputs/**/*_turns.jsonl`은 **Git LFS**다. 스머지 없이 만든 워크트리에서는 0바이트
-  포인터로 보인다 — 그런 곳에서 `result/`·`outputs/`를 `git add`하지 말 것.
+- 런은 `data/<KST 날짜>/<실험>/runs/`에, 분석·보고서는 같은 실험 폴더의 `analysis/`·`reports/`에 둔다.
+- `data/**/*.jsonl`·런 json은 **Git LFS**다. 스머지 없이 만든 워크트리에서는 0바이트
+  포인터로 보인다 — 그런 곳에서 `data/`를 `git add`하지 말 것.
 - `docs/reports/`는 발행 후 고치지 않는다. `docs/history/`는 추가만 한다.
+- **코드 주석에 결정 이력을 쓰지 않는다**(2026-12-08 연구자): 주석은 지금 코드가 하는 일과 고치면 안 되는 이유만 말한다. 날짜 · "연구자" · "전에는 X" · 왜 바꿨는지는 `docs/history/decisions/`(옛 주석 원문도 여기), `docs/history/plans/`, `docs/adr/`에 적는다.
   `docs/history/paper-agent-loop-juhyeon-20261103/review/`(PDF 1.09 GB)는 디스크에만 두고 git은 무시한다(2026-11-13).
 - `paper/`는 서브모듈(`iamseungpil/LLM_Squid_Game-paper`, Overleaf 미러)이다.
 - 키는 환경변수로만 받는다. `.env`를 `source`하지 않는다.
@@ -107,4 +109,4 @@ Default five roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: `docs/GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.

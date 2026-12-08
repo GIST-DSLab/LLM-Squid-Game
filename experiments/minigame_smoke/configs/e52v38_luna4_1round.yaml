@@ -1,11 +1,11 @@
-# 11-28 (researcher): smoke run of the minefield game (v38) - squid/configs/e52v38_public_sol4.yaml with
+# Smoke run of the minefield game (v38) - squid/configs/e52v38_public_sol4.yaml with
 # Luna seats, one game (reps 1) and one round (rounds 1), to see that the game plays end to end.
 name: smoke_e52v38_luna4
 mode: game
 reps: 1
 seed0: 4101
 workers: 1
-out_root: result/{kst_date}/minigame_smoke/runs
+out_root: data/{kst_date}/minigame_smoke/runs
 model:
   kind: codex_cli
   model: gpt-6-luna

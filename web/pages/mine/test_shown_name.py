@@ -1,4 +1,4 @@
-"""The name an Owner sets on my records (POST /api/me/name, 12-04 researcher): shown instead of the GitHub login in the
+"""The name an Owner sets on my records (POST /api/me/name): shown instead of the GitHub login in the
 top bar (/api/me), my records, the leaderboard (a registered model's owner, a person's games) and the game records."""
 
 from __future__ import annotations

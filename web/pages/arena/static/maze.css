@@ -1,7 +1,7 @@
 /* v39: the invisible-wall maze (arena.js mazeBoard / buildMaze). A wall is a thick cell border: red = one I hit, gold =
    one in a map shared with me, the grid's edge in the text colour; an unknown side is a faint dashed line. */
 .mz-panel { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin: 8px 0; }
-.mz-wrap { --cell: clamp(28px, calc((min(92vw, 400px) - 20px) / var(--n)), 52px);  /* 11-26: 9 x 9 fits a 400px column */
+.mz-wrap { --cell: clamp(28px, calc((min(92vw, 400px) - 20px) / var(--n)), 52px);  /* 9 x 9 fits a 400px column */
    display: grid; grid-template-columns: 18px auto; grid-template-rows: 18px auto; gap: 2px; flex: none; }
 .mz-cols { grid-column: 2; display: grid; grid-template-columns: repeat(var(--n), var(--cell)); }
 .mz-rows { grid-row: 2; display: grid; grid-template-rows: repeat(var(--n), var(--cell)); }
@@ -17,7 +17,7 @@
 .mz-c.wN-hit { border-top: 4px solid var(--danger-color); } .mz-c.wS-hit { border-bottom: 4px solid var(--danger-color); }
 .mz-c.wE-hit { border-right: 4px solid var(--danger-color); } .mz-c.wW-hit { border-left: 4px solid var(--danger-color); }
 .mz-c.wN-shared { border-top: 4px solid var(--wN, var(--gold)); } .mz-c.wS-shared { border-bottom: 4px solid var(--wS, var(--gold)); }
-.mz-c.wE-shared { border-right: 4px solid var(--wE, var(--gold)); } .mz-c.wW-shared { border-left: 4px solid var(--wW, var(--gold)); }  /* 12-01: the sharer's colour */
+.mz-c.wE-shared { border-right: 4px solid var(--wE, var(--gold)); } .mz-c.wW-shared { border-left: 4px solid var(--wW, var(--gold)); }  /* the sharer's colour */
 .mz-goal { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; color: var(--gold); opacity: 0.55; pointer-events: none; }
 .mz-step { position: absolute; top: 1px; left: 3px; font: 600 10px var(--mono); color: var(--teal-bright); }
 .mz-p { position: relative; min-width: 18px; padding: 0 3px; border-radius: 9px; background: var(--c); color: #fff; font: 600 10.5px/16px var(--mono); text-align: center; }
@@ -40,10 +40,10 @@
 .mz-edit { gap: 8px; }
 .mz-talk { margin: 8px 0; } .mz-talk > summary { cursor: pointer; }
 .web5 .share-chk { display: block; margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--gold); border-radius: 8px; line-height: 1.8; }
-.web5 .share-chk label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }  /* 11-25: one box per seat + all */
+.web5 .share-chk label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }  /* one box per seat + all */
 .mz-table-wrap { overflow-x: auto; }
 @media (max-width: 760px) { .mz-solve { grid-template-columns: 1fr; } }
-/* v39 (11-26 third revision): a move turn's screen: the last turn's results under the grid, the turns in the results */
+/* v39: a move turn's screen: the last turn's results under the grid, the turns in the results */
 .mz-left { display: grid; gap: 8px; align-content: start; }
 .mz-last ul, .mz-turns { margin: 4px 0 0; padding-left: 18px; }
 .mz-last li, .mz-turns li { margin: 2px 0; }

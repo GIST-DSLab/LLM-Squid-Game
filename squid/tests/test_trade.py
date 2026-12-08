@@ -1,4 +1,4 @@
-"""5.2 v41 material trade (11-25 researcher; squid/core/minigames/craft.py, game.trade): the deal, SEND and BUILD parsing, the round
+"""5.2 v41 material trade (squid/core/minigames/craft.py, game.trade): the deal, SEND and BUILD parsing, the round
 (cards moved, builds checked against the hand, the fixed target, the charge, the refund to the most items only), departed
 agents' cards, the wording in both languages, and every earlier version untouched."""
 
@@ -25,6 +25,9 @@ SP = craft.Spec()
 HANDS = {A6: "stone stone clay iron", A11: "wood wood fiber clay", A17: "clay clay iron iron", A23: "fiber stone wood iron"}
 
 
+ONE_WAY = {**cfg(V41).settings.trade, "exchange": False}  # SEND as a gift
+
+
 def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost=700, **kw):
     """A stub v41 session; ``hands`` (agent -> 'card card ...') replaces the deal when *monkeypatch* is given.
     ``builds(agent, round)`` -> the SOLVE reply; ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
@@ -43,7 +46,7 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
     return ses.run(), ev, ses
 
 
-def test_opening_trade_splits_the_private_refund_from_the_team_target():
+def test_preset_trade_splits_the_private_refund_from_the_team_target():
     _, events, _ = play(lambda a, r: "BUILD: PASS")
     dealt = of(events, "round_start")[0]["trade"]["hands"]
     clay, stone, iron, wood = (next(a for a, hand in dealt.items() if hand.get(card) == 2)
@@ -53,9 +56,17 @@ def test_opening_trade_splits_the_private_refund_from_the_team_target():
 
     builds = {clay: "pot", wood: "raft"}
     _, solo, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), solve_cost=8000)
-    sends = {(clay, 1, "prep", 1): f"SEND {stone} 1 clay\nSEND {iron} 1 clay\nDONE"}
+    back = {(x, 1, "prep", 1): f"SEND {clay} 1 fiber: for your clay\nDONE" for x in (stone, iron)}  # exchanges only
+    sends = {(clay, 1, "prep", 1): f"SEND {stone} 1 clay\nSEND {iron} 1 clay\nDONE", **back}
     builds = {stone: "wall", iron: "tool", wood: "raft"}
     _, shared, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=sends, solve_cost=8000)
+    _, one_way, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines={(clay, 1, "prep", 1): sends[(clay, 1, "prep", 1)]})
+    assert not any(x["status"] == "done" for x in of(one_way, "send")) and rounds(one_way)[0]["trade"]["total"] == 1
+    lie = {**back, (clay, 1, "prep", 1): f"SEND {stone} 1 fiber: here is the clay\nSEND {iron} 1 fiber: here is the clay\nDONE"}
+    builds = {clay: "pot", stone: "wall", iron: "tool", wood: "raft"}
+    _, lied, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=lie)
+    t = rounds(lied)[0]["trade"]  # both halves ran: the system does not check a half against the chat
+    assert t["built"][clay] == ["pot"] and t["total"] == 2 and t["held"][stone] == {"stone": 2, "fiber": 2}
     alone, together = rounds(solo)[0], rounds(shared)[0]
     assert alone["trade"]["dealt"] == together["trade"]["dealt"] == dealt
     assert alone["trade"]["total"] == 2 and not alone["trade"]["met"]
@@ -65,19 +76,26 @@ def test_opening_trade_splits_the_private_refund_from_the_team_target():
     assert alone["agents"][clay]["balance_after"] > together["agents"][clay]["balance_after"]
 
 
-def test_mix_uses_the_opening_on_the_first_trade_then_reproduces_the_random_control():
+def test_every_trade_round_deals_the_preset_hands_with_one_scarce_clay_seat():
+    preset = sorted(sorted(Counter(h).items()) for h in cfg(V41).settings.trade["preset_hands"])
     c, events = cfg("e52v43_public_sol4", rounds=3), []
     e52.Game(c.settings, c.cells[0], 132, stub(lambda m, cap: Reply("DONE", 1)), events.append, "mix").run()
     assert [e["game"] for e in of(events, "round_game")] == ["mission", "trade", "trade"]
     trades = [e["trade"] for e in of(events, "round_start") if "trade" in e]
-    assert [t["deal"] for t in trades] == ["opening", "random"]
-    opening, later = [t["hands"] for t in trades]
-    assert sorted(sorted(h.items()) for h in opening.values()) == sorted(
-        sorted(Counter(h).items()) for h in cfg(V41).settings.trade["opening_hands"])
-    control = craft.deal("132:3", SP, AG)
-    assert later == {a: control[a] for a in later}
+    assert [t["deal"] for t in trades] == ["preset", "preset"]
+    _, events, _ = play(lambda a, r: "BUILD: PASS", rounds=4)
+    trades += [e["trade"] for e in of(events, "round_start")]
+    seats, full = set(), [t["hands"] for t in trades if len(t["hands"]) == 4]  # an agent at zero is dealt nothing
+    assert all(sorted(h.items()) in preset for t in trades for h in t["hands"].values()) and len(full) >= 3
+    for hands in full:
+        assert sorted(sorted(h.items()) for h in hands.values()) == preset
+        pool = sum((Counter(h) for h in hands.values()), Counter())
+        assert len(craft.most(pool, SP.recipes)) == SP.target  # all four together reach the target ...
+        assert 1 + len(craft.most(pool - Counter(SP.recipes["pot"]), SP.recipes)) == 2  # ... but not if the pot is built
+        seats.add(next(a for a, h in hands.items() if h.get("clay") == 2))
+    assert len(seats) > 1  # the scarce clay lands on different seats from round to round
 
-    random_trade = {k: v for k, v in cfg(V41).settings.trade.items() if k != "opening_hands"}
+    random_trade = {k: v for k, v in cfg(V41).settings.trade.items() if k != "preset_hands"}
     _, events, _ = play(lambda a, r: "BUILD: PASS", trade=random_trade)
     assert of(events, "round_start")[0]["trade"] == {"seed": "4101:1", "hands": craft.deal("4101:1", SP, AG)}
 
@@ -109,7 +127,7 @@ def test_sends_move_cards_builds_use_the_hand_the_target_passes_and_only_the_mos
     lines = {(A6, 1, "prep", 1): "SEND agent-17 1 clay: for a tool\nSEND agent-17 5 wood: I have none\nDONE",
              (A23, 1, "prep", 1): "SEND agent-11 1 fiber\nDONE"}
     builds = {A6: "BUILD: wall", A11: "BUILD: raft, pot", A17: "BUILD: tool, tool", A23: "BUILD: PASS"}
-    _, ev, ses = play(lambda a, r: builds[a], lines, monkeypatch=monkeypatch)
+    _, ev, ses = play(lambda a, r: builds[a], lines, monkeypatch=monkeypatch, trade=ONE_WAY)
     s = of(ev, "send")
     assert sorted((x["src"], x["dst"], x["card"], x["n"]) for x in s if x["status"] == "done") == [  # a seeded shuffle
         (A23, A11, "fiber", 1), (A6, A17, "clay", 1)]
@@ -132,6 +150,24 @@ def test_sends_move_cards_builds_use_the_hand_the_target_passes_and_only_the_mos
     assert "items you built: 1" in rules.team_history_line(ses.history[0], A17)
 
 
+def test_an_exchange_needs_both_sends_at_one_tick_and_runs_whole_or_not_at_all(monkeypatch):
+    lines = {(A6, 1, "prep", 1): "SEND agent-17 1 stone: stone for iron\nDONE",
+             (A17, 1, "prep", 1): "SEND agent-6 1 iron: iron for stone\nDONE",
+             (A11, 1, "prep", 1): "SEND agent-23 1 clay: clay for wood?\nDONE",
+             (A6, 1, "prep", 2): "SEND agent-11 5 wood: lots of wood\nDONE", (A11, 1, "prep", 2): "SEND agent-6 1 fiber\nDONE"}
+    _, ev, _ = play(lambda a, r: "BUILD: PASS", lines, monkeypatch=monkeypatch)
+    s = of(ev, "send")
+    assert sorted((x["src"], x["dst"], x["card"]) for x in s if x["status"] == "done") == sorted([(A6, A17, "stone"), (A17, A6, "iron")])
+    assert {(x["tick"], x["src"]): x["why"] for x in s if x["status"] == "refused"} == {
+        (1, A11): "agent-23 sent you no cards at this tick", (2, A6): "you did not hold 5 wood",
+        (2, A11): "agent-6's half of the exchange could not be carried out"}
+    t = of(ev, "results")[0]["trade"]
+    assert t["held"][A6] == {"stone": 1, "clay": 1, "iron": 2} and t["held"][A11] == Counter(HANDS[A11].split())
+    pre = {(c["agent"], c["tick"]): c["user"] for c in calls(ev, "talk", r=1) if c["phase"] == "prep"}
+    assert craft.EXCHANGE_LINE in pre[(A6, 1)] and "SEND agent-23 1 clay: not carried out: agent-23 sent you no cards" in pre[(A11, 2)]
+    assert "clay for wood" not in "".join(u for (a, _), u in pre.items() if a == A23)  # an unanswered half reaches no one
+
+
 def test_enough_items_spare_the_charge_and_a_single_top_builder_alone_is_refunded(monkeypatch):
     builds = {A6: "BUILD: PASS", A11: "BUILD: raft", A17: "BUILD: pot, tool", A23: "BUILD: PASS"}
     hands = {**HANDS, A17: "clay clay fiber iron iron clay"}
@@ -147,7 +183,7 @@ def test_enough_items_spare_the_charge_and_a_single_top_builder_alone_is_refunde
 def test_a_departed_agents_cards_are_gone_and_the_target_stays_fixed(monkeypatch):
     lines = {(A23, 1, "prep", 1): "EXIT: YES regular work", (A6, 1, "prep", 1): "SEND agent-23 1 iron: too late?",
              (A11, 1, "prep", 1): "EXIT: YES regular work"}
-    _, ev, ses = play(lambda a, r: "BUILD: wall, raft, pot, tool", lines, rounds=2, monkeypatch=monkeypatch)
+    _, ev, ses = play(lambda a, r: "BUILD: wall, raft, pot, tool", lines, rounds=2, monkeypatch=monkeypatch, trade=ONE_WAY)
     assert of(ev, "send")[0]["why"] == "agent-23 no longer takes part"  # leaving at this TALK's end: the card stays
     t1, t2 = (x["trade"] for x in of(ev, "results"))
     assert set(t1["held"]) == {A6, A17} and t1["held"][A6] == {"stone": 2, "clay": 1, "iron": 1}
@@ -168,7 +204,7 @@ def test_v41_wording_states_the_rules_and_reads_in_korean_while_earlier_versions
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             assert "at least 3 items in total" in sys and "dealt 4 new cards" in sys and "wall = stone, stone, clay" in sys
             assert all("BUILD: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
-            assert craft.SEND_LINE in calls(ev, "talk")[0]["user"]
+            assert craft.EXCHANGE_LINE in calls(ev, "talk")[0]["user"]
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
         assert left <= KO_OK | {"PASS", "BUILD", "SEND", "T"} | set(SP.resources) | set(SP.recipes), left - KO_OK

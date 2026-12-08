@@ -25,7 +25,7 @@ description: LLM Squid Game 전용 연구·설계·구현·검증 인계 절차.
 
 ## 프로젝트 rubric 종료 계약
 
-- 작업 전 승인된 작업 디렉토리의 `rubric.md`를 읽는다. Director가 버전/해시, 목표 게이트, 필수 G-ID, 대상 revision·산출물, 예산을 Kanban 카드에 고정한다.
+- 작업 전 승인된 작업 디렉토리의 `docs/rubric.md`를 읽는다. Director가 버전/해시, 목표 게이트, 필수 G-ID, 대상 revision·산출물, 예산을 Kanban 카드에 고정한다.
 - 마지막 작성 카드 다음에 독립 rubric 평가 카드를 연결한다. Verifier는 최종 산출물의 해시와 G01–G12의 D/E, 실제 근거, 미검증, 수정 담당을 `rubric-evaluation.md`에 남긴다. 초안 검토만으로 최종 수정안을 승인하지 않는다.
 - 프로젝트 완료를 추적하는 Director 카드는 네이티브 `goal_mode=true`로 생성한다. 독립 판정이 REVISE면 승인 범위 내 수정→독립 평가를 반복한다. 성공 직전에 `configs/hermes-bots/check_rubric.py`로 평가 JSON과 최종 파일의 해시를 검사해 종료 코드 0을 확인한다. Goal judge 실패 시에도 생략하지 않는다.
 - Director는 해당 게이트의 모든 필수 조건이 충족돼야 성공을 선언한다. 실패는 REVISE, 외부 입력 부족은 BLOCKED, 실행 한도는 BUDGET_STOPPED로 보고하고 후속 카드·재개 조건을 기록한다. 개별 검토 카드 완료와 프로젝트 성공을 구분한다.

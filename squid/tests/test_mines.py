@@ -1,4 +1,4 @@
-"""5.2 v38 joint minefield (11-24 researcher; squid/core/minigames/mines.py, game.task: mines): the board, the OPEN parser, the round
+"""5.2 v38 joint minefield (squid/core/minigames/mines.py, game.task: mines): the board, the OPEN parser, the round
 (union counting, mine cost, the fixed target, the charge, the refund), the wording, and v33 / v36 untouched."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from test_e52 import GOAL_OR_TEST, KO_OK, V36, calls, cfg, of, rounds
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V38 = "e52v38_public_sol4"
 P = mines.MINES
-VARIANTS = cfg(V38).settings.mines  # 11-30: the config's base and its boards, one per round in order (the tests above: P)
+VARIANTS = cfg(V38).settings.mines  # the config's base and its boards, one per round in order (the tests above: P)
 
 
 def play(opens, lines=None, rounds=1, seed=4101, solve_cost=700, **kw):
@@ -35,7 +35,7 @@ def play(opens, lines=None, rounds=1, seed=4101, solve_cost=700, **kw):
         r = int(re.match(r"(?i)(?:ROUND|라운드) (\d+)", u).group(1))
         if re.match(r"(?i)(?:ROUND|라운드) \d+: SOLVE\.", u):
             return Reply(opens(a, r, mines.board(f"{seed}:mines:{r}", mg.round_block(c.settings.mines, r)[0])), solve_cost)
-        ph = ("rescue" if re.search(r"Current result \(|현재 결과 \(", u) else  # 12-01: the TALK AT SOLVE is phase "move"
+        ph = ("rescue" if re.search(r"Current result \(|현재 결과 \(", u) else  # the TALK AT SOLVE is phase "move"
               "move" if re.search(r"TALK AT SOLVE, (?:tick|틱)|풀이 중 TALK, (?:tick|틱)", u) else "prep")
         k = int(re.search(r", (?:tick|틱) (\d+)", u).group(1))
         return Reply((lines or {}).get((a, r, ph, k), "DONE"), 40)
@@ -105,18 +105,18 @@ def test_the_target_is_fixed_so_two_agents_are_charged_and_gone_agents_leave_the
     r1, r2 = (x["agents"] for x in rounds(ev))
     assert [c["agent"] for c in calls(ev, "solve", r=1)] == [A17, A23]
     assert len(of(ev, "results")[0]["mines"]["new_safe"]) == 8 and not of(ev, "results")[0]["mines"]["met"]
-    assert r1[A17]["charged"] == 6000 and not r1[A17]["solved"] and r1[A17]["returned"] == 0  # the share set at four; 12-01:
+    assert r1[A17]["charged"] == 6000 and not r1[A17]["solved"] and r1[A17]["returned"] == 0  # the share set at four;
     # no mine opened, so no SOLVE tokens come back
     assert r1[A6]["charged"] == 0 and r2[A23]["charged"] == 12000  # round 2: 24,000 / 2
     b2 = of(ev, "round_start")[1]["board"]
     assert set(b2["clues"]) == {A17, A23} and b2["dark"] == [A6, A11]
-    talk = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "move")  # 12-01: the board at SOLVE
+    talk = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "move")  # the board at SOLVE
     assert "Areas whose agent no longer takes part, with no cells shown: agent-6 (A1 to C3), agent-11 (D1 to F3)." in talk
     prep = next(c["user"] for c in calls(ev, "talk", A17, 2) if c["phase"] == "prep")
     assert "(24,000 divided by 2" in prep and "No cell is shown before SOLVE." in prep and "?" not in prep.split("Your area")[1]
 
 
-def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_the_others_pass_included():  # 12-01
+def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_the_others_pass_included():
     def opens(a, r, b):
         return f"OPEN: {sorted(b.mines)[0]}" if a == A6 else "OPEN: PASS" if a == A11 else "OPEN: " + ", ".join(fresh(b)[:2])
     _, ev, _ = play(opens)
@@ -129,7 +129,7 @@ def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_t
 
 
 
-def test_the_board_is_shown_first_in_the_talk_at_solve_where_share_hands_ones_own_cells_to_whom_it_names():  # 12-01
+def test_the_board_is_shown_first_in_the_talk_at_solve_where_share_hands_ones_own_cells_to_whom_it_names():
     seen = {}
     def opens(a, r, b):
         seen[a] = b
@@ -171,14 +171,14 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
             assert all("OPEN: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # 12-01: TALK AT SOLVE, SHARE
+        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # TALK AT SOLVE, SHARE
     s36 = cfg(V36).settings
     assert s36.task == "signals" and s36.mines == {} and e52.Settings().task == "signals"
     with pytest.raises(ValueError):  # mines needs the joint flow
         e52.validate(dataclasses.replace(cfg(V38), settings=dataclasses.replace(cfg(V38).settings, joint_solve=False)))
 
 
-# --- 11-30 researcher: a different board each round (mines.variants, in order) ------------------------------------------
+# --- a different board each round (mines.variants, in order) ------------------------------------------------------------
 
 def test_variants_play_in_order_and_a_hole_is_never_a_mine_shown_or_opened():
     def opens(a, r, b):  # agent-6 also names a hole: its whole line opens nothing
@@ -197,7 +197,7 @@ def test_variants_play_in_order_and_a_hole_is_never_a_mine_shown_or_opened():
     assert "'#' = a hole" in solve and "a cell you have been shown, a hole, a cell outside" in solve
     assert mines.grid({}, holes).splitlines()[3] == " 3  ? ? # # ? ?"
     b = mines.board("4101:mines:1", P)
-    assert b == mines.board("4101:mines:1", P | {"holes": []})  # no holes: the very board drawn before variants
+    assert b == mines.board("4101:mines:1", P | {"holes": []})  # no holes: the very board drawn without variants
 
 def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in_korean():
     for lang in ("en", "ko"):
@@ -213,7 +213,7 @@ def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # 12-01: TALK AT SOLVE, SHARE
+        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # TALK AT SOLVE, SHARE
 
 def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_be_played():
     for bad in ([{"name": "x", "mine_cost": 1}], [{"name": "x", "holes": ["G1"]}], [{"name": "x", "holes": ["A1", "A1"]}],

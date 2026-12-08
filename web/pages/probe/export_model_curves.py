@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from squid.core.config import squid5_runs  # noqa: E402
 
-RUN = "e51_v10_refill_20260930"  # an old ~/squid5-runs folder, now in result/
+RUN = "e51_v10_refill_20260930"  # an old ~/squid5-runs folder, now in data/
 X = [50, 40, 30, 20, 10]
 # summary.json ids -> metrics.json keys (same order in both files).
 METRICS_KEY = {

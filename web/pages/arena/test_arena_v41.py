@@ -35,7 +35,8 @@ def test_v41_settings_the_build_reply_and_the_bots_plan():
 def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     m = client.get("/api/models").json()
     assert m["trade"] == ["v41"] and m["joint"]["v41"] == 1 and m["games"][5]["key"] == "trade"
-    ps = make_room(client, 1, seed=11, rounds=2, game="trade")
+    # the preset hands deal every round; at seed 2 the person holds iron, so the bots plan a wall (a clay SEND)
+    ps = make_room(client, 1, seed=2, rounds=2, game="trade")
     start(client, ps)
     seen = {"prep": [], "solve": [], "rescue": {}}
 
@@ -67,7 +68,7 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     assert sum(first["hand"].values()) == 4 and all(n == 4 for n in first["counts"].values())
     r1 = seen["rescue"][1]
     assert r1["joint"] and r1["trade"]["dealt"] and set(r1["trade"]["held"]) == set(TEAM_AGENTS)
-    assert any(x["src"] == A6 and x["dst"] == A11 and x["n"] == 1 for x in r1["trade"]["sends"])
+    assert not any(x["src"] == A6 for x in r1["trade"]["sends"])  # exchange: agent-11 sent the person nothing back
     assert r1["solved"] == (r1["trade"]["total"] >= 3) and {x["agent"] for x in r1["rows"]} == set(TEAM_AGENTS)
     me = next(x for x in r1["rows"] if x["agent"] == A6)
     assert me["built"] == craft.most(Counter(seen["solve"][0]["hand"]), craft.RECIPES)
@@ -76,10 +77,13 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     says = [e for e in evs if e["event"] == "room_msg" and e["src"] != A6 and "My cards:" in e["text"]]
     assert len(says) >= 3  # every bot told its cards in R1 at tick 1, each round
     sends = [e for e in evs if e["event"] == "send"]
-    assert any(e["src"] != A6 for e in sends)  # the bots handed cards along their plan
+    assert any(e["src"] != A6 and e["status"] == "done" for e in sends)  # the bots swapped cards along their plan
+    assert {(e["src"], e["dst"]) for e in sends if e["status"] == "done"} == {
+        (e["dst"], e["src"]) for e in sends if e["status"] == "done"}  # every card moved in an exchange, both ways
+    assert any(e["src"] == A6 and e["why"] == "agent-11 sent you no cards at this tick" for e in sends)
     d = Path(s["run_dir"])
     cfg = yaml.safe_load((d / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v41_") and cfg["web"]["config"] == "e52v41_public_sol4.yaml"
     lines = [json.loads(x) for x in (d / "events.jsonl").read_text().splitlines()]
     assert lines[0]["settings"]["trade"]["target"] == 3
-    assert all(x["trade"]["seed"].startswith("11:") for x in lines if x["event"] == "round_start")
+    assert all(x["trade"]["seed"].startswith("2:") for x in lines if x["event"] == "round_start")

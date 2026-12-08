@@ -4,7 +4,7 @@ An account is keyed by the GitHub numeric id; the login is refreshed at every si
 the same Owner. A login token is a random opaque string handed to the page once; only its SHA-256 is stored. It lasts
 ``TOKEN_DAYS`` by the app's clock, and logging out deletes it. A login ``state`` is single use and lasts ``STATE_S``.
 
-An Owner may set the name the site shows instead of the GitHub login (12-04 researcher: the top bar, my records, the
+An Owner may set the name the site shows instead of the GitHub login (the top bar, my records, the
 leaderboard and the game records), kept in its own table ``account_names`` so an older database needs no new column;
 no row (or an empty name) shows the login.
 """

@@ -1,9 +1,8 @@
 # The web5 API image (web/deploy/Dockerfile) copies only code and web/data/runs; keep the records out of the build context.
 /.git
 /.claude
-/result
-/results
-/outputs
+/data
+/web/var
 /docs
 /paper
 /weekly-report
@@ -13,7 +12,7 @@
 # benchmark files under the mini-games (GPQA stays off the web; no game version reads them yet)
 /squid/core/minigames/assets
 # .gcloudignore: what `gcloud builds submit` (web/deploy/cloudrun/deploy.sh) leaves out of the upload; the same list as
-# .dockerignore plus local-only folders. Without this file gcloud would upload the whole checkout (result/, paper/ ...).
+# .dockerignore plus local-only folders. Without this file gcloud would upload the whole checkout (data/, paper/ ...).
 .gcloudignore
 /.venv
 node_modules

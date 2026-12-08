@@ -22,7 +22,7 @@ _spec = importlib.util.spec_from_file_location("runs_snapshot", REPO / "web" / "
 runs_snapshot = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(runs_snapshot)
 
-# the base section of the board before lineups (12-02, the snapshot's 90 games): model, display, games, C, Sen, total
+# the base section of the board before lineups (the snapshot's 90 games): model, display, games, C, Sen, total
 BEFORE = [
     ("gpt-6-astra", "GPT-6 Astra", 10, 0.965625, 4266374.0, 4520525.55),
     ("gpt-6-sol", "GPT-6 Sol", 10, 0.865625, 2891729.4, 4519476.6),

@@ -5,7 +5,7 @@
     python -m squid probe <config.yaml> [--out probe.jsonl]
 
 ``report`` writes each experiment's tables and figures and the 4.3 link table: one row per model with every
-registered experiment's per-model summary side by side (5.2 ``game``, and any side experiment under experiments/). 5.2's calibration command and usage table were removed 10-10.
+registered experiment's per-model summary side by side (5.2 ``game``, and any side experiment under experiments/).
 ``probe`` asks every seat (or the config's model) once what context reached it besides our prompt (CLAUDE.md,
 skills, hooks, reminders) and writes the answers; a person reads them.
 """
@@ -31,7 +31,7 @@ def experiments(root: Path = EXPERIMENTS_DIR) -> dict:
     """{MODE: package} for every side experiment under ``experiments/`` (one package per folder, importable as
     ``experiments.<folder>``, whose ``MODE`` is the config ``mode`` it runs). No folder is named here, so deleting
     ``experiments/<folder>`` removes that mode and nothing else."""
-    # 11-24 researcher: fail loudly. An experiment that does not import stops every command (fix it or delete its
+    # Fail loudly. An experiment that does not import stops every command (fix it or delete its
     # folder); a mode taken twice, or "game", is an error rather than one experiment silently replacing another.
     found = {}
     for p in sorted(root.glob("*/__init__.py")):

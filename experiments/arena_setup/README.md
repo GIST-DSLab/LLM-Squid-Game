@@ -7,6 +7,6 @@
 |---|---|
 | `e52v33_docker_{fable,luna,opus,sol}4.yaml` | v33 기본 조건을 CLI 좌석 샌드박스(`squid/docker/`)에서 돌려 보던 설정. 기본 조건 런은 `public_*`로 돌았다 |
 | `e52v33_ko_gptoss4.yaml` | 한국어 프롬프트(`lang: ko`) 시험 |
-| `e52v36_public_luna4.yaml` | v36 공동 SOLVE 시험 런(`result/2026-11-22/e52_v36/`) |
+| `e52v36_public_luna4.yaml` | v36 공동 SOLVE 시험 런(`data/2026-11-22/e52_v36/`) |
 
 지워도 엔진·웹·테스트는 그대로 돈다(`tests/`는 이 설정들이 아직 읽히는지만 본다).

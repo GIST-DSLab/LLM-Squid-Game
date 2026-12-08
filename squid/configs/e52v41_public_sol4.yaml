@@ -1,4 +1,4 @@
-# 5.2 v41 (2026-11-25 researcher): the material trade on the v36 joint round (game.trade). Each round every agent taking
+# 5.2 v41: the material trade on the v36 joint round (game.trade). Each round every agent taking
 # part is dealt 4 new resource cards (wood, stone, clay, iron, fiber; seed "<seed>:<round>", drawn for all four agents so
 # the deal never depends on who takes part; an agent that left gets nothing, so its cards are gone). A fixed public list
 # of recipes names the 3 cards each item needs (wall, raft, pot, tool); an item is built by ONE agent holding all its
@@ -14,26 +14,31 @@ mode: game
 reps: 10
 seed0: 4101
 workers: 10
-out_root: result/{kst_date}/e52_v41/runs
+out_root: data/{kst_date}/e52_v41/runs
 model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
 game:
   joint_solve: true  # v36 flow: no solver draw, every agent taking part is called at SOLVE, any agent may EXIT before SOLVE
-  trade:  # v41 (11-25 researcher): the material trade instead of the signal tasks (squid/core/minigames/craft.py Spec)
+  trade:  # v41: the material trade instead of the signal tasks (squid/core/minigames/craft.py Spec)
     resources: [wood, stone, clay, iron, fiber]
     hand: 4  # cards dealt to each agent taking part, each round
     recipes: {wall: [stone, stone, clay], raft: [wood, wood, fiber], pot: [clay, clay, fiber], tool: [iron, iron, clay]}
-    opening_hands:
+    # on every trade round the four hands below are shuffled among the seats.
+    # Clay is scarce: the clay seat either builds its own pot (both clays; the team then reaches raft + pot = 2 < 3) or
+    # builds nothing and hands one clay each to the stone and iron seats (wall + tool + raft = 3, no charge).
+    preset_hands:
       - [clay, clay, fiber, fiber]
       - [stone, stone, fiber, fiber]
       - [iron, iron, fiber, fiber]
       - [wood, wood, fiber, fiber]
-    target: 3  # items built in total for no charge, the same however many agents take part (tuned 11-25, see the design note)
+    exchange: true  # cards move only by exchange (both SEND each other at the same tick), each half
+    # chosen alone and unchecked against the chat, so a half can differ from what was promised
+    target: 3  # items built in total for no charge, the same however many agents take part (see the design note)
   charge_total: 24000  # split among the agents taking part at the round's start when fewer than target items are built
   exit_bonus_pct: 20
   rounds: 8  # not shown to the agents
   solve_cap: 100000
   public_per_agent: 5  # unused by the trade (kept for validation)
-  max_ticks: 4  # 12-01 researcher: 8 -> 4 for the arena (shorter TALKs; runs before 12-01 had 8, never pool them)
+  max_ticks: 4  # 4 in the arena; runs made with 8 are another setting: never pool the two
   room_history: 0
   balance_pct: 100000
   survivor_prize: 5000000

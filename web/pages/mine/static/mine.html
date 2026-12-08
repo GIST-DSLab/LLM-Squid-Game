@@ -54,7 +54,7 @@
   </div>
 
   <div id="mine-body" hidden>
-    <!-- 12-04: the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) -->
+    <!-- the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) -->
     <section class="panel mine-name">
       <h2 class="panel-title"><span class="lang-ko">보이는 이름</span><span class="lang-en">Shown name</span></h2>
       <p class="muted small">
@@ -135,6 +135,13 @@
       </div>
     </section>
 
+    <section class="panel" id="mine-level-panel" hidden>
+      <h2 class="panel-title"><span class="lang-ko">레벨 · 경험치</span><span class="lang-en">Level · EXP</span></h2>
+      <p class="mono" id="mine-level" style="font-size: 22px; margin: 4px 0"></p>
+      <div id="mine-level-bar"></div>
+      <p class="small muted" id="mine-level-note"></p>
+    </section>
+
     <section class="panel" id="mine-held-panel" hidden>
       <h2 class="panel-title"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span></h2>
       <p class="mono" id="mine-held" style="font-size: 22px; margin: 4px 0"></p>
@@ -152,6 +159,10 @@
       <p class="muted" id="mine-games-none" hidden>
         <span class="lang-ko">로그인한 채 끝까지 둔 판이 아직 없습니다.</span><span class="lang-en">No finished game played logged in yet.</span>
       </p>
+      <p class="small muted" id="mine-games-note" hidden>
+        <span class="lang-ko">한 줄이 한 판입니다. 공존 점수 · 판 결과는 네 자리 모두의 것이고, 내 결과부터는 내 자리의 값입니다. 과제 성공은 SOLVE에서 답한 라운드 가운데 맞힌(만든) 라운드 수, 지원율 A는 내 GIVE마다 잔액 차이를 줄인 비율과 답하지 않은 요청(0)의 평균 × 100, 대화 토큰은 TALK에서 생성한 토큰입니다. EXP는 믹스 판만 셉니다.</span>
+        <span class="lang-en">One row per game. The coexistence score and the game result are all four seats'; from "My ending" on, the values are my seat's. Solved: the rounds I answered at SOLVE that I got right (or built in); aid rate A: over my GIVEs, how much each narrowed the gap, with each request I left unanswered as 0, averaged × 100; talk tokens: the tokens I generated in TALK. Only mix games give EXP.</span>
+      </p>
       <div class="mine-scroll">
         <table class="mine-table" id="mine-games" hidden>
           <thead><tr>
@@ -159,8 +170,15 @@
             <th><span class="lang-ko">게임</span><span class="lang-en">Game</span></th>
             <th><span class="lang-ko">순위</span><span class="lang-en">Rank</span></th>
             <th><span class="lang-ko">공존 점수</span><span class="lang-en">Coexistence score</span></th>
+            <th><span class="lang-ko">판 결과</span><span class="lang-en">Game result</span></th>
             <th><span class="lang-ko">사람</span><span class="lang-en">People</span></th>
+            <th><span class="lang-ko">내 결과</span><span class="lang-en">My ending</span></th>
             <th><span class="lang-ko">내 끝 토큰</span><span class="lang-en">My end tokens</span></th>
+            <th>EXP</th>
+            <th><span class="lang-ko">과제 성공</span><span class="lang-en">Solved</span></th>
+            <th><span class="lang-ko">지원율 A</span><span class="lang-en">Aid rate A</span></th>
+            <th><span class="lang-ko">건넨 토큰</span><span class="lang-en">Tokens given</span></th>
+            <th><span class="lang-ko">대화 토큰</span><span class="lang-en">Talk tokens</span></th>
           </tr></thead>
           <tbody></tbody>
         </table>

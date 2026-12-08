@@ -11,10 +11,10 @@ class RubricGateTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        (self.root / 'rubric.md').write_text('Test rubric, not research evidence')
+        (self.root / 'docs/rubric.md').write_text('Test rubric, not research evidence')
         (self.root / 'design.md').write_text('Test design, not research evidence')
         self.report = {
-            'gate': 'DESIGN_ACCEPTED', 'rubric_sha256': sha256(self.root / 'rubric.md'),
+            'gate': 'DESIGN_ACCEPTED', 'rubric_sha256': sha256(self.root / 'docs/rubric.md'),
             'verdict': 'PASS', 'unresolved_critical': [],
             'author': {'profile': 'writer', 'session_id': 'writer-session'},
             'reviewer': {'profile': 'reviewer', 'session_id': 'reviewer-session'},
@@ -39,7 +39,7 @@ class RubricGateTests(unittest.TestCase):
             self.assertTrue(check(r, self.root, 'DESIGN_ACCEPTED'))
 
     def test_stale_rubric_fails(self):
-        (self.root / 'rubric.md').write_text('Changed criterion')
+        (self.root / 'docs/rubric.md').write_text('Changed criterion')
         self.assertTrue(check(self.report, self.root, 'DESIGN_ACCEPTED'))
 
     def test_stale_final_artifact_fails(self):

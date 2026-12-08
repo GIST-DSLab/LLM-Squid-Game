@@ -9,17 +9,15 @@ Code and records live together on branch `main` (one checkout; merged from `aren
 
 | Path | Contents |
 |---|---|
-| `squid/` | the arena engine (5.2 v33 = the paper's game) with its settled run configs and the web's game and seats (`squid/configs/`), tests (`squid/tests/`) and CLI-seat sandbox (`squid/docker/`) |
-| `experiments/` | side experiments, one deletable folder each (`refill/` = 5.0 / 5.1; `arena_setup/` = configs used only while building the arena) |
-| `tools/` | game-log monitor, analysis tools (`tools/e5x`), prompt sync |
-| `web/` | the site: one folder per page (`web/pages/<page>/`, deletable one by one), what pages share (`web/server/`, `web/shared/`), deploy files and the run snapshot the site shows (`web/data/runs`) |
-| `result/<KST date>/<exp>/` | runs, analysis and reports (Git LFS for `*.jsonl` and run json); new runs are written here |
-| `outputs/` | older recorded runs still at their original paths (`KDD-UC/`, `web_arena/`) |
-| `docs/` | reports (`docs/reports/`, not edited after publication), history (`docs/history/`, append-only), ADRs |
-| `weekly-report/`, `assets/` | weekly meeting notes and attachments, figures and brand assets |
+| `squid/` | the arena engine (5.2 v33 = the paper's game) with its settled run configs and the web's game and seats (`squid/configs/`), tests (`squid/tests/`), CLI-seat sandbox (`squid/docker/`) and debugging tools (`squid/tools/`: game-log monitor, prompt sync, CLI relay, simulators) |
+| `experiments/` | side experiments, one deletable folder each (`refill/` = 5.0 / 5.1; `arena_setup/` = configs used only while building the arena; `maze_coop/` = the token-free maze with 4 vs 3 agents; `qwen_persona/` = the Qwen3-8B persona-steering server) |
+| `web/` | the site: one folder per page (`web/pages/<page>/`, deletable one by one; the monitor's page files in `web/pages/monitor/viewer/`), what pages share (`web/server/`, `web/shared/`), deploy files, the run snapshot the site shows (`web/data/runs`) and the server's local DB (`web/var/arena.db`) |
+| `data/<KST date>/<exp>/` | runs, analysis and reports (Git LFS for `*.jsonl` and run json); new runs are written here |
+| `data/_legacy/`, `data/web5/runs/` | older recorded runs (`KDD-UC/`, `web_arena/`; the old `outputs/`, folded into `data/` on 2026-12-08) and web game exports |
+| `docs/` | reports (`docs/reports/`, not edited after publication), history (`docs/history/`, append-only), ADRs, the glossary (`docs/GLOSSARY.md`) and the project rubric (`docs/rubric.md`) |
+| `assets/` | figures and brand assets (weekly meeting notes moved out of the repo on 2026-12-08) |
 | `paper/` | submodule `iamseungpil/LLM_Squid_Game-paper` |
-| `qwen-persona-arena/` | the Qwen3-8B persona-steering server |
-| `configs/hermes-bots/`, `rubric.md` | the arena bot roles and the project rubric |
+| `configs/hermes-bots/` | the arena bot roles |
 
 | Elsewhere | Where |
 |---|---|

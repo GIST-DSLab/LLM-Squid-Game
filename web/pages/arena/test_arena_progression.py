@@ -1,4 +1,4 @@
-"""12-05 researcher (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): a logged-in person's game
+"""Spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004: a logged-in person's game
 records the EXP, level and difficulty it began with (meta.json, the seat's ``progression``), and the end report carries the
 EXP window: the game's coexistence score, difficulty, EXP (mix games only) and the EXP and level before and after."""
 

@@ -1,13 +1,13 @@
 // squid5 web5 frontend config. The one knob for the backend URL.
-// GitHub Pages (static only) -> the arena API on the lab's Google Cloud VM (web/deploy/vm, since 2026-11-14; was Render);
+// GitHub Pages (static only) -> the arena API on the lab's Google Cloud VM (web/deploy/vm);
 // the backend's WEB5_CORS_ORIGINS must list the Pages origin.
 // Local dev: the backend at 8600 serves this folder itself, so a same-origin "" works; a separate static server
 // (python -m http.server 5600) needs the explicit backend URL.
 window.WEB5_API = location.hostname.endsWith("github.io") ? "https://34-22-73-222.sslip.io"
   : location.port === "5600" ? "http://localhost:8600" : "";
-// The game-log viewer (monitor/) is part of the static site too (the Pages workflow copies tools/monitor's page and
+// The game-log viewer (monitor/) is part of the static site too (the Pages workflow copies squid/tools/monitor's page and
 // code next to these files), so a link to it stays on the site's own address; only its data comes from the backend
-// (tools/monitor/static/monitor.js and compare.js ask WEB5_API + "/monitor/api/..."). WEB5_LINK is kept for the pages
+// (web/pages/monitor/viewer/monitor.js and compare.js ask WEB5_API + "/monitor/api/..."). WEB5_LINK is kept for the pages
 // that build such links.
 window.WEB5_LINK = (path) => path;
 // The arena's game-rules video (arena.js rulesVideoHTML) with Korean narration, made locally by the Remotion project

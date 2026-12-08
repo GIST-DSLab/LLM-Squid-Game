@@ -1,9 +1,9 @@
-// Site-wide KO / EN switch (11-20 researcher): a two-button toggle at the right end of every page's top bar.
+// Site-wide KO / EN switch: a two-button toggle at the right end of every page's top bar.
 // It switches only what the site already has in both languages -- the nav labels (English + .nav-ko), and whatever a page
 // does on the "site-lang" event (the arena: the language this seat reads; the game log: its prompts). Pages written in
 // one language stay as they are; a short note beside the toggle says so. Nothing is translated here.
 // A page lists the languages it has in <html data-langs="ko en">; without it, its <html lang>.
-// What a page writes in both languages (12-08 researcher: every page in both):
+// What a page writes in both languages (every page in both):
 //   text in the HTML      <span class="lang-ko">..</span><span class="lang-en">..</span> (CSS hides one)
 //   an attribute          title / placeholder / aria-label / alt in Korean, its English in data-en-title etc.;
 //                         <title data-en=".."> for the tab title (swapped here, also after siteLang.apply(root))

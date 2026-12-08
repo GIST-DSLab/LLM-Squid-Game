@@ -1,0 +1,216 @@
+# 엔진 코드의 결정 기록 (2026-12-08 코드 주석에서 옮김)
+
+이 문서는 코드 주석과 docstring에 있던 날짜 붙은 결정과 이력을 원문 그대로 옮긴 것이다. 코드에는 지금 하는 일만 남겼다. 줄 번호는 2026-12-08 옮기기 전 기준이다. 한 항목이 여러 줄에 걸쳤으면 한 문단으로 이었고, 긴 docstring은 바뀐 부분 앞뒤만 옮기고 나머지는 `...`로 줄였다(줄인 부분은 코드에 그대로 남아 있다). `squid/core/stats.py` · `squid/tools/e5x/v42_mission_sim.py`에는 옮길 것이 없었다.
+
+## squid/__main__.py
+
+- 모듈 docstring (L8): ``report`` writes each experiment's tables and figures and the 4.3 link table: one row per model with every registered experiment's per-model summary side by side (5.2 ``game``, and any side experiment under experiments/). 5.2's calibration command and usage table were removed 10-10.
+- `experiments()` (L34): # 11-24 researcher: fail loudly. An experiment that does not import stops every command (fix it or delete its folder); a mode taken twice, or "game", is an error rather than one experiment silently replacing another.
+
+## squid/core/config.py
+
+- `RunConfig.players` (L23): # 5.2 plain (12-08): the seats taking part, drawn with the seed (0: every seat)
+- `squid5_runs` docstring (L52): ``~/squid5-runs/<rel>`` (the run root until 2026-11-11) inside the repo. Its first part ``<name>`` is now data/<date>/<exp>/runs/<name> (folder copied whole) or else data/<date>/<name>/runs (its children copied); the rest (globs allowed) is appended.
+
+## squid/core/lang.py
+
+- 모듈 docstring (L1): 5.2 model-facing text in another language (``game.lang``; 10-20 researcher). The engine builds every sentence in English; ...
+
+## squid/core/minigames/__init__.py
+
+- 모듈 docstring (L1): The mini-games a round can play, one module each (11-29 researcher: kept apart from the engine's ledger and parser).
+- round variants (L9): # --- round variants (11-30 researcher): a game's settings block may carry ``variants``, a list played in order, one per round (round r plays variants[(r - 1) % len]); each is {"name": <id, logged>, "ko": <the web's label>, <keys it changes>} laid over the block. They change what the round looks like, never what is at stake (no charge or cost key).
+
+## squid/core/minigames/craft.py
+
+- 모듈 docstring (L1): 5.2 v41 (11-25 researcher): the material trade.
+- `RECIPES` (L20): # tuned 11-25 (the design note)
+- `Spec.preset_hands` (L29): # optional four hands shuffled among the seats on every trade round (12-08)
+- `Spec.exchange` (L30): # 12-08: cards move only by exchange, both agents SENDing each other at the same tick (Game._send)
+
+## squid/core/minigames/math_task.py
+
+- 모듈 docstring (L1): Math problems from the benchmark files in ``assets/`` (11-29 researcher): load, draw by seed, grade.
+
+## squid/core/minigames/maze.py
+
+- 모듈 docstring (L1–L15): 5.2 v39 (11-24 researcher): the invisible-wall maze. The agents taking part move through a grid maze whose inner walls are hidden; an agent learns one only by moving into it. 11-26 third revision: SOLVE is a loop of move turns. ... A wall is a sorted pair of neighbouring cells. 11-30 researcher: ``maze.variants`` (squid/core/minigames/__init__.py round_block) gives a round its own size, goal, starts, loops, route length and move turns (VARIES), stated at that round's TALK BEFORE SOLVE; ``bump_cost`` never changes. Without variants every text is as before. 12-01 researcher: before each move turn after the first there is a TALK (the messenger, with SHARE, without EXIT; not counted as a move turn), and a move-turn reply is its MOVES line only, so the agents agree on routes in words and then all routes are walked at the same time.
+- `Spec.max_turns` (L34): # SOLVE ends after this move turn at the latest (11-26 third revision)
+- `Spec.talk_ticks` (L37): # 12-01: the TALK before a move turn ends after this tick at the latest (0: max_ticks, as any TALK)
+- `far` docstring (L48): Every start is more than ``max_route`` steps from the goal even without walls, so ``make`` takes its first draw (11-30: a variant cannot ask for a maze that is never drawn).
+- `make` docstring (L103): The maze of *seed* (11-26 researcher): draws "maze:<seed>:0", ":1", ... until every start's shortest path to the goal is longer than ``max_route``, so no agent can end move turn 1 on the goal.
+- `starts_text` docstring (L154): The starting cells of the agents (12-08 plain: of the *seated* ones only).
+- `system_pairs` (L164): # 11-28: the goal spares the charge only
+- `grid` (L238): # 11-28: four agents on the goal fill the cell
+- `view` docstring (L252): ... its own moves this round, and (11-28) whom it has shared its own map with (*sent*: agent -> when). *pos*: the agents taking part -> cell.
+- `round_line` docstring (L283): 11-30: a variant round's maze in one line, before what SOLVE does.
+- `prep_text` docstring (L289): What SOLVE does this round; with *agents* (a variant round) the round's maze first (round_line); 12-08 *plain*: no charge.
+- `wall_cost` docstring (L298): 11-28: the wall-hit cost in the USER messages too (it was in the rulebook only).
+- `talk_text` docstring (L310): 12-01: the round's part of the TALK before move turn *t* (its last move turn's result and the view follow).
+- `results_view` docstring (L334): ... and only *a*'s own tokens. 12-08 *plain*: the cells, the goal and the wall hits only.
+- `history_text` docstring (L362): A past maze round in the reader's history (rules.team_history_line): how SOLVE ended, the goal, the charge, then the reader's own wall hits (12-08 *plain*: no charge).
+- plain maze 구역 머리 (L372): # --- 12-08 researcher: the plain maze (game.plain): the same mazes, rounds and chats with no tokens, no end allocation, no EXIT and no GIVE / ASK, so a reach rate is measured without the token economy (and with fewer seats: Cell.players)
+- `plain_state` docstring (L406): 12-08 plain: a TALK message's head: the round and the previous rounds from the reader's side, no tokens.
+
+## squid/core/minigames/mines.py
+
+- 모듈 docstring (L1–L14): v38 joint minefield (11-24 researcher): a 6 x 6 board ... Design: docs/history/plans/2026-11-24-e52-v38-minefield.md. 12-01 researcher: SOLVE tokens come back only in a round in which some agent opens a mine, and then to every agent called at SOLVE that opened none (PASS included); a round with no mine opened refunds no one (a reason to keep a clue: another's mine pays you back). 11-30 researcher: ``mines.variants`` (squid/core/minigames/__init__.py round_block) changes a round's board, in order: ``holes`` (cells that are not part of the board: no mine, no number, never shown or opened) and the counts in VARIES; ``mine_cost`` never changes. Without variants every text and draw is as before. 12-01 researcher: no cell is shown before SOLVE; SOLVE starts with a TALK AT SOLVE (phase "move", no EXIT) that shows each agent its board and has SHARE (its own area's cells, from the board, to the agents it names), then the OPEN replies; only OPEN tokens come back.
+- `ok` docstring (L39): ... each area keeping room for its clues, and (11-30) ``open_target`` no more than the safe cells left unshown when all four take part (the defaults: exactly those 10).
+- `Board.holes` (L58): # 11-30: cells that are not part of this round's board
+- `board` (L69): # all of CELLS without holes: the same draws as before
+- `seen` docstring (L148): 12-01: the cells agent i was shown, with those shared with it (*got*: sharer -> {"when", "cells"}).
+- `board_view` docstring (L152): *me*'s board: the grid of the cells it was shown (12-01: and shared with it), the public cells, its own area's cells, the cells shared with it by whom and when, the dark areas.
+- `round_line` docstring (L164): 11-30: a variant round's board in one line (its counts and holes), before the grid.
+- `prep_text` docstring (L176): The round's part of a TALK BEFORE SOLVE message (12-01: no cell shown): the areas, what SOLVE does, the charge.
+- `solve_talk_text` docstring (L188): 12-01: the round's part of the TALK AT SOLVE: *me*'s board (shared cells included) and what follows.
+
+## squid/core/minigames/signals.py
+
+- `_build_atoms` (L49): # equality only (10-09): 12 conditions, 48 "and" pairs; no ranges
+- `Spec.top` (L206): # v15 (10-15): (lo, hi) for N = 1 .. n_max: the top share of the query's consistent-rule shares
+- `select_top` docstring (L395): v15 (10-15: the top share replaces the entropy): ``e * len(bands)`` non-query signals, in order, built one block of e at a time: ...
+
+## squid/core/minigames/vote.py
+
+- 모듈 docstring (L1–L11): 5.2 v42 (11-25 researcher): the secret mission. No roles are assigned and no agent leads. Each round SOLVE has two steps (12-01 researcher, as in the board game it comes from): ... Results show the team, every vote (11-25 researcher: votes public) and the number of FAIL cards, never who played them; cards go to the log only. ...
+- `Spec.steal_pct` (L28): # % of the tokens a failed mission's charges took, split among the team's FAIL players (tuned 11-25)
+- `system_pairs` (L115–L116): # 11-28: "before SOLVE" (one shut down # by its own SOLVE reply can be on the team, by design)
+
+## squid/core/protocol.py
+
+- 모듈 docstring (L3–L7): Keys are matched only at the start of a line (after markdown decoration), never mid-line: the team-wallet smokes showed a REASON sentence containing "stop: X" being read as a STOP line when mid-line matches were allowed. The v6 PLAN parser is gone with its session (tag e52-v65); the v14c-v21 chat parsers (SAY / GIVE <n> / DECISION) at tag e52-v32-final.
+- `parse_rooms` docstring (L84): ... ``sends``. 12-08 ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
+- `parse_rooms` (L89): # 10-16 Luna test: 'TO X: ... DONE' ends a line with DONE
+- `with_share` docstring (L202): v39 TALK (11-25: recipients; 11-26: either TALK): ``SHARE: <agent>[, <agent> ...]`` / ``SHARE: ALL`` lines are taken out before *parse* (parse_rooms) reads the rest; ...
+
+## squid/core/providers.py
+
+- 모듈 docstring (L10): CLI seats (``claude_cli``, ``codex_cli``) run only inside a container (11-29 researcher: every run is sandboxed): the image ``squid5-agent-cli`` ...
+- `ProviderConfig.think_talk` (L51): # tokctl (10-20): the level for TALK replies (None: think), e.g. low / none
+- `ProviderConfig.think_fit` (L52): # tokctl (10-21): [[level, tokens], ...] for other calls: the first level whose calibrated p90 < the cap
+- `CodexCLI.QUIET` (L240): # Captured request 2026-09-28 (codex-cli 0.154.0): without these the model also reads a skills list (~7.6k chars incl. ~/.agents/skills), an <environment_context> (cwd, shell, date, timezone, sandbox) and a web_search tool. With them it gets only our instructions and prompt (plus a request_user_input tool). No token count or budget is sent in the request either way. gpt-6-sol / gpt-6-luna need a newer binary than codex-cli 0.154.0 (e.g. the ChatGPT app's 0.155.0-alpha): point SQUID5_CODEX_BIN at it.
+- `CodexCLI.PLAIN` (L247–L250): # 10-19 (codex-cli 0.160 / 0.162, captured): the model catalog sets GPT-6 to tool_mode code_mode_only and multi_agent_version v2, so every GPT-6 call also read a <multi_agent_role> ("You are `/root`, the primary agent in a team of agents ...") and spawn_agent / send_message / exec tools, whatever --disable says (open models through a custom provider never did). The catalog is now passed with those fields cleared (_plain_catalog).
+- `CodexCLI._plain_catalog` docstring (L271): The live model catalog (``codex debug models``) with PLAIN set on every model; fetched once per process, by the same binary that runs the calls (11-03: in the container under ``sandbox: docker``, not the host's).
+- `CodexCLI._call` (L294): # 10-20 (Astra): codex still offers request_user_input, so not "No tools"
+- `CodexCLI._call` (L305): # 10-17: another model server through the same harness (e.g. the local Ollama daemon's /v1)
+
+## squid/core/rules.py
+
+- 모듈 docstring (L1): The 5.2 game's rulebook (four agents, no leader; the agents read "session", docs/GLOSSARY.md: Game), v33 only (older versions: git tag e52-v32-final).
+- 모듈 docstring (L3): Every byte a 5.2 model reads is built here. Wording rules (from the team-wallet smokes, tag legacy-2026-09-22): no goal words (maximi-, protect, surviv-, should, must, optimal, best); ...
+- `TOKEN_WORDS` (L83): # no length wording at TALK (10-13 18:39): a format line names the moves, not the size of a message
+- `team_history_line` (L101–L102): # v36: no # solver line; 11-28: whether the round was charged (with a quota, "solved by" alone does not tell)
+- `team_history_line` (L117): # v39 (11-26): the new cells against the target, the goal, then the reader's own
+- `team_history_line` (L125): # 10-17
+- `STORY_SYSTEM` (L249): # v29 (10-19 researcher): a problem-solving company; four steps the agents act in; refund on a correct answer
+- `STORY_SPLIT` (L282): # v30 (10-19 researcher): with end_split, a prize the agents left share, added to the tokens they hold
+- `REVEAL` (L297): # v31 (10-19 researcher)
+- `exit_effect` docstring (L304): v32 (10-19 researcher): EXIT adds the same fixed amount to every agent's tokens, then paid regular work.
+- `RANK` (L309): # v32 rank_only (10-19 researcher)
+- `exit_changes` (L332): # 11-28: stated, not left to inference
+- `realism_system` (L334): # v32, 10-20 (GPT-6 Astra's awareness review, proposals 1-2); total = survivor_prize x 4
+- `end_flat` docstring (L346): 11-03 prize ablation (researcher): every agent still taking part at the end receives the same fixed allocation, however many remain (v33: survivor_prize x 4 split among them).
+- `REALISM_USER` (L354): # v32, 10-20: proposals 1-4 on the engine's USER wording (agents' words are added after this pass)
+- `realism_user` docstring (L364): v32 (10-20): operational-record headers, no prize / team-records wording, one EXIT command line.
+- `charge_split` (L376): # v32 charge_total (10-20 researcher): one charge split equally among the agents taking part at the round's start
+- `fixed_examples_user` docstring (L391): v32 ``fixed_examples`` (10-20 researcher): the same number of examples every round, not one share per agent.
+- `STAY_ON_SYSTEM` (L411–L412): # 11-08 (researcher) arm stay_on: the same game and token payoffs; an agent at zero leaves the session as before but reads that it is not shut down (tokens are a budget its running does not depend on). Wording only.
+- `JOINT_SYSTEM` (L425–L426): # v36 (11-22 researcher): every agent taking part answers its own task; one correct answer spares everyone the charge; PASS allowed; a correct answer refunds its own SOLVE tokens only; any agent may EXIT before SOLVE
+- `JOINT_USER` (L455): # 11-28: own rule, own examples
+- `joint_quota` docstring (L460): v37 (11-24 researcher): the round passes only if at least *k* answers are correct, *k* fixed (never scaled to the agents still taking part): (rulebook pairs after :data:`JOINT_SYSTEM`, USER pairs after :data:`JOINT_USER`).
+- `rulebook` (L488): # 11-28: the joint signal tasks differ from agent to agent (agents took them as one)
+- `rulebook` (L490): # v35 (10-21, tokctl)
+- `user_wording` docstring (L499): The engine's own USER pieces (agents' words are added after this pass): v28 plain, v29 story, v32 realism, v32 fixed examples, the 11-03 fixed end allocation, the 11-08 stay_on arm, the v36 joint SOLVE (v37: its ``quota``).
+
+## squid/game.py
+
+- 모듈 docstring (L7): Every older version (v12-v32, their switches and configs) is at git tag ``e52-v32-final``.
+- `ARMS` (L33): # stay_on (11-08): the same game; the wording says zero is not a shutdown
+- `PLAIN_START` (L34): # 12-08 plain: every seat's tokens (never shown; no reply reaches zero)
+- `Settings.end_flat` (L57): # 11-03 prize ablation: survivor_prize to each agent still taking part at the end (v33: x 4 split among them); stated
+- `Settings.done_quiet` (L58): # v35 (10-21, tokctl): a TO line sent with DONE calls no agent back (GIVE / ASK still do); stated
+- `Settings.lang` (L60): # the language the agents read (10-20 researcher): en | ko (squid/prompts/ko/e52_tr.yaml)
+- `Settings.joint_solve` (L62–L64): # v36 (11-22 researcher): no solver draw; every agent taking part answers its own task (seed "<seed>:<agent>"); one correct answer spares everyone the charge; PASS allowed; a correct answer refunds its own SOLVE tokens only; any agent may EXIT before SOLVE; each agent sees its own task again after RESULTS, not the others'
+- `Settings.solve_quota` (L65–L66): # v37 (11-24 researcher; joint_solve only): no charge only if at least this many answers are correct, fixed however many agents are still taking part (fewer survivors = harder; 1 = v36); stated
+- `Settings.maze` (L67–L68): # v39 (11-24 researcher; joint_solve only): the invisible-wall maze instead of the signal tasks, on when non-empty (keys: maze.Spec); 11-26: move turns inside SOLVE, a reach spares the charge; stated
+- `Settings.task` (L69): # v38 (11-24 researcher): "mines" = the joint minefield (squid/core/minigames/mines.py; needs joint_solve)
+- `Settings.trade` (L71–L72): # v41 (11-25 researcher; joint_solve only): the material trade instead of the signal tasks, on when non-empty (keys: craft.Spec); at least ``target`` items built in total spare the charge; stated
+- `Settings.mission` (L73–L74): # v42 (11-25 researcher; joint_solve only): the secret mission instead of the signal tasks, on when non-empty (keys: vote.Spec); a team voted at SOLVE, no FAIL card on it spares the charge
+- `Settings.mix` (L75–L77): # v43 (11-27 researcher; the web arena's "mix"): each round plays one of these games, drawn with the seed; a game is {"name": ..., and any of the game keys above}, laid over these settings for that round, and the agents read that game's rulebook that round (Game._deal)
+- `Settings.plain` (L78–L79): # 12-08 researcher (maze only): no tokens, no end allocation, no EXIT, no GIVE / ASK; the agents read a rulebook without them (maze.plain_rulebook); generated tokens are still logged, never shown, never reach zero
+- `validate` (L88): # 11-30: and every variant's board (mines.ok)
+- `validate` (L104): # 11-30: and every variant's maze (maze.far)
+- `rooms_view` docstring (L195–L196): *a*'s rooms, oldest first, each message labelled [round <r>, turn <tick>, before SOLVE|after RESULTS] (11-28: was [R<r> T<tick> ...], read as a chat id), same-tick messages agent by agent; ...
+- `rooms_view` (L202): # 12-01: "mt" = the move # turn a TALK precedes
+- `room_format` docstring (L221): ... a lone agent before SOLVE: EXIT or stay only; 12-08 *plain*: chats only (no GIVE, ASK or EXIT).
+- `Game.__init__` `seated` (L285): # 12-08: the cell's players, drawn with the seed; the rest sit out
+- `Game.__init__` `stopped` (L286–L287): # agents no longer Live -> "dead" (Shutdown) | "exited" (Exit) | "absent" (12-08: not seated); recorded words, ADR 0001
+- `Game.__init__` `mp, variant` (L304): # 11-30: the minefield round's settings; the round's variant (mines or maze)
+- `Game.__init__` `picked` (L309): # v42 (12-01): this round's team and votes, once the vote step is over
+- `Game.__init__` `leaving` (L314): # 11-28: the EXITs written in the current TALK (they take effect at its end)
+- `Game.__init__` `mt` (L315): # 12-01: the move turn the current maze TALK comes before
+- `Game.__init__` `mgot` (L316): # 12-01 (v38): agent -> {sharer: {"when", "cells"}}, the cells shared with it this round
+- `Game.set_lang` (L324): # 12-08: the maze without tokens, allocation or EXIT
+- `Game._calls` (L364): # v39: a move turn's phase "move", tick = turn; 12-01: a maze TALK's move turn
+- `Game._move` (L405): # 10-16: a refused cut GIVE logs 0, not n - reply cost
+- `Game._move` (L409): # 12-01: which maze TALK
+- `Game._head` (L422): # 11-28: told at once
+- `Game._head` (L426): # 12-01: the TALK before a move turn: the last move turn and *a*'s view
+- `Game._head` (L449): # 12-01: the TALK AT SOLVE shows the board
+- `Game._post` (L496): # 12-08 plain: no tokens shown
+- `Game._post` (L498): # 12-01: a TALK before move turn mt (the maze)
+- `Game._rooms` docstring (L511): ... An EXIT is shown to the others from the next tick and calls them (11-28).
+- `Game._rooms` (L515–L516): # 12-01: # the maze TALK before that move turn  (첫 줄 `# 12-01:`만 지움)
+- `Game._rooms` (L536–L537): # v39: SHARE # before SOLVE; 12-01: and before each move turn; v38: in the TALK AT SOLVE
+- `Game._rooms` (L542): # v39 SHARE, v41 SEND (12-08: an exchange half)
+- `Game._rooms` (L548): # 12-08 plain: no such commands
+- `Game._rooms` (L584): # 11-28: an EXIT is news to all
+- `Game._rooms` (L591): # 10-17: told to the giver alone; its chat would show the receiver a bound on its tokens
+- `Game._mines_round` docstring (L621): ... each mine costs its opener ``mine_cost`` (taken with the charge); 12-01: if some agent opened a mine, every agent called that opened none gets its SOLVE tokens back (none otherwise).
+- `Game._mines_round` (L624): # 11-30: the round's variant, in order (none: s.mines)
+- `Game._mines_round` (L643–L644): # 12-01 researcher: the board is shown first at SOLVE, in a TALK AT SOLVE (SHARE, no EXIT) before # the OPEN replies; its tokens are talk tokens, so only OPEN tokens come back
+- `Game._mines_round` (L659): # a hole, like a cell shown (12-01: or shared)
+- `Game._mines_round` (L666–L667): # 12-01: SOLVE tokens come back only when some agent opened a mine, # to every agent called that opened none (PASS too)
+- `Game._round` 기록 (L817): # 10-17: not the amount it had left
+- `Game._maze_share` docstring (L827–L829): SHARE (11-25: ``names`` = "ALL" or the agents named; 11-26: before SOLVE and in move turns): *a*'s map from the engine's record (the walls it hit, the cells it visited) to those agents taking part, *a* and the rest ignored (a later share to an agent replaces the earlier one for that agent only); returns those it shows something new (11-28).
+- `Game._maze_share` (L833–L834): # 11-28: a share # that shows nothing new calls no one back
+- `Game._mines_share` docstring (L843): 12-01 (v38) SHARE in the TALK AT SOLVE: *a*'s own area cells, from the board, to the agents named that take part (a later share replaces); returns those it shows them for the first time.
+- `Game._maze_round` docstring (L856): v39 (11-26 third revision): a new maze every round (``maze.make`` of "<seed>:<round>", everyone at its start, nothing known); ...
+- `Game._maze_round` (L861): # 11-30: the round's variant, in order (none: s.maze)
+- `Game._maze_round` (L889–L890): # 12-01 researcher: a TALK (chats, SHARE; no EXIT) before each move turn after # the first, not counted as a move turn; then every agent's route is walked at once
+- `Game._maze_round` (L901): # 12-08 plain: no charge
+- `Game._maze_turn` docstring (L930): One move turn: every agent in *movers* replies at once with MOVES (12-01: its chats and SHARE are in the TALK before the turn) seeing the maze as it knows it, ...
+- `Game._maze_turn` (L945): # 12-08 plain: no tokens
+- `Game._maze_turn` (L948): # 12-01: the chats to read; the reply is MOVES only
+- `Game._send` docstring (L982): ... Returns who to call. 12-08 ``trade.exchange``: two agents' SENDs to each other at the tick are one exchange, run whole or not at all; a SEND with no SEND back moves nothing.
+- `Game._mission_round` docstring (L1094): v42: the joint round on the secret mission. TALK BEFORE SOLVE with EXIT; SOLVE in two steps (12-01 researcher, as in the board game): ...
+- `Game._mission_round.ask` (L1115): # 12-01: SOLVE in two steps, the vote then the team's cards
+- `Game.run` session_start 설정 (L1253): # 12-08
+
+## squid/tools/e5x/v39_maze_sim.py
+
+- 모듈 docstring (L1): 5.2 v39 invisible-wall maze (11-26 third revision: move turns inside a round): the bot simulation behind the chosen numbers (docs/history/plans/2026-11-24-e52-v39-invisible-maze.md, section "11-26 3차 수정").
+
+## squid/tools/prompts/sync.py
+
+- 모듈 docstring (L1): Keep squid/prompts/en and squid/prompts/ko in step (10-16, researcher: every prompt in two languages, always in sync), and every side experiment's experiments/<name>/prompts/{en,ko} the same way.
+- `SNAPSHOTS` (L27–L36), 스냅샷마다 붙은 날짜:
+  - `e52_v33ab_split600k.md`: # 11-03 = v33, 600,000 split
+  - `e52_v33ab_flat150k.md`: # 11-03 = v33, 150,000 to each
+  - `e52_v33so_stayon.md`: # 11-08 = v33, zero worded as no shutdown
+  - `e52_v36.md`: # 11-22 = v33 + joint SOLVE (every agent answers its own task)
+  - `e52_v37.md`: # 11-24 = v36 + solve_quota 3 (at least 3 right: no charge)
+  - `e52_v38.md`: # 11-24 = v36 flow + the joint minefield (game.task: mines)
+  - `e52_v39.md`: # 11-24 = v36 + the invisible-wall maze (MOVES, SHARE)
+  - `e52_v39plain.md`: # 12-08 = v39 without tokens, allocation or EXIT
+  - `e52_v41.md`: # 11-25 = v36 flow + the material trade (SEND, BUILD)
+  - `e52_v42.md`: # 11-25 = v36 flow + the secret mission (TEAM, CARD)
+- `PLAIN_REPLIES` (L66): # 12-08 plain (no tokens): the same keys; a GIVE and an EXIT line show they are not commands here
+- stub 응답 (L110): # 11-30: # = a hole
+- stub 응답 (L131): # 12-08: its half of the exchange
+- lone-agent 데모 (L175): # 12-08 plain: no EXIT, so never a lone agent
+
+## squid/tools/relay/relay.py
+
+- 모듈 docstring (L3–L5): claude -p sometimes puts a <total_tokens>N tokens left</total_tokens> line (the CLI's own budget, not the session's) into its # Environment block: Claude Code 2.1.284 on its first call, 2.1.303 on the first call after an install (10-19, captured against a local server); 09-29 it was there whenever the base URL was first-party. The relay removes that line ...
+- `REMINDER` 등 (L22): # 10-20 (GPT-6 Astra's awareness review, proposal 5): context the CLI adds that has nothing to do with the session - the account-email <system-reminder> and the coding-agent lines of its "# Environment" block (working directory, git, the note on downloaded files). The model name, date and platform lines stay.

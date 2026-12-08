@@ -1,10 +1,10 @@
-# Fable flat-150k top-up, authorized 2026-11-06. One game at a time.
+# Fable flat-150k top-up. One game at a time.
 name: squid5_e52v33ab_flat150k_docker_fable4
 mode: game
 reps: 10
 seed0: 4101
 workers: 1
-out_root: result/2026-11-03/e52_v33ab/runs
+out_root: data/2026-11-03/e52_v33ab/runs
 model:
   kind: claude_cli
   model: claude-fable-5-1

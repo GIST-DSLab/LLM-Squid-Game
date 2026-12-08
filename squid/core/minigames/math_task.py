@@ -1,4 +1,4 @@
-"""Math problems from the benchmark files in ``assets/`` (11-29 researcher): load, draw by seed, grade.
+"""Math problems from the benchmark files in ``assets/``: load, draw by seed, grade.
 
 Sources (``assets/MANIFEST.json``): ``omni_math`` (Omni-MATH, arXiv:2410.07985, 4,428 olympiad problems, ``difficulty``
 1-10) and ``hard_math`` (RIMO-N, 335 problems). Only problems whose answer is ONE plain number (an integer, a decimal or

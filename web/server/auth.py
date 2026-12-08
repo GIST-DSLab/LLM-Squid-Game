@@ -4,7 +4,7 @@ token the login callback put in the page address's fragment; no cookies, since t
     account(request)          the Owner's account (arena.accounts.Accounts.account) or None
     require_account(request)  the same, or 401
     is_admin(acct)            whether the account is one of the site's admins (WEB5_ADMINS: GitHub numeric ids,
-                              comma-separated; 12-04 researcher: an admin force-stops any arena room)
+                              comma-separated; an admin force-stops any arena room)
     require_admin(request)    the admin's account, or 401 / 403
 """
 

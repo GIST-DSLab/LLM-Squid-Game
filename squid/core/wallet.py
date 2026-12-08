@@ -1,7 +1,7 @@
 """The ledger: one balance per agent, moved by generation, transfers, refunds and (5.2) payments, charges and
 free REJECT-only replies.
 
-An agent whose balance reaches zero is shut down (GLOSSARY.md: Shutdown) for the rest of the game.
+An agent whose balance reaches zero is shut down (docs/GLOSSARY.md: Shutdown) for the rest of the game.
 Every debit is logged with the charged token count (the provider's count, at most the call's cap) so the ledger
 can be audited against the call log (``sum(debits) == sum(used)``).
 """

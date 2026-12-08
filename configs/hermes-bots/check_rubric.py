@@ -23,7 +23,7 @@ def check(report, root, gate):
     errors = []
     if report.get("gate") != gate:
         errors.append("Report gate does not match requested gate")
-    if report.get("rubric_sha256") != sha256(root / "rubric.md"):
+    if report.get("rubric_sha256") != sha256(root / "docs/rubric.md"):
         errors.append("Rubric changed or its hash is missing")
     if report.get("verdict") != "PASS" or report.get("unresolved_critical") != []:
         errors.append("Independent verdict is not PASS or Critical issues remain")

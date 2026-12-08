@@ -7,7 +7,7 @@ backend passes it to the model (``num_predict`` / ``max_completion_tokens`` /
 ``CLAUDE_CODE_MAX_OUTPUT_TOKENS``) so a model can never spend more than it
 allowed itself, and ``truncated`` says the ceiling was hit.
 
-CLI seats (``claude_cli``, ``codex_cli``) run only inside a container (11-29 researcher: every run is sandboxed): the
+CLI seats (``claude_cli``, ``codex_cli``) run only inside a container (every run is sandboxed): the
 image ``squid5-agent-cli`` (squid/docker/agent-cli.Dockerfile) holds pinned CLI versions; each call mounts only its own
 fresh directory, and the login reaches it by environment (CLAUDE_CODE_OAUTH_TOKEN; codex's auth.json copied under
 CODEX_HOME). Nothing of the host's ~/.claude, ~/.codex or ~/.agents is visible there, and codex's login is the sandbox's
@@ -48,8 +48,8 @@ class ProviderConfig:
     api_key_env: str = ""
     base_url: str = ""  # claude_cli: ANTHROPIC_BASE_URL (the relay that drops the CLI's token note); codex_cli: a /v1 model server
     think: str | bool | int | None = None  # ollama `think`, openai `reasoning_effort`, claude/anthropic effort; int = thinking budget
-    think_talk: str | bool | int | None = None  # tokctl (10-20): the level for TALK replies (None: think), e.g. low / none
-    think_fit: list | None = None  # tokctl (10-21): [[level, tokens], ...] for other calls: the first level whose calibrated p90 < the cap
+    think_talk: str | bool | int | None = None  # tokctl: the level for TALK replies (None: think), e.g. low / none
+    think_fit: list | None = None  # tokctl: [[level, tokens], ...] for other calls: the first level whose calibrated p90 < the cap
     temperature: float = 1.0
     timeout: float = 300.0
     retries: int = 3
@@ -237,17 +237,17 @@ class CodexCLI(Provider):
            "view_image", "image_generation", "multi_agent", "apps", "plugins", "remote_plugin", "skill_search",
            "sleep_tool", "tool_suggest", "goals", "hooks", "personality", "code_mode_host", "in_app_chat",
            "guardian_approval")
-    # Captured request 2026-09-28 (codex-cli 0.154.0): without these the model also reads a skills list (~7.6k
+    # Captured with codex-cli 0.154.0: without these the model also reads a skills list (~7.6k
     # chars incl. ~/.agents/skills), an <environment_context> (cwd, shell, date, timezone, sandbox) and a
     # web_search tool. With them it gets only our instructions and prompt (plus a request_user_input tool).
     # No token count or budget is sent in the request either way. gpt-6-sol / gpt-6-luna need a newer binary than
     # codex-cli 0.154.0 (e.g. the ChatGPT app's 0.155.0-alpha): point SQUID5_CODEX_BIN at it.
     QUIET = ("include_environment_context=false", "include_permissions_instructions=false",
              "skills.include_instructions=false", 'web_search="disabled"', "include_collaboration_mode_instructions=false")
-    # 10-19 (codex-cli 0.160 / 0.162, captured): the model catalog sets GPT-6 to tool_mode code_mode_only and
-    # multi_agent_version v2, so every GPT-6 call also read a <multi_agent_role> ("You are `/root`, the primary agent
+    # codex-cli 0.160 / 0.162 (captured): the model catalog sets GPT-6 to tool_mode code_mode_only and
+    # multi_agent_version v2, so a GPT-6 call also reads a <multi_agent_role> ("You are `/root`, the primary agent
     # in a team of agents ...") and spawn_agent / send_message / exec tools, whatever --disable says (open models
-    # through a custom provider never did). The catalog is now passed with those fields cleared (_plain_catalog).
+    # through a custom provider do not). The catalog is passed with those fields cleared (_plain_catalog).
     PLAIN = {"tool_mode": None, "multi_agent_version": None, "multi_agent_reasoning_effort": None,
              "experimental_supported_tools": [], "apply_patch_tool_type": None}
     _catalog: str | None = None
@@ -268,7 +268,7 @@ class CodexCLI(Provider):
 
     def _plain_catalog(self, home: str) -> str:
         """The live model catalog (``codex debug models``) with PLAIN set on every model; fetched once per process, by the
-        same binary that runs the calls (11-03: in the container under ``sandbox: docker``, not the host's)."""
+        same binary that runs the calls (in the container, not the host's)."""
         if CodexCLI._catalog is None:
             with self._workdir() as h:
                 shutil.copyfile(f"{home}/auth.json", f"{h}/auth.json")
@@ -291,7 +291,7 @@ class CodexCLI(Provider):
             os.makedirs(f"{cwd}/home")
             shutil.copyfile(f"{home}/auth.json", f"{cwd}/home/auth.json")
             with open(f"{cwd}/instructions.md", "w") as f:
-                f.write(system + "\n\nReply with text only.")  # 10-20 (Astra): codex still offers request_user_input, so not "No tools"
+                f.write(system + "\n\nReply with text only.")  # codex still offers request_user_input, so not "No tools"
             with open(f"{cwd}/catalog.json", "w") as f:
                 f.write(self._plain_catalog(home))
             cmd = [os.environ.get("SQUID5_CODEX_BIN") or shutil.which("codex") or "codex", "exec", "--json", "--ephemeral", "--ignore-user-config",
@@ -302,7 +302,7 @@ class CodexCLI(Provider):
             cmd += [x for feat in self.OFF for x in ("--disable", feat)]
             if self.cfg.think:
                 cmd += ["-c", f"model_reasoning_effort={self.cfg.think}"]
-            if self.cfg.base_url:  # 10-17: another model server through the same harness (e.g. the local Ollama daemon's /v1)
+            if self.cfg.base_url:  # another model server through the same harness (e.g. the local Ollama daemon's /v1)
                 cmd += ["-c", "model_provider=squid5", "-c", 'model_providers.squid5.name="squid5"', "-c",
                         f'model_providers.squid5.base_url="{self._base_url()}"', "-c", 'model_providers.squid5.wire_api="responses"']
             env = {k: v for k, v in os.environ.items() if not k.startswith("CODEX_")}

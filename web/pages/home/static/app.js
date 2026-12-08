@@ -2,8 +2,7 @@
 //
 // Pure vanilla JS + Alpine.js (CDN). No build step. The landing never talks
 // to a backend: this file keeps only the #home/#about tab store, the
-// findings figure and the trailer box. (The self-playing rules demo of the old benchmark
-// page and its display helpers went with that page's explainer, 2026-11-26.)
+// findings figure and the trailer box.
 
 (function () {
   "use strict";

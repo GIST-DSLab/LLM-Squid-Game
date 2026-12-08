@@ -1,4 +1,4 @@
-/* 12-01 researcher: the play report on the end screen (arena.js renderReport; data: engine.play_report). */
+/* the play report on the end screen (arena.js renderReport; data: engine.play_report). */
 .rp-hero { border-top: 2px solid var(--accent); }
 .rp-hero-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 22px; align-items: center; }
 .rp-me { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; min-width: 0; }
@@ -41,7 +41,7 @@
 #end-rules tr.you td { color: var(--accent); font-weight: 700; }
 @media (max-width: 860px) { .rp-hero-in { grid-template-columns: 1fr; } }
 @media (max-width: 420px) { .rp-types { grid-template-columns: 1fr; } }
-/* 12-05: the EXP window after a game (arena.js renderExp) */
+/* the EXP window after a game (arena.js renderExp) */
 .ex .ex-box { max-width: 540px; margin-top: 10vh; }
 .ex-title { margin: 0 0 10px; font-size: 18px; }
 .ex-rows { width: 100%; border-collapse: collapse; }
@@ -55,7 +55,7 @@
 .ex-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .ex-bar i { display: block; height: 100%; background: var(--accent); }
 
-/* ==== 12-06 (researcher): the end screen is one result screen, the rest behind tabs (arena.js renderEnd · renderEndSeats ·
+/* ==== the end screen is one result screen, the rest behind tabs (arena.js renderEnd · renderEndSeats ·
    endTab). Left = my play type set large, right = how the four seats ended (bars against the largest end tokens),
    under both = my four numbers. ==== */
 main.arena:has(#view-end:not(.hidden)) { max-width: 1320px; }
@@ -125,9 +125,9 @@ main.arena:has(#view-end:not(.hidden)) { max-width: 1320px; }
 }
 @media (prefers-reduced-motion: reduce) { .end-hero *, #end-panels > .panel { animation: none !important; } }
 
-/* ==== 12-07 neon (researcher): light on the end screen (tokens in web/shared/styles.css). The result is a sign: my type
-   in white with a pink halo, each seat's bar lit in its colour; a seat that went dark has no light. Turned down the
-   same day: one halo on the type, a short one on each bar. ==== */
+/* ==== neon: light on the end screen (tokens in web/shared/styles.css). The result is a sign: my type
+   in white with a pink halo, each seat's bar lit in its colour; a seat that went dark has no light.
+   One halo on the type, a short one on each bar. ==== */
 .end-hero { border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
   background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 62%),
     radial-gradient(80% 80% at 100% 100%, color-mix(in srgb, var(--glow-teal) 12%, transparent), transparent 62%), var(--panel);

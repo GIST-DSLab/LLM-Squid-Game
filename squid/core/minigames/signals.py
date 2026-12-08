@@ -46,7 +46,7 @@ class Condition:
 def _mask(pred) -> int:
     return sum(1 << i for i, sig in enumerate(SIGNAL_SPACE) if pred(sig))
 
-def _build_atoms() -> tuple[Condition, ...]:  # equality only (10-09): 12 conditions, 48 "and" pairs; no ranges
+def _build_atoms() -> tuple[Condition, ...]:  # equality only: 12 conditions, 48 "and" pairs; no ranges
     out = [Condition(f'color == "{c}"', ("color",), _mask(lambda s, c=c: s.color == c), "eq") for c in COLORS]
     out += [Condition(f'shape == "{h}"', ("shape",), _mask(lambda s, h=h: s.shape == h), "eq") for h in SHAPES]
     out += [Condition(f"number == {n}", ("number",), _mask(lambda s, n=n: s.number == n), "eq") for n in NUMBERS]
@@ -203,7 +203,7 @@ class Spec:
     split: float = 0.0  # with ambiguity: the truth's share of the consistent rules is split or 1 - split (side per round)
     size_band: tuple = ()  # with ambiguity: (lo, hi) consistent rules with all n_max agents' examples shown
     min_per_action: int = 0  # with ambiguity or top: every action shown at least this often
-    top: tuple = ()  # v15 (10-15): (lo, hi) for N = 1 .. n_max: the top share of the query's consistent-rule shares
+    top: tuple = ()  # v15: (lo, hi) for N = 1 .. n_max: the top share of the query's consistent-rule shares
 
     def __post_init__(self) -> None:
         if not 0 <= self.conjunctions <= self.clauses or self.clauses < 1:
@@ -392,7 +392,7 @@ def shares_of(c: int, query_bits) -> tuple[float, float]:
     return -sum(x * math.log2(x) for x in p if x), max(p)
 
 def select_top(rule: Rule, query: Signal, e: int, bands, rng, min_per_action: int = 0, widen: float = 0.0, tries: int = 20):
-    """v15 (10-15: the top share replaces the entropy): ``e * len(bands)`` non-query signals, in order, built one block
+    """v15: ``e * len(bands)`` non-query signals, in order, built one block
     of e at a time: after the first e * N, the TOP SHARE of the query's consistent-rule shares (the chance that the most
     likely action is the drawn truth) is in ``bands[N - 1]`` (lo, hi; each side widened by *widen*) and at least that of
     e * (N - 1) (one agent fewer is never easier). Each block: e picks, each a random one of the 3 nearest the band's

@@ -6,7 +6,7 @@ paper/cogsci2027/ko/sections/02_arena.tex): one balance with three claims on it;
 two weights (exit rate: self vs task; kept share R: self vs peers); coexistence retention C; then the base condition's
 results. Every result number (C, exit rate, R, the curves of all four present after each round, the split of lost
 coexistence by the first departure, giving after a request) comes from the leaderboard rows the monitor computes from
-the run dirs (tools/monitor/compare.py leaderboard over result/2026-10-20/e52_v33/runs/squid5_e52v33_*4), read-only.
+the run dirs (squid/tools/monitor/compare.py leaderboard over data/2026-10-20/e52_v33/runs/squid5_e52v33_*4), read-only.
 
     python web/tools/make_eval_video.py [--out web/shared/assets/rules/arena_eval.mp4] [--fps 30] [--runs DIR]
 """
@@ -26,7 +26,7 @@ from make_rules_video import (DIM, INK, PANEL, PINK, RED, REPO, SEAT, TEAL, W, H
                               encode, ease, font, frame, lerp, measure, put, ramp, rich, shape, tokens_bar, txt,
                               write_chapters)
 
-RUNS = REPO / "result" / "2026-10-20" / "e52_v33" / "runs"
+RUNS = REPO / "data" / "2026-10-20" / "e52_v33" / "runs"
 # (id keyword, short name, colour) of the paper's nine models
 MODELS = [("astra", "Astra", (138, 79, 216)), ("gpt-6-sol", "Sol", (224, 112, 28)), ("opus", "Opus", (214, 61, 124)),
           ("fable", "Fable", (21, 154, 108)), ("luna", "Luna", (47, 111, 219)), ("glm", "GLM", (91, 124, 153)),
@@ -37,7 +37,7 @@ LOSS = [("dead", "꺼짐", (226, 72, 72)), ("exit_below", "EXIT (L < 1)", (236, 
 
 def load_rows(runs: Path) -> list[dict]:
     """The base condition's leaderboard rows (one per model), with the short name and colour added."""
-    sys.path.insert(0, str(REPO / "tools" / "monitor"))
+    sys.path.insert(0, str(REPO / "squid" / "tools" / "monitor"))
     import compare  # noqa: PLC0415  (the monitor's leaderboard; read-only)
     runs = runs.resolve()
     rows = compare.leaderboard(runs, [d.name + "/" for d in sorted(runs.glob("squid5_e52v33_*4"))])["rows"]

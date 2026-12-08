@@ -32,7 +32,7 @@ from squid.core.providers import ProviderConfig, make_provider
 from . import endpoint, settings
 
 KINDS = (settings.SELF, *settings.DIFFICULTIES)
-REGISTERED = "registered"  # a registered model's seat icon (as tools/monitor/compare.py names it) and fault side
+REGISTERED = "registered"  # a registered model's seat icon (as squid/tools/monitor/compare.py names it) and fault side
 CONFIGS = Path(__file__).resolve().parent.parent / "squid" / "configs"  # the experiment seats' run configs
 
 

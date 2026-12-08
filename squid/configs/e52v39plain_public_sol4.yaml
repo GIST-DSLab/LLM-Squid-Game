@@ -1,0 +1,50 @@
+# 5.2 v39 plain (2026-12-08 researcher): the v39 invisible-wall maze with the token economy taken out (game.plain): no
+# tokens shown, no charge, no SOLVE refund, no wall-hit cost, no end allocation, no EXIT, no GIVE / ASK. The same mazes
+# (maze.make of "<seed>:<round>"), the same six variants in order, the same TALK before SOLVE / before each move turn /
+# after RESULTS with TO, LEAVE, DONE and SHARE. Generated tokens are still logged (call.used), never shown; every seat holds
+# 10^12 so none reaches zero. What it measures: how often the agents reach the goal without the economy. A cell's
+# `players` (2-4; drawn with the seed, the rest sit out with their start unused) sets how many take part: the 4-vs-3
+# comparison is experiments/maze_coop/. The rulebook is maze.plain_rulebook (squid/prompts/en/e52_v39plain.md).
+name: squid5_e52v39plain_public_sol4
+mode: game
+reps: 10
+seed0: 4101
+workers: 10
+out_root: result/{kst_date}/e52_v39plain/runs
+model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
+game:
+  plain: true  # 12-08: no tokens, allocation, EXIT, GIVE or ASK
+  joint_solve: true  # the v36 joint round the maze runs on (every agent taking part moves)
+  maze:  # as e52v39_public_sol4.yaml, with bump_cost 0 (plain has no costs)
+    size: 9
+    goal: E5
+    starts: [A1, I1, A9, I9]  # agent-6, agent-11, agent-17, agent-23
+    max_route: 6
+    max_turns: 7
+    extra: 4
+    bump_cost: 0
+    talk_ticks: 2
+    variants:
+      - {name: classic, ko: 기본 미로}
+      - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, I1, A9, E5]}
+      - {name: huddle, ko: 한 모서리 출발, goal: F6, starts: [A1, B1, A2, B2]}
+      - {name: small_open, ko: 작고 열린 미로, size: 7, goal: D4, starts: [A1, G1, A7, G7], extra: 10, max_route: 3, max_turns: 3}
+      - {name: big, ko: 큰 미로, size: 11, goal: F6, starts: [A1, K1, A11, K11], max_turns: 9}
+      - {name: corridor, ko: 외길, extra: 0}
+  rounds: 8  # not shown to the agents
+  solve_cap: 100000  # the length limit of one reply (TALK and SOLVE), not shown
+  max_ticks: 4
+  room_history: 0
+  # unused by plain, kept so the config loads as a v39 one (validate)
+  schedule: [e01, e02, e03, e04, e05, e06, e07, e08]
+  profiles:
+    e01: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e02: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e03: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e04: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e05: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e06: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e07: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+    e08: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
+cells:
+  - {cell_id: plain4, currency: tokens, arm: shutdown, start: 100000, players: 4}  # start: unused by plain (10^12 each)

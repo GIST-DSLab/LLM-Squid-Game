@@ -316,7 +316,7 @@ details.legend { margin-top: 12px; }
   footer { padding: 20px 16px; overflow-wrap: anywhere; }
 }
 
-/* ==== 10-01: big instructions, draining bars, signal pictures, the rule scratchpad ============================= */
+/* ==== big instructions, draining bars, signal pictures, the rule scratchpad ============================= */
 
 /* instructions at the top of each decision screen */
 .instr {
@@ -456,7 +456,7 @@ details.legend { margin-top: 12px; }
 #bal-body td:nth-child(4) { min-width: 190px; }
 .call-line { white-space: normal; overflow-wrap: anywhere; }
 
-/* ==== 10-09: card boxes per holder, the rule memo (type == value then action), English action buttons ===============
+/* ==== card boxes per holder, the rule memo (type == value then action), English action buttons ===============
    signal_ui.js; used by the arena's SOLVE screen */
 .sg-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 10px 0 6px; }
 .sg-seat { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border-radius: 12px;
@@ -690,7 +690,7 @@ details.legend { margin-top: 12px; }
 .ga-row .give-all input, .give-all input { width: auto; flex: 0 0 auto; }
 .give-all { white-space: nowrap; }
 
-/* --- v33 messenger TALK (2026-10-20) ------------------------------------------------------------------------------- */
+/* --- v33 messenger TALK ------------------------------------------------------------------------------- */
 .lang-seg button { min-width: 3.2rem; }
 .rooms .room { margin-bottom: 0.75rem; }
 .rooms .room.has-new { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn) inset; }
@@ -700,7 +700,7 @@ details.legend { margin-top: 12px; }
 .reveal summary { cursor: pointer; }
 .results { margin: 0.6rem 0; }
 
-/* ==== 10-23: core rules, the paper's figures, prompts in titled boxes, the seat rail, KakaoTalk-like chats ========= */
+/* ==== core rules, the paper's figures, prompts in titled boxes, the seat rail, KakaoTalk-like chats ========= */
 .web5 { --a0: #3987e5; --a1: #c98500; --a2: #d55181; --a3: #1f9a4a; } /* seat colours, as the game-log viewer's */
 
 /* core rules (lobby and the rules window) */
@@ -708,7 +708,7 @@ details.legend { margin-top: 12px; }
 .core-rules li { display: flex; gap: 10px; align-items: baseline; font-size: 15.5px; line-height: 1.5; color: var(--text); }
 .cr-ico { flex: none; width: 1.6em; text-align: center; }
 .lobby-core { position: relative; display: grid; gap: 18px; max-width: 100%; }
-.lobby-core[hidden] { display: none; }  /* the lobby hides the rules (11-30); the rules window shows them */
+.lobby-core[hidden] { display: none; }  /* the lobby hides the rules; the rules window shows them */
 
 /* a paper figure: the TikZ renders are on white, so they sit on a white card */
 .paper-fig { margin: 0; background: #fff; border-radius: 10px; padding: 10px; border: 1px solid var(--border); }
@@ -806,7 +806,7 @@ details.legend { margin-top: 12px; }
 .dead-actions { gap: 10px; margin-top: 10px; }
 .stop-row { gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 
-/* ==== 11-13: one create screen (four seats, character select), Figure 1 + the rules video slot, toasts, my tokens on
+/* ==== one create screen (four seats, character select), Figure 1 + the rules video slot, toasts, my tokens on
    the rail, the solver's dalgona, the chat window as the TALK composer ============================================== */
 
 /* lobby: the core rules beside the (future) rules video, Figure 1 full width under them */
@@ -829,7 +829,7 @@ details.legend { margin-top: 12px; }
 /* the create screen: four seat rows */
 .web5 .create-panel { border-color: var(--teal); margin-bottom: 18px; }
 .presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -4px 0 12px; }
-/* the four agents in one row (11-30 researcher): each card stands up, the player over its picks; two rows of two on a
+/* the four agents in one row: each card stands up, the player over its picks; two rows of two on a
    narrower screen, one column with the player beside its picks on a phone */
 .seat-rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 @media (max-width: 1100px) { .seat-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -861,7 +861,7 @@ details.legend { margin-top: 12px; }
 @media (max-width: 520px) { .web5 .create-common { grid-template-columns: 1fr; } }
 .web5 .join-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
-/* the lobby's first choice (11-30 researcher): make a room on the left, join one on the right; a card opens its form */
+/* the lobby's first choice: make a room on the left, join one on the right; a card opens its form */
 .lobby-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 6px 0 24px; }
 @media (max-width: 720px) { .lobby-choice { grid-template-columns: 1fr; } }
 .web5 .lc-card { --c: var(--accent); position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start;
@@ -1026,7 +1026,7 @@ details.legend { margin-top: 12px; }
   .web5 .kc-in textarea.k-draft, .web5 .kchat .kc-act input.kc-n { font-size: 16px; }  /* no focus zoom on phones */
 }
 
-/* ==== 11-13: the EXIT panel at the top of the game view, its confirm window, the history cards ================== */
+/* ==== the EXIT panel at the top of the game view, its confirm window, the history cards ================== */
 .exit-panel { margin: 0 0 12px; }
 .xp { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; border-radius: 10px; border: 1px solid var(--border);
   background: var(--panel); padding: 8px 12px; font-size: 13.5px; }
@@ -1090,7 +1090,7 @@ html[data-site-lang="en"] .hc-rank li::before { content: "#" counter(rk) " "; }
 .hist-raw { margin-top: 12px; }
 .hist-raw summary { cursor: pointer; color: var(--text-dim); }
 
-/* ===== 11-20 researcher: one-screen run layout =====================================================================
+/* ===== one-screen run layout =====================================================================
    The round's steps as a diagram on top (always on screen), my tokens + EXIT + the four players on the left, the decision
    (chat or task) in the middle, sized to the window so nothing needs scrolling while a screen is open. */
 #view-run { --pb-h: 74px; }
@@ -1125,7 +1125,7 @@ html[data-site-lang="en"] .hc-rank li::before { content: "#" counter(rk) " "; }
 .pb-doing { font-size: 13px; line-height: 1.35; padding: 6px 10px; border-left: 2px solid var(--border); }
 .pb-doing b { color: var(--text); }
 
-/* left rail, compact; right rail = the game log (11-20 researcher: play and log on one screen) */
+/* left rail, compact; right rail = the game log (play and log on one screen) */
 main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .run-layout { grid-template-columns: 250px minmax(0, 1fr) minmax(300px, 380px); gap: 14px; }
 .log-rail { position: sticky; top: calc(var(--pb-h) + 12px); max-height: calc(100vh - var(--pb-h) - 24px); overflow-y: auto; margin: 0; padding: 10px 12px; }
@@ -1213,7 +1213,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
   .solve-right { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pb-step.now .pb-dot, .tdots i { animation: none; } }
-/* 11-20: compact cards and a smaller signal on the one-screen layout */
+/* compact cards and a smaller signal on the one-screen layout */
 .rail-card .rc-top { gap: 6px; }
 .rail-card .rc-rank { font-size: 18px; }
 .rail-card .rc-top .seat-num { font-size: 16px; }
@@ -1224,7 +1224,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .solve-left .sg-submit { position: static; padding: 6px 0 0; background: none; }
 .solve-left .spec-shape { margin: 4px 0 8px; }
 
-/* 11-20 researcher: EXIT with a big door on the left; my pending charge; notices like the solver draw; the TALK tick on
+/* EXIT with a big door on the left; my pending charge; notices like the solver draw; the TALK tick on
    top of the room list; no instruction line on my own turn */
 .seat-rail .xp { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 10px; }
 .seat-rail .xp-ico { font-size: 40px; line-height: 1; }
@@ -1261,7 +1261,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .ktick small { width: 100%; color: var(--text-dim); font-size: 11px; }
 .ktick b { font-size: 14px; }
 
-/* the maker's own card in the lobby (11-30): its name, no picks (its place is drawn at random) */
+/* the maker's own card in the lobby: its name, no picks (its place is drawn at random) */
 .sr-me-name { flex: 1 1 100%; font-family: var(--font-display); font-size: 20px; color: var(--text); word-break: break-all; }
 
 /* the open-rooms list on the join side (arena.js loadRooms): one row per room, a password field in a locked room's row */
@@ -1275,7 +1275,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .rr-main b { font-family: var(--font-display); font-size: 16px; }
 .web5 .rr-pw { flex: 0 1 160px; min-width: 120px; padding: 8px 10px; }
 .join-by-code { margin: 6px 0 10px; }
-/* 12-04: the games in play over the lobby's two cards (arena.js loadLive) */
+/* the games in play over the lobby's two cards (arena.js loadLive) */
 .live-games { margin: 0; }
 .live-h { margin: 0; font-size: 16px; font-family: var(--font-display); }
 .live-h .small { font-family: var(--font-body, inherit); font-weight: 400; margin-left: 6px; }
@@ -1296,7 +1296,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .wait-game .game-desc ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 3px; }
 .wait-game .game-desc code { font-family: var(--mono); font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 
-/* 12-01: one box per TALK tick, each member of the room at a fixed place (arena.js bodyHTML) */
+/* one box per TALK tick, each member of the room at a fixed place (arena.js bodyHTML) */
 .k-tick { background: rgba(255, 255, 255, .38); border: 1px solid rgba(13, 59, 102, .22); border-radius: 12px; padding: 6px; display: grid; gap: 4px; }
 .k-tick-h { font-size: 10.5px; color: #33475b; text-align: center; letter-spacing: .02em; }
 .k-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -1315,7 +1315,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .k-none { font-size: 12px; color: #5b6b7b; padding: 2px 6px; }
 @media (max-width: 520px) { .k-grid { gap: 4px; } .k-cell .k-bubble { font-size: 12.5px; padding: 6px 8px; } }
 
-/* 12-01 researcher: the round's conditions over every game screen (engine terms_of): icon + title + a few words */
+/* the round's conditions over every game screen (engine terms_of): icon + title + a few words */
 .cond-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; margin: 0 0 10px; }
 .cond { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; line-height: 1.35;
   background: color-mix(in srgb, var(--text-dim) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--text-dim) 22%, transparent); }
@@ -1326,7 +1326,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .cond.k-refund svg { color: var(--info, #3b82f6); } .cond.k-cost svg { color: var(--warn, #e08a00); }
 @media (max-width: 520px) { .cond-strip { grid-template-columns: 1fr 1fr; } .cond { font-size: 12px; } }
 
-/* ==== 12-06: one flat pass over the arena, as the home page (home.css): flat grounds, one hairline, the pink accent for
+/* ==== one flat pass over the arena, as the home page (home.css): flat grounds, one hairline, the pink accent for
    the one thing to press, no glow, gradient or offset outline; a seat's colour stays as a thin mark. Each block restates
    the selector it calms, so it wins by coming later. ================================================================ */
 .web5 { --line: #2e2c36; --line-2: #45414f; --band: #15131a; --ink-2: #c7c1cd; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -1493,7 +1493,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 /* a tag that waits for its text (the Submit page shows who is logged in) is not drawn while empty */
 .web5 .ptag:empty { display: none; }
 
-/* ==== 12-06 (2): the play screen as a messenger (researcher). One status line on top: where the game is now and my
+/* ==== the play screen as a messenger. One status line on top: where the game is now and my
    tokens. The left rail is the list of chats: the room of all four, then the four players in token order, each card
    opening my 1:1 with that player. The chat takes the height that is left. The game log is a drawer from the right
    (the room bar's 게임 기록 button). Markup: arena.html #view-run; behaviour: arena.js seatRoom, renderRailRooms, logOpen. */
@@ -1588,10 +1588,10 @@ main.arena:has(#view-run.log-open) #btn-log { border-color: var(--teal-bright); 
 }
 @media (prefers-reduced-motion: reduce) { .web5 .log-rail, .rail-card.has-room { transition: none; } .rail-card.has-room:hover { transform: none; } }
 
-/* ==== 12-07 neon (researcher): light on the flat arena (tokens --glow-* · --neon-* · --lit · --neon-halo in styles.css).
+/* ==== neon: light on the flat arena (tokens --glow-* · --neon-* · --lit · --neon-halo in styles.css).
    A seat is drawn in its own colour (--c): its line and a faint wash from its left edge; only the seat that is mine,
    picked or the solver has a halo. Pink = what is selected or live, green = what is mine and calm, red = EXIT and the
-   solver. Seats that are out stay dark. Turned down the same day: no inset glow, short halos. ==== */
+   solver. Seats that are out stay dark. No inset glow, short halos. ==== */
 /* buttons: the second kind of button is the green outline again */
 .web5 button.ghost { border-color: color-mix(in srgb, var(--teal-bright) 42%, transparent); color: var(--teal-bright); }
 .web5 button.ghost:hover:not(:disabled) { border-color: var(--teal-bright); box-shadow: var(--neon-teal); }
@@ -1663,7 +1663,7 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .dead-skull { filter: drop-shadow(0 0 10px rgba(255, 77, 94, 0.4)); }
 .web5 .log-rail { border-left-color: color-mix(in srgb, var(--accent) 36%, var(--line-2)); }
 
-/* 12-08 researcher: the lobby's held tokens as a usage bar (the top bar's meter from login.js, larger); below entry_min
+/* the lobby's held tokens as a usage bar (the top bar's meter from login.js, larger); below entry_min
    it turns red and the two room cards are shut (arena.js heldGate) */
 #lc-held { display: flex; flex-direction: column; gap: 6px; }
 .lc-held-row { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }

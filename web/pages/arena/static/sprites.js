@@ -1,7 +1,7 @@
-// The seat characters and the SOLVER ticket, copied from the game-log viewer (tools/monitor/static/monitor.js, 10-16 /
-// 10-17: our own pixel art as inline SVG, no image files) so the arena shows the same four players. Seat k % 4 ->
+// The seat characters and the SOLVER ticket, copied from the game-log viewer (web/pages/monitor/viewer/monitor.js:
+// our own pixel art as inline SVG, no image files) so the arena shows the same four players. Seat k % 4 ->
 // player 456 / 001 / 218 / 067 (faces), seat colour var(--a0..3). The number patch shows the seat's agent number (6 / 11 / 17 / 23,
-// 11-20 researcher: one number per player, the same the chat and the rail use). window.SQUID = {avatar(k, h), lot(h), num(k)}.
+// one number per player, the same the chat and the rail use). window.SQUID = {avatar(k, h), lot(h), num(k)}.
 (function () {
   "use strict";
   const SQ_W = 24, SQ_H = 32;

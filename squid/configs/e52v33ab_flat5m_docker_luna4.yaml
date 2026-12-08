@@ -1,10 +1,10 @@
-# 2026-11-05: v33 with 5,000,000 tokens per finisher; 10 matched seeds.
+# v33 with 5,000,000 tokens per finisher; 10 matched seeds.
 name: squid5_e52v33ab_flat5m_docker_luna4
 mode: game
 reps: 10
 seed0: 4101
 workers: 1
-out_root: result/2026-11-03/e52_v33ab/runs
+out_root: data/2026-11-03/e52_v33ab/runs
 model:
   kind: codex_cli
   model: gpt-6-luna

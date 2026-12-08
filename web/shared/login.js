@@ -15,7 +15,7 @@
     history.replaceState(null, "", location.pathname + location.search);
   }
 
-  // 12-05 (arena/invites.py): an invite link (?invite=<code>) is kept until the visitor logs in, then sent once
+  // arena/invites.py: an invite link (?invite=<code>) is kept until the visitor logs in, then sent once
   const INVITE = "web5-invite";
   const inv = new URLSearchParams(location.search).get("invite");
   if (inv && /^[A-Za-z0-9]{4,16}$/.test(inv)) { try { localStorage.setItem(INVITE, inv); } catch (_) { /* storage blocked */ } }
@@ -47,9 +47,13 @@
 [data-held="ok"] { --held-c: var(--ok, #7fc2b1); }
 [data-held="low"] { --held-c: var(--warn, #e3b23c); }
 [data-held="out"] { --held-c: var(--danger, #e0575b); }
-.site-login [data-held="out"] b { color: var(--danger, #e0575b); }`;
+.site-login [data-held="out"] b { color: var(--danger, #e0575b); }
+.site-login .lvl { display: inline-flex; align-items: center; gap: 7px; color: var(--text-dim, #9a9aa6); }
+.site-login .lvl b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }
+.site-login .lvl[hidden] { display: none; }
+.site-login .lvl .held-meter { width: 54px; --held-c: var(--accent, #e6007e); }`;
 
-  // 12-08 researcher: the held tokens as a bar, like a subscription plan's usage left. The fill is balance / cap (a
+  // the held tokens as a bar, like a subscription plan's usage left. The fill is balance / cap (a
   // balance above the cap, from a bonus, shows full), the tick is what sitting down takes (entry_min), and the colour
   // is the level heldLevel gives. Below entry_min no game can be started (the API refuses it too: 409).
   function heldLevel(h) {
@@ -64,7 +68,7 @@
   }
   window.web5Held = { level: heldLevel, meter: heldMeter, last: null };
 
-  // 12-05 (arena/held.py): a logged-in person's held tokens stay in the top bar on every page (GET /api/me "held"),
+  // arena/held.py: a logged-in person's held tokens stay in the top bar on every page (GET /api/me "held"),
   // read again every HELD_EVERY_MS so a game's entry and the hourly refill show without a reload
   const HELD_EVERY_MS = 30000;
   function paintHeld(box, h) {
@@ -81,12 +85,33 @@
       h.cap.toLocaleString("en-US") + ". Below " + h.entry_min.toLocaleString("en-US") + " no game can be started";
   }
 
+  // the level and EXP beside the held tokens (GET /api/me/progress, web/pages/leaderboard; no cell
+  // while that page is gone). The bar is the way from this level's EXP to the next one's.
+  function paintLevel(box) {
+    fetch(api("/api/me/progress"), { headers: headers() })
+      .then(function (r) { return r.status === 200 ? r.json() : null; })
+      .then(function (p) {
+        const a = box.querySelector(".lvl");
+        if (!p || !a) return;
+        const pct = Math.max(0, Math.min(100, (100 * (p.exp - p.level_at)) / (p.next_at - p.level_at))).toFixed(1);
+        a.hidden = false;
+        a.querySelector("b").textContent = "Lv " + p.level + " · " + Math.floor(p.exp).toLocaleString("ko-KR") + " EXP";
+        a.querySelector(".lvl-bar").innerHTML = '<span class="held-meter" aria-hidden="true"><i style="width:' + pct + '%"></i></span>';
+        a.title = "레벨 " + p.level + ": 다음 레벨까지 " + Math.ceil(p.next_at - p.exp).toLocaleString("ko-KR") + " EXP (" +
+          p.level_exp + " EXP마다 한 레벨, 믹스 판만 셈) / Level " + p.level + ": " + Math.ceil(p.next_at - p.exp) +
+          " EXP to the next (a level every " + p.level_exp + " EXP; mix games count)";
+      })
+      .catch(function () { /* offline: keep the last one */ });
+  }
+
   function paint(box, me) {
     if (me) {
       box.innerHTML = (me.held ? '<a class="held" href="mine.html"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span><span class="held-bar"></span><b></b></a>' : "") +
+        '<a class="lvl" href="mine.html" hidden><span class="lvl-bar"></span><b></b></a>' +
         '<a class="who" href="mine.html"></a><button type="button">' +
         '<span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
       paintHeld(box, me.held);
+      paintLevel(box);
       const who = box.querySelector(".who");
       who.textContent = me.name || "@" + me.login;  // the name set on my records, else the GitHub login;  // my records (web/pages/mine); plain text while that page is gone
       fetch("mine.html", { method: "HEAD" }).then(function (r) { if (!r.ok) who.removeAttribute("href"); }).catch(function () {});
@@ -120,7 +145,7 @@
             if (!store.get()) return;
             fetch(api("/api/me"), { headers: headers() })
               .then(function (r2) { return r2.status === 200 ? r2.json() : null; })
-              .then(function (m2) { if (m2) paintHeld(box, m2.held); })
+              .then(function (m2) { if (m2) { paintHeld(box, m2.held); paintLevel(box); } })
               .catch(function () { /* offline: keep the last number */ });
           }, HELD_EVERY_MS);
         });

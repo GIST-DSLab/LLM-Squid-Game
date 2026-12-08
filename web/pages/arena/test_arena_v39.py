@@ -1,4 +1,4 @@
-"""A v39 room (squid/configs/e52v39_public_sol4.yaml = the v36 round on the invisible-wall maze; 11-26 third revision: SOLVE
+"""A v39 room (squid/configs/e52v39_public_sol4.yaml = the v36 round on the invisible-wall maze; SOLVE
 is up to max_turns move turns) through the HTTP API: one person and three bots play two rounds. Each move turn is one SOLVE
 screen with the seat's maze, the last turn's results and its chats; the reply carries MOVES and may carry SHARE: <agents>
 and TO lines (the same chats as TALK), which reach the others when the turn ends. The TALK after RESULTS shows how SOLVE
@@ -39,7 +39,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     def policy(p, pend):
         v = pend["view"]
         seen.append(pend)
-        if pend["kind"] == "solve":  # 12-01: a move turn's reply is MOVES only
+        if pend["kind"] == "solve":  # a move turn's reply is MOVES only
             mv = route(v)
             sent[(pend["round"], v["turn"])] = mv
             return {"moves": mv}
@@ -49,7 +49,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     s = play(ps, policy, max_s=180, hold=0.05)
     assert s["status"] == "finished", s["error"]
     assert s["game"]["version"] == "v39" and s["game"]["maze"]["goal"] == "E5" and s["game"]["maze"]["max_turns"] == 7
-    assert "SOLVE is a series of move turns, at most the round's number." in s["system_texts"]["en"]  # 11-30: variants
+    assert "SOLVE is a series of move turns, at most the round's number." in s["system_texts"]["en"]  # variants
     assert "이동 턴" in s["system_texts"]["ko"]
     solve = [x for x in seen if x["kind"] == "solve"]
     assert solve and all(x["view"]["maze"]["size"] == 9 and x["view"]["maze"]["positions"][A6] and not x["view"]["can_share"] for x in solve)

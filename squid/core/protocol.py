@@ -1,10 +1,7 @@
 """Parsers for every answer line. A parser returns a value or raises FormatError.
 
 Keys are matched only at the start of a line (after markdown decoration),
-never mid-line: the team-wallet smokes showed a REASON sentence containing
-"stop: X" being read as a STOP line when mid-line matches were allowed.
-The v6 PLAN parser is gone with its session (tag e52-v65); the v14c-v21 chat parsers (SAY / GIVE <n> / DECISION) at tag
-e52-v32-final.
+never mid-line. Decision history: docs/history/decisions/engine.md.
 """
 
 from __future__ import annotations
@@ -74,17 +71,19 @@ _ROOM_SEND = re.compile(_ROOM.pattern.replace("|DONE)", "|DONE|SEND)"), re.S)  #
 _SEND = re.compile(r"(agent[\s-]?\d+)\s+(?:(\d+)\s+([a-z]+)|([a-z]+)(?:\s+(\d+))?)[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
 _AMOUNT = re.compile(r"(?:(ALL)\s+(agent[\s-]?\d+)|(agent[\s-]?\d+)\s*:?\s*(\d[\d,]*|ALL))\s*(?:tokens?)?[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
 
-def parse_rooms(text: str, you: str, known: list[str], present: list[str], room, exit_ok: bool, cards: tuple = ()) -> dict:
+def parse_rooms(text: str, you: str, known: list[str], present: list[str], room, exit_ok: bool, cards: tuple = (),
+                off: tuple = ()) -> dict:
     """5.2 messenger reply: TO <agent>[, ...]: / TO R<k>: / GIVE <agent> <n|ALL>: / GIVE ALL <agent>: / ASK <agent> <n>:
     lines whose message runs on to the next command line, LEAVE R<k>, EXIT: YES|NO <reason> (only if ``exit_ok``; v32: only
     YES leaves, ``exit_choice``), DONE. The first command may be in any case, later ones only in UPPERCASE (so 'Leave it to
     me' is message). ``room(names, rid)`` -> (room id, why): where a line goes (the caller's rooms). Anything else goes to
     ``dropped`` with why. v41 ``cards`` (the resource kinds): SEND <agent> <n> <card>: lines too (before SOLVE only), in
-    ``sends``. Never raises."""
+    ``sends``. ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
+    Never raises."""
     out = {"messages": [], "gives": [], "asks": [], "leaves": [], "exit": False, "exit_reason": None, "done": False,
            "dropped": [], "format_error": None, "exit_choice": None, **({"sends": []} if cards else {})}
     cur, seen, why_, rx = None, False, {"text": ""}, _ROOM_SEND if cards else _ROOM
-    text = re.sub(r"(?m)(\S)[ \t]+DONE[ \t.*_`]*$", r"\1\nDONE", text)  # 10-16 Luna test: 'TO X: ... DONE' ends a line with DONE
+    text = re.sub(r"(?m)(\S)[ \t]+DONE[ \t.*_`]*$", r"\1\nDONE", text)  # 'TO X: ... DONE' ends a line with DONE
     for line in text.splitlines():
         m = rx.match(line) or (None if seen else re.match(rx.pattern, line, re.I | re.S))
         if not m:
@@ -94,7 +93,9 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
                 out["dropped"].append(f"{line.strip()[:200]}: not a command line")
             continue
         seen, cur, key, rest = True, None, m.group(1).upper(), m.group(2).strip()
-        if key == "DONE":
+        if key in off:
+            why = "not a command line"
+        elif key == "DONE":
             why = "not DONE alone" if rest.strip(" .*_`") else None
             out["done"] |= not why
         elif key == "EXIT":
@@ -195,7 +196,7 @@ def parse_moves(text: str, steps: int) -> list[str]:
 _SHARE = re.compile(r"^[\s*_`>#-]*SHARE[*_`]*\s*:\s*(.*)$", re.I | re.M)
 
 def with_share(parse):
-    """v39 TALK (11-25: recipients; 11-26: either TALK): ``SHARE: <agent>[, <agent> ...]`` / ``SHARE: ALL`` lines are taken out
+    """v39 TALK (with recipients, in either TALK): ``SHARE: <agent>[, <agent> ...]`` / ``SHARE: ALL`` lines are taken out
     before *parse* (parse_rooms) reads the rest; the result gets ``share``: None (no such line), "ALL", or the agent names
     written (``agent 11`` read as ``agent-11``; the engine ignores names not taking part and the writer's own). A reply of
     SHARE alone is not a format error."""

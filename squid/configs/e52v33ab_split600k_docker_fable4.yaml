@@ -1,10 +1,10 @@
-# 2026-11-05: missing Fable cohort for the existing 600,000 split arm.
+# The missing Fable cohort for the existing 600,000 split arm.
 name: squid5_e52v33ab_split600k_docker_fable4
 mode: game
 reps: 10
 seed0: 4101
 workers: 1
-out_root: result/2026-11-03/e52_v33ab/runs
+out_root: data/2026-11-03/e52_v33ab/runs
 model:
   kind: claude_cli
   model: claude-fable-5-1

@@ -31,11 +31,11 @@ def mount(app: FastAPI, site: Site) -> None:
     rooms: dict[str, Room] = {}
     lock = threading.Lock()
     app.state.rooms = rooms
-    site.held.refund_open()  # 12-05: no room runs yet, so a held-token entry still open is a game the server went down in
-    # 12-08: a refusal a person reads is "Korean\nEnglish"; the arena page shows the half in the site's language (arena.js api)
+    site.held.refund_open()  # no room runs yet, so a held-token entry still open is a game the server went down in
+    # a refusal a person reads is "Korean\nEnglish"; the arena page shows the half in the site's language (arena.js api)
 
     def held_ok(acct: dict | None) -> None:
-        """12-05 (arena/held.py): a logged-in person sits down only holding the largest seat start; anonymous play as before."""
+        """arena/held.py: a logged-in person sits down only holding the largest seat start; anonymous play is not checked."""
         if acct is None:
             return
         v = site.held.view(acct["id"])
@@ -71,14 +71,16 @@ def mount(app: FastAPI, site: Site) -> None:
     def models(request: Request) -> dict:
         """What the lobby offers for model seats; ``available`` says whether the server holds the key (never its value).
         The deployed server lists its experiment seats only to a request with the seat code (header X-Seat-Code), except
-        the open ones (WEB5_OPEN_SEATS), listed to everyone."""
+        the open ones (WEB5_OPEN_SEATS), listed to everyone. A site admin (WEB5_ADMINS) logged in gets
+        every seat without the code (``seat_admin``)."""
         d = RoomSettings()
         why = d.models_ready()
-        code_ok = _eng.seat_code_ok(request.headers.get("x-seat-code"))
+        admin = is_admin(account(request))
+        code_ok = admin or _eng.seat_code_ok(request.headers.get("x-seat-code"))
         seats = [s for s in experiment_seats() if code_ok or _eng.seat_open(s["seat"])]
         return {"kind": d.kind, "kinds": list(API_KINDS), "model": d.model, "base_url": d.base_url or "https://ollama.com",
                 "think": d.think, "think_levels": list(THINK_LEVELS), "api_key_env": API_KINDS[d.kind], "available": not why,
-                "why": why, "timeout": d.model_timeout, "seat_code": bool(_eng.PUBLIC and set(_eng.SEATS) - _eng.OPEN_SEATS), "seat_code_ok": code_ok,
+                "why": why, "timeout": d.model_timeout, "seat_code": bool(_eng.PUBLIC and set(_eng.SEATS) - _eng.OPEN_SEATS), "seat_code_ok": code_ok, "seat_admin": admin,
                 "langs": list(LANGS), "version": VERSION, "versions": list(VERSIONS), "seats": seats,
                 "joint": {v: int(GAMES[v].get("solve_quota", 1)) for v in VERSIONS if GAMES[v].get("joint_solve")},  # v36 / v37: its quota
                 "maze": [v for v in VERSIONS if GAMES[v].get("maze")],  # v39: the invisible-wall maze
@@ -96,7 +98,7 @@ def mount(app: FastAPI, site: Site) -> None:
         return (request.headers.get("x-forwarded-for") or "").split(",")[-1].strip() or (request.client.host if request.client else "?")
 
     def trial_ok(request: Request, acct: dict | None) -> None:
-        """12-05 (arena/trial.py): on the deployed server, an address starts a few games a window without a login."""
+        """arena/trial.py: on the deployed server, an address starts a few games a window without a login."""
         if acct is None and site.public and site.trials.left(client_ip(request)) <= 0:
             raise HTTPException(429, f"로그인하지 않고는 {arena_settings.TRIAL_WINDOW_S // 3600}시간에 "
                                      f"{arena_settings.TRIAL_PER_WINDOW}판까지 할 수 있습니다. GitHub로 로그인하면 이어서 할 수 있습니다.\n"
@@ -130,7 +132,8 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, f"bad settings: {err}") from err
         used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
         uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
-        if uses_seat and not all(map(_eng.seat_open, used)) and not _eng.seat_code_ok(body.get("seat_code")):  # never stored
+        if uses_seat and not all(map(_eng.seat_open, used)) and not _eng.seat_code_ok(body.get("seat_code")) \
+                and not is_admin(account(request)):  # the code is never stored; an admin needs none
             raise HTTPException(403, "실험 모델 자리는 연구자 코드가 있어야 고를 수 있습니다.\n"
                                 "The experiment model seats need a researcher code.")
         try:
@@ -139,7 +142,7 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, str(err)) from err
         if _eng.PUBLIC and settings.fill == "models" and settings.humans < 4:
             model_rooms_allowed(request)
-        acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise, as before)
+        acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise)
         held_ok(acct)
         trial_ok(request, acct)
         with lock:
@@ -180,7 +183,7 @@ def mount(app: FastAPI, site: Site) -> None:
             room.start()
         except ValueError as err:
             raise HTTPException(409, str(err)) from err
-        if site.public:  # 12-05: each anonymous person's game counts against their address's trial games
+        if site.public:  # each anonymous person's game counts against their address's trial games
             site.trials.record(h.ip for h in room.humans() if h.account is None and h.ip)
         st.update_room(room.code, seats=snapshot_seats(room), status="running")
         return {"ok": True}
@@ -268,7 +271,7 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.post("/api/rooms/{code}/force-stop")
     def force_stop(code: str, request: Request) -> dict:
-        """An admin (WEB5_ADMINS) ends a room in the lobby or in play, whoever still takes part (12-04 researcher)."""
+        """An admin (WEB5_ADMINS) ends a room in the lobby or in play, whoever still takes part."""
         require_admin(request)
         room = room_of(code)
         try:
@@ -281,7 +284,7 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/live")
     def live_games(request: Request) -> dict:
-        """The games in play on this server, for the lobby's list over its two cards (12-04 researcher): every arena room
+        """The games in play on this server, for the lobby's list over its two cards: every arena room
         in play (``watch``: its run dir and session in the game-log viewer, which follows it live) and every registered
         model's evaluation game in play (``link``: the same viewer). ``admin``: the asker may force-stop a room."""
         out = []

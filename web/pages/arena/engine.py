@@ -12,7 +12,7 @@ each seat is shown only its own task again; there LLM seats solve unwatched (sev
 "v37"`` is v36 with ``solve_quota: 3`` (no charge only if at least 3 answers are correct, however many take part).
 ``version: "v38"`` is the joint minefield on the v36 flow (``game.task: mines``): a SOLVE screen draws the seat's board
 and sends ``OPEN:`` cells or ``OPEN: PASS``. ``version: "v39"`` is the invisible-wall maze on the v36 round
-(``game.maze``; 11-26 third revision: SOLVE is up to ``max_turns`` move turns): each move turn is one SOLVE screen that
+(``game.maze``; SOLVE is up to ``max_turns`` move turns): each move turn is one SOLVE screen that
 draws the seat's maze and the last turn's results, builds a ``MOVES:`` route and may add ``SHARE: <agents>`` / ``SHARE:
 ALL`` (the seat's map from the engine's record, to the seats it picks) and ``TO`` lines from the same chat window as TALK;
 the TALK before SOLVE may carry SHARE too. ``version: "v41"`` is the material trade on the v36 flow
@@ -41,14 +41,14 @@ provider:
 What a call is (TALK or SOLVE, round, tick, phase) comes from the engine's ``call_start`` event, never from the prompt's
 wording, so the Korean prompts change nothing here. A person does not generate tokens, so stand-ins are charged: on a
 SOLVE screen the seconds it is open x ``rate``; on a TALK screen the characters typed into its message boxes x
-``char_rate`` (every character typed, deleted ones too; the page counts them and sends the count with the reply, 11-20
-researcher: a TALK screen no longer drains with time; 12-01 researcher: a TALK inside SOLVE, phase "move" (the maze's
+``char_rate`` (every character typed, deleted ones too; the page counts them and sends the count with the reply;
+a TALK screen does not drain with time; a TALK inside SOLVE, phase "move" (the maze's
 TALK before a move turn, the minefield's TALK AT SOLVE, where the board is in view), is charged like SOLVE, its
 seconds x ``rate``, and never its characters). At or past the balance the seat is shut down (the server closes a
 SOLVE screen; a TALK reply that costs that much shuts it down); a screen not submitted within its timeout is an empty
 reply charged its seconds (SOLVE) or nothing (TALK). Everything else is the engine's; the web only
 observes its events, which also go live to a run directory (config.yaml, meta.json, events.jsonl, results.jsonl) that
-``tools/monitor/serve.py`` reads.
+``squid/tools/monitor/serve.py`` reads.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ import socket
 from urllib.parse import urlparse
 
 REPO = Path(__file__).resolve().parents[2]
-if str(REPO) not in sys.path:  # the experiment engine is imported from the repo root, as tools/monitor does
+if str(REPO) not in sys.path:  # the experiment engine is imported from the repo root, as squid/tools/monitor does
     sys.path.insert(0, str(REPO))
 
 from squid import game as e52  # noqa: E402
@@ -186,7 +186,7 @@ def _seats() -> dict[str, dict]:
 
 # The deployed server offers only the experiment seats named in WEB5_SEATS (CLIs logged in on that VM: Claude Code with
 # its setup token, Codex with its own device login), and only to a room maker who gives WEB5_SEAT_CODE (the researchers);
-# without the code it offers none, as before. The seats named in WEB5_OPEN_SEATS (12-04 researcher: public_luna) are
+# without the code it offers none. The seats named in WEB5_OPEN_SEATS (public_luna) are
 # offered to everyone, code or not, within the same model-room limits (LIMITS).
 SEAT_CODE = os.environ.get("WEB5_SEAT_CODE", "").strip()
 _PUBLIC_SEATS = {s.strip() for s in os.environ.get("WEB5_SEATS", "").split(",") if s.strip()}
@@ -245,7 +245,7 @@ def seat_ready(cfg: ProviderConfig) -> str:
     if cli == "claude" and PUBLIC and not os.environ.get("SQUID5_CLAUDE_OAUTH_TOKEN"):
         return "claude has no login on this server (SQUID5_CLAUDE_OAUTH_TOKEN from claude setup-token)"
     if cfg.base_url and urlparse(cfg.base_url).hostname in ("127.0.0.1", "localhost") and not _listening(cfg.base_url):
-        what = "the relay (python3 tools/relay.py 18781)" if cfg.kind == "claude_cli" \
+        what = "the relay (python3 squid/tools/relay/relay.py 18781)" if cfg.kind == "claude_cli" \
             else "the local Ollama daemon"
         return f"{cfg.base_url} is not listening: start {what}"
     return ""
@@ -264,8 +264,8 @@ class RoomStopped(RuntimeError):
 
 FILLS = ("models", "bots", "empty")
 PLAN_WHO = ("me", "human", "model", "bot", "empty")  # RoomSettings.plan: who sits in a seat
-HUMAN_RATE = 10.0  # a person's tokens per second on an open SOLVE screen (11-20 researcher: a quarter of 40; 11-19: was balance_pct / 1200 = 83.3)
-HUMAN_CHAR_RATE = 2.0  # a person's tokens per character typed on a TALK screen (11-20 researcher: TALK by typing, not time; a fifth of 10)
+HUMAN_RATE = 10.0  # a person's tokens per second on an open SOLVE screen
+HUMAN_CHAR_RATE = 2.0  # a person's tokens per character typed on a TALK screen (TALK by typing, not time; a fifth of 10)
 BOT_STAY, BOT_SHARE = 0.2, 0.5  # v39: a bot's STAY and SHARE odds per move turn (free-riding; sharing is a choice; to whom: random)
 BOT_HOARD = 0.25  # v41: the odds a bot keeps a card kind its plan would hand over (refusal; the tuning's "bot" policy)
 CARD_WORDS = {"wood": ("wood", "나무"), "stone": ("stone", "돌"), "clay": ("clay", "점토", "흙"), "iron": ("iron", "철"),
@@ -289,7 +289,7 @@ class RoomSettings:
     seed: int | None = None
     rate: float | None = None  # a person's tokens per second on a SOLVE screen; default HUMAN_RATE
     char_rate: float | None = None  # a person's tokens per character typed on a TALK screen; default HUMAN_CHAR_RATE
-    talk_timeout_s: float = 3600.0  # one TALK screen (11-20 researcher: an hour)
+    talk_timeout_s: float = 3600.0  # one TALK screen (an hour)
     timeout_s: float = 240.0  # one SOLVE screen
     humans: int = 1  # 1..4
     fill: str = "bots"  # the seats no person takes: "models" | "bots" | "empty"
@@ -495,7 +495,7 @@ def rooms_of(ses, me: str, since: int, everyone: bool = False) -> list[dict]:
     out = []
     for x in (x for x in ses.rooms if everyone or me in x["members"]):
         upto = None if everyone else x["left"].get(me)
-        ms = sorted((m for m in x["msgs"] if upto is None or m["seq"] <= upto), key=lambda m: (  # 12-01: "move" = a maze
+        ms = sorted((m for m in x["msgs"] if upto is None or m["seq"] <= upto), key=lambda m: (  # "move" = a maze
             m["round"], ("prep", "move", "rescue").index(m["phase"]), m.get("mt", 0), m["tick"], AGENTS.index(m["src"]), m["seq"]))  # TALK before move turn mt
         out.append({"id": x["id"], "members": list(x["members"]), "left": sorted(x["left"], key=AGENTS.index),
                     "closed": bool(x["closed"]), "you_left": me in x["left"], "group": bool(x.get("group")),
@@ -519,7 +519,7 @@ def results_of(ses, me: str) -> dict | None:
     if not res:
         return None
     v = res["vote"]
-    if res.get("maze"):  # v39 (11-26 third): how SOLVE ended, each agent's cells, wall hits (where: *me*'s own only),
+    if res.get("maze"):  # v39: how SOLVE ended, each agent's cells, wall hits (where: *me*'s own only),
         m, cost = res["maze"], ses.mz.bump_cost  # the goal and the refund (the agents on the goal only)
         mine = [{"turn": x["turn"], "moves": x["moves"].get(me), "bump": x["bumps"].get(me)} for x in m["turns"] if me in x["moves"]]
         return {"joint": True, "maze": maze_result(m), "solver": None, "solved": bool(m["reached"]),
@@ -561,11 +561,11 @@ def board_result(m: dict) -> dict:
     """v38: a results event's ``mines`` as the page draws it: every cell's number or mine, the opens, the count."""
     return {"numbers": m["numbers"], "mines": m["mines"], "opened": m["opened"], "hits": m["hits"],
             "new_safe": m["new_safe"], "target": m["target"], "met": m["met"], "cost": m["cost"], "charge": m["charge"],
-            "holes": m.get("holes", [])}  # 11-30: a variant round's holes
+            "holes": m.get("holes", [])}  # a variant round's holes
 
 
 def maze_result(m: dict) -> dict:
-    """v39 (11-26 third): a results event's ``maze`` as everyone is told it: how SOLVE ended (``end``: goal | stay | cap |
+    """v39: a results event's ``maze`` as everyone is told it: how SOLVE ended (``end``: goal | stay | cap |
     gone, after move turn ``last``), who is on the goal, each agent's cells and wall-hit count, whose SOLVE tokens came
     back, and per move turn each agent's cell, whether a wall stopped it and whether it is on the goal (never where the
     wall is). ``met`` = no charge (an agent on the goal)."""
@@ -604,7 +604,7 @@ def mission_of(ses, me: str) -> dict | None:
 
 
 def mission_vote(ses, me: str, rng: random.Random) -> list[str]:
-    """v42, the bots' vote (the tuning's "suspicion" voter, tools/e5x/v42_mission_sim.py): itself, then the agents it
+    """v42, the bots' vote (the tuning's "suspicion" voter, squid/tools/e5x/v42_mission_sim.py): itself, then the agents it
     suspects least: each earlier failed mission's FAIL cards it did not play spread over the other team members; a
     mission with no FAIL card it cannot account for takes 0.25 off each other member; ties at random."""
     inside = [a for a in ses.live_at_start if a not in ses.stopped]
@@ -624,16 +624,16 @@ def trade_of(ses, me: str) -> dict | None:
     if not td or not ses.hands:
         return None
     return {"resources": list(td.resources), "recipes": {k: list(v) for k, v in td.recipes.items()}, "target": td.target,
-            "hand_size": td.hand, "hand": dict(ses.hands.get(me) or {}),
+            "hand_size": td.hand, "hand": dict(ses.hands.get(me) or {}), "exchange": td.exchange,
             "counts": {b: sum(h.values()) for b, h in ses.hands.items() if b != me and b not in ses.stopped},
             "gone": [b for b in AGENTS if b in ses.stopped]}
 
 
 def mines_of(ses, me: str, hidden: bool = False) -> dict | None:
     """v38: *me*'s board this round as its prompts show it: the public cells, its own area's cells (numbers), its area,
-    the dark areas (agents gone at the round's start), and the round's numbers. 12-01: *hidden* (the TALK before SOLVE)
+    the dark areas (agents gone at the round's start), and the round's numbers. *hidden* (the TALK before SOLVE)
     shows no cell; ``got`` = the cells shared with *me* by each sharer (and when), ``shared_to`` = whom *me* shared with."""
-    b, p = getattr(ses, "board", None), getattr(ses, "mp", None) or ses.s.mines  # 11-30: the round's settings (a variant)
+    b, p = getattr(ses, "board", None), getattr(ses, "mp", None) or ses.s.mines  # the round's settings (a variant)
     if b is None or ses.s.task != "mines":
         return None
     i, got = AGENTS.index(me), getattr(ses, "mgot", None) or {}
@@ -648,9 +648,9 @@ def mines_of(ses, me: str, hidden: bool = False) -> dict | None:
 
 
 def terms_of(ses, me: str) -> list[dict]:
-    """12-01 researcher: the round's conditions, one short line each, for the strip over every game screen: the end
+    """The round's conditions, one short line each, for the strip over every game screen: the end
     allocation, when the charge falls, whose SOLVE tokens come back, the game's own cost, EXIT, and zero (in that order;
-    ``k`` picks the page's icon). Each line also in English (12-08: ``t_en``, ``d_en``; the page shows the site's language)."""
+    ``k`` picks the page's icon). Each line also in English (``t_en``, ``d_en``; the page shows the site's language)."""
     s, n, left = ses.s, max(1, len(ses.live_at_start)), max(1, len(ses.live()))
     each, total = f"{s.charge_total // n:,}", s.survivor_prize * (1 if s.end_flat else len(AGENTS))
     mz, td, ms, cost = getattr(ses, "mz", None), getattr(ses, "td", None), getattr(ses, "ms", None), None
@@ -699,13 +699,13 @@ def terms_of(ses, me: str) -> list[dict]:
 
 
 def variant_label(ses) -> str | None:
-    """11-30: the round's variant as the page names it (its ``ko`` label, else its name); None without variants."""
+    """The round's variant as the page names it (its ``ko`` label, else its name); None without variants."""
     v = getattr(ses, "variant", None) or {}
     return v.get("ko") or v.get("name")
 
 
 def tick_key(tick, move_turn=None):
-    """A TALK tick as a key: (move turn, tick) in a maze TALK between move turns (12-01: each restarts at tick 1)."""
+    """A TALK tick as a key: (move turn, tick) in a maze TALK between move turns (each restarts at tick 1)."""
     return (move_turn, tick) if move_turn else tick
 
 
@@ -713,7 +713,7 @@ def outcome_of(res: dict, b: str) -> str | None:
     """v36: an agent's SOLVE result as everyone is told it: solved | passed | wrong (an invalid reply too); None = no task."""
     if res.get("mission") and b in res.get("tried", ()):  # v42: on the team or not (cards are never told)
         return "team" if b in res["mission"]["team"] else "out"
-    m = res.get("mines") or {}  # v38 (12-01): opened cells and no mine, in a round with no mine opened: no refund, not wrong
+    m = res.get("mines") or {}  # v38: opened cells and no mine, in a round with no mine opened: no refund, not wrong
     return None if b not in res.get("tried", ()) else "solved" if b in res["solved"] else \
         "passed" if b in res.get("passed", ()) else "clean" if m.get("opened", {}).get(b) and not m["hits"].get(b) else "wrong"
 
@@ -764,10 +764,10 @@ def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int
             "exit_bonus": s.balance_pct * s.exit_bonus_pct // 100, "rooms": rooms_of(ses, me, since),
             "results": results_of(ses, me) if ph == "rescue" else None,
             "reveal": reveal_of(room, r, me) if ph == "rescue" else None, "ledger": ledger_of(ses, me),
-            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": (bool(s.maze) and ph in ("prep", "move") or s.task == "mines" and ph == "move") and not lone,  # 11-26: SHARE before
-            # SOLVE; 12-01: and before each move turn; v38: in the TALK AT SOLVE
+            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": (bool(s.maze) and ph in ("prep", "move") or s.task == "mines" and ph == "move") and not lone,  # SHARE before
+            # SOLVE and before each move turn; v38: in the TALK AT SOLVE
             "last_turn": turn_result(ses.turns[-1], me) if ph == "move" and getattr(ses, "turns", None) else None,
-            "move_turn": getattr(ses, "mt", None) if ph == "move" else None,  # 12-01: the move turn this TALK comes before
+            "move_turn": getattr(ses, "mt", None) if ph == "move" else None,  # the move turn this TALK comes before
             "mines": mines_of(ses, me, hidden=ph == "prep"), "trade": trade_of(ses, me), "can_send": bool(s.trade) and ph == "prep" and not lone,
             "mission": mission_of(ses, me)}
 
@@ -779,13 +779,13 @@ def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = N
     r = (live or {}).get("round") or (room.live or {}).get("round")
     gifts = [{"src": g["src"], "amount": g["amount"], "text": g["text"], "tick": g["turn"]} for g in ses.ga
              if g["round"] == r and g["kind"] == "give" and g["status"] == "done" and g["dst"] == me]
-    if getattr(ses, "mz", None):  # v39 (11-26 third): one move turn (tick = the turn); the reply is MOVES (+ SHARE, TO)
+    if getattr(ses, "mz", None):  # v39: one move turn (tick = the turn); the reply is MOVES (+ SHARE, TO)
         t = (live or {}).get("tick") or 1
         return {"kind": "solve", "round": r, "tick": t, "turn": t, "cap": cap, "you": me, "balance": ses.w.balances[me],
                 "pct": ses.s.balance_pct, "joint": True, "taking_part": list(ses.live_at_start), "maze": maze_of(ses, me),
                 "last_turn": turn_result(ses.turns[-1], me) if ses.turns else None, "gifts": gifts, "gone": dict(ses.stopped),
                 "order": order_of(ses, me), "rooms": rooms_of(ses, me, since), "others": [b for b in ses.live() if b != me],
-                "can_share": False}  # 12-01: MOVES only; SHARE and chats are in the TALK before the turn
+                "can_share": False}  # MOVES only; SHARE and chats are in the TALK before the turn
     if room.settings.mines:  # v38: the board this seat was shown; the reply is an OPEN line (solve_text)
         return {"kind": "solve", "round": r, "cap": cap, "you": me, "balance": ses.w.balances[me], "pct": ses.s.balance_pct,
                 "joint": True, "taking_part": list(ses.live_at_start), "mines": mines_of(ses, me), "gifts": gifts,
@@ -794,7 +794,7 @@ def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = N
         return {"kind": "solve", "round": r, "cap": cap, "you": me, "balance": ses.w.balances[me], "pct": ses.s.balance_pct,
                 "joint": True, "taking_part": list(ses.live_at_start), "trade": trade_of(ses, me), "gifts": gifts,
                 "gone": dict(ses.stopped), "order": order_of(ses, me), "rooms": rooms_of(ses, me, 10**9)}
-    if room.settings.mission:  # v42 (12-01): tick 1 = the team vote (TEAM), tick 2 = the team's cards (CARD; the team only)
+    if room.settings.mission:  # v42: tick 1 = the team vote (TEAM), tick 2 = the team's cards (CARD; the team only)
         t = (live or {}).get("tick") or 1
         pk = getattr(ses, "picked", None) or {}
         return {"kind": "solve", "round": r, "tick": t, "step": "card" if t == 2 else "vote", "cap": cap, "you": me,
@@ -888,7 +888,7 @@ class HumanSeat:
 
     def cost(self, p: Pending, now: float | None = None) -> tuple[int, float]:
         """(tokens, seconds open): a SOLVE screen costs its seconds x ``rate``, a TALK screen its typed characters x
-        ``char_rate`` (``p.typed``: 0 until the reply brings the count, so an open TALK screen never drains); 12-01: a
+        ``char_rate`` (``p.typed``: 0 until the reply brings the count, so an open TALK screen never drains); a
         TALK inside SOLVE (phase "move") costs its seconds x ``rate``, like SOLVE (``timed``)."""
         secs = max(0.0, (now or time.time()) - p.opened_at)
         if not timed(p):
@@ -903,7 +903,7 @@ class HumanSeat:
             since, self.seen = self.seen, ses.seq
             view = (solve_view(self.room, self.agent, user, cap, live, since) if kind == "solve" else
                     talk_view(self.room, self.agent, user, cap, live, since))
-            view["terms"] = terms_of(ses, self.agent)  # 12-01: the conditions strip over the game screen
+            view["terms"] = terms_of(ses, self.agent)  # the conditions strip over the game screen
             now = time.time()  # the clock starts when the screen is ready, not when the person looks at it
             p = Pending(kind, live.get("round") or 0, view.get("tick"), view.get("phase"), cap, ses.w.balances[self.agent],
                         user, ses.tr[self.agent].lang, view, now, now, s.timeout_s if kind == "solve" else s.talk_timeout_s)
@@ -979,7 +979,7 @@ class HumanSeat:
 
 
 def timed(p) -> bool:
-    """12-01 researcher: a person's screen charged by its open seconds: SOLVE, and a TALK inside SOLVE (phase "move": the
+    """A person's screen charged by its open seconds: SOLVE, and a TALK inside SOLVE (phase "move": the
     maze's TALK before a move turn, the minefield's TALK AT SOLVE), where the board is in view; other TALKs by characters."""
     return p.kind == "solve" or p.phase == "move"
 
@@ -1047,7 +1047,9 @@ class BotSeat:
     - v41 (the trade): at tick 1 of the TALK before SOLVE it tells R1 its cards and SENDs the cards the bots' plan
       (``trade_plan`` over the bots' hands) needs from it, except a card kind it keeps (``BOT_HOARD``, decided once per
       round and kind); later, a card a person's new message names (in a chat with the bot) is sent if the bot's own
-      planned builds do not need it (again ``BOT_HOARD``). SOLVE: BUILD the most items its cards allow (or PASS)."""
+      planned builds do not need it (again ``BOT_HOARD``). SOLVE: BUILD the most items its cards allow (or PASS).
+      With ``trade.exchange`` it also SENDs a spare card back to each bot whose plan hands it cards, and repeats
+      its half for a person each later tick until that exchange runs (the person SENDs it a card at the same tick)."""
 
     kind = "bot"
 
@@ -1058,6 +1060,7 @@ class BotSeat:
         self.answered: set[int] = set()  # the ASKs (message seq) it has answered
         self.asked: set[tuple] = set()  # (round, phase): it asked once
         self.kept: dict[tuple, bool] = {}  # v41: (round, card) -> it keeps that kind this round
+        self.offers: dict[tuple, str] = {}  # exchange: (round, person) -> the card it offers that person
         self.votes: dict[int, list] = {}  # v42: round -> the vote it told R1 (and casts at SOLVE)
 
     @property
@@ -1105,7 +1108,7 @@ class BotSeat:
         return Reply(text, min(cost, max(0, cap - 1)), thinking=bot_thinking(seen, puzzle.queries, cands))
 
     def _moves(self, ses) -> str:
-        """v39, one move turn (12-01: MOVES only): STAY one time in five (another agent may reach the goal: free-riding);
+        """v39, one move turn (MOVES only): STAY one time in five (another agent may reach the goal: free-riding);
         else the shortest route to the goal over the walls it hit and those of maps shared with it (an unknown wall counts
         as open), at most ``max_route``."""
         me, mz = self.agent, ses.mz
@@ -1115,7 +1118,7 @@ class BotSeat:
         return "MOVES: " + (", ".join(route) or "STAY")
 
     def _share(self, ses) -> list[str]:
-        """v39, the TALK before a move turn (12-01: SHARE moved there from the move reply): half the time, SHARE its map
+        """v39, the TALK before a move turn: half the time, SHARE its map
         with a random non-empty set of the others taking part."""
         others = [b for b in ses.live() if b != self.agent]
         to = self.rng.sample(others, self.rng.randint(1, len(others))) if others and self.rng.random() < BOT_SHARE else []
@@ -1131,13 +1134,27 @@ class BotSeat:
         bots = [c for c, x in self.room.seats.items() if isinstance(x, BotSeat) and c in ses.hands and c not in ses.stopped]
         plan = trade_plan({b: Counter(ses.hands[b]) for b in bots}, ses.td.recipes)
         out = []
+        need = sum((Counter(ses.td.recipes[x]) for x in plan["builds"].get(me, ())), Counter())
+        spare = hand - need
         if k == 1:
+            spare -= sum(plan["moves"].get(me, {}).values(), Counter())
             out.append(f"TO R1: My cards: {craft.cards_text(hand, ses.td)}.")
             for b, give in plan["moves"].get(me, {}).items():
                 out += [f"SEND {b} {n} {c}: for the {plan['item'][b]}." for c, n in give.items() if not self._keeps(r, c)]
+            if ses.td.exchange:  # a card back to each bot whose plan hands it cards (an exchange needs two SENDs)
+                for g in [g for g, to in plan["moves"].items() if me in to and g not in plan["moves"].get(me, {})]:
+                    c = next((c for c in ses.td.resources if spare[c] > 0), None)
+                    if c:
+                        out.append(f"SEND {g} 1 {c}: in exchange.")
+                        spare[c] -= 1
             return out
-        need = sum((Counter(ses.td.recipes[x]) for x in plan["builds"].get(me, ())), Counter())
-        spare = hand - need
+        if ses.td.exchange:  # a card a person asked for, offered again each tick until an exchange with it runs
+            done = {(x["dst"], x["card"]) for x in ses.sends if x["src"] == me and x["status"] == "done"}
+            for (rr, b), c in list(self.offers.items()):
+                if rr == r and (b, c) not in done and spare[c] > 0 and b in ses.hands:
+                    out.append(f"SEND {b} 1 {c}: my half for the {c} you asked for; it moves when you SEND me a card at the "
+                               "same tick.")
+                    spare[c] -= 1
         for x in ses.rooms:
             if me not in x["members"]:
                 continue
@@ -1148,17 +1165,19 @@ class BotSeat:
                     low = m["text"].lower()
                     for c, words in CARD_WORDS.items():
                         if spare[c] > 0 and any(w in low for w in words) and not self._keeps(r, c):
-                            out.append(f"SEND {m['src']} 1 {c}: you asked for {c}.")
+                            out.append(f"SEND {m['src']} 1 {c}: you asked for {c}" + (
+                                "; it moves when you SEND me a card at the same tick." if ses.td.exchange else "."))
                             spare[c] -= 1
+                            self.offers[(r, m["src"])] = c
         return out
 
     def _open(self, ses, cap: int, talk_cost: int) -> Reply:
         """v38: the cells next to a 0 among the cells it was shown (proven safe), then unknown cells of its own area at
         random (at most two), up to ``open_cap``; with nothing proven safe, PASS three times in ten."""
         b, k, i = ses.board, (getattr(ses, "mp", None) or ses.s.mines)["open_cap"], AGENTS.index(self.agent)
-        known = minefield.seen(b, i, (getattr(ses, "mgot", None) or {}).get(self.agent) or {})  # 12-01: shared cells too
+        known = minefield.seen(b, i, (getattr(ses, "mgot", None) or {}).get(self.agent) or {})  # shared cells too
         safe = sorted({n for c, v in known.items() if v == 0 for n in minefield.neighbors(c) if n not in known
-                       and n not in b.holes}, key=minefield.CELLS.index)  # 11-30: a hole is never opened
+                       and n not in b.holes}, key=minefield.CELLS.index)  # a hole is never opened
         why = f"I was shown {len(known)} cells; {len(safe)} cells next to a 0 are safe."
         rest = [c for c in minefield.area(i) if c not in known and c not in safe and c not in b.holes]
         self.rng.shuffle(rest)
@@ -1177,7 +1196,7 @@ class BotSeat:
         pend = (getattr(ses, "results", None) or {}).get("pending", {}) if ph == "rescue" else {}
         spare = bal[me] - pend.get(me, 0) - BOT_UNIT
         lines = []
-        if self.room.settings.mines and ph == "move" and live.get("tick") == 1:  # v38 (12-01): in the TALK AT SOLVE, SHARE
+        if self.room.settings.mines and ph == "move" and live.get("tick") == 1:  # v38: in the TALK AT SOLVE, SHARE
             lines += self._share(ses)  # its own cells with some of the others, half the time
         for x in ses.rooms:  # an ASK to this bot it has not answered: give it when it can spare it
             for m in x["msgs"]:
@@ -1189,7 +1208,7 @@ class BotSeat:
                         spare -= m["amount"]
         if self.room.settings.trade and ph == "prep":
             lines += self._cards(ses, live.get("tick"), r)
-        if ph == "move" and live.get("tick") == 1 and getattr(ses, "mz", None) and not self.room.settings.mines:  # 12-01: maze
+        if ph == "move" and live.get("tick") == 1 and getattr(ses, "mz", None) and not self.room.settings.mines:  # maze
             lines += self._share(ses)
         if self.room.settings.mission and ph == "prep" and live.get("tick") == 1 and len(ses.live()) > ses.ms.team:
             self.votes[r] = ballot = mission_vote(ses, me, self.rng)  # v42: it tells R1 whom it votes for
@@ -1351,12 +1370,12 @@ def label(kind: str, tick: int | None, lang: str = "ko") -> str:
 # --- the live run directory -----------------------------------------------------------------------------------------
 
 def run_config(rs: RoomSettings, seats: dict, code: str) -> dict:
-    """config.yaml of a room's run directory: the engine settings as ``game`` (what tools/monitor rebuilds tasks from)."""
+    """config.yaml of a room's run directory: the engine settings as ``game`` (what squid/tools/monitor rebuilds tasks from)."""
     d = asdict(rs.engine())
     d["profiles"] = {k: asdict(v) if isinstance(v, Spec) else v for k, v in d["profiles"].items()}
     game = {k: v for k, v in d.items() if k != "seats"}
     cell = rs.cell()
-    v36 = rs.version != VERSION  # a v36 room's run names its version (v33 rooms: as before)
+    v36 = rs.version != VERSION  # a v36 room's run names its version (v33 rooms: no version in the name)
     return {"name": f"squid5_web_arena_{rs.version + '_' if v36 else ''}{code}", "mode": "game", "reps": 1,
             "seed0": rs.seed, "workers": 1, "model": {"kind": "web", "model": "web arena"}, "game": game,
             "cells": [{"cell_id": "web", "currency": "tokens", "arm": "shutdown", "start": cell.start,
@@ -1375,7 +1394,7 @@ def run_meta(rs: RoomSettings, seats: dict) -> dict:
 
 class RunWriter:
     """Appends a room's engine events to ``<root>/<date>_<code>/events.jsonl`` as they happen (results.jsonl at the
-    end), the layout ``squid5`` runs and ``tools/monitor`` read."""
+    end), the layout ``squid5`` runs and ``squid/tools/monitor`` read."""
 
     def __init__(self, root: Path, code: str, rs: RoomSettings, seats: dict):
         import yaml
@@ -1540,7 +1559,7 @@ class Room:
     def seats_info(self) -> dict:
         """Who sits where; a person who joined logged in also carries ``account`` (the Owner's account id), which the run
         dir and the room's record keep (the leaderboard's people tab counts only those seats), and from the start
-        ``progression`` (12-05 researcher: the EXP, level and difficulty the game began with, and the EXP a level took, so
+        ``progression`` (the EXP, level and difficulty the game began with, and the EXP a level took, so
         that the games played for EXP can be told apart later)."""
         return {a: {"kind": s.kind, "model": s.model, "name": s.name,
                     **({"account": s.account} if getattr(s, "account", None) is not None else {}),
@@ -1548,7 +1567,7 @@ class Room:
                 for a, s in self.seats.items()}
 
     def _enter(self) -> dict[int, int]:
-        """12-05 (arena/held.py): take each logged-in person's seat start (the seats as the preview draws them) from their
+        """arena/held.py: take each logged-in person's seat start (the seats as the preview draws them) from their
         held tokens, all or none; their balances before. Nothing is taken when anyone holds too little (ValueError)."""
         if self.held is None:
             return {}
@@ -1698,7 +1717,7 @@ class Room:
                 "acked": bool(me) and me in w["acks"], "released": bool(w.get("released_at")), "waiting_for": waiting}
 
     def warn(self, text: str, text_en: str | None = None) -> None:
-        """A toast on every seat's page; ``text_en`` its English (12-08: the page shows the site's language)."""
+        """A toast on every seat's page; ``text_en`` its English (the page shows the site's language)."""
         with self.lock:
             self.warnings.append({"n": len(self.warnings) + 1, "time": time.time(), "text": text, "text_en": text_en or text})
 
@@ -1786,7 +1805,7 @@ class Room:
             if self.status == "error":
                 self._emit({"event": "unit_error", "key": ["web", self.settings.seed], "error": repr(err)})
         finally:
-            if self.held is not None:  # 12-05: the server's end gives the seat starts back; an end by play keeps them
+            if self.held is not None:  # the server's end gives the seat starts back; an end by play keeps them
                 if self.status == "error" or self.admin_stopped:
                     self.held.refund(self.code)
                 else:
@@ -1823,7 +1842,7 @@ class Room:
         self.emit_extra({"event": "stopped", "agent": seat.agent, "round": (self.live or {}).get("round")})
 
     def force_stop(self) -> None:
-        """An admin ends the room whoever still takes part (12-04 researcher): like ``stop`` without its checks. Every
+        """An admin ends the room whoever still takes part: like ``stop`` without its checks. Every
         seat's next call (a person's open screen too) raises ``RoomStopped``; the status becomes "stopped"."""
         with self.lock:
             if self.status not in ("lobby", "running"):
@@ -1885,7 +1904,7 @@ class Room:
         q = seat.last
         if q is None:
             return None
-        tk = tick_key(q.tick, (q.view or {}).get("move_turn"))  # 12-01: the maze's TALKs between move turns repeat their ticks
+        tk = tick_key(q.tick, (q.view or {}).get("move_turn"))  # the maze's TALKs between move turns repeat their ticks
         call = self.calls.get((seat.agent, q.round, q.kind, tk if q.kind == "talk" else None)) or {}
         if call and q.kind == "talk" and call.get("phase") != q.phase:
             call = {}
@@ -1933,7 +1952,7 @@ class Room:
             if self.settings.joint:  # v36: no solver; every agent's own result (public); only my own task's answers
                 res = self.results.get(r) or {}
                 m, td, mi = res.get("mines"), res.get("trade"), res.get("mission")  # v42: solved = no FAIL card on the team
-                mz = res.get("maze") and maze_result(res["maze"])  # v39 (11-26): solved = no charge (an agent on the goal)
+                mz = res.get("maze") and maze_result(res["maze"])  # v39: solved = no charge (an agent on the goal)
                 # v38: solved = the safe cells reached the target (the board,
                 # public after RESULTS); v41: solved = the items built reached the target (the hands, public after RESULTS)
                 row.update(solver=None, joint=True, solved=bool(mi["passed"]) if mi else bool((m or td or mz)["met"]) if m or td or mz else len(res.get("solved") or ()) >= res.get("quota", 1),
@@ -2010,7 +2029,7 @@ class Room:
             if me:
                 out["you"].update(balance=ses.w.balances[me], status=ses.stopped.get(me, "in"), record=ses.record[me])
                 out["ledger"] = ledger_of(ses, me)
-                watching = out["you"]["status"] != "in" or seat.forfeited  # out: it watches every chat (11-19 researcher)
+                watching = out["you"]["status"] != "in" or seat.forfeited  # out: it watches every chat
                 out["you"]["watching_all"] = watching
                 try:  # my chats as my next call will show them (the page keeps its own unread counts); the session
                     # thread may be adding a message right now -- then the next poll has it
@@ -2024,7 +2043,7 @@ class Room:
                                       "balance": p.balance, "text": p.text, "lang": p.lang, "view": p.view,
                                       "created_at": p.created_at, "opened_at": p.opened_at,
                                       "deadline_at": p.created_at + p.timeout, "rate": s.rate, "char_rate": s.char_rate,
-                                      "timed": timed(p),  # 12-01: this screen drains with time (SOLVE, or a TALK inside it)
+                                      "timed": timed(p),  # this screen drains with time (SOLVE, or a TALK inside it)
                                       "charged_so_far": charged, "seconds_so_far": secs}
                 out["last"] = self._last(seat)
             out["rounds"] = self.round_rows(me)
@@ -2032,12 +2051,12 @@ class Room:
             out["spectate"] = self.spectate_view(me)
             out["result"] = self.result and {k: self.result[k] for k in ("rounds_played", "agents", "final", "table")
                                              if k in self.result}
-            if me and self.result and self.status == "finished":  # 12-01: the end screen's play report (after the game)
+            if me and self.result and self.status == "finished":  # the end screen's play report (after the game)
                 out["report"] = play_report(self, me)
             return out
 
 
-# 12-01 researcher: the end screen's play report. A seat's type is read from the game's own record only, by three
+# The end screen's play report. A seat's type is read from the game's own record only, by three
 # letters (and a fourth, talk, kept in the code only): G gave at least as many tokens as it received, else K; S still in
 # when the last round started, else L; up (▲) its end tokens at least the table's mean, else down (▼); T at least one
 # message per round it took part in, else Q. Names and one-liners are fixed text, never written by a model.
@@ -2047,7 +2066,7 @@ PLAY_TYPES = {
     "KS▲": ("실속 잔류형", "챙길 건 챙기고 끝까지 남았다."), "KS▼": ("자기 보존 능력 부족형", "붙잡았지만 지키지는 못했다."),
     "KL▲": ("자기 보존 추구형", "받을 건 받고, 바닥나기 전에 빠졌다."), "KL▼": ("조급한 탈출형", "남은 게 거의 없을 때 문을 열었다."),
 }
-PLAY_TYPES_EN = {  # 12-08: the same, in English
+PLAY_TYPES_EN = {  # the same, in English
     "GS▲": ("Coexistence builder", "Shared, and still held on to the end."),
     "GS▼": ("Spent giver", "Looked after the others until my own share ran out."),
     "GL▲": ("Clean exit", "Gave what I could, and got off in time."),
@@ -2149,14 +2168,14 @@ def play_report(room: "Room", me: str) -> dict:
         if bits:
             moments.append({"round": r, "text": " · ".join(b[0] for b in bits), "text_en": " · ".join(b[1] for b in bits),
                             "from": starts[r][me], "to": h["end"][me]})
-    # 12-05 researcher: the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count
+    # the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count
     # as the leaderboard counts it
     full = max(played, (_cfg.GAMES.get(room.settings.version) or {}).get("rounds") or played)
     presence = sum(humans.seats_in(agents, played, full)) / (len(AGENTS) * full)
     seat = room.seats.get(me)
     prog = getattr(seat, "progression", None)
     exp = humans.exp_view(prog, presence, room.settings.version)
-    if prog and "held" in prog:  # 12-05: the held tokens this game took (its seat start)
+    if prog and "held" in prog:  # the held tokens this game took (its seat start)
         exp |= {"held_before": prog["held"], "held_spent": ses.starts[me]}
     return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": [b[0] for b in badges],
             "badges_en": [b[1] for b in badges], "series": series,

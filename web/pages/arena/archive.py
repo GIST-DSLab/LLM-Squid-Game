@@ -1,7 +1,7 @@
 """A finished room's run directory, copied to a Google Cloud Storage bucket (``WEB5_GCS_BUCKET``).
 
 The server's own disk does not outlive a restart on Cloud Run, so when a room ends (finished, stopped or failed) its
-run directory (config.yaml, meta.json, events.jsonl, results.jsonl; the layout tools/monitor reads) is uploaded to
+run directory (config.yaml, meta.json, events.jsonl, results.jsonl; the layout squid/tools/monitor reads) is uploaded to
 ``gs://<bucket>/<WEB5_GCS_PREFIX or "runs">/<run dir name>/``. The events are also in the database (store.py); the
 bucket keeps the analysis-ready files. Without ``WEB5_GCS_BUCKET`` nothing is uploaded. Credentials are the
 service's own (Application Default Credentials: the Cloud Run service account; locally ``gcloud auth

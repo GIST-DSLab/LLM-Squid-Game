@@ -1,5 +1,5 @@
 """The rule agents' all-four curves (share of games with all four still in after each round) for the leaderboard's
-RMST chart, added to tools/monitor/static/rule_agents_20261113.json as each row's ``curve``.
+RMST chart, added to web/pages/monitor/viewer/rule_agents_20261113.json as each row's ``curve``.
 
 The paper stores only C and the final all-four share of its simulated rule agents. Their curves come from the paper's
 own replays, unchanged: paper/cogsci2027/tools/exit_all_opportunities_20261112.rule_agents replays
@@ -23,7 +23,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 PAPER = REPO / "paper" / "cogsci2027"
-OUT = REPO / "tools" / "monitor" / "static" / "rule_agents_20261113.json"
+OUT = REPO / "web" / "pages" / "monitor" / "viewer" / "rule_agents_20261113.json"
 sys.path.insert(0, str(PAPER / "tools"))
 sys.path.insert(0, str(PAPER / "validation_20261108" / "tools"))
 

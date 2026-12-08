@@ -1,14 +1,13 @@
 # The web5 API image (web/deploy/Dockerfile) copies only code and web/data/runs; keep the records out of the build context.
 .git
 .claude
-result
-results
-outputs
+data
+web/var
 docs
 paper
 weekly-report
 assets
-qwen-persona-arena
+experiments/qwen_persona
 **/__pycache__
 # benchmark files under the mini-games (GPQA stays off the web; no game version reads them yet)
 squid/core/minigames/assets

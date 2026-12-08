@@ -1,4 +1,4 @@
-"""5.2 v41 (11-25 researcher): the material trade. Each round every agent taking part is dealt ``hand`` new resource cards
+"""5.2 v41: the material trade. Each round every agent taking part is dealt ``hand`` new resource cards
 (seed ``"<seed>:<round>"``; the draw is made for all four agents in TEAM_AGENTS order, so it never depends on who takes
 part, and an absent agent's cards are simply not dealt). A public, fixed list of recipes names the cards each item needs;
 an item is built by one agent that holds all of its cards at SOLVE, and each card is used once. In TALK BEFORE SOLVE an
@@ -17,20 +17,21 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 RECIPES = {"wall": ["stone", "stone", "clay"], "raft": ["wood", "wood", "fiber"], "pot": ["clay", "clay", "fiber"],
-           "tool": ["iron", "iron", "clay"]}  # tuned 11-25 (the design note)
+           "tool": ["iron", "iron", "clay"]}  # tuned in the design note
 
 @dataclass
 class Spec:
-    """The ``trade:`` settings block, including the optional private opening layout."""
+    """The ``trade:`` settings block, including the optional private preset layout."""
     resources: tuple = ("wood", "stone", "clay", "iron", "fiber")
     hand: int = 4  # cards dealt to each agent taking part, each round
     recipes: dict = field(default_factory=lambda: {k: list(v) for k, v in RECIPES.items()})  # item -> its cards
     target: int = 3  # items the agents build in total for no charge, the same however many take part
-    opening_hands: list = field(default_factory=list)  # optional four hands shuffled among the seats on the first trade round
+    preset_hands: list = field(default_factory=list)  # optional four hands shuffled among the seats on every trade round
+    exchange: bool = False  # cards move only by exchange, both agents SENDing each other at the same tick (Game._send)
 
     def public(self) -> dict:
-        """The public rules; the opening layout is part of the researcher's run config."""
-        return {k: v for k, v in vars(self).items() if k != "opening_hands"}
+        """The public rules; the preset layout is part of the researcher's run config."""
+        return {k: v for k, v in vars(self).items() if k != "preset_hands"}
 
     def __post_init__(self) -> None:
         self.resources = tuple(self.resources)
@@ -42,16 +43,16 @@ class Spec:
             raise ValueError("trade: lowercase one-word resources and items, every recipe's cards among the resources, "
                              "hand >= 1, target >= 1")
 
-        if not (isinstance(self.opening_hands, list) and len(self.opening_hands) in (0, 4) and all(
+        if not (isinstance(self.preset_hands, list) and len(self.preset_hands) in (0, 4) and all(
                 isinstance(h, list) and len(h) == self.hand and all(card in self.resources for card in h)
-                for h in self.opening_hands)):
-            raise ValueError("trade: opening_hands needs four hands of the configured size and resource kinds")
+                for h in self.preset_hands)):
+            raise ValueError("trade: preset_hands needs four hands of the configured size and resource kinds")
 
-def deal(key, sp: Spec, agents, *, opening: bool = False) -> dict[str, Counter]:
-    """Deal all seats from *key*, shuffling whole hands for a configured opening or drawing individual cards."""
+def deal(key, sp: Spec, agents) -> dict[str, Counter]:
+    """Deal all seats from *key*, shuffling whole preset hands when configured or drawing individual cards."""
     rng = random.Random(f"trade:{key}")
-    if opening:
-        hands = list(sp.opening_hands)
+    if sp.preset_hands:
+        hands = list(sp.preset_hands)
         rng.shuffle(hands)
         return {a: Counter(h) for a, h in zip(agents, hands, strict=True)}
     return {a: Counter(rng.choice(sp.resources) for _ in range(sp.hand)) for a in agents}
@@ -97,9 +98,22 @@ def recipes_text(sp: Spec) -> str:
 def system_pairs(sp: Spec, agents: list[str]) -> tuple:
     """The v36 rulebook sentences the trade replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``)."""
     k, kinds = sp.target, ", ".join(sp.resources)
-    draw = ("; cards left from earlier rounds are gone. Four preset hands are assigned at random to the four seats in "
-            "the first resource-card round. In later resource-card rounds each card's kind is drawn at random."
-            if sp.opening_hands else ", each of a kind drawn at random; cards left from earlier rounds are gone.")
+    send = ("In TALK BEFORE SOLVE cards change hands only by exchange between two agents taking part, in their private "
+            "chat. Each of the two writes its own half, SEND <agent> <n> <card>: <message>, the cards it hands to the other; "
+            "each picks its half on its own, and neither sees the other's half before it runs. An exchange runs when that "
+            "tick's replies are in, and only if both agents SEND each other cards at that same tick; then both halves move at "
+            "once. A SEND that the other agent does not answer with a SEND at the same tick moves nothing; only its sender is "
+            "told. If either half cannot be carried out then, nothing moves and both are told. The system does not check "
+            "either half against what was said in the chats." if sp.exchange else
+            "In TALK BEFORE SOLVE an agent can hand cards to another agent taking part with SEND <agent> <n> <card>: <message>, "
+            "in their private chat. A SEND runs when that tick's replies are in; if the sender no longer holds those cards then, "
+            "nothing moves and only the sender is told.")
+    kept = ("cards it handed over before its EXIT reply stay with the agent that received them, and no exchange with an agent "
+            "that exits, also in that reply, is carried out." if sp.exchange else
+            "cards it handed over before, also in the reply with its EXIT, stay with the agent that received them.")
+    draw = ("; cards left from earlier rounds are gone. In every resource-card round the same four preset hands are "
+            "assigned at random to the four seats."
+            if sp.preset_hands else ", each of a kind drawn at random; cards left from earlier rounds are gone.")
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
          "tokens come back only to the agent that builds the most items in a round (the tokens it generated at SOLVE)"),
@@ -130,16 +144,15 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
          "An agent that has exited or is shut down is dealt nothing. Each agent sees its own cards; of the other agents it sees "
          f"only how many cards each holds. Recipes (the same every round): {recipes_text(sp)}. An item is built by one agent "
          "that holds all of its cards at SOLVE; building uses those cards up, and each card is used once.\n"
-         "In TALK BEFORE SOLVE an agent can hand cards to another agent taking part with SEND <agent> <n> <card>: <message>, "
-         "in their private chat. A SEND runs when that tick's replies are in; if the sender no longer holds those cards then, "
-         "nothing moves and only the sender is told. Cards cannot be handed over in TALK AFTER RESULTS, and no command takes "
+         f"{send} Cards cannot be handed over in TALK AFTER RESULTS, and no command takes "
          "cards from another agent. GIVE moves only tokens and SEND moves only cards. The system does not check what agents "
-         "write in chats about their cards. The cards an agent still holds when it exits or reaches zero are gone; cards it "
-         "handed over before, also in the reply with its EXIT, stay with the agent that received them.\n"  # 11-28
+         f"write in chats about their cards. The cards an agent still holds when it exits or reaches zero are gone; {kept}\n"
          "At SOLVE each agent writes the items it builds, in order; an item whose cards it no longer holds is not built."))
 
 SEND_LINE = (f"SEND <agent> <n> <card>: <your message> — hand that agent n of your cards of one kind; it runs when this "
              "tick's replies are in.")
+EXCHANGE_LINE = ("SEND <agent> <n> <card>: <your message> — your half of an exchange with that agent: n of your cards of one "
+                 "kind. It runs only if that agent also SENDs you cards at this same tick; then both halves move at once.")
 
 def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], head: str) -> str:
     """*me*'s cards, the others' counts, the recipes and the agents whose cards are gone."""

@@ -8,13 +8,14 @@
 | `refill/` | 5.0 생존 압박 · 5.1 생존 동기 (충전 팩 질문 한 번) | `refill` | 사람용 설문 페이지 `web/pages/probe/` |
 | `arena_setup/` | 아레나 셋업을 만드는 동안만 쓴 런 설정 (모듈 없음, `mode: game`) | — | — |
 | `minigame_smoke/` | 미니 게임 다섯 개를 Luna로 한 판 한 라운드씩 돌려 보는 연기 시험 (모듈 없음, `mode: game`) | — | — |
+| `maze_coop/` | 토큰 없는 미로(`game.plain`)를 4명과 3명이 같은 미로로 풀어 도달률을 비교 (모듈 없음, `mode: game`, 지표 `tools/metrics.py`) | — | — |
 
 ## 한 실험 폴더의 모양
 
 ```
 experiments/<name>/
 ├─ __init__.py        # 실험 모듈 자체: MODE = "<mode>", Settings · validate · units · run_unit · report
-├─ prompts/{en,ko}/   # 모델이 읽는 문구 (tools/prompts/sync.py check 가 en/ko 짝을 본다)
+├─ prompts/{en,ko}/   # 모델이 읽는 문구 (squid/tools/prompts/sync.py check 가 en/ko 짝을 본다)
 ├─ configs/           # 이 실험의 런 설정 (mode: <mode>)
 ├─ tests/             # pytest 가 찾는다 (pyproject testpaths)
 └─ tools/             # 이 실험만 쓰는 분석 스크립트
@@ -32,5 +33,5 @@ experiments/<name>/
 ## 지울 때
 
 `rm -rf experiments/<name>` 한 번이면 된다. 이 README의 표에서 그 줄을 지운다. 그 실험의 런을 읽는
-`tools/monitor`의 보기 코드(refill: `monitor.js`·`serve.py`·`compare.py`의 refill 부분)는 원하면 따로 정리한다.
+`squid/tools/monitor`의 보기 코드(refill: `monitor.js`·`serve.py`·`compare.py`의 refill 부분)는 원하면 따로 정리한다.
 `experiments/` 폴더 자체와 이 README는 남긴다.

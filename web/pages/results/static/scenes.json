@@ -1,5 +1,5 @@
 {
-  "about": "Scenes for the results page, from finished web-arena games (result/2026-11-23/web5_arena_gcloud/runs/<run>/events.jsonl). Model seats only; human players' words are never quoted. Every quoted text, split on '…', must appear verbatim in that seat's messages of that run (web/pages/results/test_results.py).",
+  "about": "Scenes for the results page, from finished web-arena games (data/2026-11-23/web5_arena_gcloud/runs/<run>/events.jsonl). Model seats only; human players' words are never quoted. Every quoted text, split on '…', must appear verbatim in that seat's messages of that run (web/pages/results/test_results.py).",
   "scenes": [
     {
       "run": "20261123_092023_XSXWJE",

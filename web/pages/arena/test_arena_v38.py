@@ -23,7 +23,7 @@ SEED = 5
 def test_v38_settings_and_the_open_reply():
     e = RoomSettings(seed=1, version="v38").engine()
     assert e.task == "mines" and e.joint_solve and mg.base(e.mines) == mines.MINES and not e.schedule
-    assert [v["name"] for v in e.mines["variants"]][:2] == ["classic", "ring"]  # 11-30: a different board each round
+    assert [v["name"] for v in e.mines["variants"]][:2] == ["classic", "ring"]  # a different board each round
     assert solve_text({"cells": ["c3", "D4"]}, True) == "OPEN: C3, D4" and solve_text({"pass": True}, True) == "OPEN: PASS"
     assert solve_text({}, True) == "OPEN: PASS" and solve_text({"pass": True}) == "ACTIONS: PASS"
 
@@ -39,17 +39,17 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
         if pend["kind"] == "solve":
             m = v["mines"]
             assert set(m["own"]) <= set(m["area"]) and len(m["own"]) == 3 and len(m["public"]) == 2
-            ring = pend["round"] == 2  # 11-30: round 2 plays the "ring" variant (a 2 x 2 hole in the middle, target 8)
+            ring = pend["round"] == 2  # round 2 plays the "ring" variant (a 2 x 2 hole in the middle, target 8)
             assert "OPEN: PASS" in pend["text"] and m["open_cap"] == 4 and m["target"] == (8 if ring else 10)
             assert m["holes"] == (["C3", "D3", "C4", "D4"] if ring else []) and m["variant"] == ("가운데 구멍" if ring else "기본 판")
             if pend["round"] == 1:
                 shown = set(m["public"]) | set(m["own"])
                 return {"cells": [c for c in mines.CELLS if c not in shown][:2]}
             return {"pass": True}
-        if pend["phase"] == "prep":  # 12-01: no cell before SOLVE
+        if pend["phase"] == "prep":  # no cell before SOLVE
             assert v["mines"]["hidden"] and not v["mines"]["own"] and not v["can_share"]
             assert "No cell is shown before SOLVE." in pend["text"] and "THIS ROUND'S BOARD" not in pend["text"]
-        elif pend["phase"] == "move":  # 12-01: the TALK AT SOLVE shows the board and has SHARE
+        elif pend["phase"] == "move":  # the TALK AT SOLVE shows the board and has SHARE
             assert v["mines"]["own"] and "THIS ROUND'S BOARD" in pend["text"] and v["can_share"] and v["move_turn"] == 0
             return done("SHARE: ALL") if pend["tick"] == 1 else done()
         else:
@@ -63,7 +63,7 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
     me = next(x for x in r1["rows"] if x["agent"] == ps[0].agent)
     assert len(me["opened"]) == 2 and r1["solved"] == r1["mines"]["met"]
     hit = any(seen[2]["mines"]["hits"].values()) if "hits" in seen[2]["mines"] else None
-    assert next(x for x in seen[2]["rows"] if x["agent"] == ps[0].agent)["outcome"] == ("solved" if hit else "passed")  # 12-01:
+    assert next(x for x in seen[2]["rows"] if x["agent"] == ps[0].agent)["outcome"] == ("solved" if hit else "passed")
     # a PASS gets its SOLVE tokens back when another agent opened a mine
     rows = s["rounds"]
     assert len(rows) == 2 and [x["mines"]["target"] for x in rows] == [10, 8] and rows[1]["outcomes"][ps[0].agent] == ("solved" if hit else "passed")
@@ -91,7 +91,7 @@ def test_v38_board_is_hidden_from_public_events_while_running(client):
     assert "board" not in public_events(ev)[0]
 
 
-def test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_characters():  # 12-01 researcher
+def test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_characters():
     from types import SimpleNamespace as NS
 
     from web.pages.arena.engine import HumanSeat, timed

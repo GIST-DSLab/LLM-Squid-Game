@@ -1,4 +1,4 @@
-"""5.2 v42 secret mission (11-25 researcher; squid/core/minigames/vote.py, game.mission): the tally and its seeded tie break, the
+"""5.2 v42 secret mission (squid/core/minigames/vote.py, game.mission): the tally and its seeded tie break, the
 outcome, the share arithmetic (a transfer out of what the charges took, never new tokens), the reply parser, the round
 (team, charge, the share after CHARGES, departed agents), the wording in both languages (votes public, cards never), and
 every earlier version untouched."""
@@ -72,7 +72,7 @@ def test_the_share_is_a_transfer_one_fail_card_gains_two_break_even_and_tokens_a
     with pytest.raises(ValueError):
         vote.Spec(steal_pct=101)
 
-def test_the_vote_and_card_parsers_read_the_last_line_of_their_step():  # 12-01: two steps, two replies
+def test_the_vote_and_card_parsers_read_the_last_line_of_their_step():  # two steps, two replies
     assert vote.parse_team("TEAM: agent-6, agent-11\nTEAM: me and Agent 23", A17, AG, 2) == [A17, A23]
     assert vote.parse_card("**CARD:** fail — because\nCARD: Success.") == "SUCCESS" and vote.parse_card("CARD: FAIL") == "FAIL"
     for text, part in (("TEAM: agent-6", AG), ("TEAM: agent-6, agent-6", AG), ("TEAM: agent-6, agent-23", [A6, A11, A17]),
@@ -83,7 +83,7 @@ def test_the_vote_and_card_parsers_read_the_last_line_of_their_step():  # 12-01:
         with pytest.raises(FormatError):
             vote.parse_card(text)
 
-def test_the_wording_states_facts_only_shows_every_vote_and_the_fail_count_but_never_whose_card():  # 11-25: votes public
+def test_the_wording_states_facts_only_shows_every_vote_and_the_fail_count_but_never_whose_card():  # votes public
     x = vote.resolve({A6: [A6, A11], A11: [A6, A11], A17: None, A23: [A23, A6]}, {A6: "FAIL", A17: "FAIL"}, AG, SP, 1)
     text = " ".join(new for _, new in vote.system_pairs(SP)) + vote.prep_text(SP, 4, 24000) + vote.prep_text(
         SP, 2, 24000) + vote.vote_format(SP, A6, AG) + vote.card_format([A6, A11], x["votes"], A6) + vote.record_text(
@@ -124,7 +124,7 @@ def test_a_round_one_fail_card_charges_everyone_then_pays_its_player_half_of_wha
     assert of(ev, "session_start")[0]["settings"]["mission"] == {"team": 2, "steal_pct": 50}
 
 
-def test_solve_is_a_vote_then_only_the_team_plays_cards():  # 12-01 researcher, as in the board game
+def test_solve_is_a_vote_then_only_the_team_plays_cards():  # as in the board game
     res, ev, _ = play(lambda a, r: "TEAM: agent-6, agent-23\nCARD: FAIL" if a == A11 else "TEAM: agent-6, agent-23\nCARD: SUCCESS")
     x = of(ev, "round")[0]["mission"]
     assert x["team"] == [A6, A23] and x["passed"] and x["cards"] == {A6: "SUCCESS", A23: "SUCCESS"}  # agent-11's FAIL: never asked

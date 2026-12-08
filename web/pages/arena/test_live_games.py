@@ -1,4 +1,4 @@
-"""The lobby's list of games in play (GET /api/live, 12-04 researcher): every arena room in play with a link to watch it
+"""The lobby's list of games in play (GET /api/live): every arena room in play with a link to watch it
 live in the game-log viewer, and an admin's force-stop (POST /api/rooms/{code}/force-stop; admins are WEB5_ADMINS,
 GitHub numeric ids) that ends a room whoever still takes part."""
 

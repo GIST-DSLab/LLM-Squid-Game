@@ -55,11 +55,11 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/me")
     def me(acct: dict = Depends(require_account)):
         return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"], "name": acct["name"],
-                "admin": is_admin(acct), "held": site.held.view(acct["id"])}  # 12-05: held tokens (arena/held.py)
+                "admin": is_admin(acct), "held": site.held.view(acct["id"])}  # held tokens (arena/held.py)
 
     @app.get("/api/me/invite")
     def my_invite(acct: dict = Depends(require_account)):
-        """12-05 (arena/invites.py): my invite code, how many invites paid me and how many wait, the bonus and limit."""
+        """My invite code (arena/invites.py), how many invites paid me and how many wait, the bonus and limit."""
         return site.invites.view(acct["id"])
 
     @app.post("/api/invite/claim")

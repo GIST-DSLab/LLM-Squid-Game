@@ -7,7 +7,7 @@
   const X = [50, 40, 30, 20, 10];
   const COUNTERS = [50236, 40391, 29672, 19857, 10418]; // same counters the models saw (share of 100,000)
   const STORE_KEY = "squid5.probe.v1";
-  // 12-08: the page in Korean and English (web/shared/site-lang.js). Only what the reader sees changes; the answers sent
+  // the page in Korean and English (web/shared/site-lang.js). Only what the reader sees changes; the answers sent
   // to /api/probe stay the same. In English the reader gets the English original the models read (SYSTEM_EN, userEn).
   const T = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
   const isEn = () => T(false, true);

@@ -41,10 +41,10 @@ gcloud storage ls gs://<프로젝트ID>-arena-runs/runs/
 ## 데이터 내려받기
 
 ```bash
-gcloud storage rsync -r gs://<프로젝트ID>-arena-runs/runs result/<KST 날짜>/web5_arena_gcloud/runs
+gcloud storage rsync -r gs://<프로젝트ID>-arena-runs/runs data/<KST 날짜>/web5_arena_gcloud/runs
 ```
 
-받은 폴더는 `tools/monitor`와 리더보드 코드가 바로 읽는다. DB의 이벤트는 Cloud SQL Studio(콘솔)나 `gcloud sql connect arena-pg --user arena --database arena`로 본다.
+받은 폴더는 `squid/tools/monitor`와 리더보드 코드가 바로 읽는다. DB의 이벤트는 Cloud SQL Studio(콘솔)나 `gcloud sql connect arena-pg --user arena --database arena`로 본다.
 
 ## 비용 (대략, 2026-11 기준 확인 필요)
 

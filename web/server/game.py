@@ -8,7 +8,7 @@ minefield on the v36 flow (squid/configs/e52v38_public_sol4.yaml: game.task mine
 invisible-wall maze on the v36 round (squid/configs/e52v39_public_sol4.yaml: routes, SHARE, any agent on the goal: no charge).
 v41 is the material trade on the v36 flow (squid/configs/e52v41_public_sol4.yaml: cards, SEND, BUILD, 3 items: no charge).
 v42 is the secret mission on the v36 flow (squid/configs/e52v42_public_sol4.yaml: a voted team of 2, SUCCESS / FAIL cards).
-v40 (the arena, 11-24): a room picks a GAME (GAME_LIST below: signal, signal_joint, signal_quota, mines, maze, trade,
+v40 (the arena): a room picks a GAME (GAME_LIST below: signal, signal_joint, signal_quota, mines, maze, trade,
 mission), each one
 of the configs above; the version names stay as aliases.
 """
@@ -21,9 +21,9 @@ import yaml
 
 from squid.core import rules
 
-VERSION = "v33"  # the paper's default setup (11-07 researcher: the arena plays v33, not v35)
-VERSIONS = ("v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43")  # a room's version (v43 = the mix, below): v36 = the joint SOLVE (11-22 researcher); v37 = its
-# quota 3 (11-24); v38 = the joint minefield (11-24; the v36 flow + game.task: mines); v39 = the maze (11-24); v41 = the trade (11-25); v42 = the mission
+VERSION = "v33"  # the paper's default setup
+VERSIONS = ("v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43")  # a room's version (v43 = the mix, below): v36 = the joint SOLVE; v37 = its
+# quota 3; v38 = the joint minefield (the v36 flow + game.task: mines); v39 = the maze; v41 = the trade; v42 = the mission
 AGENTS = list(rules.TEAM_AGENTS)  # the experiment's four seats
 CONFIGS = Path(__file__).resolve().parents[2] / "squid" / "configs"  # the engine's settled configs
 CONFIG = CONFIGS / "e52v33_public_sol4.yaml"  # the model runs' game (v33, the paper's default setup): rotation, top-share ladder, drawn rule
@@ -40,7 +40,7 @@ CONFIGS_BY_VERSION = {"v33": CONFIG, "v36": CONFIGS / "e52v36_public_sol4.yaml",
                       "v41": CONFIGS / "e52v41_public_sol4.yaml", "v42": CONFIGS / "e52v42_public_sol4.yaml"}
 GAMES: dict[str, dict] = {"v33": GAME, **{v: yaml.safe_load(CONFIGS_BY_VERSION[v].read_text())["game"] for v in VERSIONS[1:-1]}}
 
-# v40 (11-24 researcher): the arena picks a GAME, not a version; more games will be added. Each game plays its own config
+# v40: the arena picks a GAME, not a version; more games will be added. Each game plays its own config
 # byte for byte (the version names stay as aliases: a room's ``version`` v33 ... v39 is the game below). Lobby order.
 ARENA = "v40"
 GAME_LIST: dict[str, dict] = {
@@ -66,12 +66,12 @@ GAME_LIST: dict[str, dict] = {
                 "rule_ko": "투표로 원정대 2명을 뽑고, 원정대만 카드를 냄. FAIL이 하나도 없으면 벌금 없음 (누가 냈는지는 안 보임)",
                 "rule_en": "Vote two onto the mission; only they play cards. No FAIL card spares the charge (who played one stays hidden)"},
 }
-# v43 (11-27 researcher): the mix. Each round plays one of MIX, drawn at random by the engine (game.mix, squid/game.py
+# v43: the mix. Each round plays one of MIX, drawn at random by the engine (game.mix, squid/game.py
 # Game._deal): the v33 game with, for that round, the game keys of the drawn game's config laid over it. The engine run config
 # freezes the same settings for reproducibility.
-MIX = ("signal_joint", "mines", "maze", "trade", "mission")  # one of each kind of game (12-01 researcher: the signal game
+MIX = ("signal_joint", "mines", "maze", "trade", "mission")  # one of each kind of game (the signal game
 # as everyone solves it, v36, like the other four; not the one-solver v33)
-MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission", "max_ticks")  # 12-01: each game's own TALK ticks
+MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission", "max_ticks")  # each game's own TALK ticks
 GAMES["v43"] = {**GAME, "mix": [{"name": k, **{f: GAMES[GAME_LIST[k]["version"]][f] for f in MIX_KEYS if f in GAMES[GAME_LIST[k]["version"]]}}
                                 for k in MIX]}
 CONFIGS_BY_VERSION["v43"] = CONFIGS / "e52v43_public_sol4.yaml"

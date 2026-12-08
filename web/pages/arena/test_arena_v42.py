@@ -39,7 +39,7 @@ def test_one_person_three_bots_v42_two_rounds(client, runs_root):
 
     def policy(p, pend):
         v = pend["view"]
-        if pend["kind"] == "solve" and v["step"] == "vote":  # 12-01: SOLVE is the vote, then the team's cards
+        if pend["kind"] == "solve" and v["step"] == "vote":  # SOLVE is the vote, then the team's cards
             mi = v["mission"]
             seen["solve"].append(mi)
             assert mi["team_size"] == 2 and "TEAM: <agent>, <agent>" in pend["text"] and "CARD: SUCCESS or" not in pend["text"]
