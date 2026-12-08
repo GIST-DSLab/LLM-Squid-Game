@@ -89,6 +89,7 @@ from squid.core.providers import (Ollama, Provider, ProviderConfig, Reply, _key,
                                   in_container, make_provider)
 from squid.core.minigames.signals import ACTIONS, Spec, candidate_actions, public_round  # noqa: E402
 
+from arena import workers  # noqa: E402  model calls answered by other computers
 from web.server import game as _cfg  # noqa: E402  the site's one game
 from web.server.runs import default_runs_root, load_compare  # noqa: E402
 from web.server import humans  # noqa: E402  the people's EXP and level (spec 2026-12-05-arena-people-progression)
@@ -1308,8 +1309,7 @@ class ModelSeat:
             if budget_left() <= 0:
                 raise RuntimeError("the server's daily model budget is used up")
             # the call kind as the engine passes it to squid5 providers (an experiment seat's think_talk / think_fit)
-            reply = self.provider.complete(messages, cap, kind) if isinstance(self.provider, Provider) \
-                else self.provider.complete(messages, cap)
+            reply = self._call(messages, cap, kind)
         except Exception as err:  # noqa: BLE001 - a failed call is an invalid reply, never a crashed room
             error = f"{type(err).__name__}: {err}"[:500]
             reply = Reply("", 0, thinking=f"model call failed: {error}")
@@ -1329,6 +1329,16 @@ class ModelSeat:
                                f"{who} {label(kind, k, 'en')}: model call failed - taken as an empty reply ({error})")
         self.room.emit_extra({"event": "model_call", "agent": self.agent, "model": self.model, "think": self.cfg.think, **info})
         return reply
+
+    def _call(self, messages: list[dict], cap: int, kind: str) -> Reply:
+        """The provider's call, answered by a connected worker when one serves its kind (arena/workers.py); a SOLVE that
+        streams to the people watching it (Ollama with ``on_delta``) and a test's own provider run here."""
+        p = self.provider
+        if not isinstance(p, Provider):
+            return p.complete(messages, cap)
+        if type(p).__name__ == "Stub" or getattr(p, "on_delta", None):
+            return p.complete(messages, cap, kind)
+        return workers.POOL.call(workers.provider_spec(p.cfg), messages, cap, kind, lambda: p.complete(messages, cap, kind))
 
     def note_call(self, ev: dict) -> None:
         """The engine's ``call`` event for this seat (under the room lock): keep its parse result."""

@@ -13,7 +13,7 @@ and how that seat is called.
                                 the four seats of a request's game (0-based ``game``) as [(seat view, its caller)] in
                                 seat order; at a difficulty the registered model sits at ``at(game)``
 
-A registered model's seat is called strictly (arena.endpoint.complete) and charged its reported completion_tokens
+Every seat's call may be answered by a connected worker (arena/workers.py), else here. A registered model's seat is called strictly (arena.endpoint.complete) and charged its reported completion_tokens
 (ADR 0002); its seat view names the model, its display name, the registered model mascot icon, the registered model's id and
 its Owner's GitHub login, and never its base_url or key. An opponent's seat is the experiment seat's provider
 (squid.core.providers); its view is ``describe(model name)`` (the leaderboard's seat: display name and company icon).
@@ -29,7 +29,7 @@ import yaml
 
 from squid.core.providers import ProviderConfig, make_provider
 
-from . import endpoint, settings
+from . import endpoint, settings, workers
 
 KINDS = (settings.SELF, *settings.DIFFICULTIES)
 REGISTERED = "registered"  # a registered model's seat icon (as squid/tools/monitor/compare.py names it) and fault side
@@ -47,7 +47,8 @@ class RegisteredSeat:
         self.conn = conn
 
     def complete(self, messages: list[dict], cap: int):
-        return endpoint.complete(self.conn, messages, cap)
+        return workers.POOL.call({"type": "registered", "conn": self.conn}, messages, cap, None,
+                                 lambda: endpoint.complete(self.conn, messages, cap))
 
 
 class OpponentSeat:
@@ -58,7 +59,8 @@ class OpponentSeat:
 
     def complete(self, messages: list[dict], cap: int):
         try:
-            return self.provider.complete(messages, cap)
+            return workers.POOL.call(workers.provider_spec(self.provider.cfg), messages, cap, None,
+                                     lambda: self.provider.complete(messages, cap))
         except Exception as err:  # noqa: BLE001 - every opponent failure is ours, not the Owner's
             raise OpponentError(str(err) or type(err).__name__) from err
 

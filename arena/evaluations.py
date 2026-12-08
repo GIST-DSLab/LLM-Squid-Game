@@ -18,7 +18,8 @@ A lineup's games are counted over its requests: a failed lineup asked for again 
 the rest (each seed once). After a restart (``start``), the games cut off in play are ``cancelled`` and their
 ``running`` requests wait again (``queued``) for their remaining games.
 
-The worker is ``settings.CONCURRENT_GAMES`` threads; each plays one game at a time, taking the next game of the oldest
+The worker plays ``settings.CONCURRENT_GAMES`` games at once, more while other computers answer the calls
+(``extra``: arena/workers.py, up to ``workers.MAX_EXTRA_GAMES``); each thread plays one game at a time, taking the next game of the oldest
 request that still has one (requests in order, FIFO; two threads may play two games of one request, never one seed of a
 lineup twice). Each game is written as the
 experiments write a run (config.yaml, meta.json, events.jsonl, results.jsonl) to
@@ -71,7 +72,7 @@ import yaml
 from squid import game as e52
 from squid.core.config import Cell
 
-from . import limits, lineups, settings
+from . import limits, lineups, settings, workers
 from .endpoint import EndpointError
 from .registered import Refused
 
@@ -145,15 +146,17 @@ def failure(err: Exception) -> tuple[str, str]:
 class Queue:
     def __init__(self, store, clock: Callable[[], float], registered, runs_dir: Path, game: dict, cell: dict,
                  concurrent_games: int | None = None,
-                 describe: Callable[[str], dict] = lambda model: {"model": model}):
+                 describe: Callable[[str], dict] = lambda model: {"model": model},
+                 extra: Callable[[], int] = lambda: 0):
         """``registered``: arena.registered.RegisteredModels; ``runs_dir``: where the games' run dirs go (the runs root's
         ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares);
-        ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon)."""
+        ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon);
+        ``extra``: games played at once on top of ``concurrent_games`` now (the connected workers', arena/workers.py)."""
         self.store, self.clock, self.registered = store, clock, registered
         self.runs_dir, self.game, self.cell = Path(runs_dir), dict(game), dict(cell)
         self.concurrent_games = concurrent_games or settings.CONCURRENT_GAMES
-        self.describe = describe
-        self.stopping, self.threads = False, []
+        self.describe, self.extra = describe, extra
+        self.stopping, self.threads, self.busy = False, [], 0
         self.stopped: dict[int, str] = {}  # request -> why: its games in play end at their next call
         self.writing = threading.Lock()  # a game's seat views and meta.json, against an Owner's renaming
         self.wake = threading.Condition()
@@ -267,7 +270,7 @@ class Queue:
         self.stopping = False
         self._resume()
         self.threads = [threading.Thread(target=self._work, daemon=True, name=f"eval-worker-{i + 1}")
-                        for i in range(self.concurrent_games)]
+                        for i in range(self.concurrent_games + workers.MAX_EXTRA_GAMES)]
         for t in self.threads:
             t.start()
 
@@ -290,7 +293,9 @@ class Queue:
     def _work(self) -> None:
         while not self.stopping:
             try:
-                job = self._claim()
+                with self.wake:  # the count and the claim together: two threads never take one slot
+                    job = self._claim() if self.busy < self.concurrent_games + self.extra() else None
+                    self.busy += job is not None
                 if job is None:
                     with self.wake:
                         self.wake.wait(1.0)
@@ -306,6 +311,9 @@ class Queue:
                     else:
                         log.exception("evaluation %s game %s failed", job["request"], job["game"] + 1)
                     self._fail(job, err)
+                finally:
+                    with self.wake:
+                        self.busy -= 1
             except Exception:  # noqa: BLE001 - e.g. the store went away; try again later
                 log.exception("evaluation worker")
                 time.sleep(1.0)

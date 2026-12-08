@@ -22,4 +22,7 @@ Its tables live in the web store's database, made on first use (web.server.store
                    from when
     evaluations.py evaluation requests (평가 신청), their queue and the worker that plays their games into run dirs
                    (each seed once per lineup; a stop's reason is fixed Korean text, never the endpoint's host)
+    workers.py     model calls handed to other computers (워커): a seat's call goes to a connected worker with a
+                   free slot, else runs here; a worker's games raise the evaluation and model-room limits
+    worker.py      the worker itself (python -m arena.worker; image web/deploy/worker): asks the server for calls
 """

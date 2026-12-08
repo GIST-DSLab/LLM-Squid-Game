@@ -54,6 +54,11 @@
   </div>
 
   <div id="mine-body" hidden>
+    <!-- admins only (WEB5_ADMINS): the computers that run the arena (web/pages/workers) -->
+    <section class="panel" id="mine-admin" hidden>
+      <h2 class="panel-title"><span class="lang-ko">관리자</span><span class="lang-en">Admin</span></h2>
+      <p><a href="computers.html"><span class="lang-ko">아레나 컴퓨터 → 서버와 워커의 연결 상황</span><span class="lang-en">Arena computers → the server and its workers</span></a></p>
+    </section>
     <!-- the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) -->
     <section class="panel mine-name">
       <h2 class="panel-title"><span class="lang-ko">보이는 이름</span><span class="lang-en">Shown name</span></h2>
@@ -214,6 +219,6 @@
     </section>
   </div>
 </main>
-<script src="mine.js?v=20261205a"></script>
+<script src="mine.js?v=20261208w"></script>
 </body>
 </html>

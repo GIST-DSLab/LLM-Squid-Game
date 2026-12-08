@@ -257,7 +257,7 @@
         paint(data);
         lineups(data.models);
         fetch(api("/api/me"), { headers: window.web5Login.headers() })
-          .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); }) : null; })
+          .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); $("mine-admin").hidden = !j.admin; }) : null; })
           .catch(function () { /* the panel stays hidden */ });
         fetch(api("/api/me/progress"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintLevel) : null; })

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
-from arena import settings as arena_settings
+from arena import settings as arena_settings, workers
 from web.server.auth import account, is_admin, require_admin
 from web.server.runs import registered_pick, run_rel
 from web.server.site import Site, serve_static
@@ -112,7 +112,7 @@ def mount(app: FastAPI, site: Site) -> None:
                                 "This server's model use for today is used up. Play with bots, or come back tomorrow.")
         live = [r for r in rooms.values() if r.status in ("lobby", "running") and r.settings.fill == "models"
                 and r.settings.humans < 4 and time.time() - r.created_at < 3 * 3600]
-        if len(live) >= _eng.LIMITS["model_rooms"]:
+        if len(live) >= _eng.LIMITS["model_rooms"] + workers.POOL.extra_games():  # more while workers answer the calls
             raise HTTPException(429, "지금 모델과 하는 방이 가득 찼습니다. 잠시 뒤 다시 시도하세요.\n"
                                 "The rooms with models are full right now. Try again in a while.")
         ip = client_ip(request)

@@ -87,6 +87,37 @@ curl -s https://34-22-73-222.sslip.io/api/difficulties
 메모리는 난이도 판 하나를 도는 동안 VM에서 `sudo docker stats --no-stream`과 `free -m`으로 재고, 동시 판 수는
 `EVAL_CONCURRENCY=<n> PROJECT=$P bash web/deploy/vm/deploy.sh deploy`로 바꾼다.
 
+## 워커: 다른 컴퓨터가 모델 호출을 대신 함 (2026-12-08)
+
+판의 진행 · 장부 · 기록은 늘 VM이 한다. 워커(`arena/worker.py`, 이미지 `web/deploy/worker/Dockerfile`)는 VM에 먼저
+연결해(`POST /api/workers/take`, 15초 롱폴링) 모델 호출만 받아 처리하고 답을 돌려준다. 열린 포트가 필요 없다. 평가 판의
+등록 모델 · 상대 자리와 사람 방의 모델 자리가 워커로 간다(사람이 지켜보며 SOLVE가 흘러나오는 호출은 VM이 직접).
+워커가 없거나, 빈 슬롯이 없거나, 20초 안에 안 가져가거나, 45초 동안 소식이 없으면 VM이 그 호출을 직접 한다
+(`arena/workers.py`). 연결된 워커의 `WEB5_WORKER_GAMES`(합 최대 8)만큼 평가 동시 판 수와 모델 방 수 한도가 는다.
+연결 상황은 관리자(`WEB5_ADMINS`)가 `/computers.html`(내 기록 페이지의 "관리자" 링크)에서 5초마다 본다.
+
+| 변수 | 어디서 | 값 |
+|---|---|---|
+| `WEB5_WORKER_TOKEN` | Secret Manager `arena-worker-token`(`deploy.sh worker`가 처음 한 번 만듦) → VM은 `up.sh` → `.env`, 워커는 `~/arena-worker/env` | 워커가 보이는 공유 비밀. 없으면 VM이 워커를 안 받음(404) |
+| `WEB5_WORKER_SLOTS` · `WEB5_WORKER_GAMES` | `deploy.sh`의 `WORKER_SLOTS`(기본 12) · `WORKER_GAMES`(기본 3) | 동시 호출 수 · 늘리는 판 수 |
+
+워커는 믿는 컴퓨터다(연구자 12-08): 등록 모델의 API 키가 HTTPS로 그 호출 동안만 간다. 연구실 데스크톱의 WSL에는
+`ssh DSlab-desktop`(Tailscale)으로 들어가고, 코드는 `git archive HEAD`로만 보낸다(체크아웃 없음). 남는 것은
+`~/arena-worker/`(`env` 600, `codex/` 700) · 컨테이너 `arena-worker` · 이미지 `arena-worker:<commit>`뿐이다.
+claude는 VM과 같은 setup token, codex는 같은 계정으로 워커에서 따로 로그인한다(refresh token은 기기끼리 나누지 않음).
+
+```bash
+P=llm-squid-arena
+PROJECT=$P bash web/deploy/vm/deploy.sh worker               # 처음: 토큰을 만들고 워커를 띄움
+PROJECT=$P bash web/deploy/vm/deploy.sh deploy               # 처음 한 번: VM의 .env에 토큰 (그 뒤로는 커밋마다 둘 다)
+PROJECT=$P bash web/deploy/vm/deploy.sh worker-codex-login   # 나온 주소 · 코드를 브라우저에서 (VM의 codex와 같은 계정)
+PROJECT=$P bash web/deploy/vm/deploy.sh worker-logs
+PROJECT=$P bash web/deploy/vm/deploy.sh worker-remove        # 워커 쪽을 모두 지움. VM은 그대로 혼자 돎
+```
+
+워커를 아예 끄려면 `worker-remove` 뒤에 `gcloud secrets delete arena-worker-token`과 `deploy`(VM이 워커를 안 받음).
+되살리려면 위 첫 두 줄을 다시.
+
 ## 데이터
 
 ```bash

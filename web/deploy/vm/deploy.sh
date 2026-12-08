@@ -11,6 +11,10 @@
 #   PROJECT=<id> bash web/deploy/vm/deploy.sh codex-login                    # codex's own login on the VM (once)
 #   pbpaste | PROJECT=<id> bash web/deploy/vm/deploy.sh secret <name>        # a secret from stdin (GitHub login, model keys)
 #   PROJECT=<id> bash web/deploy/vm/deploy.sh resize                         # the VM to MACHINE (stops it for a minute)
+#   PROJECT=<id> bash web/deploy/vm/deploy.sh worker              # a worker on the lab desktop (LAB), answering model calls
+#   PROJECT=<id> bash web/deploy/vm/deploy.sh worker-codex-login  # codex's own login in that worker (once)
+#   PROJECT=<id> bash web/deploy/vm/deploy.sh worker-logs         # its container and last log lines
+#   PROJECT=<id> bash web/deploy/vm/deploy.sh worker-remove       # delete the worker's container, images and folder
 #
 # Run from the repo root. Uses ACCOUNT (default sundonglab@gmail.com) without changing gcloud's active account.
 # The first setup reads OLLAMA_API_KEY from the environment (a key made for this site); nothing is read from .env.
@@ -128,6 +132,34 @@ resize() {
 codex_login() {
   g compute ssh "$VM" --ssh-key-file "$SSH_KEY" --zone "$ZONE" --command \
     "cd /opt/arena && sudo docker compose exec app codex login --device-auth" -- -t
+}
+# A worker (arena/worker.py, image web/deploy/worker): another computer that answers this server's model calls; the
+# server keeps every game and falls back to its own calls when the worker is gone. By default the lab desktop's WSL over
+# ssh (LAB): the code goes as `git archive HEAD` (no checkout there), the secrets on stdin into ~/arena-worker/env
+# (mode 600): the worker token (Secret Manager arena-worker-token, made here once; up.sh gives it to the server at the
+# next deploy), the Ollama key and the Claude setup token the server uses. Codex logs in on its own (worker-codex-login).
+LAB="${LAB:-DSlab-desktop}"; WORKER_NAME="${WORKER_NAME:-dslab-desktop}"
+WORKER_SLOTS="${WORKER_SLOTS:-12}"; WORKER_GAMES="${WORKER_GAMES:-3}"   # calls at once; games it adds to the server's limits
+lab() { command ssh "$LAB" "wsl -e bash -lc \"$1\""; }
+worker() {
+  g secrets describe arena-worker-token >/dev/null 2>&1 || put_secret arena-worker-token "$(openssl rand -hex 24)"
+  git archive --format=tar HEAD squid arena web/deploy/worker | lab "mkdir -p ~/arena-worker && cat > ~/arena-worker/src.tar"
+  {
+    printf 'WEB5_SERVER=https://%s\nWEB5_WORKER_NAME=%s\nWEB5_WORKER_SLOTS=%s\nWEB5_WORKER_GAMES=%s\n' \
+      "$(host)" "$WORKER_NAME" "$WORKER_SLOTS" "$WORKER_GAMES"
+    for pair in "WEB5_WORKER_TOKEN arena-worker-token" "OLLAMA_API_KEY ollama-api-key" "SQUID5_CLAUDE_OAUTH_TOKEN claude-oauth-token"; do
+      set -- $pair
+      printf '%s=%s\n' "$1" "$(g secrets versions access latest --secret "$2")"
+    done
+  } | lab "umask 077 && cat > ~/arena-worker/env"
+  lab "cd ~/arena-worker && tar -xf src.tar web/deploy/worker/up.sh && bash web/deploy/worker/up.sh $(git rev-parse --short HEAD)"
+}
+worker_codex_login() {  # prints a device code to open in a browser on the account the server's codex uses
+  lab "docker exec arena-worker codex login --device-auth && docker restart arena-worker"
+}
+worker_logs() { lab "docker ps -a --filter name=arena-worker --format '{{.Status}}'; docker logs --tail 30 arena-worker"; }
+worker_remove() {  # nothing of the worker is left there; the server runs every call itself again
+  lab "docker rm -f arena-worker; docker images -q arena-worker | sort -u | xargs -r docker rmi -f; rm -rf ~/arena-worker"
 }
 url() { echo "https://$(host)"; }
 ssh() { g compute ssh "$VM" --ssh-key-file "$SSH_KEY" --zone "$ZONE"; }
