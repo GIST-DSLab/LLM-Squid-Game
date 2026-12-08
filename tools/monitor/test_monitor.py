@@ -3025,16 +3025,16 @@ def test_v36_runs_are_never_pooled_with_v33(tmp_path):
     rows = compare.lineup_rows(root, compare.BOARD_PICKS, full=1)
     assert [(r["seats"][0]["model"], r["games"]) for r in rows] == [("stub-model", 1)]  # the misfiled v36 run is out
     assert compare.v33_board(root)["rows"] == []  # one game: not a lineup's ten
-    # the people tab: a joint-SOLVE room never counts on a v33 board, even when its config says web.version v33
+    # the people tab (11-27: one board takes every arena game and ranks within a version; 12-02: only a logged-in
+    # person's game reaches it): a joint-SOLVE room is a v36 game even when its config says web.version v33
     from web.server import humans
     room = root / "web5_arena" / "runs" / "room1"
-    (room / "meta.json").write_text(json.dumps({"model": "stub-model", "seats": {A6: {"kind": "human", "name": "p"}}}))
+    (room / "meta.json").write_text(json.dumps({"model": "stub-model", "seats": {A6: {"kind": "human", "name": "p", "account": 1}}}))
     (room / "config.yaml").write_text((room / "config.yaml").read_text() + "web:\n  version: v33\n")
-    assert humans.run_games(room, compare, "v33") == []
+    games = humans.run_games(room, compare, ("v33", "v36"))
+    assert [(g["version"], [s["name"] for s in g["seats"] if s["kind"] == "human"]) for g in games] == [("v36", ["p"])]
     humans._CACHE.clear()
-    assert len(humans.run_games(room, compare, "v36")) == 0  # its config says v33: no board takes it
-    (room / "config.yaml").write_text((room / "config.yaml").read_text().replace("version: v33", "version: v36"))
-    assert [g["people"] for g in humans.run_games(room, compare, "v36")] == [["p"]]  # a v36 board would
+    assert humans.run_games(room, compare, ("v38",)) == []  # a board without the room's version leaves it out
 
 
 def test_board_picks_find_runs_under_the_dated_result_layout(tmp_path):
