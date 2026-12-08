@@ -37,8 +37,32 @@
   border-radius: 999px; color: var(--text, #eee); font-size: 12.5px; }
 .site-login a:hover, .site-login button:hover { border-color: var(--accent, #e6007e); }
 .site-login .who { color: var(--text-dim, #9a9aa6); font-family: var(--mono, ui-monospace, monospace); }
-.site-login .held { color: var(--text-dim, #9a9aa6); }
-.site-login .held b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }`;
+.site-login .held { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim, #9a9aa6); }
+.site-login .held b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }
+.held-meter { position: relative; display: inline-block; width: 76px; height: 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--text-dim, #9a9aa6) 22%, transparent); overflow: visible; }
+.held-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--held-c);
+  box-shadow: 0 0 8px -1px var(--held-c); transition: width .4s ease, background-color .4s ease; }
+.held-meter > u { position: absolute; top: -2px; bottom: -2px; width: 1.5px; background: var(--text-dim, #9a9aa6); opacity: .7; }
+[data-held="ok"] { --held-c: var(--ok, #7fc2b1); }
+[data-held="low"] { --held-c: var(--warn, #e3b23c); }
+[data-held="out"] { --held-c: var(--danger, #e0575b); }
+.site-login [data-held="out"] b { color: var(--danger, #e0575b); }`;
+
+  // 12-08 researcher: the held tokens as a bar, like a subscription plan's usage left. The fill is balance / cap (a
+  // balance above the cap, from a bonus, shows full), the tick is what sitting down takes (entry_min), and the colour
+  // is the level heldLevel gives. Below entry_min no game can be started (the API refuses it too: 409).
+  function heldLevel(h) {
+    if (h.balance < h.entry_min) return "out";  // cannot sit down
+    if (h.balance < h.cap / 2) return "low";
+    return "ok";
+  }
+  function heldMeter(h) {
+    const pct = (x) => Math.max(0, Math.min(100, (100 * x) / h.cap)).toFixed(1) + "%";
+    return '<span class="held-meter" aria-hidden="true"><i style="width:' + pct(h.balance) + '"></i>' +
+      '<u style="left:' + pct(h.entry_min) + '"></u></span>';
+  }
+  window.web5Held = { level: heldLevel, meter: heldMeter, last: null };
 
   // 12-05 (arena/held.py): a logged-in person's held tokens stay in the top bar on every page (GET /api/me "held"),
   // read again every HELD_EVERY_MS so a game's entry and the hourly refill show without a reload
@@ -46,15 +70,20 @@
   function paintHeld(box, h) {
     const a = box.querySelector(".held");
     if (!a || !h) return;
+    a.dataset.held = heldLevel(h);
+    a.querySelector(".held-bar").innerHTML = heldMeter(h);
     a.querySelector("b").textContent = Math.round(h.balance).toLocaleString("ko-KR");
+    window.web5Held.last = h;  // the arena's lobby reads it (arena.js): no game starts below entry_min
+    window.dispatchEvent(new CustomEvent("web5-held", { detail: h }));
     a.title = "보유 토큰: 판에 들어갈 때 뽑힌 자리의 시작 토큰만큼 빠지고, 시간당 " + h.per_hour.toLocaleString("ko-KR") + "씩 " +
-      h.cap.toLocaleString("ko-KR") + "까지 찹니다 / Held tokens: a game takes its seat's start; " +
-      h.per_hour.toLocaleString("en-US") + " an hour refills up to " + h.cap.toLocaleString("en-US");
+      h.cap.toLocaleString("ko-KR") + "까지 찹니다. " + h.entry_min.toLocaleString("ko-KR") + " 아래면 판을 시작할 수 없습니다" +
+      " / Held tokens: a game takes its seat's starting tokens; " + h.per_hour.toLocaleString("en-US") + " an hour refills up to " +
+      h.cap.toLocaleString("en-US") + ". Below " + h.entry_min.toLocaleString("en-US") + " no game can be started";
   }
 
   function paint(box, me) {
     if (me) {
-      box.innerHTML = (me.held ? '<a class="held" href="mine.html"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held</span> <b></b></a>' : "") +
+      box.innerHTML = (me.held ? '<a class="held" href="mine.html"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span><span class="held-bar"></span><b></b></a>' : "") +
         '<a class="who" href="mine.html"></a><button type="button">' +
         '<span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
       paintHeld(box, me.held);

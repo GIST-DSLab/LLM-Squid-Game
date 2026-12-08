@@ -30,6 +30,9 @@ web/pages/<page>/
 - **API 서버**: `web/server/app.py`가 이 폴더의 하위 폴더마다 `mount(app, site)`를 부른다. 이름을 적지 않는다.
 - **GitHub Pages**: 배포 워크플로가 `web/shared`에 `web/pages/*/static`을 겹쳐 사이트를 만든다. 배포 이미지는 `web/pages`를 통째로 복사한다.
 - **다른 페이지의 링크**: 사이트 안의 `.html` 링크는 대상 페이지가 없으면 숨는다(`web/shared/site-lang.js`가 HEAD로 확인).
+- **두 언어 (12-08 연구자)**: 모든 페이지는 한국어판과 영어판을 함께 둔다(위쪽 막대의 KO / EN). 방법은 `web/shared/site-lang.js` 첫머리 주석:
+  HTML은 `lang-ko` / `lang-en` 짝, 속성은 `data-en-*`, 스크립트가 쓰는 글은 그때의 언어(`tx(ko, en)`), 서버가 사람에게 보내는
+  글은 `_en` 필드나 `"한국어\nEnglish"`(아레나의 거절 메시지). 새 페이지는 `<html data-langs="ko en">`이어야 한다.
 - **DB**: 페이지가 자기 표를 처음 쓸 때 만든다(`CREATE TABLE IF NOT EXISTS`). 폴더를 지워도 배포 DB의 표는 남는다.
 - **예외 하나**: 리더보드의 사람 탭과 게임 기록의 방 연결은 아레나 방을 전제로 한다. 아레나 폴더를 지우면 두 페이지는
   그대로 뜨지만, 방을 플레이해 데이터를 만드는 테스트 4개는 건너뛴다(`web/testing.py`의 `needs_arena`).

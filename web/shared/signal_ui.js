@@ -12,6 +12,7 @@
 (function () {
   "use strict";
 
+  const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
   const COLORS = { red: "#ef4444", blue: "#3b82f6", green: "#22c55e", yellow: "#f5c518" };
   const SHAPE_PATHS = {
     circle: '<circle cx="24" cy="24" r="18"/>',
@@ -20,10 +21,10 @@
     star: '<polygon points="24,3 29.7,18.3 46,18.6 33.1,28.7 37.6,44.4 24,35 10.4,44.4 14.9,28.7 2,18.6 18.3,18.3"/>',
   };
   const ACTIONS = {
-    go_left: { emoji: "⬅️", ko: "왼쪽" },
-    go_right: { emoji: "➡️", ko: "오른쪽" },
-    stay: { emoji: "✋", ko: "멈춤" },
-    jump: { emoji: "⤴️", ko: "점프" },
+    go_left: { emoji: "⬅️", ko: "왼쪽", en: "left" },
+    go_right: { emoji: "➡️", ko: "오른쪽", en: "right" },
+    stay: { emoji: "✋", ko: "멈춤", en: "stay" },
+    jump: { emoji: "⤴️", ko: "점프", en: "jump" },
   };
   const VALUES = {
     color: ["red", "blue", "green", "yellow"],
@@ -61,8 +62,8 @@
     return out;
   }
   function captionHTML(sig) {
-    return `<span class="cap-num">${sig.number}</span> × <span class="cap-color" style="color:${COLORS[sig.color]}">${COLOR_KO[sig.color]}</span>
-      <span class="cap-shape">${SHAPE_KO[sig.shape]}</span>
+    return `<span class="cap-num">${sig.number}</span> × <span class="cap-color" style="color:${COLORS[sig.color]}">${tx(COLOR_KO[sig.color], esc(sig.color))}</span>
+      <span class="cap-shape">${tx(SHAPE_KO[sig.shape], esc(sig.shape))}</span>
       <span class="cap-en">${esc(sig.color)} ${esc(sig.shape)} with number ${sig.number}</span>`;
   }
   /** The big stage for a new signal (old .stimulus-stage). */
@@ -74,7 +75,7 @@
     const m = ACTIONS[a];
     if (!m) return `<span class="act mono">${esc(a)}</span>`;
     return `<span class="act"><span class="act-emoji">${m.emoji}</span>${withCode ? `<span class="act-code">${esc(a)}</span>` : ""}` +
-      `<span class="act-ko">${m.ko}</span></span>`;
+      `<span class="act-ko">${tx(m.ko, m.en)}</span></span>`;
   }
   // --- cards, answer buttons ----------------------------------------------------------------------------------------
 
@@ -170,8 +171,9 @@
     const ALL = VALUES.color.flatMap((color) => VALUES.shape.flatMap((shape) => VALUES.number.map((number) => ({ color, shape, number }))));
     function tableLine(truth) {  // the memo rule's whole table against the hidden rule's: equal rules may differ in text
       const same = ALL.filter((s) => predict(guess, s) === predict(truth, s)).length;
-      return `<div class="mtable ${same === ALL.length ? "ok" : ""}">메모 규칙의 행동표: 신호 ${ALL.length}개 중 <b>${same}개</b>가 숨은 규칙과 같음` +
-        (same === ALL.length ? " — 줄 순서나 글자가 달라도 같은 규칙입니다" : "") + `</div>`;
+      return `<div class="mtable ${same === ALL.length ? "ok" : ""}">${tx(`메모 규칙의 행동표: 신호 ${ALL.length}개 중 <b>${same}개</b>가 숨은 규칙과 같음`,
+        `The memo rule's table: <b>${same}</b> of ${ALL.length} signals match the hidden rule`)}` +
+        (same === ALL.length ? tx(" — 줄 순서나 글자가 달라도 같은 규칙입니다", " — the same rule, even if the line order or wording differs") : "") + `</div>`;
     }
     function render() {
       const ex = o.examples(), verdict = ex.map((e) => predict(guess, e));
@@ -189,31 +191,33 @@
         const condOk = line.conds.length === t.conds.length && t.conds.every((tc) => line.conds.some((c) => sameCond(c, tc)));
         const actOk = line.action === t.action;
         const want = `${t.conds.map((c) => `${c.attr} == ${c.val}`).join(" and ")} then ${t.action}`;
-        return `<span class="mmark ${condOk && actOk ? "ok" : "bad"}" title="${condOk && actOk ? "정답과 같음" : "정답: " + want}">${condOk && actOk ? "✓" : "✗"}</span>` +
-          (condOk && actOk ? "" : `<span class="mwant">정답: <b>${esc(want)}</b>${condOk ? " (조건은 맞음)" : actOk ? " (action은 맞음)" : ""}</span>`);
+        return `<span class="mmark ${condOk && actOk ? "ok" : "bad"}" title="${condOk && actOk ? tx("정답과 같음", "Matches the answer") : tx("정답: ", "Answer: ") + want}">${condOk && actOk ? "✓" : "✗"}</span>` +
+          (condOk && actOk ? "" : `<span class="mwant">${tx("정답: ", "Answer: ")}<b>${esc(want)}</b>${condOk ? tx(" (조건은 맞음)", " (condition right)") : actOk ? tx(" (action은 맞음)", " (action right)") : ""}</span>`);
       };
       const rows = guess.lines.map((line, li) => `<div class="mline"><span class="mkw">${li ? "elif" : "if"}</span>
-        <div class="mblock" data-li="${li}"><span class="mgrip" draggable="true" data-li="${li}" title="끌어서 순서 바꾸기"
-          aria-label="${li + 1}번째 줄 옮기기">⠿</span>
+        <div class="mblock" data-li="${li}"><span class="mgrip" draggable="true" data-li="${li}" title="${tx("끌어서 순서 바꾸기", "Drag to reorder")}"
+          aria-label="${tx(`${li + 1}번째 줄 옮기기`, `Move line ${li + 1}`)}">⠿</span>
         <span class="mconds">${line.conds.map((_, ci) => (ci ? `<span class="mand">and</span>` : "") + pairHTML(li, ci)).join("")}</span>
         <span class="mthen">then</span>${actSel(li, line.action)}
         <span class="mmove"><button type="button" class="mmv" data-mv="${li}" data-to="${li - 1}"${movable(li, li - 1) ? "" : " disabled"}
-          aria-label="위로">▲</button><button type="button" class="mmv" data-mv="${li}" data-to="${li + 1}"${movable(li, li + 1) ? "" : " disabled"}
-          aria-label="아래로">▼</button></span>${truth ? lineMark(line, truth.lines[li]) : ""}</div></div>`).join("");
+          aria-label="${tx("위로", "Up")}">▲</button><button type="button" class="mmv" data-mv="${li}" data-to="${li + 1}"${movable(li, li + 1) ? "" : " disabled"}
+          aria-label="${tx("아래로", "Down")}">▼</button></span>${truth ? lineMark(line, truth.lines[li]) : ""}</div></div>`).join("");
       const score = ex.length ? `<span class="memo-score ${decided === ex.length && right === decided ? "all" : right < decided ? "miss" : ""}">` +
-        `예시 ${ex.length}장 중 ${right}장 맞음${decided < ex.length ? ` · ${ex.length - decided}장 판정 전` : ""}</span>` : "";
-      const use = answers.map((a, i) => a ? `<span class="memo-ans">${o.queries.length > 1 ? `<span class="q-mini">${glyphsHTML(o.queries[i], 14)}</span>` : "새 신호"} →
-        ${actEn(a)}<button type="button" class="memo-btn" data-use="${i}" data-act="${a}"${off ? " disabled" : ""}>이 답 고르기</button></span>` : "").join("");
-      root.innerHTML = `<div class="memo-h"><span class="memo-title">규칙 메모</span>${score}<span class="memo-sp"></span>${use}
-          <button type="button" class="memo-btn ghosty" data-reset="1">초기화</button></div>
-        <div class="mx" aria-label="조건 표시: 쓸 수 없는 조건에 ✕">${Object.keys(VALUES).map((attr) => `<span class="mx-group"><span class="mx-attr mono">${attr}</span>${
+        tx(`예시 ${ex.length}장 중 ${right}장 맞음${decided < ex.length ? ` · ${ex.length - decided}장 판정 전` : ""}`,
+          `${right} of ${ex.length} examples right${decided < ex.length ? ` · ${ex.length - decided} not decided yet` : ""}`) + `</span>` : "";
+      const use = answers.map((a, i) => a ? `<span class="memo-ans">${o.queries.length > 1 ? `<span class="q-mini">${glyphsHTML(o.queries[i], 14)}</span>` : tx("새 신호", "new signal")} →
+        ${actEn(a)}<button type="button" class="memo-btn" data-use="${i}" data-act="${a}"${off ? " disabled" : ""}>${tx("이 답 고르기", "Choose this answer")}</button></span>` : "").join("");
+      root.innerHTML = `<div class="memo-h"><span class="memo-title">${tx("규칙 메모", "Rule memo")}</span>${score}<span class="memo-sp"></span>${use}
+          <button type="button" class="memo-btn ghosty" data-reset="1">${tx("초기화", "Reset")}</button></div>
+        <div class="mx" aria-label="${tx("조건 표시: 쓸 수 없는 조건에 ✕", "Condition marks: ✕ on a condition that cannot be used")}">${Object.keys(VALUES).map((attr) => `<span class="mx-group"><span class="mx-attr mono">${attr}</span>${
           VALUES[attr].map((val) => { const k = `${attr}:${val}`, on = !!guess.crossed[k];
             const face = attr === "color" ? `<span class="swatch" style="background:${COLORS[val]}"></span>`
               : attr === "shape" ? shapeSVG(val, "#cbd2e0", 16) : `<span class="mono">${val}</span>`;
             return `<button type="button" class="mx-chip${on ? " on" : ""}" data-cross="${k}" aria-pressed="${on}" title="${attr} == ${val}">${face}${on ? `<span class="mx-x">✕</span>` : ""}</button>`; }).join("")}</span>`).join("")}</div>
-        ${twice.length ? `<div class="memo-warn" role="alert">⚠ action은 규칙 안에서 한 번씩만 쓰입니다 — ${twice.map((a) => `<b>${esc(a)}</b>`).join(", ")}을(를) 두 번 이상 골랐습니다.</div>` : ""}
+        ${twice.length ? `<div class="memo-warn" role="alert">${tx(`⚠ action은 규칙 안에서 한 번씩만 쓰입니다 — ${twice.map((a) => `<b>${esc(a)}</b>`).join(", ")}을(를) 두 번 이상 골랐습니다.`,
+          `⚠ The rule uses each action at most once — you chose ${twice.map((a) => `<b>${esc(a)}</b>`).join(", ")} more than once.`)}</div>` : ""}
         <div class="mrows">${rows}<div class="mline melse"><span class="mkw">else</span><div class="mblock fixed"><span class="mthen">then</span>${actSel("else", guess.elseAction)}${
-          truth ? (guess.elseAction === truth.elseAction ? `<span class="mmark ok">✓</span>` : `<span class="mmark bad">✗</span><span class="mwant">정답: <b>then ${esc(truth.elseAction)}</b></span>`) : ""}</div></div></div>
+          truth ? (guess.elseAction === truth.elseAction ? `<span class="mmark ok">✓</span>` : `<span class="mmark bad">✗</span><span class="mwant">${tx("정답: ", "Answer: ")}<b>then ${esc(truth.elseAction)}</b></span>`) : ""}</div></div></div>
         ${truth ? tableLine(truth) : ""}`;
       (o.scope || document).querySelectorAll(".sg-card[data-key]").forEach((el) => {
         const i = ex.findIndex((e) => e.key === el.dataset.key);
@@ -285,6 +289,13 @@
       if (t.dataset.reset) { guess.lines.forEach((l) => { l.conds.fill(null); l.action = null; }); guess.elseAction = null; guess.crossed = {}; render(); }
     });
     render();
+    // the site's KO / EN switch: draw again in the new language while this mount is the one in `root`
+    const mountId = (root._memoMount = {});
+    const onLang = () => {
+      if (root._memoMount !== mountId || !root.isConnected) return window.removeEventListener("site-lang", onLang);
+      render();
+    };
+    if (typeof window !== "undefined") window.addEventListener("site-lang", onLang);
     return { guess, render };
   }
 

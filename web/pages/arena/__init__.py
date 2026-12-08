@@ -32,6 +32,7 @@ def mount(app: FastAPI, site: Site) -> None:
     lock = threading.Lock()
     app.state.rooms = rooms
     site.held.refund_open()  # 12-05: no room runs yet, so a held-token entry still open is a game the server went down in
+    # 12-08: a refusal a person reads is "Korean\nEnglish"; the arena page shows the half in the site's language (arena.js api)
 
     def held_ok(acct: dict | None) -> None:
         """12-05 (arena/held.py): a logged-in person sits down only holding the largest seat start; anonymous play as before."""
@@ -40,7 +41,8 @@ def mount(app: FastAPI, site: Site) -> None:
         v = site.held.view(acct["id"])
         if v["balance"] < v["entry_min"]:
             raise HTTPException(409, f"보유 토큰이 모자랍니다: {v['balance']:,} / {v['entry_min']:,}. "
-                                     f"시간당 {v['per_hour']:,}씩 {v['cap']:,}까지 찹니다.")
+                                     f"시간당 {v['per_hour']:,}씩 {v['cap']:,}까지 찹니다.\nNot enough held tokens: {v['balance']:,} / "
+                                     f"{v['entry_min']:,}; {v['per_hour']:,} an hour refills up to {v['cap']:,}.")
 
     def room_of(code: str) -> Room:
         room = rooms.get(code.upper())
@@ -97,20 +99,24 @@ def mount(app: FastAPI, site: Site) -> None:
         """12-05 (arena/trial.py): on the deployed server, an address starts a few games a window without a login."""
         if acct is None and site.public and site.trials.left(client_ip(request)) <= 0:
             raise HTTPException(429, f"로그인하지 않고는 {arena_settings.TRIAL_WINDOW_S // 3600}시간에 "
-                                     f"{arena_settings.TRIAL_PER_WINDOW}판까지 할 수 있습니다. GitHub로 로그인하면 이어서 할 수 있습니다.")
+                                     f"{arena_settings.TRIAL_PER_WINDOW}판까지 할 수 있습니다. GitHub로 로그인하면 이어서 할 수 있습니다.\n"
+                                     f"Without a login, {arena_settings.TRIAL_PER_WINDOW} games per "
+                                     f"{arena_settings.TRIAL_WINDOW_S // 3600} h. Log in with GitHub to play on.")
 
     def model_rooms_allowed(request: Request) -> None:
         """Public mode: a model room costs the server's key, so few at once, few per client, within the day's budget."""
         if _eng.budget_left() <= 0:
-            raise HTTPException(429, "오늘 이 서버의 모델 사용량이 다 찼습니다. 봇과 플레이하거나 내일 다시 오세요.")
+            raise HTTPException(429, "오늘 이 서버의 모델 사용량이 다 찼습니다. 봇과 플레이하거나 내일 다시 오세요.\n"
+                                "This server's model use for today is used up. Play with bots, or come back tomorrow.")
         live = [r for r in rooms.values() if r.status in ("lobby", "running") and r.settings.fill == "models"
                 and r.settings.humans < 4 and time.time() - r.created_at < 3 * 3600]
         if len(live) >= _eng.LIMITS["model_rooms"]:
-            raise HTTPException(429, "지금 모델과 하는 방이 가득 찼습니다. 잠시 뒤 다시 시도하세요.")
+            raise HTTPException(429, "지금 모델과 하는 방이 가득 찼습니다. 잠시 뒤 다시 시도하세요.\n"
+                                "The rooms with models are full right now. Try again in a while.")
         ip = client_ip(request)
         t = [x for x in made.get(ip, []) if time.time() - x < 3600]
         if len(t) >= _eng.LIMITS["per_ip_hour"]:
-            raise HTTPException(429, "한 시간에 만들 수 있는 모델 방 수를 넘었습니다.")
+            raise HTTPException(429, "한 시간에 만들 수 있는 모델 방 수를 넘었습니다.\nYou made as many model rooms as an hour allows.")
         made[ip] = t + [time.time()]
 
     @app.post("/api/rooms")
@@ -125,7 +131,8 @@ def mount(app: FastAPI, site: Site) -> None:
         used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
         uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
         if uses_seat and not all(map(_eng.seat_open, used)) and not _eng.seat_code_ok(body.get("seat_code")):  # never stored
-            raise HTTPException(403, "실험 모델 자리는 연구자 코드가 있어야 고를 수 있습니다.")
+            raise HTTPException(403, "실험 모델 자리는 연구자 코드가 있어야 고를 수 있습니다.\n"
+                                "The experiment model seats need a researcher code.")
         try:
             settings.check_models()
         except ValueError as err:

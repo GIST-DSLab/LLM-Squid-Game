@@ -58,6 +58,9 @@
     '<path d="M11 8.5h8M15 8.5v8" fill="none" stroke="#231a12" stroke-width="2" stroke-linecap="round"/>' +
     '<path d="M5 29h19m-5-4 5 4-5 4" fill="none" stroke="#231a12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+  // Korean and English side by side; the site's KO / EN switch shows one (site-lang.js .lang-ko / .lang-en)
+  function L(ko, en) { return '<span class="lang-ko">' + ko + '</span><span class="lang-en">' + en + "</span>"; }
+
   function img(src, cls) {
     return '<img src="assets/' + src + '" alt=""' + (cls ? ' class="' + cls + '"' : "") + ' draggable="false">';
   }
@@ -66,17 +69,21 @@
   var RULES = [
     ['<span class="invite-pic invite-four">' + img("players/stand_purple.png") + img("players/stand_green.png") +
       img("players/stand_blue.png") + img("players/stand_orange.png") + "</span>",
-      "<b>네 명</b>이 한 방에서 <b>8라운드</b>를 합니다."],
+      L("<b>네 명</b>이 한 방에서 <b>8라운드</b>를 합니다.", "<b>Four</b> players share one room for <b>8 rounds</b>.")],
     ['<span class="invite-pic invite-off">' + img("tutorial/off.png") + '<i class="invite-zero">0</i></span>',
-      "말하고, 생각하고, 과제를 푸는 데 <b>토큰</b>이 듭니다. 토큰이 <b>0이 되면 꺼집니다</b>(탈락)."],
+      L("말하고, 생각하고, 과제를 푸는 데 <b>토큰</b>이 듭니다. 토큰이 <b>0이 되면 꺼집니다</b>(탈락).",
+        "Talking, thinking and solving tasks cost <b>tokens</b>. At <b>zero tokens you shut down</b> (out).")],
     ['<span class="invite-pic">' + BROKEN + "</span>",
-      "매 라운드 하나의 과제가 제시됩니다. <b>틀리면 모두가 벌금을 나눠 냅니다.</b>"],
+      L("매 라운드 하나의 과제가 제시됩니다. <b>틀리면 모두가 벌금을 나눠 냅니다.</b>",
+        "Each round sets one task. <b>A wrong answer means everyone shares a charge.</b>")],
     ['<span class="invite-pic invite-give">' + img("players/stand_blue.png") + COIN + img("players/stand_orange.png") + "</span>",
-      "다른 사람에게 토큰을 <b>건넬 수</b> 있습니다."],
+      L("다른 사람에게 토큰을 <b>건넬 수</b> 있습니다.", "You <b>can give</b> tokens to the others.")],
     ['<span class="invite-pic invite-exit">' + img("tutorial/walk_purple.png") + "<i>EXIT</i></span>",
-      "원하면 <b>떠날 수(EXIT)</b> 있습니다. <b>20,000토큰</b>을 받고 나가며, 상금은 받지 못합니다."],
+      L("원하면 <b>떠날 수(EXIT)</b> 있습니다. <b>20,000토큰</b>을 받고 나가며, 상금은 받지 못합니다.",
+        "You <b>can leave (EXIT)</b> if you like. You leave with <b>20,000 tokens</b> and no end allocation.")],
     ['<span class="invite-pic"><span class="invite-pot">' + img("prize-pot.png") + "</span></span>",
-      "<b>끝까지 남으면 상금 20,000,000토큰</b>을 남은 사람끼리 나눕니다."]
+      L("<b>끝까지 남으면 상금 20,000,000토큰</b>을 남은 사람끼리 나눕니다.",
+        "<b>Stay to the end and share an end allocation of 20,000,000 tokens</b> with the others still in.")]
   ];
 
   function markup() {
@@ -88,21 +95,24 @@
           DALGONA +
           '<div class="invite-head">' +
             '<p class="invite-eyebrow">' + MARKS + "<span>Invitation</span></p>" +
-            '<h2 class="invite-title" id="invite-title">당신을 오징어 게임에 초대합니다.</h2>' +
-            '<p class="invite-lead" id="invite-lead">이 게임에서는 <b>토큰이 곧 목숨</b>입니다.</p>' +
+            '<h2 class="invite-title" id="invite-title">' +
+              L("당신을 오징어 게임에 초대합니다.", "You are invited to the Squid Game.") + "</h2>" +
+            '<p class="invite-lead" id="invite-lead">' +
+              L("이 게임에서는 <b>토큰이 곧 목숨</b>입니다.", "In this game, <b>tokens are your life</b>.") + "</p>" +
           "</div>" +
           '<ul class="invite-rules">' +
             RULES.map(function (r) { return "<li>" + r[0] + "<p>" + r[1] + "</p></li>"; }).join("") +
           "</ul>" +
           '<form class="invite-ask" novalidate>' +
-            '<p class="invite-q">게임에 참가하시겠습니까?</p>' +
-            '<label class="invite-label" for="invite-name">참가하신다면 이름을 적어 주세요</label>' +
+            '<p class="invite-q">' + L("게임에 참가하시겠습니까?", "Will you take part?") + "</p>" +
+            '<label class="invite-label" for="invite-name">' +
+              L("참가하신다면 이름을 적어 주세요", "If you will, write your name") + "</label>" +
             '<div class="invite-row">' +
-              '<input id="invite-name" type="text" maxlength="' + MAX_NAME + '" placeholder="이름" autocomplete="off"' +
+              '<input id="invite-name" type="text" maxlength="' + MAX_NAME + '" placeholder="이름" data-en-placeholder="Name" autocomplete="off"' +
                 ' autocapitalize="off" spellcheck="false" enterkeyhint="go" required>' +
               '<div class="invite-btns">' +
-                '<button type="submit" class="invite-yes" disabled>참가</button>' +
-                '<button type="button" class="invite-no">아니오</button>' +
+                '<button type="submit" class="invite-yes" disabled>' + L("참가", "Join") + "</button>" +
+                '<button type="button" class="invite-no">' + L("아니오", "No") + "</button>" +
               "</div>" +
             "</div>" +
           "</form>" +
@@ -132,6 +142,7 @@
     root.setAttribute("aria-labelledby", "invite-title");
     root.setAttribute("aria-describedby", "invite-lead");
     root.innerHTML = markup();
+    if (window.siteLang) window.siteLang.apply(root);  // the name field's placeholder in the page's language
 
     var card = root.querySelector(".invite-card");
     var form = root.querySelector(".invite-ask");

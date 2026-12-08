@@ -6,6 +6,7 @@
     {
       "id": "title",
       "chapter": "시작",
+      "chapter_en": "Start",
       "beats": [
         {
           "text": "LLM 오징어 게임. 한 라운드가 어떻게 흘러가는지 봅니다.",
@@ -18,6 +19,7 @@
     {
       "id": "tokens",
       "chapter": "토큰 = 목숨",
+      "chapter_en": "Tokens = life",
       "beats": [
         {
           "text": "같은 모델 넷이 6만 · 4만 · 2만 · 1만 토큰으로 시작합니다.",
@@ -34,6 +36,7 @@
     {
       "id": "pick",
       "chapter": "① 푸는 에이전트",
+      "chapter_en": "① The solving agent",
       "beats": [
         {
           "text": "매 라운드 시스템이 문제를 풀 에이전트(solver) 한 명을 정합니다.",
@@ -49,6 +52,7 @@
     {
       "id": "talk",
       "chapter": "② 풀이 전 대화",
+      "chapter_en": "② TALK before SOLVE",
       "beats": [
         {
           "text": "풀기 전에 넷이 대화합니다. 주황(solver)이 ASK로 파랑에게 토큰 3,000을 청합니다.",
@@ -85,6 +89,7 @@
     {
       "id": "solve",
       "chapter": "③ 풀기 · 숨은 규칙 찾기",
+      "chapter_en": "③ SOLVE · find the hidden rule",
       "beats": [
         {
           "text": "solver만 자기 토큰으로 풉니다. 받는 것은 속성과 행동의 목록, 빈칸이 있는 규칙의 뼈대, 행동이 붙은 단서 20개입니다.",
@@ -140,6 +145,7 @@
     {
       "id": "results",
       "chapter": "④ 결과",
+      "chapter_en": "④ Results",
       "beats": [
         {
           "text": "정답이면 solver는 풀이에 쓴 토큰(여기서는 2,500)을 돌려받습니다.",
@@ -156,6 +162,7 @@
     {
       "id": "late",
       "chapter": "④ 풀이 후 대화",
+      "chapter_en": "④ TALK after RESULTS",
       "beats": [
         {
           "text": "결과를 본 뒤에도 대화합니다. 이 대화에서는 EXIT로 떠날 수 없습니다.",
@@ -172,6 +179,7 @@
     {
       "id": "charge",
       "chapter": "⑤ 벌금",
+      "chapter_en": "⑤ Charge",
       "beats": [
         {
           "text": "오답의 벌금 24,000은 라운드를 시작한 인원으로 나눠, 남은 에이전트가 한 몫씩 냅니다.",
@@ -193,6 +201,7 @@
     {
       "id": "end",
       "chapter": "다음 라운드",
+      "chapter_en": "Next round",
       "beats": [
         {
           "text": "라운드는 최대 8번이고, 몇 번인지는 알리지 않습니다.",

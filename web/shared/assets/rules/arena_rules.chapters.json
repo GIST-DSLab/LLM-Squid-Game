@@ -3,39 +3,48 @@
  "chapters": [
   {
    "t": 0,
-   "title": "시작"
+   "title": "시작",
+   "title_en": "Start"
   },
   {
    "t": 6,
-   "title": "토큰 = 목숨"
+   "title": "토큰 = 목숨",
+   "title_en": "Tokens = life"
   },
   {
    "t": 15.9,
-   "title": "① 푸는 에이전트"
+   "title": "① 푸는 에이전트",
+   "title_en": "① The solving agent"
   },
   {
    "t": 25.4,
-   "title": "② 풀이 전 대화"
+   "title": "② 풀이 전 대화",
+   "title_en": "② TALK before SOLVE"
   },
   {
    "t": 65,
-   "title": "③ 풀기 · 숨은 규칙 찾기"
+   "title": "③ 풀기 · 숨은 규칙 찾기",
+   "title_en": "③ SOLVE · find the hidden rule"
   },
   {
    "t": 129.333,
-   "title": "④ 결과"
+   "title": "④ 결과",
+   "title_en": "④ Results"
   },
   {
    "t": 142.467,
-   "title": "④ 풀이 후 대화"
+   "title": "④ 풀이 후 대화",
+   "title_en": "④ TALK after RESULTS"
   },
   {
    "t": 153.9,
-   "title": "⑤ 벌금"
+   "title": "⑤ 벌금",
+   "title_en": "⑤ Charge"
   },
   {
    "t": 172.133,
-   "title": "다음 라운드"
+   "title": "다음 라운드",
+   "title_en": "Next round"
   }
  ]
 }

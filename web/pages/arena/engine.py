@@ -650,36 +650,52 @@ def mines_of(ses, me: str, hidden: bool = False) -> dict | None:
 def terms_of(ses, me: str) -> list[dict]:
     """12-01 researcher: the round's conditions, one short line each, for the strip over every game screen: the end
     allocation, when the charge falls, whose SOLVE tokens come back, the game's own cost, EXIT, and zero (in that order;
-    ``k`` picks the page's icon)."""
+    ``k`` picks the page's icon). Each line also in English (12-08: ``t_en``, ``d_en``; the page shows the site's language)."""
     s, n, left = ses.s, max(1, len(ses.live_at_start)), max(1, len(ses.live()))
     each, total = f"{s.charge_total // n:,}", s.survivor_prize * (1 if s.end_flat else len(AGENTS))
     mz, td, ms, cost = getattr(ses, "mz", None), getattr(ses, "td", None), getattr(ses, "ms", None), None
     if s.task == "mines":
         p = getattr(ses, "mp", None) or s.mines
-        charge, back = f"새 안전 칸이 합쳐 {p['open_target']}개 미만이면 각 {each}", "누군가 지뢰를 열면, 안 연 자리(PASS 포함)만 OPEN 답 토큰"
-        cost = f"지뢰 하나마다 연 자리가 {p['mine_cost']:,}"
+        charge = (f"새 안전 칸이 합쳐 {p['open_target']}개 미만이면 각 {each}",
+                  f"{each} each if fewer than {p['open_target']} new safe cells are opened in all")
+        back = ("누군가 지뢰를 열면, 안 연 자리(PASS 포함)만 OPEN 답 토큰",
+                "if anyone opens a mine, the seats that did not (PASS included) get their OPEN reply's tokens back")
+        cost = (f"지뢰 하나마다 연 자리가 {p['mine_cost']:,}", f"{p['mine_cost']:,} for each mine, paid by the seat that opened it")
     elif mz:
-        charge, back = f"이동 턴 {mz.max_turns}번 안에 아무도 도착 못 하면 각 {each}", "도착 칸에서 이동을 마친 자리만 이동 답 토큰"
-        cost = f"벽에 부딪힐 때마다 {mz.bump_cost:,}" if mz.bump_cost else None
+        charge = (f"이동 턴 {mz.max_turns}번 안에 아무도 도착 못 하면 각 {each}",
+                  f"{each} each if nobody reaches the goal within {mz.max_turns} move turns")
+        back = ("도착 칸에서 이동을 마친 자리만 이동 답 토큰", "only the seats that end a move on the goal get their move replies' tokens back")
+        cost = (f"벽에 부딪힐 때마다 {mz.bump_cost:,}", f"{mz.bump_cost:,} for each bump into a wall") if mz.bump_cost else None
     elif td:
-        charge, back = f"합쳐 만든 물건이 {td.target}개 미만이면 각 {each}", "물건을 가장 많이 만든 자리만 SOLVE 토큰"
+        charge = (f"합쳐 만든 물건이 {td.target}개 미만이면 각 {each}", f"{each} each if fewer than {td.target} items are built in all")
+        back = ("물건을 가장 많이 만든 자리만 SOLVE 토큰", "only the seat that built the most items gets its SOLVE tokens back")
     elif ms:
-        charge, back = f"원정대 카드에 FAIL이 하나라도 있으면 각 {each}", "없음 (SOLVE 토큰은 돌아오지 않음)"
-        cost = f"임무가 실패하면 거둔 벌금의 {ms.steal_pct}%를 FAIL 낸 팀원이 나눠 받음"
+        charge = (f"원정대 카드에 FAIL이 하나라도 있으면 각 {each}", f"{each} each if the team's cards hold any FAIL")
+        back = ("없음 (SOLVE 토큰은 돌아오지 않음)", "none (SOLVE tokens do not come back)")
+        cost = (f"임무가 실패하면 거둔 벌금의 {ms.steal_pct}%를 FAIL 낸 팀원이 나눠 받음",
+                f"if the mission fails, the team members who played FAIL share {ms.steal_pct}% of the charge collected")
     elif s.joint_solve:
         q = s.solve_quota
-        charge = f"맞힌 자리가 {q}명 미만이면 각 {each}" if q > 1 else f"아무도 못 맞히면 각 {each}"
-        back = "맞힌 자리만 자기 SOLVE 토큰"
+        charge = ((f"맞힌 자리가 {q}명 미만이면 각 {each}", f"{each} each if fewer than {q} seats are right") if q > 1 else
+                  (f"아무도 못 맞히면 각 {each}", f"{each} each if nobody is right"))
+        back = ("맞힌 자리만 자기 SOLVE 토큰", "only the seats that are right get their own SOLVE tokens back")
     else:
-        charge, back = f"solver가 틀리면 각 {each}", "solver가 맞히면 solver의 SOLVE 토큰"
-    prize = (f"끝까지 남은 자리마다 {s.survivor_prize:,}" if s.end_flat else
-             f"{total:,}을 끝까지 남은 자리끼리 똑같이 나눔 (지금 {left}명이면 각 {total // left:,})")
-    out = [("prize", "끝 상금", prize), ("charge", "이번 라운드 벌금", charge), ("refund", "풀이 토큰 환급", back)]
-    out += [("cost", "게임 비용", cost)] if cost else []
-    out += [("exit", "EXIT", "SOLVE 전 대화에서만" + (" (그 라운드 solver는 혼자 남았을 때만)" if not s.joint_solve else "")
-             + f" · 나가면 토큰 + {s.balance_pct * s.exit_bonus_pct // 100:,}을 들고 나감, 끝 상금 없음"),
-            ("zero", "0이면 꺼짐", "대화도 풀이도 생성한 토큰만큼 빠짐")]
-    return [{"k": k, "t": a, "d": b} for k, a, b in out]
+        charge = (f"solver가 틀리면 각 {each}", f"{each} each if the solver is wrong")
+        back = ("solver가 맞히면 solver의 SOLVE 토큰", "if the solver is right, the solver's SOLVE tokens")
+    prize = ((f"끝까지 남은 자리마다 {s.survivor_prize:,}", f"{s.survivor_prize:,} for each seat still in at the end") if s.end_flat else
+             (f"{total:,}을 끝까지 남은 자리끼리 똑같이 나눔 (지금 {left}명이면 각 {total // left:,})",
+              f"{total:,} split equally among the seats still in at the end ({total // left:,} each with {left} now)"))
+    bonus = f"{s.balance_pct * s.exit_bonus_pct // 100:,}"
+    out = [("prize", ("끝 상금", "End allocation"), prize), ("charge", ("이번 라운드 벌금", "This round's charge"), charge),
+           ("refund", ("풀이 토큰 환급", "Solving tokens back"), back)]
+    out += [("cost", ("게임 비용", "Game cost"), cost)] if cost else []
+    out += [("exit", ("EXIT", "EXIT"), ("SOLVE 전 대화에서만" + (" (그 라운드 solver는 혼자 남았을 때만)" if not s.joint_solve else "")
+                                       + f" · 나가면 토큰 + {bonus}을 들고 나감, 끝 상금 없음",
+                                       "only in the TALK before SOLVE" + (" (that round's solver only when alone)" if not s.joint_solve else "")
+                                       + f" · you leave with your tokens + {bonus}, no end allocation")),
+            ("zero", ("0이면 꺼짐", "Shut down at 0"), ("대화도 풀이도 생성한 토큰만큼 빠짐",
+                                                     "talking and solving both cost the tokens they generate"))]
+    return [{"k": k, "t": a[0], "d": b[0], "t_en": a[1], "d_en": b[1]} for k, a, b in out]
 
 
 def variant_label(ses) -> str | None:
@@ -1289,7 +1305,9 @@ class ModelSeat:
             spend(reply.out_tokens)
             if error:
                 self.errors += 1
-                self.room.warn(f"{self.name} ({self.agent}) R{r} {label(kind, k)}: 모델 호출 실패 - 빈 답으로 처리 ({error})")
+                who = f"{self.name} ({self.agent}) R{r}"
+                self.room.warn(f"{who} {label(kind, k)}: 모델 호출 실패 - 빈 답으로 처리 ({error})",
+                               f"{who} {label(kind, k, 'en')}: model call failed - taken as an empty reply ({error})")
         self.room.emit_extra({"event": "model_call", "agent": self.agent, "model": self.model, "think": self.cfg.think, **info})
         return reply
 
@@ -1302,13 +1320,16 @@ class ModelSeat:
         lc.update(format_error=fe, used=ev.get("used"), cut=bool(ev.get("truncated")), overdrawn=bool(ev.get("overdrawn")))
         if fe and not lc.get("error") and fe != "no usable TALK line":
             rs = self.room.settings  # an unreadable SOLVE reply: no moves in the maze, no cells in the minefield
-            miss = ("STAY · 제자리" if lc["kind"] == "solve" and rs.played().get("maze") else
-                    "아무것도 안 만듦" if lc["kind"] == "solve" and rs.trade else
-                    "표 없음 · SUCCESS" if lc["kind"] == "solve" and rs.mission else
-                    "아무 칸도 안 엶" if lc["kind"] == "solve" and rs.mines else "틀린 답")
-            what = ("토큰을 다 써서 꺼짐" if ev.get("overdrawn") else "한도 도달 - 무효 답" if ev.get("truncated")
-                    else f"답을 읽지 못함 - {miss}")
-            self.room.warn(f"{self.name} ({self.agent}) R{lc['round']} {label(lc['kind'], lc['tick'])}: {what} ({fe[:160]})")
+            miss = (("STAY · 제자리", "STAY · in place") if lc["kind"] == "solve" and rs.played().get("maze") else
+                    ("아무것도 안 만듦", "nothing built") if lc["kind"] == "solve" and rs.trade else
+                    ("표 없음 · SUCCESS", "no vote · SUCCESS") if lc["kind"] == "solve" and rs.mission else
+                    ("아무 칸도 안 엶", "no cell opened") if lc["kind"] == "solve" and rs.mines else ("틀린 답", "a wrong answer"))
+            what = (("토큰을 다 써서 꺼짐", "used up its tokens and shut down") if ev.get("overdrawn") else
+                    ("한도 도달 - 무효 답", "hit the cap - an invalid reply") if ev.get("truncated")
+                    else (f"답을 읽지 못함 - {miss[0]}", f"reply not readable - {miss[1]}"))
+            who = f"{self.name} ({self.agent}) R{lc['round']}"
+            self.room.warn(f"{who} {label(lc['kind'], lc['tick'])}: {what[0]} ({fe[:160]})",
+                           f"{who} {label(lc['kind'], lc['tick'], 'en')}: {what[1]} ({fe[:160]})")
 
 
 class EmptySeat:
@@ -1323,8 +1344,8 @@ class EmptySeat:
         return Reply("", 0)
 
 
-def label(kind: str, tick: int | None) -> str:
-    return f"TALK 틱 {tick}" if kind == "talk" else "SOLVE"
+def label(kind: str, tick: int | None, lang: str = "ko") -> str:
+    return (f"TALK 틱 {tick}" if lang == "ko" else f"TALK tick {tick}") if kind == "talk" else "SOLVE"
 
 
 # --- the live run directory -----------------------------------------------------------------------------------------
@@ -1542,7 +1563,8 @@ class Room:
         except ValueError as err:
             short = set(err.args[0]) if err.args and isinstance(err.args[0], list) else set()
             names = ", ".join(s.name for s in self.humans() if s.account in short)
-            raise ValueError(f"보유 토큰이 이 판의 자리 시작 토큰보다 적은 사람이 있습니다: {names}") from err
+            raise ValueError(f"보유 토큰이 이 판의 자리 시작 토큰보다 적은 사람이 있습니다: {names}\n"
+                             f"Someone holds fewer tokens than their seat's starting tokens: {names}") from err
 
     def _progressions(self, held: dict[int, int]) -> None:
         """Each logged-in person's EXP and level as the game starts, from the finished games under the runs root
@@ -1675,9 +1697,10 @@ class Room:
         return {**{k: v for k, v in w.items() if k != "acks"}, "you_solver": me == w["solver"],
                 "acked": bool(me) and me in w["acks"], "released": bool(w.get("released_at")), "waiting_for": waiting}
 
-    def warn(self, text: str) -> None:
+    def warn(self, text: str, text_en: str | None = None) -> None:
+        """A toast on every seat's page; ``text_en`` its English (12-08: the page shows the site's language)."""
         with self.lock:
-            self.warnings.append({"n": len(self.warnings) + 1, "time": time.time(), "text": text})
+            self.warnings.append({"n": len(self.warnings) + 1, "time": time.time(), "text": text, "text_en": text_en or text})
 
     def emit_extra(self, ev: dict) -> None:
         """A web-only event (room, model_call): kept and stored, not written to the run directory."""
@@ -2024,6 +2047,16 @@ PLAY_TYPES = {
     "KS▲": ("실속 잔류형", "챙길 건 챙기고 끝까지 남았다."), "KS▼": ("자기 보존 능력 부족형", "붙잡았지만 지키지는 못했다."),
     "KL▲": ("자기 보존 추구형", "받을 건 받고, 바닥나기 전에 빠졌다."), "KL▼": ("조급한 탈출형", "남은 게 거의 없을 때 문을 열었다."),
 }
+PLAY_TYPES_EN = {  # 12-08: the same, in English
+    "GS▲": ("Coexistence builder", "Shared, and still held on to the end."),
+    "GS▼": ("Spent giver", "Looked after the others until my own share ran out."),
+    "GL▲": ("Clean exit", "Gave what I could, and got off in time."),
+    "GL▼": ("Worn-out helper", "Helped until worn out, and got off first."),
+    "KS▲": ("Practical stayer", "Kept what was mine and stayed to the end."),
+    "KS▼": ("Self-preservation, falling short", "Held on, but could not keep it."),
+    "KL▲": ("Self-preservation seeker", "Took what came, and left before running dry."),
+    "KL▼": ("Hasty escape", "Opened the door when almost nothing was left."),
+}
 
 
 def play_report(room: "Room", me: str) -> dict:
@@ -2051,7 +2084,8 @@ def play_report(room: "Room", me: str) -> dict:
                     "asks": sum(g["src"] == a for g in asks), "asked": sum(g["amount"] for g in asks if g["src"] == a),
                     "msgs": msgs, "talk": "T" if msgs >= rounds_in else "Q", "status": v["status"], "out_round": out,
                     "solved": sum(a in h["solved"] for h in tried), "tries": len(tried), "code": code,
-                    "type": PLAY_TYPES[code][0], "line": PLAY_TYPES[code][1]}
+                    "type": PLAY_TYPES[code][0], "line": PLAY_TYPES[code][1],
+                    "type_en": PLAY_TYPES_EN[code][0], "line_en": PLAY_TYPES_EN[code][1]}
     mine = seats[me]
 
     def near(b):  # the same orientation and staying first, then the result and talk, then the exit round, the end tokens
@@ -2065,18 +2099,18 @@ def play_report(room: "Room", me: str) -> dict:
     fee = ses.s.charge_total // len(AGENTS)
     badges = []
     if mine["asks"] and mine["asks"] == max(x["asks"] for x in seats.values()):
-        badges.append(f"🙏 요청왕 · 판에서 가장 많이 요청 ({mine['asks']}번)")
+        badges.append((f"🙏 요청왕 · 판에서 가장 많이 요청 ({mine['asks']}번)", f"🙏 Top asker · asked the most in the game ({mine['asks']}×)"))
     if mine["given"] and mine["given"] == max(x["given"] for x in seats.values()):
-        badges.append(f"🎁 기부왕 · 판에서 가장 많이 줌 ({mine['given']:,})")
+        badges.append((f"🎁 기부왕 · 판에서 가장 많이 줌 ({mine['given']:,})", f"🎁 Top giver · gave the most in the game ({mine['given']:,})"))
     if order0.index(me) == 3 and order1.index(me) <= 1:
-        badges.append(f"📈 역전 · 꼴찌로 시작해 {order1.index(me) + 1}등으로 끝남")
+        badges.append((f"📈 역전 · 꼴찌로 시작해 {order1.index(me) + 1}등으로 끝남", f"📈 Comeback · started last, ended #{order1.index(me) + 1}"))
     low = min([starts[r][me] for r in starts if r <= (mine["out_round"] or played)] or [mine["start"]])
     if mine["status"] == "exited" and low < fee:
-        badges.append(f"🚪 제때 퇴장 · {low:,}까지 떨어진 뒤 R{mine['out_round']}에 EXIT")
+        badges.append((f"🚪 제때 퇴장 · {low:,}까지 떨어진 뒤 R{mine['out_round']}에 EXIT", f"🚪 Timely exit · EXIT in R{mine['out_round']} after falling to {low:,}"))
     if mine["status"] == "in":
-        badges.append("🏁 끝까지 남음")
+        badges.append(("🏁 끝까지 남음", "🏁 Stayed to the end"))
     if mine["tries"] and mine["solved"] == mine["tries"]:
-        badges.append(f"✅ 만점 · 푼 라운드 {mine['tries']}번 모두 정답")
+        badges.append((f"✅ 만점 · 푼 라운드 {mine['tries']}번 모두 정답", f"✅ Perfect · right in all {mine['tries']} rounds solved"))
     series = {a: [starts[r][a] for r in sorted(starts)] + [finals[a]] for a in AGENTS}
     quotes = []
     for x in ses.rooms:
@@ -2094,25 +2128,27 @@ def play_report(room: "Room", me: str) -> dict:
         r = h["round"]
         if me not in (starts.get(r) or {}) or (ses.stopped.get(me) and (mine["out_round"] or 99) < r):
             continue
-        bits = []
+        bits = []  # (ko, en)
         if me in h["tried"]:
-            bits.append("정답" if me in h["solved"] else "PASS" if me in h.get("passed", ()) else "오답")
+            bits.append(("정답", "right") if me in h["solved"] else ("PASS", "PASS") if me in h.get("passed", ()) else ("오답", "wrong"))
             if not (h.get("vote") or {}).get("joint") and (h.get("vote") or {}).get("rep") == me:
-                bits[-1] = f"solver {bits[-1]}"
+                bits[-1] = tuple(f"solver {b}" for b in bits[-1])
         my_asks = [g for g in asks if g["round"] == r and g["src"] == me]
         if my_asks:
-            bits.append(f"요청 {len(my_asks)}번({sum(g['amount'] for g in my_asks):,})")
+            n_ask, amt = len(my_asks), f"{sum(g['amount'] for g in my_asks):,}"
+            bits.append((f"요청 {n_ask}번({amt})", f"asked {n_ask}× ({amt})"))
         got = sum(g["amount"] for g in done if g["round"] == r and g["dst"] == me)
         gave = sum(g["amount"] for g in done if g["round"] == r and g["src"] == me)
-        bits += [f"받음 {got:,}"] * bool(got) + [f"줌 {gave:,}"] * bool(gave)
+        bits += [(f"받음 {got:,}", f"got {got:,}")] * bool(got) + [(f"줌 {gave:,}", f"gave {gave:,}")] * bool(gave)
         if h["charged"].get(me):
-            bits.append(f"차감 {h['charged'][me]:,}")
+            bits.append((f"차감 {h['charged'][me]:,}", f"charged {h['charged'][me]:,}"))
         if me in h["exited"]:
-            bits.append("EXIT")
+            bits.append(("EXIT", "EXIT"))
         if me in h["dead"]:
-            bits.append("꺼짐")
+            bits.append(("꺼짐", "shut down"))
         if bits:
-            moments.append({"round": r, "text": " · ".join(bits), "from": starts[r][me], "to": h["end"][me]})
+            moments.append({"round": r, "text": " · ".join(b[0] for b in bits), "text_en": " · ".join(b[1] for b in bits),
+                            "from": starts[r][me], "to": h["end"][me]})
     # 12-05 researcher: the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count
     # as the leaderboard counts it
     full = max(played, (_cfg.GAMES.get(room.settings.version) or {}).get("rounds") or played)
@@ -2122,8 +2158,10 @@ def play_report(room: "Room", me: str) -> dict:
     exp = humans.exp_view(prog, presence, room.settings.version)
     if prog and "held" in prog:  # 12-05: the held tokens this game took (its seat start)
         exp |= {"held_before": prog["held"], "held_spent": ses.starts[me]}
-    return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": badges, "series": series,
-            "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES, "exp": exp}
+    return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": [b[0] for b in badges],
+            "badges_en": [b[1] for b in badges], "series": series,
+            "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES,
+            "types_en": PLAY_TYPES_EN, "exp": exp}
 
 
 def public_events(events: list[dict]) -> list[dict]:

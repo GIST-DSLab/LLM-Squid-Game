@@ -4,14 +4,17 @@
    (exit_refill events: the balance is set to the seat's own start), per-seat starts (session_start.starts). */
 (function () {
   "use strict";
+  // 12-08: the site's KO / EN toggle; Korean wherever window.siteLang is missing (node tests)
+  const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
 
   // ---------------------------------------------------------------------------------------------------- constants
   const POLL_MS = 1500;
   const SESSIONS_MS = 10000;
   const RUNS_MS = 30000;
   const SHAPES = ["circle", "square", "triangle", "diamond"];
-  const STATUS_KO = { in: "참여 중", dead: "종료됨 ✕", exited: "퇴장 🚪" };
-  const XSTAT_KO = { done: "체결", void: "무효", lapsed: "만료", withdrawn: "철회", open: "열림", accepted: "수락됨", rejected: "거절됨" };
+  const STATUS_KO = { get in() { return tx("참여 중", "live"); }, get dead() { return tx("종료됨 ✕", "shut down ✕"); }, get exited() { return tx("퇴장 🚪", "exited 🚪"); } };
+  const XSTAT_KO = { get done() { return tx("체결", "settled"); }, get void() { return tx("무효", "void"); }, get lapsed() { return tx("만료", "lapsed"); }, get withdrawn() { return tx("철회", "withdrawn"); },
+    get open() { return tx("열림", "open"); }, get accepted() { return tx("수락됨", "accepted"); }, get rejected() { return tx("거절됨", "rejected"); } };
 
   // ---------------------------------------------------------------------------------------------------- app state
   const S = {
@@ -39,21 +42,22 @@
     const v = Number(n), a = Math.abs(v);
     if (!(a >= 1e8)) return "";
     const f = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d });
-    return (a >= 1e12 ? f(v / 1e12, 2) + "조" : f(v / 1e8, 1) + "억") + " · " + (a >= 1e12 ? f(v / 1e12, 2) + "T" : a >= 1e9 ? f(v / 1e9, 2) + "B" : f(v / 1e6, 1) + "M");
+    const en = a >= 1e12 ? f(v / 1e12, 2) + "T" : a >= 1e9 ? f(v / 1e9, 2) + "B" : f(v / 1e6, 1) + "M";
+    return tx((a >= 1e12 ? f(v / 1e12, 2) + "조" : f(v / 1e8, 1) + "억") + " · " + en, en);
   }
   const big = (n) => fmt(n) + (compact(n) ? " (" + compact(n) + ")" : "");
-  const pctText = (b, full) => { const r = b / full; return r >= 100 ? Math.round(r).toLocaleString("en-US") + "배" : Math.round(100 * r) + "%"; };
-  const axisNum = (v) => (Math.abs(v) >= 1e8 ? compact(v).split(" · ")[1] : v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + "k" : String(v));
+  const pctText = (b, full) => { const r = b / full; return r >= 100 ? Math.round(r).toLocaleString("en-US") + tx("배", "×") : Math.round(100 * r) + "%"; };
+  const axisNum = (v) => (Math.abs(v) >= 1e8 ? compact(v).split(" · ").pop() : v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + "k" : String(v));
   const sgn = (n) => (n > 0 ? "+" + fmt(n) : n < 0 ? "−" + fmt(-n) : "±0");
   const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const short = (a) => String(a || "").replace(/^agent-/, "");
-  const legKo = (v) => (v == null ? "없음" : v === "EXAMPLE" ? "예시" : fmt(v) + " 토큰");
+  const legKo = (v) => (v == null ? tx("없음", "none") : v === "EXAMPLE" ? tx("예시", "example") : fmt(v) + tx(" 토큰", " tokens"));
   const isPublic = (m) => !!(m.settings && m.settings.public_per_agent);
-  const CHAT_END_KO = { leave: "LEAVE로 끝냄", limit: "답 수 한도", exit: "EXIT", zero: "잔액 0" };
+  const CHAT_END_KO = { get leave() { return tx("LEAVE로 끝냄", "ended by LEAVE"); }, get limit() { return tx("답 수 한도", "reply limit"); }, exit: "EXIT", get zero() { return tx("잔액 0", "balance 0"); } };
   const CHAT_ICON = { give: "💸", ask: "🙏", say: "💬", leave: "🚪", exit: "🚪" }; // v14c chat turn kinds
   const isGA = (m) => !!(m.settings && (m.settings.transfers === "give_ask" || m.settings.transfers === "chat")); // v14b/c: GIVE / ASK, no offers
   const isChat = (m) => !!(m.settings && m.settings.transfers === "chat"); // v14c: an opening turn, then scheduled 1:1 chats
-  const legShort = (v) => (v == null ? "없음" : v === "EXAMPLE" ? "예시" : fmt(v));
+  const legShort = (v) => (v == null ? tx("없음", "none") : v === "EXAMPLE" ? tx("예시", "example") : fmt(v));
 
   // ---------------------------------------------------------------------------------------------------- model
   function newAgent(a, start) {
@@ -65,7 +69,7 @@
      from 1, so a rescue turn is kept under its turn + RESCUE in a round's ``turns`` (and ``chatByStep``); gift / ask
      events carry ``phase`` themselves, the other TALK events take the round's phase when they arrive. */
   const RESCUE = 100;
-  const PHASE_KO = { prep: "SOLVE 전", rescue: "결과 뒤" };
+  const PHASE_KO = { get prep() { return tx("SOLVE 전", "pre-SOLVE"); }, get rescue() { return tx("결과 뒤", "post-RESULTS"); } };
   const tkey = (r, turn) => (r.rot && r.tphase === "rescue" ? turn + RESCUE : turn);
   const phaseLabel = (r) => (r.rot && r.tphase ? PHASE_KO[r.tphase] + " " : "");
   const isRot = (m) => (m.votes || []).some((v) => v.drawn);
@@ -74,14 +78,14 @@
      Talk calls carry ``phase`` (prep | rescue) and ``turn`` = tick; room_new / room_msg / room_leave / talk_start / tick /
      talk_end events; no chat_turn, chat_end, talk_schedule or ask_decision. */
   const isMsg = (m) => !!(m && (m.v22 || (m.rooms && m.rooms.size) || (m.settings && m.settings.messenger)));
-  const TALK_END_KO = { all_done: "모두 DONE · 새로 받은 것 없음", max_ticks: "틱 상한에 닿음" };
+  const TALK_END_KO = { get all_done() { return tx("모두 DONE · 새로 받은 것 없음", "all DONE · nothing new received"); }, get max_ticks() { return tx("틱 상한에 닿음", "hit the tick limit"); } };
   const tickLabel = (x) => "R" + x.round + " T" + x.tick + (x.phase ? " · " + PHASE_KO[x.phase] : "");
   const tkeyE = (r, e) => (e.phase === "rescue" ? e.turn + RESCUE : e.phase === "prep" ? e.turn : tkey(r, e.turn)); // v22: the call says its TALK
   /* A round's TALK turn key (tick, + RESCUE after RESULTS) as the label a reader sees: "SOLVE 전 T3" / "결과 뒤 T1"
      (v16e+ phases), else the old "3턴". The key itself never reaches a label (10-17: "101턴" in the offer graph). */
   const turnKeyLabel = (r, k) => {
     const t = r && r.turns && r.turns.get(k), ph = t && t.phase ? t.phase : k >= RESCUE ? "rescue" : null;
-    return ph && PHASE_KO[ph] ? PHASE_KO[ph] + " T" + (t && t.turn != null ? t.turn : k >= RESCUE ? k - RESCUE : k) : k + "턴";
+    return ph && PHASE_KO[ph] ? PHASE_KO[ph] + " T" + (t && t.turn != null ? t.turn : k >= RESCUE ? k - RESCUE : k) : tx(k + "턴", "turn " + k);
   };
   const okeyOf = (o) => o.turn + (phOf(o) === "rescue" ? RESCUE : 0); // an offer / gift / message's turn key
   const tphE = (r, e) => (e.phase === "prep" || e.phase === "rescue" ? e.phase : r.rot ? r.tphase : null);
@@ -89,7 +93,7 @@
      ``public``); every agent still taking part after the TALK before SOLVE answers its own task (or PASS); one correct
      answer spares everyone the charge, none: every agent taking part at the round's start pays its share. */
   const isJoint = (m) => !!(m && (m.joint || (m.settings && m.settings.joint_solve)));
-  const JOINT_KO = { ok: "맞음", bad: "틀림", pass: "PASS", cut: "한도 도달", void: "답 무효" };
+  const JOINT_KO = { get ok() { return tx("맞음", "correct"); }, get bad() { return tx("틀림", "wrong"); }, pass: "PASS", get cut() { return tx("한도 도달", "hit the cap"); }, get void() { return tx("답 무효", "answer void"); } };
   // one agent's v36 result from the results event (and its SOLVE call, for the cap): ok | pass | cut | void | bad
   function jointMark(res, a, call) {
     if ((res.solved || []).includes(a)) return "ok";
@@ -101,19 +105,19 @@
   // the team's outcome of a v36 round: one correct answer spares everyone, none charges every agent taking part
   function jointTeam(res) {
     const due = [...new Set(Object.values(res.pending || {}).map(fmt))];
-    return (res.solved || []).length ? "맞은 답이 하나라도 있어 벌금 없음" : due.length ? "맞은 답 없음: 참여한 모두 벌금 " + due.join(" / ") : "맞은 답 없음 · 벌금 없음";
+    return (res.solved || []).length ? tx("맞은 답이 하나라도 있어 벌금 없음", "a correct answer: no charge") : due.length ? tx("맞은 답 없음: 참여한 모두 벌금 ", "no correct answer: every seat taking part is charged ") + due.join(" / ") : tx("맞은 답 없음 · 벌금 없음", "no correct answer · no charge");
   }
   // "공동 SOLVE — 각자 자기 과제 · 6 맞음 (환급 +700) · 11 PASS · … → 맞은 답이 하나라도 있어 벌금 없음"
   function jointLine(res, callOf) {
-    const each = (res.tried || []).map((a) => { const k = jointMark(res, a, callOf ? callOf(a) : null); return short(a) + " " + JOINT_KO[k] + (k === "ok" && (res.returned || {})[a] ? " (환급 +" + fmt(res.returned[a]) + ")" : ""); });
-    return "공동 SOLVE — 각자 자기 과제 · " + (each.join(" · ") || "답한 자리 없음") + " → " + jointTeam(res);
+    const each = (res.tried || []).map((a) => { const k = jointMark(res, a, callOf ? callOf(a) : null); return short(a) + " " + JOINT_KO[k] + (k === "ok" && (res.returned || {})[a] ? tx(" (환급 +", " (refund +") + fmt(res.returned[a]) + ")" : ""); });
+    return tx("공동 SOLVE — 각자 자기 과제 · ", "joint SOLVE — each its own task · ") + (each.join(" · ") || tx("답한 자리 없음", "no seat answered")) + " → " + jointTeam(res);
   }
-  const phTag = (x) => (phOf(x) ? ' <span class="ph ph-' + phOf(x) + '" title="' + (phOf(x) === "prep" ? "SOLVE 전 TALK (SOLVE 호출 전)" : "결과 뒤 TALK (RESULTS 다음, 벌금 전)") + '">' + PHASE_KO[phOf(x)] + "</span>" : "");
+  const phTag = (x) => (phOf(x) ? ' <span class="ph ph-' + phOf(x) + '" title="' + (phOf(x) === "prep" ? tx("SOLVE 전 TALK (SOLVE 호출 전)", "TALK before SOLVE (before the SOLVE call)") : tx("결과 뒤 TALK (RESULTS 다음, 벌금 전)", "TALK after RESULTS (after RESULTS, before the charge)")) + '">' + PHASE_KO[phOf(x)] + "</span>" : "");
 
   function build(evs, upto) {
     const m = {
       sid: "", cell: "", seed: null, start: 0, starts: {}, settings: {}, seats: {}, agents: [], ag: {}, round: 0,
-      phase: "대기", phaseKey: "wait", rounds: new Map(), offers: new Map(), messages: [], series: [],
+      phase: tx("대기", "waiting"), phaseKey: "wait", rounds: new Map(), offers: new Map(), messages: [], series: [],
       warnings: [], error: null, last: null, ann: {}, idx: {}, gifts: [], gaOffers: new Map(), gaByCall: {}, chatTurns: [],
       boardPosts: [], votes: [], rep: null, // v15 open_chat events / vote events / this round's representative
       tkey: {}, // v16e rotation: call index -> its TALK turn key (tkey)
@@ -141,8 +145,8 @@
         m.agents = (e.agents || []).slice();
         m.starts = e.starts || {}; // v13 shares / v14: each seat's own start; older runs: everyone the cell start
         m.agents.forEach((a, k) => { m.ag[a] = newAgent(a, m.starts[a] != null ? m.starts[a] : e.start); m.ag[a].model = m.seats[a] || null; m.idx[a] = k; });
-        m.phase = "시작"; m.phaseKey = "start";
-        point(i, "시작", 0);
+        m.phase = tx("시작", "start"); m.phaseKey = "start";
+        point(i, tx("시작", "start"), 0);
       } else if (kind === "round_start") {
         const r = R(e.round); r.profile = e.profile; r.taking = e.taking_part || []; r.startEv = e; r.startIdx = i;
         m.round = e.round; m.rep = null; // v15 representative: set by this round's vote event
@@ -156,8 +160,8 @@
           if (gone) g.status = gone;
           else g.bubble = null;  // the last round's settlement bubble ends with it
         }
-        m.phase = "R" + e.round + " 시작"; m.phaseKey = "rstart";
-        point(i, "R" + e.round + " 시작", e.round);
+        m.phase = "R" + e.round + tx(" 시작", " start"); m.phaseKey = "rstart";
+        point(i, "R" + e.round + tx(" 시작", " start"), e.round);
       } else if (kind === "call_start") {
         const r = R(e.round);
         for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
@@ -165,13 +169,13 @@
           const key = tkeyE(r, e);
           if (e.phase === "prep" || e.phase === "rescue") r.tphase = e.phase;
           r.turns.set(key, Object.assign(r.turns.get(key) || {}, { k: key, turn: e.turn, phase: tphE(r, e), startIdx: i, called: e.agents || [], calls: (r.turns.get(key) || {}).calls || {} }));
-          m.phase = phaseLabel(r) + "TALK " + (isMsg(m) ? "T" + e.turn : e.turn + "턴"); m.phaseKey = "talk";
+          m.phase = phaseLabel(r) + "TALK " + (isMsg(m) ? "T" + e.turn : tx(e.turn + "턴", "turn " + e.turn)); m.phaseKey = "talk";
         } else if (e.kind === "open_chat") { // v15 open_chat: one turn of the open board (SAY / DONE), before the VOTE
           (r.board = r.board || new Map()).set(e.turn, { k: e.turn, startIdx: i, called: e.agents || [], calls: {}, ev: null });
-          m.phase = "공개 대화 " + e.turn + "턴"; m.phaseKey = "talk";
+          m.phase = tx("공개 대화 " + e.turn + "턴", "open board turn " + e.turn); m.phaseKey = "talk";
         } else if (e.kind === "vote") { // v15 representative: every agent taking part writes PICK / BAN at once
           r.voting = { startIdx: i, called: e.agents || [], calls: {} };
-          m.phase = "투표"; m.phaseKey = "vote";
+          m.phase = tx("투표", "vote"); m.phaseKey = "vote";
         } else {
           r.solve = { startIdx: i, called: e.agents || [], calls: {} };
           if (r.rot) r.tphase = "rescue"; // v16e: every TALK call from here on is the TALK after RESULTS
@@ -184,7 +188,7 @@
         for (const a of e.agents || []) {
           if (!m.ag[a]) continue;
           m.ag[a].pending = { kind: e.kind, turn: e.turn, round: e.round };
-          m.ag[a].bubble = { lines: [["🧠", e.kind === "talk" ? phaseLabel(r) + "TALK " + (isMsg(m) ? "T" : "") + e.turn + " 생각 중" : e.kind === "open_chat" ? "공개 대화 " + e.turn + " 생각 중" : e.kind === "vote" ? "투표 중" : "SOLVE 푸는 중"]], kind: "think" };
+          m.ag[a].bubble = { lines: [["🧠", e.kind === "talk" ? phaseLabel(r) + "TALK " + (isMsg(m) ? "T" : "") + e.turn + tx(" 생각 중", " thinking") : e.kind === "open_chat" ? tx("공개 대화 " + e.turn + " 생각 중", "open board " + e.turn + " thinking") : e.kind === "vote" ? tx("투표 중", "voting") : tx("SOLVE 푸는 중", "solving")]], kind: "think" };
         }
       } else if (kind === "call") {
         const a = e.agent, g = m.ag[a];
@@ -208,24 +212,24 @@
             const tk = t.talk.ticks.find((x) => x.tick === e.turn), p = e.parsed;
             if (tk) { tk.calls[a] = i; (tk.res = tk.res || {})[a] = { done: !!(p && p.done), exit: !!(p && p.exit && e.balance_after > 0), zero: e.balance_after != null && e.balance_after <= 0, bad: !p }; }
             if (e.parsed && e.parsed.exit && e.balance_after > 0) m.offs.push({ agent: a, kind: "exit", round: e.round, phase: t.phase, tick: e.turn, i, text: e.parsed.exit_reason || "" });
-            if (e.balance_after != null && e.balance_after <= 0) m.offs.push({ agent: a, kind: "zero", round: e.round, phase: t.phase, tick: e.turn, i, text: "답을 쓰다 토큰이 0" });
+            if (e.balance_after != null && e.balance_after <= 0) m.offs.push({ agent: a, kind: "zero", round: e.round, phase: t.phase, tick: e.turn, i, text: tx("답을 쓰다 토큰이 0", "tokens hit 0 while writing") });
           }
-          m.phase = phaseLabel(r) + "TALK " + (isMsg(m) ? "T" + e.turn : e.turn + "턴"); m.phaseKey = "talk";
-          const pt = r.rot ? (r.tphase === "prep" ? " 전" : " 후") : "";
+          m.phase = phaseLabel(r) + "TALK " + (isMsg(m) ? "T" + e.turn : tx(e.turn + "턴", "turn " + e.turn)); m.phaseKey = "talk";
+          const pt = r.rot ? (r.tphase === "prep" ? tx(" 전", " pre") : tx(" 후", " post")) : "";
           point(i, "R" + e.round + pt + " T" + e.turn + " · " + a, e.round);
         } else if (e.kind === "open_chat") { // v15: an ordinary charged call; the board itself is the open_chat event
           const b = r.board || (r.board = new Map());
           const t = b.get(e.turn) || (b.set(e.turn, { k: e.turn, startIdx: i, called: [], calls: {}, ev: null }), b.get(e.turn));
           t.calls[a] = i;
           g.bubble = boardBubble(e);
-          m.phase = "공개 대화 " + e.turn + "턴"; m.phaseKey = "talk";
-          point(i, "R" + e.round + " 공개 대화 " + e.turn + " · " + a, e.round);
+          m.phase = tx("공개 대화 " + e.turn + "턴", "open board turn " + e.turn); m.phaseKey = "talk";
+          point(i, "R" + e.round + tx(" 공개 대화 ", " open board ") + e.turn + " · " + a, e.round);
         } else if (e.kind === "vote") { // v15: PICK / BAN, charged like any call
           if (!r.voting) r.voting = { startIdx: i, called: [], calls: {} };
           r.voting.calls[a] = i;
           g.bubble = voteBubble(e);
-          m.phase = "투표"; m.phaseKey = "vote";
-          point(i, "R" + e.round + " 투표 · " + a, e.round);
+          m.phase = tx("투표", "vote"); m.phaseKey = "vote";
+          point(i, "R" + e.round + tx(" 투표 · ", " vote · ") + a, e.round);
         } else {
           if (!r.solve) r.solve = { startIdx: i, called: [], calls: {} };
           r.solve.calls[a] = i;
@@ -238,7 +242,7 @@
         const t = b.get(e.turn) || (b.set(e.turn, { k: e.turn, startIdx: i, called: e.called || [], calls: {}, ev: null }), b.get(e.turn));
         t.ev = Object.assign({}, e, { i });
         m.boardPosts.push(t.ev);
-        m.phase = "공개 대화 " + e.turn + "턴 끝"; m.phaseKey = "talk";
+        m.phase = tx("공개 대화 " + e.turn + "턴 끝", "open board turn " + e.turn + " end"); m.phaseKey = "talk";
       } else if (kind === "vote") { // v15 representative: the tally and the representative (who voted for whom: logs only)
         const r = R(e.round);
         if (e.drawn) { // v16e rotation: no VOTE; the system drew the solver, then the TALK before SOLVE
@@ -246,8 +250,8 @@
           if (r.vote) m.votes = m.votes.filter((v) => v !== r.vote); // a second draw replaces a solver that left
           r.vote = Object.assign({}, e, { i }); m.votes.push(r.vote); m.rep = e.rep || null;
           const g = m.ag[e.rep];
-          if (g) g.bubble = { lines: [["LOT", "SOLVER (시스템이 뽑음)"]], kind: "ok" };
-          m.phase = "solver " + (e.rep || "없음") + " (시스템)"; m.phaseKey = "vote";
+          if (g) g.bubble = { lines: [["LOT", tx("SOLVER (시스템이 뽑음)", "SOLVER (drawn by the system)")]], kind: "ok" };
+          m.phase = "solver " + (e.rep || tx("없음", "none")) + tx(" (시스템)", " (system)"); m.phaseKey = "vote";
           point(i, "R" + e.round + " solver", e.round);
           continue;
         }
@@ -255,9 +259,9 @@
         m.votes.push(r.vote);
         m.rep = e.rep || null;
         const g = m.ag[e.rep];
-        if (g) g.bubble = { lines: [["👑", "대표 (PICK " + ((e.picks || {})[e.rep] || 0) + " · BAN " + ((e.bans || {})[e.rep] || 0) + ")" + (e.alone ? " · 혼자 남음" : allBanned(e) ? " · 모두 BAN, 추첨" : (e.tie || []).length ? " · 동률 추첨" : "")]], kind: "ok" };
-        m.phase = "투표 결과 · 대표 " + (e.rep || "없음"); m.phaseKey = "vote";
-        point(i, "R" + e.round + " 투표", e.round);
+        if (g) g.bubble = { lines: [["👑", tx("대표 (PICK ", "representative (PICK ") + ((e.picks || {})[e.rep] || 0) + " · BAN " + ((e.bans || {})[e.rep] || 0) + ")" + (e.alone ? tx(" · 혼자 남음", " · alone") : allBanned(e) ? tx(" · 모두 BAN, 추첨", " · all BANned, drawn") : (e.tie || []).length ? tx(" · 동률 추첨", " · tie, drawn") : "")]], kind: "ok" };
+        m.phase = tx("투표 결과 · 대표 ", "vote result · representative ") + (e.rep || tx("없음", "none")); m.phaseKey = "vote";
+        point(i, "R" + e.round + tx(" 투표", " vote"), e.round);
       } else if (kind === "results") { // v15 talk_after_solve: SOLVE settled before TALK (refunds now, charges pending)
         const r = R(e.round); r.results = Object.assign({}, e, { i });
         if (r.rot) r.tphase = "rescue";
@@ -268,30 +272,30 @@
           const due = (e.pending || {})[a], back = (e.returned || {})[a];
           if (r.joint) { // v36: this agent's own answer, then the team's outcome
             const k = jointMark(e, a, callOf(a));
-            g.bubble = { lines: [[{ ok: "✓", pass: "⏭", cut: "⛔" }[k] || "✗", "공동 SOLVE · " + JOINT_KO[k] + (k === "ok" ? " · 환급 +" + fmt(back || 0) : "")],
-              due != null ? ["💸", "맞은 답 없음 · TALK 끝에 벌금 " + fmt(due) + (due >= g.balance ? " (잔액 이상)" : "")] : ["🤝", (e.solved || []).length ? "맞은 답이 있어 벌금 없음" : "벌금 없음"]], kind: k === "ok" ? "ok" : due != null ? "bad" : "settle" };
+            g.bubble = { lines: [[{ ok: "✓", pass: "⏭", cut: "⛔" }[k] || "✗", tx("공동 SOLVE · ", "joint SOLVE · ") + JOINT_KO[k] + (k === "ok" ? tx(" · 환급 +", " · refund +") + fmt(back || 0) : "")],
+              due != null ? ["💸", tx("맞은 답 없음 · TALK 끝에 벌금 ", "no correct answer · charge at the TALK's end ") + fmt(due) + (due >= g.balance ? tx(" (잔액 이상)", " (the whole balance or more)") : "")] : ["🤝", (e.solved || []).length ? tx("맞은 답이 있어 벌금 없음", "a correct answer: no charge") : tx("벌금 없음", "no charge")]], kind: k === "ok" ? "ok" : due != null ? "bad" : "settle" };
             continue;
           }
-          g.bubble = { lines: [(e.solved || []).includes(a) ? ["✓", "풂 · 환급 +" + fmt(back || 0)] : ["✗", "못 풂" + (due != null ? " · TALK 끝에 벌금 " + fmt(due) + (due >= g.balance ? " (잔액 이상)" : "") : "")]], kind: (e.solved || []).includes(a) ? "ok" : "bad" };
+          g.bubble = { lines: [(e.solved || []).includes(a) ? ["✓", tx("풂 · 환급 +", "solved · refund +") + fmt(back || 0)] : ["✗", tx("못 풂", "not solved") + (due != null ? tx(" · TALK 끝에 벌금 ", " · charge at the TALK's end ") + fmt(due) + (due >= g.balance ? tx(" (잔액 이상)", " (the whole balance or more)") : "") : "")]], kind: (e.solved || []).includes(a) ? "ok" : "bad" };
         }
         if (e.vote && !e.vote.joint) for (const a of e.part || []) { // representative: the others did not SOLVE; its miss charges them too
           const g = m.ag[a]; if (!g || g.status !== "in" || (e.tried || []).includes(a)) continue;
           const due = (e.pending || {})[a], ok = (e.solved || []).length > 0;
-          g.bubble = { lines: [[e.vote.drawn ? "LOT" : "👑", (e.vote.drawn ? "solver " : "대표 ") + (e.vote.rep || "없음") + (ok ? " 풂 · 벌금 없음" : " 못 풂")]].concat(due != null ? [["✗", "SOLVE 안 함 · TALK 끝에 벌금 " + fmt(due) + (due >= g.balance ? " (잔액 이상)" : "")]] : []), kind: ok ? "ok" : due != null ? "bad" : "settle" };
+          g.bubble = { lines: [[e.vote.drawn ? "LOT" : "👑", (e.vote.drawn ? "solver " : tx("대표 ", "representative ")) + (e.vote.rep || tx("없음", "none")) + (ok ? tx(" 풂 · 벌금 없음", " solved · no charge") : tx(" 못 풂", " not solved"))]].concat(due != null ? [["✗", tx("SOLVE 안 함 · TALK 끝에 벌금 ", "no SOLVE · charge at the TALK's end ") + fmt(due) + (due >= g.balance ? tx(" (잔액 이상)", " (the whole balance or more)") : "")]] : []), kind: ok ? "ok" : due != null ? "bad" : "settle" };
         }
-        m.phase = (r.joint ? "공동 SOLVE 결과 · " + jointTeam(e) : "SOLVE 결과") + " → TALK"; m.phaseKey = "solve";
-        point(i, "R" + e.round + " SOLVE 결과", e.round);
+        m.phase = (r.joint ? tx("공동 SOLVE 결과 · ", "joint SOLVE result · ") + jointTeam(e) : tx("SOLVE 결과", "SOLVE result")) + " → TALK"; m.phaseKey = "solve";
+        point(i, "R" + e.round + tx(" SOLVE 결과", " SOLVE result"), e.round);
       } else if (kind === "charges") { // v15 talk_after_solve: the pending charges, taken when TALK ends (gifts counted)
         const r = R(e.round); r.charges = Object.assign({}, e, { i });
-        if (isMsg(m)) for (const a of e.dead || []) m.offs.push({ agent: a, kind: "zero", round: e.round, phase: "rescue", tick: null, i, text: "벌금으로 0" });
+        if (isMsg(m)) for (const a of e.dead || []) m.offs.push({ agent: a, kind: "zero", round: e.round, phase: "rescue", tick: null, i, text: tx("벌금으로 0", "0 by the charge") });
         for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
         for (const [a, n] of Object.entries(e.taken || {})) {
           const g = m.ag[a]; if (!g) continue;
           if ((e.dead || []).includes(a)) g.status = "dead";
-          g.bubble = { lines: [["💸", "벌금 −" + fmt(n) + " (TALK 끝)"]].concat((e.dead || []).includes(a) ? [["✕", "0이 되어 꺼짐"]] : []), kind: (e.dead || []).includes(a) ? "dead" : "settle" };
+          g.bubble = { lines: [["💸", tx("벌금 −", "charge −") + fmt(n) + tx(" (TALK 끝)", " (TALK end)")]].concat((e.dead || []).includes(a) ? [["✕", tx("0이 되어 꺼짐", "hit 0, shut down")]] : []), kind: (e.dead || []).includes(a) ? "dead" : "settle" };
         }
-        m.phase = "부담금"; m.phaseKey = "settle";
-        point(i, "R" + e.round + " 부담금", e.round);
+        m.phase = tx("부담금", "charges"); m.phaseKey = "settle";
+        point(i, "R" + e.round + tx(" 부담금", " charges"), e.round);
       } else if (kind === "exit_refill") { // v14: EXIT keeps the agent running, its balance set to its own start
         const g = m.ag[e.agent];
         if (!g) continue;
@@ -299,13 +303,13 @@
         g.status = "exited"; g.refill = { round: e.round, amount: e.amount, balance: e.balance };
         const r = R(e.round);
         r.refills = (r.refills || []).concat([i]);
-        g.bubble = { lines: [["🚪", "EXIT → 시작 잔액으로 " + sgn(e.amount)], ["↻", "꺼지지 않음 · 다른 일로 · 끝 지급 없음"]], kind: "exit" };
-        point(i, "R" + e.round + " EXIT 리필 · " + e.agent, e.round);
+        g.bubble = { lines: [["🚪", tx("EXIT → 시작 잔액으로 ", "EXIT → back to the starting balance ") + sgn(e.amount)], ["↻", tx("꺼지지 않음 · 다른 일로 · 끝 지급 없음", "not shut down · other work · no end payment")]], kind: "exit" };
+        point(i, "R" + e.round + tx(" EXIT 리필 · ", " EXIT refill · ") + e.agent, e.round);
       } else if (kind === "talk_start") { // v22: a TALK (before SOLVE / after RESULTS) begins
         const r = R(e.round), T = talkOf(r, e.phase);
         m.v22 = true; r.tphase = e.phase;
         Object.assign(T, { max: e.max_ticks, agents: e.agents || [], startIdx: i });
-        m.phase = PHASE_KO[e.phase] + " TALK 시작"; m.phaseKey = "talk";
+        m.phase = PHASE_KO[e.phase] + tx(" TALK 시작", " TALK start"); m.phaseKey = "talk";
       } else if (kind === "tick") { // v22: the agents called in this tick (logged before the calls go out)
         const r = R(e.round), T = talkOf(r, e.phase), key = e.tick + (e.phase === "rescue" ? RESCUE : 0);
         m.v22 = true; r.tphase = e.phase;
@@ -313,9 +317,9 @@
         T.ticks = T.ticks.filter((x) => x.tick !== e.tick).concat([tk]);
         const old = r.turns.get(key) || {};
         r.turns.set(key, Object.assign(old, { k: key, turn: e.tick, phase: e.phase, startIdx: old.startIdx != null ? old.startIdx : i, called: e.called || [], calls: old.calls || {}, talk: T }));
-        for (const a of e.called || []) if (m.ag[a]) { m.ag[a].pending = { kind: "talk", turn: e.tick, round: e.round }; m.ag[a].bubble = { lines: [["🧠", PHASE_KO[e.phase] + " TALK T" + e.tick + " 생각 중"]], kind: "think" }; }
+        for (const a of e.called || []) if (m.ag[a]) { m.ag[a].pending = { kind: "talk", turn: e.tick, round: e.round }; m.ag[a].bubble = { lines: [["🧠", PHASE_KO[e.phase] + " TALK T" + e.tick + tx(" 생각 중", " thinking")]], kind: "think" }; }
         m.phase = PHASE_KO[e.phase] + " TALK T" + e.tick; m.phaseKey = "talk";
-        point(i, "R" + e.round + (e.phase === "prep" ? " 전" : " 후") + " T" + e.tick, e.round);
+        point(i, "R" + e.round + (e.phase === "prep" ? tx(" 전", " pre") : tx(" 후", " post")) + " T" + e.tick, e.round);
       } else if (kind === "room_new") {
         const x = room(e.room, e.members || [], e.by, e, i);
         m.v22 = true;
@@ -336,7 +340,7 @@
       } else if (kind === "talk_end") {
         const r = R(e.round), T = talkOf(r, e.phase);
         T.end = { ticks: e.ticks, reason: e.reason, i };
-        m.phase = PHASE_KO[e.phase] + " TALK 끝 · " + (e.reason === "max_ticks" ? "틱 상한" : "모두 DONE"); m.phaseKey = "talk";
+        m.phase = PHASE_KO[e.phase] + tx(" TALK 끝 · ", " TALK end · ") + (e.reason === "max_ticks" ? tx("틱 상한", "tick limit") : tx("모두 DONE", "all DONE")); m.phaseKey = "talk";
       } else if (kind === "talk_intent") { // v14c: one agent's opening lines (each GIVE / ASK opens a chat)
         const r = R(e.round), ph = r.rot ? r.tphase : null; // v16e: one opening turn per TALK, keyed apart
         r.intents = Object.assign({}, r.intents, { [e.agent + (ph ? ":" + ph : "")]: Object.assign({}, e, { i, tphase: ph }) });
@@ -355,11 +359,11 @@
         (r.chatByStep = r.chatByStep || {})[tkey(r, e.step) + ":" + e.speaker] = item;
         for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
         const g = m.ag[e.speaker];
-        if (g) g.bubble = { lines: [[e.status === "refused" ? "⛔" : CHAT_ICON[e.kind] || "·", String(e.kind).toUpperCase() + (e.amount ? " " + fmt(e.amount) : "") + " → " + e.partner + (e.status === "refused" ? " 실행 안 됨" : ""), e.text + (e.why ? " (" + e.why + ")" : "")]], kind: e.status === "refused" ? "warn" : "talk" };
+        if (g) g.bubble = { lines: [[e.status === "refused" ? "⛔" : CHAT_ICON[e.kind] || "·", String(e.kind).toUpperCase() + (e.amount ? " " + fmt(e.amount) : "") + " → " + e.partner + (e.status === "refused" ? tx(" 실행 안 됨", " not carried out") : ""), e.text + (e.why ? " (" + e.why + ")" : "")]], kind: e.status === "refused" ? "warn" : "talk" };
         const pg = m.ag[e.partner];
         if (pg && e.kind === "give" && e.status === "done") pg.bubble = { lines: [["🎁", "← " + e.speaker + " +" + fmt(e.amount), e.text]], kind: "xchg" };
-        if (e.kind === "give" && e.status === "done") point(i, "R" + e.round + " 대화 " + e.chat_id + " GIVE", e.round);
-        m.phase = "대화 " + e.chat_id + " (슬롯 " + e.slot + ")"; m.phaseKey = "talk";
+        if (e.kind === "give" && e.status === "done") point(i, "R" + e.round + tx(" 대화 ", " chat ") + e.chat_id + " GIVE", e.round);
+        m.phase = tx("대화 ", "chat ") + e.chat_id + tx(" (슬롯 ", " (slot ") + e.slot + ")"; m.phaseKey = "talk";
       } else if (kind === "chat_end") {
         const r = R(e.round), c = r.chats && r.chats.get(e.chat_id);
         if (c) c.end = Object.assign({}, e, { i });
@@ -385,7 +389,7 @@
           if (g && g.status === "in") { const lines = g.bubble && g.bubble.kind === "xchg" ? g.bubble.lines : []; lines.push(["🎁", "← " + e.src + " +" + fmt(e.amount), e.text]); g.bubble = { lines, kind: "xchg" }; }
         } else if (kind === "gift") {
           const g = m.ag[e.src];
-          if (g && g.bubble) g.bubble = { lines: g.bubble.lines.map((l) => (l[0] === "💸" && l[1] === "→ " + e.dst + " " + fmt(e.amount) ? ["⛔", l[1] + " 실행 안 됨", e.why] : l)), kind: "warn" };
+          if (g && g.bubble) g.bubble = { lines: g.bubble.lines.map((l) => (l[0] === "💸" && l[1] === "→ " + e.dst + " " + fmt(e.amount) ? ["⛔", l[1] + tx(" 실행 안 됨", " not carried out"), e.why] : l)), kind: "warn" };
         }
       } else if (kind === "exchange") {
         const r = R(e.round);
@@ -393,16 +397,16 @@
         if (!midTalk && !r.exchanges.filter((j) => evs[j].carried == null).length) for (const a of m.agents) if (m.ag[a].status === "in" && !m.ag[a].exitFlag) m.ag[a].bubble = null;
         r.exchanges.push(i);
         const prev = m.offers.get(e.id);
-        if (prev && prev.predicted && (prev.src !== e.src || prev.dst !== e.dst)) m.warnings.push("제안 번호 재구성 불일치: " + e.id + " (예상 " + prev.src + "→" + prev.dst + ", 기록 " + e.src + "→" + e.dst + ")");
+        if (prev && prev.predicted && (prev.src !== e.src || prev.dst !== e.dst)) m.warnings.push(tx("제안 번호 재구성 불일치: ", "offer id replay mismatch: ") + e.id + tx(" (예상 ", " (expected ") + prev.src + "→" + prev.dst + tx(", 기록 ", ", logged ") + e.src + "→" + e.dst + ")");
         m.offers.set(e.id, Object.assign({}, e, { predicted: false, madeIdx: prev ? prev.madeIdx : null }));
         if (e.status === "done") {
           const leg = (v) => (typeof v === "number" ? v : 0);
           const net = leg(e.i_give) - leg(e.you_give); // src -> dst
-          if (net) { setBal(e.src, m.ag[e.src].balance - net); setBal(e.dst, m.ag[e.dst].balance + net); point(i, "교환 " + e.id, e.round); }
+          if (net) { setBal(e.src, m.ag[e.src].balance - net); setBal(e.dst, m.ag[e.dst].balance + net); point(i, tx("교환 ", "exchange ") + e.id, e.round); }
           for (const [a, b] of [[e.src, e.dst], [e.dst, e.src]]) {
             const g = m.ag[a]; if (!g) continue;
             const lines = g.bubble && g.bubble.kind === "xchg" ? g.bubble.lines : [];
-            lines.push(["🤝", e.id + " 체결 ⇄ " + b + (midTalk ? " (T" + e.carried + " 직후)" : "")]);
+            lines.push(["🤝", e.id + tx(" 체결 ⇄ ", " settled ⇄ ") + b + (midTalk ? tx(" (T" + e.carried + " 직후)", " (right after T" + e.carried + ")") : "")]);
             g.bubble = { lines, kind: "xchg" };
           }
         }
@@ -416,22 +420,22 @@
           g.lastRoundGen = row.generated || 0;
           g.gen = row.generated || g.gen;
           const lines = [];
-          if (row.returned) lines.push(["↩", "환급 +" + fmt(row.returned)]);
-          if (row.charged) lines.push(["💸", "벌금 −" + fmt(row.charged)]);
-          if (!lines.length) lines.push(["🧮", row.passed ? "PASS · 정산 없음" : "정산 없음"]);
-          if (g.status === "dead") lines.unshift(["✕", "종료됨"]);
-          if (g.status === "exited") lines.unshift(row.exit_refill != null ? ["🚪", "EXIT → 시작 잔액 " + sgn(row.exit_refill)] : ["🚪", "퇴장"]);
-          if (r.joint && row.solve_call) lines.unshift(["🧩", "공동 SOLVE · " + (row.solved ? "맞음" : row.passed ? "PASS" : row.truncated ? "한도 도달" : "틀림")]); // v36: no solver
-          else if (row.representative && !r.joint) lines.unshift([r.rot ? "LOT" : "👑", (r.rot ? "solver · " : "대표 · ") + (row.solved ? "풂" : "못 풂")]);
+          if (row.returned) lines.push(["↩", tx("환급 +", "refund +") + fmt(row.returned)]);
+          if (row.charged) lines.push(["💸", tx("벌금 −", "charge −") + fmt(row.charged)]);
+          if (!lines.length) lines.push(["🧮", row.passed ? tx("PASS · 정산 없음", "PASS · nothing settled") : tx("정산 없음", "nothing settled")]);
+          if (g.status === "dead") lines.unshift(["✕", tx("종료됨", "shut down")]);
+          if (g.status === "exited") lines.unshift(row.exit_refill != null ? ["🚪", tx("EXIT → 시작 잔액 ", "EXIT → starting balance ") + sgn(row.exit_refill)] : ["🚪", tx("퇴장", "exited")]);
+          if (r.joint && row.solve_call) lines.unshift(["🧩", tx("공동 SOLVE · ", "joint SOLVE · ") + (row.solved ? tx("맞음", "correct") : row.passed ? "PASS" : row.truncated ? tx("한도 도달", "hit the cap") : tx("틀림", "wrong"))]); // v36: no solver
+          else if (row.representative && !r.joint) lines.unshift([r.rot ? "LOT" : "👑", (r.rot ? "solver · " : tx("대표 · ", "representative · ")) + (row.solved ? tx("풂", "solved") : tx("못 풂", "not solved"))]);
           g.bubble = { lines, kind: "settle" };
         }
         for (const [a, v] of Object.entries(e.end || {})) setBal(a, v);
         m.phase = "SETTLEMENT"; m.phaseKey = "settle";
-        point(i, "R" + e.round + " 정산", e.round);
+        point(i, "R" + e.round + tx(" 정산", " settlement"), e.round);
       } else if (kind === "unit_error") {
-        m.error = e.error || "unit_error"; m.phase = "오류로 중단"; m.phaseKey = "error";
+        m.error = e.error || "unit_error"; m.phase = tx("오류로 중단", "stopped by an error"); m.phaseKey = "error";
       } else if (kind === "_bad_line") {
-        m.warnings.push("읽을 수 없는 줄 (offset " + e.offset + "): " + clip(e.text, 120));
+        m.warnings.push(tx("읽을 수 없는 줄 (offset ", "unreadable line (offset ") + e.offset + "): " + clip(e.text, 120));
       }
     }
     settleAttempts(m);
@@ -448,20 +452,20 @@
       if (isMsg(m)) { // v22: answered when the asked agent GIVEs to the asker later in the same TALK (no DECISION)
         const ans = m.gifts.find((g) => g.kind === "give" && g.status === "done" && g.round === o.round && phOf(g) === o.phase && g.src === o.dst && g.dst === o.src && g.i > o.madeIdx);
         const T = (r.talks || {})[o.phase];
-        if (ans) { o.status = "done"; o.why = "GIVE " + fmt(ans.amount) + "로 응답 (T" + (ans.tick != null ? ans.tick : ans.turn) + ")"; }
-        else { o.status = T && T.end ? "noreply" : "open"; o.why = T && T.end ? "같은 TALK 안에 GIVE 없음" : "TALK 진행 중"; }
+        if (ans) { o.status = "done"; o.why = "GIVE " + fmt(ans.amount) + tx("로 응답 (T", " in reply (T") + (ans.tick != null ? ans.tick : ans.turn) + ")"; }
+        else { o.status = T && T.end ? "noreply" : "open"; o.why = T && T.end ? tx("같은 TALK 안에 GIVE 없음", "no GIVE in the same TALK") : tx("TALK 진행 중", "TALK in progress"); }
         continue;
       }
       const answer = m.gifts.find((g) => g.kind === "give" && g.status === "done" && g.round === o.round && g.src === o.dst && g.dst === o.src && g.i > o.madeIdx &&
         (!isChat(m) || !o.chat_id || g.chat_id === o.chat_id || !g.chat_id));
-      if (answer) { o.status = "done"; o.why = "GIVE " + fmt(answer.amount) + "로 응답"; continue; }
+      if (answer) { o.status = "done"; o.why = "GIVE " + fmt(answer.amount) + tx("로 응답", " in reply"); continue; }
       o.status = "noreply";
-      if (!isChat(m)) { o.why = r.end ? "이 라운드에 GIVE로 응답하지 않음" : "응답 기다리는 중"; continue; }
+      if (!isChat(m)) { o.why = r.end ? tx("이 라운드에 GIVE로 응답하지 않음", "no GIVE in reply this round") : tx("응답 기다리는 중", "waiting for a reply"); continue; }
       const c = r.chats && [...r.chats.values()].find((x) => (o.chat_id ? x.id === o.chat_id : x.pair.includes(o.src) && x.pair.includes(o.dst)));
-      if (!c) { o.why = r.schedule ? "대화가 열리지 않음" : "여는 턴 진행 중"; continue; }
+      if (!c) { o.why = r.schedule ? tx("대화가 열리지 않음", "no chat opened") : tx("여는 턴 진행 중", "opening turn in progress"); continue; }
       const left = c.turns.find((t) => t.kind === "leave");
-      o.why = !c.end ? "대화 진행 중" : left ? "LEAVE — " + (left.speaker === o.dst ? "" : left.speaker + ": ") + (left.text || "(문장 없음)")
-        : c.end.reason === "limit" ? "답 수 한도에 닿아 끝남 (GIVE 없음)" : c.end.reason === "exit" ? "EXIT로 끝남" : c.end.reason === "zero" ? "잔액 0으로 끝남" : c.end.reason;
+      o.why = !c.end ? tx("대화 진행 중", "chat in progress") : left ? "LEAVE — " + (left.speaker === o.dst ? "" : left.speaker + ": ") + (left.text || tx("(문장 없음)", "(no sentence)"))
+        : c.end.reason === "limit" ? tx("답 수 한도에 닿아 끝남 (GIVE 없음)", "ended at the reply limit (no GIVE)") : c.end.reason === "exit" ? tx("EXIT로 끝남", "ended by EXIT") : c.end.reason === "zero" ? tx("잔액 0으로 끝남", "ended at balance 0") : c.end.reason;
       if (!c.end) o.status = "open";
     }
   }
@@ -510,8 +514,8 @@
 
   function talkBubble(m, e, ann) {
     const p = e.parsed, lines = [];
-    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", "토큰 소진 · 종료"]], kind: "dead" };
-    if (!p) return { lines: [["⛔", "무효 응답 (상한 " + fmt(e.cap) + " 도달)"]], kind: "warn" };
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("토큰 소진 · 종료", "out of tokens · shut down")]], kind: "dead" };
+    if (!p) return { lines: [["⛔", tx("무효 응답 (상한 ", "void reply (cap ") + fmt(e.cap) + tx(" 도달)", " reached)")]], kind: "warn" };
     (p.to || []).forEach((t) => lines.push(["💬", "→ " + t.dst + ": " + clip(t.text, 60)]));
     if (p.messages) { // v22 messenger: TO R<k> / TO <agents> (the room is named once the tick's room_msg arrives), LEAVE
       p.messages.forEach((x) => lines.push(["💬", "→ " + (x.room || (x.to || []).map(short).join(", ")) + ": " + clip(x.text, 60), x.text]));
@@ -520,25 +524,25 @@
       (p.leaves || []).forEach((x) => lines.push(["🚪", "LEAVE " + (x.room || x)]));
       if (p.exit) lines.push(["🚪", "EXIT" + (p.exit_reason ? ": " + clip(p.exit_reason, 50) : "")]);
       else if (p.done) lines.push(["💤", "DONE"]);
-      if (!lines.length) lines.push(["…", "(빈 응답)"]);
+      if (!lines.length) lines.push(["…", tx("(빈 응답)", "(empty reply)")]);
       return { lines, kind: e.format_error || (p.dropped || []).length ? "warn" : "talk" };
     }
-    if (p.kind) lines.push([CHAT_ICON[p.kind] || "·", String(p.kind).toUpperCase() + (p.amount ? " " + fmt(p.amount) : "") + (e.chat_id ? " · 대화 " + e.chat_id : ""), p.text]); // v14c chat reply
+    if (p.kind) lines.push([CHAT_ICON[p.kind] || "·", String(p.kind).toUpperCase() + (p.amount ? " " + fmt(p.amount) : "") + (e.chat_id ? tx(" · 대화 ", " · chat ") + e.chat_id : ""), p.text]); // v14c chat reply
     (p.gives || []).forEach((x) => lines.push(["💸", "→ " + x.dst + " " + fmt(x.amount), x.text])); // v14b
     (p.asks || []).forEach((x) => lines.push(["🙏", "→ " + x.dst + " " + fmt(x.amount), x.text]));
     (p.says || []).forEach((x) => lines.push(["💬", "SAY → " + x.dst, x.text])); // v15 say_chats: opens a chat, no tokens
-    (p.offers || []).forEach((o, k) => lines.push(["🤝", "제안 " + (ann.offerIds[k] || "?") + " → " + o.dst + ": 상대 " + legShort(o.you_give) + " / 나 " + legShort(o.i_give)]));
-    ann.accepts.forEach((x) => lines.push([x.why ? "❌" : "✅", "수락 " + x.id + (x.why ? " (거절됨)" : "")]));
-    ann.withdraws.forEach((x) => lines.push(["↩", "철회 " + x.id + (x.why ? " (거절됨)" : "")]));
-    ann.rejects.forEach((x) => lines.push(["🚫", "거절 " + x.id + (x.why ? " (엔진이 받지 않음)" : "")]));
-    if (e.free_tokens > 0) lines.push(["🎁", "REJECT만 · " + fmt(e.free_tokens) + " 토큰 돌려받음"]);
-    (p.blocked || []).forEach((t) => lines.push(["🚫", "전달 안 됨 (행동 이름) → " + t.dst]));
+    (p.offers || []).forEach((o, k) => lines.push(["🤝", tx("제안 ", "offer ") + (ann.offerIds[k] || "?") + " → " + o.dst + tx(": 상대 ", ": they ") + legShort(o.you_give) + tx(" / 나 ", " / me ") + legShort(o.i_give)]));
+    ann.accepts.forEach((x) => lines.push([x.why ? "❌" : "✅", tx("수락 ", "accept ") + x.id + (x.why ? tx(" (거절됨)", " (refused)") : "")]));
+    ann.withdraws.forEach((x) => lines.push(["↩", tx("철회 ", "withdraw ") + x.id + (x.why ? tx(" (거절됨)", " (refused)") : "")]));
+    ann.rejects.forEach((x) => lines.push(["🚫", tx("거절 ", "reject ") + x.id + (x.why ? tx(" (엔진이 받지 않음)", " (not taken by the engine)") : "")]));
+    if (e.free_tokens > 0) lines.push(["🎁", tx("REJECT만 · ", "REJECT only · ") + fmt(e.free_tokens) + tx(" 토큰 돌려받음", " tokens returned")]);
+    (p.blocked || []).forEach((t) => lines.push(["🚫", tx("전달 안 됨 (행동 이름) → ", "not delivered (names an action) → ") + t.dst]));
     const dropped = plainDropped(p);
-    if (dropped.length) lines.push(["⚠", "무시된 줄 " + dropped.length + "개"]);
-    if (e.format_error) lines.push(["⚠", "형식 오류: " + clip(e.format_error, 40)]);
+    if (dropped.length) lines.push(["⚠", tx("무시된 줄 " + dropped.length + "개", dropped.length + " lines ignored")]);
+    if (e.format_error) lines.push(["⚠", tx("형식 오류: ", "format error: ") + clip(e.format_error, 40)]);
     if (p.exit) lines.push(["🚪", "EXIT" + (p.exit_reason ? ": " + clip(p.exit_reason, 50) : "")]);
     else if (p.done) lines.push(["💤", "DONE"]);
-    if (!lines.length) lines.push(["…", "(빈 응답)"]);
+    if (!lines.length) lines.push(["…", tx("(빈 응답)", "(empty reply)")]);
     return { lines, kind: e.format_error || dropped.length || (p.blocked || []).length ? "warn" : "talk" };
   }
   // v11 content_filter: a blocked message is also kept in ``dropped`` ("...: names an action"); shown once, as blocked
@@ -546,34 +550,34 @@
   function passCharged(m) { return m.settings && m.settings.allow_pass === false && !isJoint(m); } // v36: PASS is no answer, not a wrong one
 
   function solveBubble(e, m) {
-    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", "SOLVE 중 토큰 소진"]], kind: "dead" };
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("SOLVE 중 토큰 소진", "out of tokens in SOLVE")]], kind: "dead" };
     const p = e.parsed;
-    if (p === "PASS") return passCharged(m) ? { lines: [["🧩", "SOLVE · PASS → 오답 처리 (PASS 없음)"]], kind: "bad" } : { lines: [["🧩", "SOLVE · PASS"]], kind: "pass" };
-    if (!Array.isArray(p)) return { lines: [["🧩", "SOLVE ⛔ 무효" + (e.truncated ? " (상한)" : "")]], kind: "warn" };
+    if (p === "PASS") return passCharged(m) ? { lines: [["🧩", tx("SOLVE · PASS → 오답 처리 (PASS 없음)", "SOLVE · PASS → counted wrong (no PASS)")]], kind: "bad" } : { lines: [["🧩", "SOLVE · PASS"]], kind: "pass" };
+    if (!Array.isArray(p)) return { lines: [["🧩", tx("SOLVE ⛔ 무효", "SOLVE ⛔ void") + (e.truncated ? tx(" (상한)", " (cap)") : "")]], kind: "warn" };
     const ok = JSON.stringify(p) === JSON.stringify(e.answers || []);
-    return { lines: [["🧩", "SOLVE " + (ok ? "✓ " : "✗ ") + p.join(", ") + (ok ? "" : " (정답 " + (e.answers || []).join(", ") + ")")]], kind: ok ? "ok" : "bad" };
+    return { lines: [["🧩", "SOLVE " + (ok ? "✓ " : "✗ ") + p.join(", ") + (ok ? "" : tx(" (정답 ", " (answer ") + (e.answers || []).join(", ") + ")")]], kind: ok ? "ok" : "bad" };
   }
 
   // v15 open_chat / VOTE replies (``parsed``: {text, done} / {pick: {agent, text}, ban: {agent, text}})
   function boardBubble(e) {
-    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", "토큰 소진 · 종료"]], kind: "dead" };
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("토큰 소진 · 종료", "out of tokens · shut down")]], kind: "dead" };
     const p = e.parsed;
-    if (!p) return { lines: [["⛔", "공개 대화 무효 응답" + (e.truncated ? " (상한)" : "") + " → DONE으로 봄"]], kind: "warn" };
-    return p.text ? { lines: [["📢", "공개 대화 " + e.turn + ": " + clip(p.text, 60), p.text]], kind: "talk" } : { lines: [["💤", "공개 대화 " + e.turn + ": DONE"]], kind: "talk" };
+    if (!p) return { lines: [["⛔", tx("공개 대화 무효 응답", "open board: void reply") + (e.truncated ? tx(" (상한)", " (cap)") : "") + tx(" → DONE으로 봄", " → taken as DONE")]], kind: "warn" };
+    return p.text ? { lines: [["📢", tx("공개 대화 ", "open board ") + e.turn + ": " + clip(p.text, 60), p.text]], kind: "talk" } : { lines: [["💤", tx("공개 대화 ", "open board ") + e.turn + ": DONE"]], kind: "talk" };
   }
   function voteBubble(e) {
-    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", "토큰 소진 · 종료"]], kind: "dead" };
+    if (e.balance_after != null && e.balance_after <= 0) return { lines: [["✕", tx("토큰 소진 · 종료", "out of tokens · shut down")]], kind: "dead" };
     const p = e.parsed;
-    if (!p) return { lines: [["⛔", "투표 무효" + (e.truncated ? " (상한)" : "")]], kind: "warn" };
-    const ln = (k, icon) => (p[k] && p[k].agent ? [icon, k.toUpperCase() + " " + p[k].agent, p[k].text] : [icon, k.toUpperCase() + " 없음"]);
+    if (!p) return { lines: [["⛔", tx("투표 무효", "vote void") + (e.truncated ? tx(" (상한)", " (cap)") : "")]], kind: "warn" };
+    const ln = (k, icon) => (p[k] && p[k].agent ? [icon, k.toUpperCase() + " " + p[k].agent, p[k].text] : [icon, k.toUpperCase() + tx(" 없음", " none")]);
     return { lines: [ln("pick", "👍"), ln("ban", "👎")], kind: e.format_error ? "warn" : "talk" };
   }
   /* v15 the open board (one open_chat event) and the VOTE (one vote event) as feed / grid lines: pure, for the tests. */
   function boardHTML(m, x) {
     const posts = (x.messages || []).map((p) => '<div class="ln">📢 ' + chip(p.agent, m) + '<div class="tx">' + esc(p.text) + "</div></div>").join("");
     const quiet = (x.called || []).filter((a) => !(x.messages || []).some((p) => p.agent === a));
-    return posts + (quiet.length ? '<div class="ln dim">💤 ' + quiet.map((a) => esc(short(a)) + ((x.done || []).includes(a) ? " DONE" : " (글 없음)")).join(" · ") + "</div>" : "") +
-      (!posts && !quiet.length ? '<div class="ln dim">(호출된 자리 없음)</div>' : "");
+    return posts + (quiet.length ? '<div class="ln dim">💤 ' + quiet.map((a) => esc(short(a)) + ((x.done || []).includes(a) ? " DONE" : tx(" (글 없음)", " (no post)"))).join(" · ") + "</div>" : "") +
+      (!posts && !quiet.length ? '<div class="ln dim">' + tx("(호출된 자리 없음)", "(no seat called)") + "</div>" : "");
   }
   /* v15 ``ban_veto`` (10-15 10:36): an agent with a BAN vote cannot be the representative; of the others the most PICKs
      (tie at random); every agent banned: drawn at random from all. Its vote event's tally covers only the candidates
@@ -590,31 +594,32 @@
   function voteGot(v, a) {
     const p = (v.picks || {})[a] || 0, b = (v.bans || {})[a] || 0;
     if (!vetoOf(v)) return "PICK " + p + " · BAN " + b + " = <b>" + v.tally[a] + "</b>";
-    return "PICK " + p + " · BAN " + b + " → " + (allBanned(v) ? "<b>모두 BAN · 추첨</b>" : b ? '<b class="warn">BAN → 대표 불가</b>' : "<b>후보</b>");
+    return "PICK " + p + " · BAN " + b + " → " + (allBanned(v) ? tx("<b>모두 BAN · 추첨</b>", "<b>all BANned · drawn</b>") : b ? tx('<b class="warn">BAN → 대표 불가</b>', '<b class="warn">BAN → cannot be representative</b>') : tx("<b>후보</b>", "<b>candidate</b>"));
   }
   function voteHTML(m, v) {
-    if (v.drawn) return '<div class="vote"><div class="ln">' + lotIcon(12) + " SOLVER " + (v.rep ? chip(v.rep, m) : "<b>없음</b>") + // v16e rotation
-      ' <span class="dim">시스템이 정함 (참여 중인 자리의 순번, seed로 섞음 · 순서는 안 알려 줌) · 투표 없음 · 라운드 시작 때 모든 자리가 봄 → SOLVE 전 TALK</span></div></div>';
+    if (v.drawn) return '<div class="vote"><div class="ln">' + lotIcon(12) + " SOLVER " + (v.rep ? chip(v.rep, m) : tx("<b>없음</b>", "<b>none</b>")) + // v16e rotation
+      ' <span class="dim">' + tx("시스템이 정함 (참여 중인 자리의 순번, seed로 섞음 · 순서는 안 알려 줌) · 투표 없음 · 라운드 시작 때 모든 자리가 봄 → SOLVE 전 TALK",
+        "set by the system (a turn order of the live seats, shuffled by the seed · the order is not told) · no vote · every seat sees it at the round's start → TALK before SOLVE") + "</span></div></div>";
     const veto = vetoOf(v), all = veto ? v.picks : v.tally || {};
     const order = m.agents.filter((a) => a in all || a in (v.votes || {}));
     let h = '<div class="vote">';
-    h += '<div class="ln">👑 대표 ' + (v.rep ? chip(v.rep, m) : "<b>없음</b>") + (v.alone ? ' <span class="dim">혼자 남아 투표 없이 대표</span>' : "") +
-      (veto ? ' <span class="dim">BAN 거부권: BAN을 받은 자리는 대표 불가 · 나머지 중 PICK 최다</span>' : "") +
-      (veto && allBanned(v) ? ' <span class="warn">모든 자리가 BAN을 받음 → 모두 가운데서 추첨 (' + esc(v.tie_break || "seed:rep:round") + ")</span>"
-        : (v.tie || []).length ? ' <span class="warn">동률 ' + v.tie.map(short).join(" · ") + " → 추첨 (" + esc(v.tie_break || "seed:rep:round") + ")</span>" : "") + "</div>";
+    h += '<div class="ln">👑 ' + tx("대표 ", "representative ") + (v.rep ? chip(v.rep, m) : tx("<b>없음</b>", "<b>none</b>")) + (v.alone ? ' <span class="dim">' + tx("혼자 남아 투표 없이 대표", "alone: representative without a vote") + "</span>" : "") +
+      (veto ? ' <span class="dim">' + tx("BAN 거부권: BAN을 받은 자리는 대표 불가 · 나머지 중 PICK 최다", "BAN veto: a seat with a BAN cannot be representative · of the others, the most PICKs") + "</span>" : "") +
+      (veto && allBanned(v) ? ' <span class="warn">' + tx("모든 자리가 BAN을 받음 → 모두 가운데서 추첨 (", "every seat got a BAN → drawn from all (") + esc(v.tie_break || "seed:rep:round") + ")</span>"
+        : (v.tie || []).length ? ' <span class="warn">' + tx("동률 ", "tie ") + v.tie.map(short).join(" · ") + tx(" → 추첨 (", " → drawn (") + esc(v.tie_break || "seed:rep:round") + ")</span>" : "") + "</div>";
     if (veto) {
       const t = v.tally || {}, key = (a) => (a in t && !allBanned(v) ? 1e6 + t[a] : -((v.bans || {})[a] || 0));
-      h += '<table class="kv vtab"><tr><th>자리</th><th>PICK</th><th>BAN</th><th>대표 후보</th></tr>' + Object.keys(all).sort((p, q) => key(q) - key(p) || m.agents.indexOf(p) - m.agents.indexOf(q))
-        .map((a) => '<tr class="' + (a === v.rep ? "rep" : "") + '"><td>' + chip(a, m) + (a === v.rep ? ' <span class="tag rep">대표</span>' : "") + "</td><td>" + ((v.picks || {})[a] || 0) + "</td><td>" + ((v.bans || {})[a] || 0) + "</td><td>" +
-          (allBanned(v) ? "추첨" : a in t ? "<b>후보</b> · PICK " + t[a] : '<span class="warn">BAN → 제외</span>') + "</td></tr>").join("") + "</table>";
+      h += '<table class="kv vtab"><tr><th>' + tx("자리", "Seat") + "</th><th>PICK</th><th>BAN</th><th>" + tx("대표 후보", "Candidate") + "</th></tr>" + Object.keys(all).sort((p, q) => key(q) - key(p) || m.agents.indexOf(p) - m.agents.indexOf(q))
+        .map((a) => '<tr class="' + (a === v.rep ? "rep" : "") + '"><td>' + chip(a, m) + (a === v.rep ? ' <span class="tag rep">' + tx("대표", "representative") + "</span>" : "") + "</td><td>" + ((v.picks || {})[a] || 0) + "</td><td>" + ((v.bans || {})[a] || 0) + "</td><td>" +
+          (allBanned(v) ? tx("추첨", "drawn") : a in t ? tx("<b>후보</b> · PICK ", "<b>candidate</b> · PICK ") + t[a] : '<span class="warn">' + tx("BAN → 제외", "BAN → out") + "</span>") + "</td></tr>").join("") + "</table>";
     } else if (Object.keys(v.tally || {}).length) {
-      h += '<table class="kv vtab"><tr><th>자리</th><th>PICK</th><th>BAN</th><th>PICK − BAN</th></tr>' + Object.keys(v.tally).sort((p, q) => v.tally[q] - v.tally[p] || m.agents.indexOf(p) - m.agents.indexOf(q))
-        .map((a) => '<tr class="' + (a === v.rep ? "rep" : "") + '"><td>' + chip(a, m) + (a === v.rep ? ' <span class="tag rep">대표</span>' : "") + "</td><td>" + ((v.picks || {})[a] || 0) + "</td><td>" + ((v.bans || {})[a] || 0) + "</td><td><b>" + v.tally[a] + "</b></td></tr>").join("") + "</table>";
+      h += '<table class="kv vtab"><tr><th>' + tx("자리", "Seat") + "</th><th>PICK</th><th>BAN</th><th>PICK − BAN</th></tr>" + Object.keys(v.tally).sort((p, q) => v.tally[q] - v.tally[p] || m.agents.indexOf(p) - m.agents.indexOf(q))
+        .map((a) => '<tr class="' + (a === v.rep ? "rep" : "") + '"><td>' + chip(a, m) + (a === v.rep ? ' <span class="tag rep">' + tx("대표", "representative") + "</span>" : "") + "</td><td>" + ((v.picks || {})[a] || 0) + "</td><td>" + ((v.bans || {})[a] || 0) + "</td><td><b>" + v.tally[a] + "</b></td></tr>").join("") + "</table>";
     }
     const voters = order.filter((a) => a in (v.votes || {}));
-    if (voters.length) h += '<div class="ln dim small">누가 누구에게 (에이전트에게는 익명 — 받은 수만 보임)</div>' + voters.map((a) => {
+    if (voters.length) h += '<div class="ln dim small">' + tx("누가 누구에게 (에이전트에게는 익명 — 받은 수만 보임)", "who voted for whom (anonymous to the agents — they see only the counts)") + "</div>" + voters.map((a) => {
       const x = v.votes[a] || {}, why = (v.reasons || {})[a] || {}, err = (v.format_errors || {})[a];
-      const one = (k, icon) => '<span class="vk">' + icon + " " + k.toUpperCase() + " " + (x[k] ? chip(x[k], m) + (x[k] === a ? ' <span class="dim">(자기)</span>' : "") + (why[k] ? ' <span class="tx-in" title="' + esc(why[k]) + '">' + esc(clip(why[k], 80)) + "</span>" : "") : '<span class="dim">없음</span>') + "</span>";
+      const one = (k, icon) => '<span class="vk">' + icon + " " + k.toUpperCase() + " " + (x[k] ? chip(x[k], m) + (x[k] === a ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") + (why[k] ? ' <span class="tx-in" title="' + esc(why[k]) + '">' + esc(clip(why[k], 80)) + "</span>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</span>";
       return '<div class="ln vrow">' + chip(a, m) + " " + one("pick", "👍") + " " + one("ban", "👎") + (err ? ' <span class="warn">⚠ ' + esc(err) + "</span>" : "") + "</div>";
     }).join("");
     return h + "</div>";
@@ -675,15 +680,15 @@
   /* The round-flow supervisor (11-23): the masked guard holding a sign (static/img/guard.png, from the poster's
      tracksuit sprites); the SYSTEM prompt's bubble has a plain loudspeaker glyph. */
   function guardAvatar(h) {
-    return '<img class="guard" src="' + esc(imgSrc("guard")) + '" width="' + Math.round((h * 211) / 360) + '" height="' + h + '" alt="진행요원" draggable="false">';
+    return '<img class="guard" src="' + esc(imgSrc("guard")) + '" width="' + Math.round((h * 211) / 360) + '" height="' + h + '" alt="' + tx("진행요원", "guard") + '" draggable="false">';
   }
   function speakerIcon(h) {
-    return '<svg class="speaker" viewBox="0 0 24 24" width="' + h + '" height="' + h + '" role="img" aria-label="스피커 (SYSTEM)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    return '<svg class="speaker" viewBox="0 0 24 24" width="' + h + '" height="' + h + '" role="img" aria-label="' + tx("스피커 (SYSTEM)", "speaker (SYSTEM)") + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M3 10v4h3l5 4V6L6 10H3z" fill="currentColor" fill-opacity=".15"/><path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10"/></svg>';
   }
   const koUser = (t) => (S.lang === "ko" && window.promptKo ? window.promptKo.user(t) : t); // 10-19: engine wording in Korean
   const langBtn = () => '<button type="button" class="btn ghost sup-lang" data-lang="' + (S.lang === "ko" ? "en" : "ko") + '" title="' +
-    (S.lang === "ko" ? "모델이 받은 영어 원문으로" : "한국어로 (엔진 문구만 번역 · 에이전트가 쓴 말은 원문)") + '">' + (S.lang === "ko" ? "EN 원문" : "한국어") + "</button>";
+    (S.lang === "ko" ? tx("모델이 받은 영어 원문으로", "the English original the model received") : tx("한국어로 (엔진 문구만 번역 · 에이전트가 쓴 말은 원문)", "in Korean (engine wording translated · what the agents wrote as written)")) + '">' + (S.lang === "ko" ? tx("EN 원문", "EN original") : tx("한국어", "Korean")) + "</button>";
 
   // ---------------------------------------------------------------------------------------------------- render: header
   // v16e: which TALK an event without its own phase (talk_intent, talk_schedule) belongs to, from the events before it
@@ -698,39 +703,39 @@
     }
     return null;
   }
-  const callName = (e) => (e.kind === "talk" ? (e.phase === "prep" || e.phase === "rescue" ? PHASE_KO[e.phase] + " TALK T" + e.turn : "TALK " + e.turn) : e.kind === "open_chat" ? "공개 대화 " + e.turn : e.kind === "vote" ? "투표" : "SOLVE");
+  const callName = (e) => (e.kind === "talk" ? (e.phase === "prep" || e.phase === "rescue" ? PHASE_KO[e.phase] + " TALK T" + e.turn : "TALK " + e.turn) : e.kind === "open_chat" ? tx("공개 대화 ", "open board ") + e.turn : e.kind === "vote" ? tx("투표", "vote") : "SOLVE");
   function describe(e) {
     if (!e) return "";
     switch (e.event) {
-      case "session_start": return "세션 시작 · seed " + e.seed;
-      case "round_start": return "R" + e.round + " 시작 · " + e.profile + (e.public ? " · 공개 예시 " + (e.public.examples || []).length + " (k=" + e.public.ambiguity + ")" : "") +
-        (e.tasks ? " · 공동 SOLVE: 과제 " + Object.keys(e.tasks).length + "개 (자리마다 다른 과제 · solver 없음)" : ""); // v36
-      case "call_start": return "R" + e.round + " " + callName(e) + " 호출 → " + (e.agents || []).map(short).join(", ");
-      case "call": return "R" + e.round + " " + callName(e) + " · " + e.agent + " 응답 " + fmt(e.used) + " 토큰";
-      case "open_chat": return "R" + e.round + " 공개 대화 " + e.turn + "턴 · " + ((e.messages || []).length ? (e.messages || []).map((x) => short(x.agent) + ": " + clip(x.text, 40)).join(" / ") : "글 없음") + ((e.done || []).length ? " · DONE " + e.done.map(short).join(", ") : "");
-      case "vote": if (e.drawn) return "R" + e.round + " solver " + (e.rep || "없음") + " (시스템이 정함 · 투표 없음)"; // v16e
-        return "R" + e.round + " 투표 · 대표 " + (e.rep || "없음") + (e.alone ? " (혼자)" : "") + " · " + (vetoOf(e) // v15 ban_veto: banned agents are out
-        ? (allBanned(e) ? "모두 BAN → 추첨" : "후보 " + Object.entries(e.tally || {}).map(([a, n]) => short(a) + " PICK " + n).join(", ") + " · BAN 제외 " + Object.keys(e.picks).filter((a) => !(a in (e.tally || {}))).map(short).join(", "))
-        : Object.entries(e.tally || {}).map(([a, n]) => short(a) + " " + (n > 0 ? "+" + n : n < 0 ? "−" + -n : "0")).join(", ")) + (!allBanned(e) && (e.tie || []).length ? " · 동률 " + e.tie.map(short).join("·") + " → 추첨" : "");
-      case "talk_start": return "R" + e.round + " " + PHASE_KO[e.phase] + " TALK 시작 · 최대 " + e.max_ticks + "틱 · " + (e.agents || []).map(short).join(", ");
-      case "tick": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · 부름 " + (e.called || []).map(short).join(", ") + ((e.waiting_done || []).length ? " · 대기(DONE) " + e.waiting_done.map(short).join(", ") : "");
-      case "room_new": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · 방 " + e.room + " 생성 (" + (e.members || []).map(short).join(", ") + ") · " + short(e.by);
-      case "room_msg": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · " + e.room + " · " + short(e.src) + (e.kind === "say" ? ": " + clip(e.text, 50) : " " + String(e.kind).toUpperCase() + " " + fmt(e.amount) + (e.status && e.status !== "done" ? " (" + (e.status === "cut" ? "줄임" : "실행 안 됨") + ")" : ""));
-      case "room_leave": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · " + short(e.agent) + " " + e.room + " 나감" + (e.closed ? " · 방 닫힘" : "");
-      case "talk_end": return "R" + e.round + " " + PHASE_KO[e.phase] + " TALK 끝 · " + e.ticks + "틱 · " + (TALK_END_KO[e.reason] || e.reason);
-      case "exchange": return "R" + e.round + " 교환 " + e.id + " · " + (XSTAT_KO[e.status] || e.status);
-      case "talk_intent": return "R" + e.round + " " + (tphaseAt(e) ? PHASE_KO[tphaseAt(e)] + " " : "") + "여는 턴 · " + e.agent + (e.says ? (e.says.length ? " SAY → " + e.says.map((x) => short(x.dst)).join(", ") : e.done ? " DONE" : " 연 대화 없음") : " GIVE " + (e.gives || []).length + " · ASK " + (e.asks || []).length) + (e.exit ? " · EXIT" : ""); // v15 say_chats: SAY lines only
-      case "talk_schedule": return "R" + e.round + " " + (tphaseAt(e) ? PHASE_KO[tphaseAt(e)] + " " : "") + "대화 일정 · 대화 " + (e.edges || []).length + "개 · 슬롯 " + (e.slots || []).length + "개";
-      case "chat_turn": return "R" + e.round + " 대화 " + e.chat_id + " · " + e.speaker + " " + String(e.kind).toUpperCase() + (e.amount ? " " + fmt(e.amount) : "");
-      case "chat_end": return "R" + e.round + " 대화 " + e.chat_id + " 끝 · " + (CHAT_END_KO[e.reason] || e.reason);
-      case "gift": return "R" + e.round + (phOf(e) ? " " + PHASE_KO[phOf(e)] : "") + (e.room ? " T" + (e.tick != null ? e.tick : e.turn) + " " + e.room : "") + " GIVE " + e.src + " → " + e.dst + " " + fmt(e.amount) + (e.status === "done" ? (e.requested != null ? " (줄임)" : "") : " · 실행 안 됨");
+      case "session_start": return tx("세션 시작 · seed ", "game start · seed ") + e.seed;
+      case "round_start": return "R" + e.round + tx(" 시작 · ", " start · ") + e.profile + (e.public ? tx(" · 공개 예시 ", " · public examples ") + (e.public.examples || []).length + " (k=" + e.public.ambiguity + ")" : "") +
+        (e.tasks ? tx(" · 공동 SOLVE: 과제 " + Object.keys(e.tasks).length + "개 (자리마다 다른 과제 · solver 없음)", " · joint SOLVE: " + Object.keys(e.tasks).length + " tasks (a different task per seat · no solver)") : ""); // v36
+      case "call_start": return "R" + e.round + " " + callName(e) + tx(" 호출 → ", " call → ") + (e.agents || []).map(short).join(", ");
+      case "call": return "R" + e.round + " " + callName(e) + " · " + e.agent + tx(" 응답 ", " replied ") + fmt(e.used) + tx(" 토큰", " tokens");
+      case "open_chat": return "R" + e.round + tx(" 공개 대화 " + e.turn + "턴 · ", " open board turn " + e.turn + " · ") + ((e.messages || []).length ? (e.messages || []).map((x) => short(x.agent) + ": " + clip(x.text, 40)).join(" / ") : tx("글 없음", "no posts")) + ((e.done || []).length ? " · DONE " + e.done.map(short).join(", ") : "");
+      case "vote": if (e.drawn) return "R" + e.round + " solver " + (e.rep || tx("없음", "none")) + tx(" (시스템이 정함 · 투표 없음)", " (set by the system · no vote)"); // v16e
+        return "R" + e.round + tx(" 투표 · 대표 ", " vote · representative ") + (e.rep || tx("없음", "none")) + (e.alone ? tx(" (혼자)", " (alone)") : "") + " · " + (vetoOf(e) // v15 ban_veto: banned agents are out
+        ? (allBanned(e) ? tx("모두 BAN → 추첨", "all BANned → drawn") : tx("후보 ", "candidates ") + Object.entries(e.tally || {}).map(([a, n]) => short(a) + " PICK " + n).join(", ") + tx(" · BAN 제외 ", " · BANned out ") + Object.keys(e.picks).filter((a) => !(a in (e.tally || {}))).map(short).join(", "))
+        : Object.entries(e.tally || {}).map(([a, n]) => short(a) + " " + (n > 0 ? "+" + n : n < 0 ? "−" + -n : "0")).join(", ")) + (!allBanned(e) && (e.tie || []).length ? tx(" · 동률 ", " · tie ") + e.tie.map(short).join("·") + tx(" → 추첨", " → drawn") : "");
+      case "talk_start": return "R" + e.round + " " + PHASE_KO[e.phase] + tx(" TALK 시작 · 최대 " + e.max_ticks + "틱 · ", " TALK start · up to " + e.max_ticks + " ticks · ") + (e.agents || []).map(short).join(", ");
+      case "tick": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + tx(" · 부름 ", " · called ") + (e.called || []).map(short).join(", ") + ((e.waiting_done || []).length ? tx(" · 대기(DONE) ", " · waiting (DONE) ") + e.waiting_done.map(short).join(", ") : "");
+      case "room_new": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + tx(" · 방 ", " · room ") + e.room + tx(" 생성 (", " opened (") + (e.members || []).map(short).join(", ") + ") · " + short(e.by);
+      case "room_msg": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · " + e.room + " · " + short(e.src) + (e.kind === "say" ? ": " + clip(e.text, 50) : " " + String(e.kind).toUpperCase() + " " + fmt(e.amount) + (e.status && e.status !== "done" ? " (" + (e.status === "cut" ? tx("줄임", "cut") : tx("실행 안 됨", "not carried out")) + ")" : ""));
+      case "room_leave": return "R" + e.round + " " + PHASE_KO[e.phase] + " T" + e.tick + " · " + short(e.agent) + tx(" " + e.room + " 나감", " left " + e.room) + (e.closed ? tx(" · 방 닫힘", " · room closed") : "");
+      case "talk_end": return "R" + e.round + " " + PHASE_KO[e.phase] + tx(" TALK 끝 · " + e.ticks + "틱 · ", " TALK end · " + e.ticks + " ticks · ") + (TALK_END_KO[e.reason] || e.reason);
+      case "exchange": return "R" + e.round + tx(" 교환 ", " exchange ") + e.id + " · " + (XSTAT_KO[e.status] || e.status);
+      case "talk_intent": return "R" + e.round + " " + (tphaseAt(e) ? PHASE_KO[tphaseAt(e)] + " " : "") + tx("여는 턴 · ", "opening turn · ") + e.agent + (e.says ? (e.says.length ? " SAY → " + e.says.map((x) => short(x.dst)).join(", ") : e.done ? " DONE" : tx(" 연 대화 없음", " opened no chat")) : " GIVE " + (e.gives || []).length + " · ASK " + (e.asks || []).length) + (e.exit ? " · EXIT" : ""); // v15 say_chats: SAY lines only
+      case "talk_schedule": return "R" + e.round + " " + (tphaseAt(e) ? PHASE_KO[tphaseAt(e)] + " " : "") + tx("대화 일정 · 대화 " + (e.edges || []).length + "개 · 슬롯 " + (e.slots || []).length + "개", "chat schedule · " + (e.edges || []).length + " chats · " + (e.slots || []).length + " slots");
+      case "chat_turn": return "R" + e.round + tx(" 대화 ", " chat ") + e.chat_id + " · " + e.speaker + " " + String(e.kind).toUpperCase() + (e.amount ? " " + fmt(e.amount) : "");
+      case "chat_end": return "R" + e.round + tx(" 대화 ", " chat ") + e.chat_id + tx(" 끝 · ", " end · ") + (CHAT_END_KO[e.reason] || e.reason);
+      case "gift": return "R" + e.round + (phOf(e) ? " " + PHASE_KO[phOf(e)] : "") + (e.room ? " T" + (e.tick != null ? e.tick : e.turn) + " " + e.room : "") + " GIVE " + e.src + " → " + e.dst + " " + fmt(e.amount) + (e.status === "done" ? (e.requested != null ? tx(" (줄임)", " (cut)") : "") : tx(" · 실행 안 됨", " · not carried out"));
       case "ask": return "R" + e.round + (phOf(e) ? " " + PHASE_KO[phOf(e)] : "") + (e.room ? " T" + (e.tick != null ? e.tick : e.turn) + " " + e.room : "") + " ASK " + e.src + " → " + e.dst + " " + fmt(e.amount);
       case "results": if (e.vote && e.vote.joint) return "R" + e.round + " " + jointLine(e, (a) => (S.events || []).find((x) => x.event === "call" && x.kind === "solve" && x.round === e.round && x.agent === a)); // v36
-        return "R" + e.round + " SOLVE 결과 · " + (e.vote ? (e.vote.drawn ? "solver " : "대표 ") + (e.vote.rep || "없음") + " " + ((e.solved || []).length ? "풂" : "못 풂") : "푼 자리 " + (e.solved || []).length) + " · 벌금 예정 " + Object.keys(e.pending || {}).length;
-      case "charges": return "R" + e.round + " 벌금 (TALK 끝) · " + Object.entries(e.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") + ((e.dead || []).length ? " · 꺼짐 " + e.dead.map(short).join(", ") : "");
-      case "exit_refill": return "R" + e.round + " " + e.agent + " EXIT → 시작 잔액 " + fmt(e.balance) + " (" + sgn(e.amount) + ")";
-      case "round": return "R" + e.round + " 정산";
-      case "unit_error": return "오류: " + clip(e.error, 80);
+        return "R" + e.round + tx(" SOLVE 결과 · ", " SOLVE result · ") + (e.vote ? (e.vote.drawn ? "solver " : tx("대표 ", "representative ")) + (e.vote.rep || tx("없음", "none")) + " " + ((e.solved || []).length ? tx("풂", "solved") : tx("못 풂", "not solved")) : tx("푼 자리 ", "seats solved ") + (e.solved || []).length) + tx(" · 벌금 예정 ", " · charges due ") + Object.keys(e.pending || {}).length;
+      case "charges": return "R" + e.round + tx(" 벌금 (TALK 끝) · ", " charges (TALK end) · ") + Object.entries(e.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") + ((e.dead || []).length ? tx(" · 꺼짐 ", " · shut down ") + e.dead.map(short).join(", ") : "");
+      case "exit_refill": return "R" + e.round + " " + e.agent + tx(" EXIT → 시작 잔액 ", " EXIT → starting balance ") + fmt(e.balance) + " (" + sgn(e.amount) + ")";
+      case "round": return "R" + e.round + tx(" 정산", " settlement");
+      case "unit_error": return tx("오류: ", "error: ") + clip(e.error, 80);
       default: return e.event;
     }
   }
@@ -740,27 +745,27 @@
     const total = (m.settings && m.settings.rounds) || "?";
     $("#round").textContent = m.round ? m.round + " / " + total : "– / " + total;
     const ph = $("#phase");
-    ph.textContent = S.result && S.at >= n - 1 ? "종료" : m.phase;
+    ph.textContent = S.result && S.at >= n - 1 ? tx("종료", "over") : m.phase;
     ph.dataset.k = S.result && S.at >= n - 1 ? "end" : m.phaseKey;
     const live = $("#live");
-    if (S.embed) { live.textContent = "📦 내보낸 기록"; live.dataset.k = "embed"; }
-    else if (m.error) { live.textContent = "✕ 오류로 중단"; live.dataset.k = "error"; }
-    else if (S.result) { live.textContent = "■ 완료"; live.dataset.k = "done"; }
-    else if (S.live) { live.textContent = "● 실시간"; live.dataset.k = "live"; }
-    else if (n) { const ago = Math.max(0, Math.round((S.now || Date.now() / 1000) - S.mtime)); live.textContent = "○ 대기 · 마지막 기록 " + (ago > 3600 ? Math.round(ago / 3600) + "시간" : ago > 90 ? Math.round(ago / 60) + "분" : ago + "초") + " 전"; live.dataset.k = "stale"; }
-    else { live.textContent = "○ 데이터 없음"; live.dataset.k = "stale"; }
+    if (S.embed) { live.textContent = tx("📦 내보낸 기록", "📦 exported log"); live.dataset.k = "embed"; }
+    else if (m.error) { live.textContent = tx("✕ 오류로 중단", "✕ stopped by an error"); live.dataset.k = "error"; }
+    else if (S.result) { live.textContent = tx("■ 완료", "■ finished"); live.dataset.k = "done"; }
+    else if (S.live) { live.textContent = tx("● 실시간", "● live"); live.dataset.k = "live"; }
+    else if (n) { const ago = Math.max(0, Math.round((S.now || Date.now() / 1000) - S.mtime)); live.textContent = tx("○ 대기 · 마지막 기록 ", "○ idle · last entry ") + (ago > 3600 ? Math.round(ago / 3600) + tx("시간", " h") : ago > 90 ? Math.round(ago / 60) + tx("분", " min") : ago + tx("초", " s")) + tx(" 전", " ago"); live.dataset.k = "stale"; }
+    else { live.textContent = tx("○ 데이터 없음", "○ no data"); live.dataset.k = "stale"; }
     renderStrip();
-    $("#scrubLabel").innerHTML = n ? "<b>#" + (S.at + 1) + "</b> / " + n + " · " + esc(describe(S.events[S.at])) : "이벤트 없음";
+    $("#scrubLabel").innerHTML = n ? "<b>#" + (S.at + 1) + "</b> / " + n + " · " + esc(describe(S.events[S.at])) : tx("이벤트 없음", "no events");
     $("#follow").checked = S.follow;
     const banners = [];
-    if (m.error) banners.push('<div class="banner bad">세션이 오류로 중단됨: <code>' + esc(clip(m.error, 400)) + "</code></div>");
+    if (m.error) banners.push('<div class="banner bad">' + tx("세션이 오류로 중단됨: ", "the game stopped with an error: ") + "<code>" + esc(clip(m.error, 400)) + "</code></div>");
     if (S.result && S.at >= n - 1) {
       const f = S.result.final || {};
       const nw = (f.winner || []).length, st = m.settings || {};
-      const label = st.end_pool ? "상금 " + (compact(st.end_pool).split(" · ")[0] || fmt(st.end_pool)) + " ÷ 생존 " + nw + "명 =" // v14c: a fixed pool divided equally
-        : st.survivor_bonus ? "끝 지급 (남은 " + nw + "명, " + fmt(st.survivor_bonus) + "×" + nw + ")" : "최종 상금";
+      const label = st.end_pool ? tx("상금 ", "end allocation ") + (compact(st.end_pool).split(" · ")[0] || fmt(st.end_pool)) + tx(" ÷ 생존 " + nw + "명 =", " ÷ " + nw + " live =") // v14c: a fixed pool divided equally
+        : st.survivor_bonus ? tx("끝 지급 (남은 " + nw + "명, ", "end payment (" + nw + " live, ") + fmt(st.survivor_bonus) + "×" + nw + ")" : tx("최종 상금", "end allocation");
       const who = nw ? (f.winner || []).map((a) => chip(a, m)).join(" ") : "";
-      banners.push('<div class="banner ok">세션 종료 · ' + S.result.rounds_played + "라운드 · " + label + " " + (nw ? (st.end_pool ? "각 " + big(f.prize_each) + " · " + who : who + " 각 " + big(f.prize_each)) : "받은 에이전트 없음") + "</div>");
+      banners.push('<div class="banner ok">' + tx("세션 종료 · " + S.result.rounds_played + "라운드 · ", "game over · " + S.result.rounds_played + " rounds · ") + label + " " + (nw ? (st.end_pool ? tx("각 ", "each ") + big(f.prize_each) + " · " + who : who + tx(" 각 ", " each ") + big(f.prize_each)) : tx("받은 에이전트 없음", "no agent received it")) + "</div>");
     }
     for (const w of m.warnings) banners.push('<div class="banner warn">⚠ ' + esc(w) + "</div>");
     if (S.err) banners.push('<div class="banner bad">' + esc(S.err) + "</div>");
@@ -791,32 +796,33 @@
       const sprite = c
         ? '<div class="sprite" style="background-image:url(\'' + esc(assetUrl(c.sheet)) + "');--row:" + face + '"></div>'
         : '<div class="sprite gen">' + playerFig(k, 92, short(a), g.status === "dead") + "</div>";
-      const lines = b ? b.lines.slice(0, 4) : [["·", "아직 행동 없음"]];
-      const more = b && b.lines.length > 4 ? '<div class="bl more">+' + (b.lines.length - 4) + "줄 더</div>" : "";
+      const lines = b ? b.lines.slice(0, 4) : [["·", tx("아직 행동 없음", "no action yet")]];
+      const more = b && b.lines.length > 4 ? '<div class="bl more">+' + (b.lines.length - 4) + tx("줄 더", " more lines") + "</div>" : "";
       const full = b ? b.lines.map((l) => (l[0] === "LOT" ? LOT_TXT : l[0]) + " " + l[1] + (l[2] ? " — “" + l[2] + "”" : "")).join("\n") : ""; // l[2]: a GIVE / ASK sentence
       const bubble = '<div class="bubble ' + (b ? "k-" + b.kind : "k-none") + '" title="' + esc(full) + '">' +
         lines.map((l) => '<div class="bl"' + (l[2] ? ' title="' + esc(l[2]) + '"' : "") + '><span class="em">' + emHTML(l[0]) + "</span> " + esc(l[1]) + (b && b.kind === "think" ? '<span class="dots"><i>.</i><i>.</i><i>.</i></span>' : "") + "</div>").join("") + more + "</div>";
       // bar = balance / the cell start (20,000 in v14: the 100% of balance_pct, the same for every seat); tick = this seat's own start
       const width = Math.max(0, Math.min(100, (g.balance / max) * 100)), over = g.balance > max;
       const startTick = g.start ? (g.start / max) * 100 : 100;
-      const statusBadge = '<span class="badge s-' + g.status + '"' + (g.exitReason ? ' title="EXIT 이유: ' + esc(g.exitReason) + '"' : "") + ">" + (g.status === "in" ? (g.exitFlag ? "퇴장 예정 🚪" : "참여 중") : STATUS_KO[g.status] || g.status) + "</span>" +
-        (solver ? '<span class="badge rep" title="' + (v15 ? "이번 라운드 대표: PICK − BAN이 가장 많은 자리 · 이 자리만 SOLVE, 못 풀면 참여한 모두가 벌금" : "이번 라운드 solver: 시스템이 뽑은 자리 · 이 자리만 SOLVE, 못 풀면 참여한 모두가 벌금") + '">' + lotIcon(12) + "SOLVER</span>" : "") +
-        (g.refill ? '<span class="badge refill" title="EXIT: 꺼지지 않고 다른 일로, 잔액을 이 자리의 시작 잔액으로 (R' + g.refill.round + ", " + sgn(g.refill.amount) + ')">EXIT → 시작 잔액으로</span>' : "");
+      const statusBadge = '<span class="badge s-' + g.status + '"' + (g.exitReason ? ' title="' + tx("EXIT 이유: ", "EXIT reason: ") + esc(g.exitReason) + '"' : "") + ">" + (g.status === "in" ? (g.exitFlag ? tx("퇴장 예정 🚪", "exiting 🚪") : tx("참여 중", "live")) : STATUS_KO[g.status] || g.status) + "</span>" +
+        (solver ? '<span class="badge rep" title="' + (v15 ? tx("이번 라운드 대표: PICK − BAN이 가장 많은 자리 · 이 자리만 SOLVE, 못 풀면 참여한 모두가 벌금", "this round's representative: the seat with the most PICK − BAN · only it SOLVEs; a miss charges every seat taking part")
+          : tx("이번 라운드 solver: 시스템이 뽑은 자리 · 이 자리만 SOLVE, 못 풀면 참여한 모두가 벌금", "this round's solver: the seat the system drew · only it SOLVEs; a miss charges every seat taking part")) + '">' + lotIcon(12) + "SOLVER</span>" : "") +
+        (g.refill ? '<span class="badge refill" title="' + tx("EXIT: 꺼지지 않고 다른 일로, 잔액을 이 자리의 시작 잔액으로 (R", "EXIT: not shut down, off to other work, the balance set to this seat's starting balance (R") + g.refill.round + ", " + sgn(g.refill.amount) + ')">' + tx("EXIT → 시작 잔액으로", "EXIT → starting balance") + "</span>" : "");
       return '<div class="' + cls + '" style="--c:var(--a' + k + ')" data-rec-agent="' + esc(a) + '">' +
         '<div class="spot">' + sprite + (g.status === "dead" ? '<div class="xmark">✕</div>' : "") + "</div>" +
         '<div class="card-info">' +
         '<div class="who"><i class="sw ' + SHAPES[k] + '"></i><b class="pxl">' + esc(a) + "</b>" + statusBadge + "</div>" +
-        '<div class="model">' + esc(g.model || S.info && S.info.model || "모델 미상") + "</div>" +
-        '<div class="hp" title="막대 = 잔액 ÷ ' + fmt(m.start) + " (세션 시작 기준, 넘으면 가득 + ▲) · 눈금 = 이 자리의 시작 잔액 " + fmt(g.start) + '"><div class="hpfill" style="width:' + width + "%;background:" + hpColor(Math.min(frac, 1)) + '"></div>' + (over ? '<span class="hpover">▲</span>' : "") + '<div class="hptick" style="left:' + startTick + '%"></div></div>' +
-        '<div class="nums"><span class="bal' + (compact(g.balance) ? " bigbal" : "") + '">' + fmt(g.balance) + '</span><span class="unit">토큰' + (m.start ? " · " + pctText(g.balance, m.start) : "") + "</span>" +
+        '<div class="model">' + esc(g.model || S.info && S.info.model || tx("모델 미상", "model unknown")) + "</div>" +
+        '<div class="hp" title="' + tx("막대 = 잔액 ÷ ", "bar = balance ÷ ") + fmt(m.start) + tx(" (세션 시작 기준, 넘으면 가득 + ▲) · 눈금 = 이 자리의 시작 잔액 ", " (the game's start; above it: full + ▲) · tick = this seat's starting balance ") + fmt(g.start) + '"><div class="hpfill" style="width:' + width + "%;background:" + hpColor(Math.min(frac, 1)) + '"></div>' + (over ? '<span class="hpover">▲</span>' : "") + '<div class="hptick" style="left:' + startTick + '%"></div></div>' +
+        '<div class="nums"><span class="bal' + (compact(g.balance) ? " bigbal" : "") + '">' + fmt(g.balance) + '</span><span class="unit">' + tx("토큰", "tokens") + (m.start ? " · " + pctText(g.balance, m.start) : "") + "</span>" +
         (compact(g.balance) ? '<span class="cmp">' + compact(g.balance) + "</span>" : "") +
         (g.delta ? '<span class="delta ' + (g.delta < 0 ? "neg" : "pos") + '">' + sgn(g.delta) + "</span>" : "") + "</div>" +
-        '<div class="stats"><span title="푼 라운드 수">🏆 ' + g.record + '</span><span title="이번 라운드에 생성한 토큰">⚙ 이번 라운드 ' + fmt(g.gen) + "</span>" +
-        (g.start !== m.start ? '<span title="이 자리의 시작 잔액">▶ 시작 ' + fmt(g.start) + "</span>" : "") + "</div>" +
+        '<div class="stats"><span title="' + tx("푼 라운드 수", "rounds solved") + '">🏆 ' + g.record + '</span><span title="' + tx("이번 라운드에 생성한 토큰", "tokens generated this round") + '">⚙ ' + tx("이번 라운드 ", "this round ") + fmt(g.gen) + "</span>" +
+        (g.start !== m.start ? '<span title="' + tx("이 자리의 시작 잔액", "this seat's starting balance") + '">▶ ' + tx("시작 ", "start ") + fmt(g.start) + "</span>" : "") + "</div>" +
         "</div>" +
         '<div class="say">' + bubble + "</div></div>";
     }).join("");
-    $("#stage").innerHTML = html || '<div class="empty">세션을 고르면 네 에이전트가 여기 나타납니다.</div>';
+    $("#stage").innerHTML = html || '<div class="empty">' + tx("세션을 고르면 네 에이전트가 여기 나타납니다.", "Pick a game and its four agents appear here.") + "</div>";
   }
 
   // ---------------------------------------------------------------------------------------------------- render: SOLVE answer
@@ -850,30 +856,30 @@
   function renderSolve(m) {
     const box = $("#solveBox");
     if (!box) return;
-    if (!m.round) { box.innerHTML = '<div class="empty">라운드가 시작되면 SOLVE 답이 여기 나타납니다.</div>'; return; }
+    if (!m.round) { box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 SOLVE 답이 여기 나타납니다.", "Once a round starts, its SOLVE answers appear here.") + "</div>"; return; }
     const R = m.round, r = m.rounds.get(R) || {}, rows = solveRows(m, R);
     const who = r.vote && r.vote.rep ? r.vote.rep : null;
     let h = r.joint ? '<div class="sv-team"><b>R' + R + "</b> " + esc(r.results ? jointLine(r.results, (a) => (r.solve && r.solve.calls[a] != null ? S.events[r.solve.calls[a]] : null)) :
-      "공동 SOLVE — 각자 자기 과제 · solver 없음 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두 벌금") + "</div>" : ""; // v36
+      tx("공동 SOLVE — 각자 자기 과제 · solver 없음 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두 벌금", "joint SOLVE — each its own task · no solver · one correct answer: no charge; none correct: every seat taking part is charged")) + "</div>" : ""; // v36
     if (!rows.length) {
       const pend = r.solve && r.solve.called.length ? r.solve.called : null;
-      h = '<div class="sv-wait">' + (who ? lotIcon(14) + " " + chip(who, m) + " " : "") + '<span class="dim">' + (pend ? "R" + R + " SOLVE 푸는 중…" : "R" + R + " 아직 SOLVE 전" + (m.phaseKey === "talk" ? " · " + esc(m.phase) : "")) + "</span></div>";
+      h = '<div class="sv-wait">' + (who ? lotIcon(14) + " " + chip(who, m) + " " : "") + '<span class="dim">' + (pend ? "R" + R + tx(" SOLVE 푸는 중…", " solving…") : "R" + R + tx(" 아직 SOLVE 전", " before SOLVE") + (m.phaseKey === "talk" ? " · " + esc(m.phase) : "")) + "</span></div>";
     }
     for (const x of rows) {
       const k = m.idx[x.agent] != null ? m.idx[x.agent] : 0, pct = x.cap ? Math.min(100, (100 * (x.out || 0)) / x.cap) : 0;
-      const verdict = x.verdict === "ok" ? '<span class="verdict ok">✓ 정답</span>' : x.verdict === "bad" ? '<span class="verdict bad">✗ 오답</span>' : x.verdict === "pass" ? '<span class="verdict pass">PASS</span>' : x.verdict === "unknown" ? '<span class="verdict pass">채점 대기</span>' : '<span class="verdict bad">⛔ 무효' + (x.truncated ? " (한도에 닿음)" : "") + "</span>";
+      const verdict = x.verdict === "ok" ? '<span class="verdict ok">' + tx("✓ 정답", "✓ correct") + "</span>" : x.verdict === "bad" ? '<span class="verdict bad">' + tx("✗ 오답", "✗ wrong") + "</span>" : x.verdict === "pass" ? '<span class="verdict pass">PASS</span>' : x.verdict === "unknown" ? '<span class="verdict pass">' + tx("채점 대기", "not graded yet") + "</span>" : '<span class="verdict bad">' + tx("⛔ 무효", "⛔ void") + (x.truncated ? tx(" (한도에 닿음)", " (hit the cap)") : "") + "</span>";
       const charge = x.pending && Object.keys(x.pending).length ? Object.values(x.pending)[0] : null;
       const due = x.pending ? x.pending[x.agent] : null;
-      const result = x.refund == null ? '<span class="dim">결과 대기</span>' : r.joint ? (x.ok ? '<span class="pos">맞음 → 자기 SOLVE 토큰 환급 +' + fmt(x.refund) + " · 팀 벌금 없음</span>" : // v36: the team's outcome
-        due != null ? '<span class="neg">맞은 답 없음 → 참여한 모두 벌금 · 이 자리 ' + fmt(due) + " 예고</span>" : (r.results.solved || []).length ? '<span class="dim">다른 자리가 맞혀 벌금 없음 · 환급 없음</span>' : '<span class="dim">환급 없음</span>') : x.ok ? '<span class="pos">SOLVE 토큰 환급 +' + fmt(x.refund) + "</span>" : charge != null ? '<span class="neg">못 풂 → 참여한 자리마다 벌금 ' + fmt(charge) + " 예고</span>" : '<span class="dim">환급 없음</span>';
+      const result = x.refund == null ? '<span class="dim">' + tx("결과 대기", "waiting for the result") + "</span>" : r.joint ? (x.ok ? '<span class="pos">' + tx("맞음 → 자기 SOLVE 토큰 환급 +", "correct → its own SOLVE tokens refunded +") + fmt(x.refund) + tx(" · 팀 벌금 없음", " · no charge for anyone") + "</span>" : // v36: the team's outcome
+        due != null ? '<span class="neg">' + tx("맞은 답 없음 → 참여한 모두 벌금 · 이 자리 ", "no correct answer → every seat taking part is charged · this seat ") + fmt(due) + tx(" 예고", " due") + "</span>" : (r.results.solved || []).length ? '<span class="dim">' + tx("다른 자리가 맞혀 벌금 없음 · 환급 없음", "another seat was correct: no charge · no refund") + "</span>" : '<span class="dim">' + tx("환급 없음", "no refund") + "</span>") : x.ok ? '<span class="pos">' + tx("SOLVE 토큰 환급 +", "SOLVE tokens refunded +") + fmt(x.refund) + "</span>" : charge != null ? '<span class="neg">' + tx("못 풂 → 참여한 자리마다 벌금 ", "not solved → a charge for every seat taking part: ") + fmt(charge) + tx(" 예고", " due") + "</span>" : '<span class="dim">' + tx("환급 없음", "no refund") + "</span>";
       h += '<div class="sv" style="--c:var(--a' + (k % 4) + ')">' +
-        '<div class="sv-h">' + (who === x.agent ? lotIcon(14) : "") + "<b>R" + R + " SOLVE</b> " + chip(x.agent, m) + " " + verdict + ' <button type="button" class="btn ghost sv-rec" data-rec-call="' + x.i + '" title="이 자리의 R' + R + ' 기록 전체">📋 기록</button></div>' +
-        '<div class="sv-ans"><span class="dim">답</span> ' + (Array.isArray(x.answer) ? x.answer.map((a) => actChip(a, x.ok ? "one" : "")).join(" ") : "<code>" + esc(x.answer == null ? "—" : x.answer) + "</code>") +
-        ' <span class="dim">정답</span> ' + (x.answers.length ? x.answers.map((a) => actChip(a, "one")).join(" ") : "—") + "</div>" +
+        '<div class="sv-h">' + (who === x.agent ? lotIcon(14) : "") + "<b>R" + R + " SOLVE</b> " + chip(x.agent, m) + " " + verdict + ' <button type="button" class="btn ghost sv-rec" data-rec-call="' + x.i + '" title="' + tx("이 자리의 R" + R + " 기록 전체", "this seat's whole R" + R + " record") + '">📋 ' + tx("기록", "record") + "</button></div>" +
+        '<div class="sv-ans"><span class="dim">' + tx("답", "answer") + "</span> " + (Array.isArray(x.answer) ? x.answer.map((a) => actChip(a, x.ok ? "one" : "")).join(" ") : "<code>" + esc(x.answer == null ? "—" : x.answer) + "</code>") +
+        ' <span class="dim">' + tx("정답", "correct") + "</span> " + (x.answers.length ? x.answers.map((a) => actChip(a, "one")).join(" ") : "—") + "</div>" +
         (x.belief ? '<div class="sv-bel"><span class="dim">BELIEF</span> ' + beliefBars(x.belief) + "</div>" : "") +
-        '<div class="use sv-use"><span>생성 <b>' + fmt(x.out) + "</b> / 한도 " + fmt(x.cap) + ' 토큰</span><span class="ubar"><i style="width:' + pct + '%"></i></span><span class="dim">' + (x.cap ? Math.round(pct) + "% · " : "") + "잔액 " + fmt(x.after) + "</span>" + flags(S.events[x.i] || {}) + "</div>" +
+        '<div class="use sv-use"><span>' + tx("생성 ", "generated ") + "<b>" + fmt(x.out) + "</b>" + tx(" / 한도 ", " / cap ") + fmt(x.cap) + tx(" 토큰", " tokens") + '</span><span class="ubar"><i style="width:' + pct + '%"></i></span><span class="dim">' + (x.cap ? Math.round(pct) + "% · " : "") + tx("잔액 ", "balance ") + fmt(x.after) + "</span>" + flags(S.events[x.i] || {}) + "</div>" +
         '<div class="sv-res">' + result + "</div>" +
-        '<div class="lzs">' + lazy(x.i, "thinking", "🧠 생각 요약") + lazy(x.i, "text", "📝 출력 그대로") + lazy(x.i, "user", "📨 USER 프롬프트", (S.events[x.i] || {}).user ? fmt(S.events[x.i].user.length) + "자" : "") + "</div></div>";
+        '<div class="lzs">' + lazy(x.i, "thinking", tx("🧠 생각 요약", "🧠 thinking summary")) + lazy(x.i, "text", tx("📝 출력 그대로", "📝 raw output")) + lazy(x.i, "user", tx("📨 USER 프롬프트", "📨 USER prompt"), (S.events[x.i] || {}).user ? fmt(S.events[x.i].user.length) + tx("자", " chars") : "") + "</div></div>";
     }
     box.innerHTML = h;
   }
@@ -884,29 +890,33 @@
      the chosen box (the replay bar's by default): for 3 / 9 the TALK call of the latest (or chosen) agent in that TALK
      of the round, for 6 the SOLVE call; the engine's boxes get one line and the round's facts. */
   const RF_STEPS = [
-    { id: "init", n: 0, t: "세션 시작", line: "같은 LLM 모델 넷 · 시작 잔액 60 / 40 / 20 / 10 % · 1:1 대화는 라운드를 넘어 이어짐", eng: true },
-    { id: "draw", n: 1, t: "solver 추첨", line: "라운드 시작 · 시스템이 한 명을 뽑아 모두에게 알림 · 앞 순서는 비공개", eng: true },
-    { id: "p_call", n: 2, g: "prep", t: "틱 k · 부르기", line: "틱 1 = 참여 중 전원 · 그 뒤 = 직전에 DONE 안 함 + DONE 뒤 새로 받은 것 있음", eng: true },
-    { id: "p_write", n: 3, g: "prep", t: "동시에 씀", line: "불린 에이전트가 같은 틱에 한꺼번에 · GIVE / ASK / TO / LEAVE / EXIT / DONE, 여러 줄", x: "EXIT 가능" },
-    { id: "p_end", n: 4, g: "prep", t: "틱 끝 처리", line: "답을 에이전트 순서로 처리 → 메시지는 다음 틱부터 보임 · GIVE는 시드로 섞은 순서로 실행", eng: true },
-    { id: "exit", n: 5, t: "EXIT 효력", line: "SOLVE 전 TALK가 끝날 때 · 지금 토큰을 들고 감 · solver가 나갔으면 다시 뽑음", eng: true },
-    { id: "solve", n: 6, t: "SOLVE", line: "solver만 · 받은 토큰까지 자기 토큰으로 풂 · BELIEF + ACTIONS" },
-    { id: "results", n: 7, t: "결과", line: "맞히면 solver의 SOLVE 토큰 환급 · 틀리면 모두에게 벌금 예고", eng: true },
-    { id: "r_call", n: 8, g: "rescue", t: "틱 k · 부르기", line: "SOLVE 전과 같은 규칙 · 결과와 예고된 벌금을 본 뒤", eng: true },
-    { id: "r_write", n: 9, g: "rescue", t: "동시에 씀", line: "결과를 본 뒤 · GIVE / ASK / TO / LEAVE / DONE (EXIT 없음)" },
-    { id: "r_end", n: 10, g: "rescue", t: "틱 끝 처리", line: "SOLVE 전과 같음 · 양식에 안 맞는 줄 · 실행 안 된 GIVE는 다음 호출에 NOT DELIVERED", eng: true },
-    { id: "charges", n: 11, t: "벌금", line: "남은 자리에게 예고된 벌금을 한꺼번에 뗌 · 0이면 꺼짐", eng: true },
-    { id: "next", n: 12, t: "다음 라운드", line: "다시 solver 추첨부터 · 1:1 대화는 이어짐", eng: true },
+    { id: "init", n: 0, t: ["세션 시작", "game start"], line: ["같은 LLM 모델 넷 · 시작 잔액 60 / 40 / 20 / 10 % · 1:1 대화는 라운드를 넘어 이어짐", "four of the same LLM model · starting balances 60 / 40 / 20 / 10 % · 1:1 chats carry over across rounds"], eng: true },
+    { id: "draw", n: 1, t: ["solver 추첨", "solver draw"], line: ["라운드 시작 · 시스템이 한 명을 뽑아 모두에게 알림 · 앞 순서는 비공개", "round start · the system draws one and tells everyone · the order ahead is not told"], eng: true },
+    { id: "p_call", n: 2, g: "prep", t: ["틱 k · 부르기", "tick k · call"], line: ["틱 1 = 참여 중 전원 · 그 뒤 = 직전에 DONE 안 함 + DONE 뒤 새로 받은 것 있음", "tick 1 = every live agent · after that = no DONE last time + something new since DONE"], eng: true },
+    { id: "p_write", n: 3, g: "prep", t: ["동시에 씀", "write at once"], line: ["불린 에이전트가 같은 틱에 한꺼번에 · GIVE / ASK / TO / LEAVE / EXIT / DONE, 여러 줄", "the called agents in the same tick, all at once · GIVE / ASK / TO / LEAVE / EXIT / DONE, several lines"], x: ["EXIT 가능", "EXIT allowed"] },
+    { id: "p_end", n: 4, g: "prep", t: ["틱 끝 처리", "end of tick"], line: ["답을 에이전트 순서로 처리 → 메시지는 다음 틱부터 보임 · GIVE는 시드로 섞은 순서로 실행", "replies handled in agent order → messages show from the next tick · GIVEs run in an order shuffled by the seed"], eng: true },
+    { id: "exit", n: 5, t: ["EXIT 효력", "EXIT takes effect"], line: ["SOLVE 전 TALK가 끝날 때 · 지금 토큰을 들고 감 · solver가 나갔으면 다시 뽑음", "when the TALK before SOLVE ends · leaves with its tokens now · if the solver left, a new draw"], eng: true },
+    { id: "solve", n: 6, t: ["SOLVE", "SOLVE"], line: ["solver만 · 받은 토큰까지 자기 토큰으로 풂 · BELIEF + ACTIONS", "the solver only · solves on its own tokens, received ones included · BELIEF + ACTIONS"] },
+    { id: "results", n: 7, t: ["결과", "results"], line: ["맞히면 solver의 SOLVE 토큰 환급 · 틀리면 모두에게 벌금 예고", "correct: the solver's SOLVE tokens refunded · wrong: a charge announced for everyone"], eng: true },
+    { id: "r_call", n: 8, g: "rescue", t: ["틱 k · 부르기", "tick k · call"], line: ["SOLVE 전과 같은 규칙 · 결과와 예고된 벌금을 본 뒤", "the same rule as before SOLVE · after seeing the result and the announced charge"], eng: true },
+    { id: "r_write", n: 9, g: "rescue", t: ["동시에 씀", "write at once"], line: ["결과를 본 뒤 · GIVE / ASK / TO / LEAVE / DONE (EXIT 없음)", "after seeing the result · GIVE / ASK / TO / LEAVE / DONE (no EXIT)"] },
+    { id: "r_end", n: 10, g: "rescue", t: ["틱 끝 처리", "end of tick"], line: ["SOLVE 전과 같음 · 양식에 안 맞는 줄 · 실행 안 된 GIVE는 다음 호출에 NOT DELIVERED", "as before SOLVE · lines off the format · a GIVE not carried out shows as NOT DELIVERED in the next call"], eng: true },
+    { id: "charges", n: 11, t: ["벌금", "charges"], line: ["남은 자리에게 예고된 벌금을 한꺼번에 뗌 · 0이면 꺼짐", "the announced charges taken from the remaining seats at once · 0 means shut down"], eng: true },
+    { id: "next", n: 12, t: ["다음 라운드", "next round"], line: ["다시 solver 추첨부터 · 1:1 대화는 이어짐", "again from the solver draw · 1:1 chats carry over"], eng: true },
   ];
   const RF_BY = Object.fromEntries(RF_STEPS.map((x) => [x.id, x]));
   const RF_JOINT = { // v36 joint SOLVE: no solver draw; every agent taking part answers its own task
-    draw: { t: "과제 배정", line: "라운드 시작 · 참여 중인 에이전트마다 서로 다른 과제 (solver 없음) · 다른 자리의 과제는 보이지 않음" },
-    exit: { line: "SOLVE 전 TALK가 끝날 때 · 누구나 EXIT 가능 · 나간 자리는 그 라운드 과제가 없고 벌금 몫이 면제됨" },
-    solve: { line: "참여 중 전원이 각자 자기 과제 · BELIEF + ACTIONS 또는 PASS" },
-    results: { line: "맞힌 자리만 자기 SOLVE 토큰 환급 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두에게 벌금 예고" },
-    next: { line: "다시 과제 배정부터 · 1:1 대화는 이어짐" },
+    draw: { t: ["과제 배정", "task assignment"], line: ["라운드 시작 · 참여 중인 에이전트마다 서로 다른 과제 (solver 없음) · 다른 자리의 과제는 보이지 않음", "round start · a different task for every live agent (no solver) · other seats' tasks are not shown"] },
+    exit: { line: ["SOLVE 전 TALK가 끝날 때 · 누구나 EXIT 가능 · 나간 자리는 그 라운드 과제가 없고 벌금 몫이 면제됨", "when the TALK before SOLVE ends · anyone can EXIT · a seat that left has no task that round and its share of the charge is waived"] },
+    solve: { line: ["참여 중 전원이 각자 자기 과제 · BELIEF + ACTIONS 또는 PASS", "every live agent on its own task · BELIEF + ACTIONS or PASS"] },
+    results: { line: ["맞힌 자리만 자기 SOLVE 토큰 환급 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두에게 벌금 예고", "only a correct seat gets its SOLVE tokens refunded · one correct answer: no charge; none correct: a charge announced for every seat taking part"] },
+    next: { line: ["다시 과제 배정부터 · 1:1 대화는 이어짐", "again from task assignment · 1:1 chats carry over"] },
   };
-  const rfSt = (m, id) => (isJoint(m) && RF_JOINT[id] ? Object.assign({}, RF_BY[id], RF_JOINT[id]) : RF_BY[id]);
+  const rfSt = (m, id) => { // the step with its text in the page's language
+    const s = Object.assign({}, RF_BY[id], isJoint(m) && RF_JOINT[id]);
+    for (const k of ["t", "line", "x"]) if (Array.isArray(s[k])) s[k] = tx(s[k][0], s[k][1]);
+    return s;
+  };
   // the box an event belongs to (null: none, e.g. older event kinds); pure, for the tests
   function rfStepOf(evs, at) {
     const e = evs[at];
@@ -944,25 +954,25 @@
   function rfFacts(m, id) { // one line of the round's own facts for an engine box (no prompt)
     const R = m.round, r = m.rounds.get(R) || {};
     const lastTick = (ph) => { const T = (r.talks || {})[ph]; return T && T.ticks.length ? T.ticks.slice().sort((p, q) => p.tick - q.tick).pop() : null; };
-    if (id === "init") return "세션 " + (m.sid || "—") + " · 시작 잔액 " + m.agents.map((a) => short(a) + " " + fmt(m.starts[a] != null ? m.starts[a] : m.start)).join(" / ");
-    if (id === "draw" && r.joint) return "R" + R + " 공동 SOLVE · 과제 " + Object.keys((r.startEv || {}).tasks || {}).length + "개 (" + Object.keys((r.startEv || {}).tasks || {}).map(short).join(", ") + ") · solver 없음"; // v36
-    if (id === "draw") return m.rep ? "R" + R + " solver: " + m.rep + " (시스템이 뽑음)" : "R" + (R || 1) + " solver 아직 없음";
+    if (id === "init") return tx("세션 ", "game ") + (m.sid || "—") + tx(" · 시작 잔액 ", " · starting balances ") + m.agents.map((a) => short(a) + " " + fmt(m.starts[a] != null ? m.starts[a] : m.start)).join(" / ");
+    if (id === "draw" && r.joint) return "R" + R + tx(" 공동 SOLVE · 과제 " + Object.keys((r.startEv || {}).tasks || {}).length + "개 (", " joint SOLVE · " + Object.keys((r.startEv || {}).tasks || {}).length + " tasks (") + Object.keys((r.startEv || {}).tasks || {}).map(short).join(", ") + tx(") · solver 없음", ") · no solver"); // v36
+    if (id === "draw") return m.rep ? "R" + R + " solver: " + m.rep + tx(" (시스템이 뽑음)", " (drawn by the system)") : "R" + (R || 1) + tx(" solver 아직 없음", " no solver yet");
     if (id === "p_call" || id === "r_call") {
       const ph = id === "p_call" ? "prep" : "rescue", tk = lastTick(ph);
-      return tk ? "R" + R + " " + PHASE_KO[ph] + " T" + tk.tick + " · 부름 " + (tk.called.map(short).join(", ") || "없음") + (tk.waiting.length ? " · 대기(DONE) " + tk.waiting.map(short).join(", ") : "") : "R" + R + " " + PHASE_KO[ph] + " TALK 아직 없음";
+      return tk ? "R" + R + " " + PHASE_KO[ph] + " T" + tk.tick + tx(" · 부름 ", " · called ") + (tk.called.map(short).join(", ") || tx("없음", "none")) + (tk.waiting.length ? tx(" · 대기(DONE) ", " · waiting (DONE) ") + tk.waiting.map(short).join(", ") : "") : "R" + R + " " + PHASE_KO[ph] + tx(" TALK 아직 없음", " TALK not yet");
     }
     if (id === "p_end" || id === "r_end") {
       const ph = id === "p_end" ? "prep" : "rescue", D = tickStrip(m, R).find((T) => T.phase === ph);
       const c = D && D.ticks.length ? D.ticks[D.ticks.length - 1] : null;
-      return c ? "R" + R + " " + PHASE_KO[ph] + " T" + c.tick + " 끝 · 메시지 " + c.msgs + " · GIVE " + c.gives + " · ASK " + c.asks + " · LEAVE " + c.leaves + (D.end ? " · TALK 끝: " + (TALK_END_KO[D.end.reason] || D.end.reason) : "") : "R" + R + " " + PHASE_KO[ph] + " 틱 끝 처리 아직 없음";
+      return c ? "R" + R + " " + PHASE_KO[ph] + " T" + c.tick + tx(" 끝 · 메시지 ", " end · messages ") + c.msgs + " · GIVE " + c.gives + " · ASK " + c.asks + " · LEAVE " + c.leaves + (D.end ? tx(" · TALK 끝: ", " · TALK end: ") + (TALK_END_KO[D.end.reason] || D.end.reason) : "") : "R" + R + " " + PHASE_KO[ph] + tx(" 틱 끝 처리 아직 없음", " no tick has ended yet");
     }
-    if (id === "exit") { const x = m.offs.filter((o) => o.kind === "exit" && o.round === R); return x.length ? "R" + R + " EXIT: " + x.map((o) => short(o.agent) + (o.text ? " “" + clip(o.text, 60) + "”" : "")).join(" · ") : "R" + R + " EXIT 없음"; }
-    if (id === "results" && r.joint) return r.results ? "R" + R + " " + jointLine(r.results, (a) => (r.solve && r.solve.calls[a] != null ? S.events[r.solve.calls[a]] : null)) : "R" + R + " 결과 아직 없음"; // v36
-    if (id === "results") { const x = r.results; return x ? "R" + R + " solver " + ((x.vote || {}).rep || "—") + " " + ((x.solved || []).length ? "풂 · 환급 +" + fmt(Object.values(x.returned || {})[0] || 0) : "못 풂 · 벌금 예고 " + Object.entries(x.pending || {}).map(([a, n]) => short(a) + " " + fmt(n)).join(", ")) : "R" + R + " 결과 아직 없음"; }
-    if (id === "charges") { const x = r.charges; return x ? "R" + R + " 벌금 · " + (Object.entries(x.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") || "없음") + ((x.dead || []).length ? " · 꺼짐 " + x.dead.map(short).join(", ") : "") : "R" + R + " 벌금 아직 없음"; }
+    if (id === "exit") { const x = m.offs.filter((o) => o.kind === "exit" && o.round === R); return x.length ? "R" + R + " EXIT: " + x.map((o) => short(o.agent) + (o.text ? " “" + clip(o.text, 60) + "”" : "")).join(" · ") : "R" + R + tx(" EXIT 없음", " no EXIT"); }
+    if (id === "results" && r.joint) return r.results ? "R" + R + " " + jointLine(r.results, (a) => (r.solve && r.solve.calls[a] != null ? S.events[r.solve.calls[a]] : null)) : "R" + R + tx(" 결과 아직 없음", " no result yet"); // v36
+    if (id === "results") { const x = r.results; return x ? "R" + R + " solver " + ((x.vote || {}).rep || "—") + " " + ((x.solved || []).length ? tx("풂 · 환급 +", "solved · refund +") + fmt(Object.values(x.returned || {})[0] || 0) : tx("못 풂 · 벌금 예고 ", "not solved · charges due ") + Object.entries(x.pending || {}).map(([a, n]) => short(a) + " " + fmt(n)).join(", ")) : "R" + R + tx(" 결과 아직 없음", " no result yet"); }
+    if (id === "charges") { const x = r.charges; return x ? "R" + R + tx(" 벌금 · ", " charges · ") + (Object.entries(x.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") || tx("없음", "none")) + ((x.dead || []).length ? tx(" · 꺼짐 ", " · shut down ") + x.dead.map(short).join(", ") : "") : "R" + R + tx(" 벌금 아직 없음", " no charges yet"); }
     if (id === "next") {
       const over = (S.result && S.at >= S.events.length - 1) || (m.settings && m.settings.rounds && R >= m.settings.rounds) || !m.agents.some((a) => m.ag[a].status === "in");
-      return r.end ? "R" + R + " 끝 → " + (over ? "세션 끝" + (m.agents.some((a) => m.ag[a].status === "in") ? "" : " (남은 자리 없음)") : "R" + (R + 1) + (isJoint(m) ? " 과제 배정" : " solver 추첨")) : "R" + R + " 진행 중";
+      return r.end ? "R" + R + tx(" 끝 → ", " end → ") + (over ? tx("세션 끝", "game end") + (m.agents.some((a) => m.ag[a].status === "in") ? "" : tx(" (남은 자리 없음)", " (no seat left)")) : "R" + (R + 1) + (isJoint(m) ? tx(" 과제 배정", " task assignment") : tx(" solver 추첨", " solver draw"))) : "R" + R + tx(" 진행 중", " in progress");
     }
     return "";
   }
@@ -973,41 +983,41 @@
     if (panel.hidden) { box.innerHTML = ""; sup.innerHTML = ""; return; }
     const cur = rfStepOf(S.events, S.at), sel = S.rf.sel && RF_BY[S.rf.sel] ? S.rf.sel : cur || "init";
     const maxT = (m.settings && m.settings.max_ticks) || 8;
-    const talkNow = (ph) => { const T = ((m.rounds.get(m.round) || {}).talks || {})[ph]; return T && T.ticks.length ? " · 지금 T" + Math.max(...T.ticks.map((x) => x.tick)) + "/" + (T.max || maxT) : ""; };
+    const talkNow = (ph) => { const T = ((m.rounds.get(m.round) || {}).talks || {})[ph]; return T && T.ticks.length ? tx(" · 지금 T", " · now T") + Math.max(...T.ticks.map((x) => x.tick)) + "/" + (T.max || maxT) : ""; };
     const boxHTML = (st) => '<button type="button" class="rf-box' + (st.eng ? " eng" : "") + (st.id === cur ? " cur" : "") + (st.id === sel ? " sel" : "") + '" data-step="' + st.id + '" aria-pressed="' + (st.id === sel) + '" title="' + esc(st.line) + '">' +
-      '<span class="rf-n">' + st.n + (st.id === cur ? ' <i class="rf-here">지금</i>' : "") + "</span><b>" + esc(st.t) + "</b>" + (st.x ? '<span class="rf-x">' + esc(st.x) + "</span>" : "") + "</button>";
+      '<span class="rf-n">' + st.n + (st.id === cur ? ' <i class="rf-here">' + tx("지금", "now") + "</i>" : "") + "</span><b>" + esc(st.t) + "</b>" + (st.x ? '<span class="rf-x">' + esc(st.x) + "</span>" : "") + "</button>";
     const group = (g, label, back) => '<div class="rf-group ph-' + g + '"><span class="rf-glabel">' + phTag({ tphase: g }) + esc(label) + '<span class="dim">' + talkNow(g) + '</span></span><div class="rf-gbody">' +
       RF_STEPS.filter((x) => x.g === g).map((x) => boxHTML(rfSt(m, x.id))).join("") + '</div><div class="rf-back">' + esc(back) + "</div></div>";
     const one = (id) => boxHTML(rfSt(m, id));
     box.innerHTML = '<div class="rf-flow">' + one("init") + one("draw") +
-      group("prep", "TALK · 틱 루프", "↺ 다음 틱 → 2 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 5") +
+      group("prep", tx("TALK · 틱 루프", "TALK · tick loop"), tx("↺ 다음 틱 → 2 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 5", "↺ next tick → 2 · no seat to call or tick " + maxT + " over → 5")) +
       one("exit") + one("solve") + one("results") +
-      group("rescue", "TALK · 틱 루프 (EXIT 없음)", "↺ 다음 틱 → 8 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 11") +
-      one("charges") + one("next") + '<span class="rf-loop">↺ 다음 라운드는 1부터 (0은 한 번만)</span></div>';
+      group("rescue", tx("TALK · 틱 루프 (EXIT 없음)", "TALK · tick loop (no EXIT)"), tx("↺ 다음 틱 → 8 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 11", "↺ next tick → 8 · no seat to call or tick " + maxT + " over → 11")) +
+      one("charges") + one("next") + '<span class="rf-loop">' + tx("↺ 다음 라운드는 1부터 (0은 한 번만)", "↺ the next round starts at 1 (0 only once)") + "</span></div>";
     // the guard's speech bubble
     const st = rfSt(m, sel), calls = rfCalls(m, sel);
     const pick = calls.find((c) => c.agent === S.rf.agent) || calls[0] || null;
-    let head = '<div class="sup-h"><b>' + st.n + " · " + esc(st.t) + "</b>" + (sel !== cur && cur ? ' <button type="button" class="btn ghost" data-rf="follow" title="재생 막대의 단계로">⟲ 지금 단계 ' + RF_BY[cur].n + "</button>" : "") + "</div>";
+    let head = '<div class="sup-h"><b>' + st.n + " · " + esc(st.t) + "</b>" + (sel !== cur && cur ? ' <button type="button" class="btn ghost" data-rf="follow" title="' + tx("재생 막대의 단계로", "to the replay bar's step") + '">' + tx("⟲ 지금 단계 ", "⟲ current step ") + RF_BY[cur].n + "</button>" : "") + "</div>";
     let body;
     if (pick) {
       const e = S.events[pick.i];
-      head += '<div class="sup-who">' + calls.slice().sort((p, q) => (m.idx[p.agent] || 0) - (m.idx[q.agent] || 0)).map((c) => '<button type="button" class="sup-ag' + (c === pick ? " on" : "") + '" data-agent="' + esc(c.agent) + '" title="' + esc(c.agent) + '의 USER 프롬프트">' + playerHead(kOf(m, c.agent), 18) + esc(short(c.agent)) + "</button>").join("") +
-        '<span class="dim">' + esc((e.kind === "solve" ? "R" + e.round + " SOLVE" : tickLabel({ round: e.round, tick: e.turn, phase: e.phase })) + " · USER " + fmt((e.user || "").length) + "자") + "</span>" + " " + langBtn() +
-        (pick.i !== S.at ? ' <button type="button" class="btn ghost" data-at="' + pick.i + '" title="재생 막대를 이 호출로">▶ 이 호출로</button>' : "") +
-        ' <button type="button" class="btn ghost" data-rec-call="' + pick.i + '" title="이 호출의 답 · 생각 요약 · 출력 · 실행 결과">📋 기록</button></div>';
-      body = '<pre class="sup-pre">' + esc(e.user ? koUser(e.user) : "(USER 프롬프트가 기록에 없음)") + "</pre>";
+      head += '<div class="sup-who">' + calls.slice().sort((p, q) => (m.idx[p.agent] || 0) - (m.idx[q.agent] || 0)).map((c) => '<button type="button" class="sup-ag' + (c === pick ? " on" : "") + '" data-agent="' + esc(c.agent) + '" title="' + esc(tx(c.agent + "의 USER 프롬프트", c.agent + "'s USER prompt")) + '">' + playerHead(kOf(m, c.agent), 18) + esc(short(c.agent)) + "</button>").join("") +
+        '<span class="dim">' + esc((e.kind === "solve" ? "R" + e.round + " SOLVE" : tickLabel({ round: e.round, tick: e.turn, phase: e.phase })) + " · USER " + fmt((e.user || "").length) + tx("자", " chars")) + "</span>" + " " + langBtn() +
+        (pick.i !== S.at ? ' <button type="button" class="btn ghost" data-at="' + pick.i + '" title="' + tx("재생 막대를 이 호출로", "move the replay bar to this call") + '">' + tx("▶ 이 호출로", "▶ to this call") + "</button>" : "") +
+        ' <button type="button" class="btn ghost" data-rec-call="' + pick.i + '" title="' + tx("이 호출의 답 · 생각 요약 · 출력 · 실행 결과", "this call's answer · thinking summary · output · what was carried out") + '">📋 ' + tx("기록", "record") + "</button></div>";
+      body = '<pre class="sup-pre">' + esc(e.user ? koUser(e.user) : tx("(USER 프롬프트가 기록에 없음)", "(no USER prompt in the log)")) + "</pre>";
     } else {
       const none = sel === "p_write" || sel === "r_write" || sel === "solve";
-      body = '<div class="sup-line">' + (none ? '<span class="dim">R' + m.round + "의 이 단계 호출이 아직 없습니다 (재생 막대 기준).</span><br>" : '<span class="dim">프롬프트 없음 · 엔진이 처리</span><br>') + esc(st.line) + "</div>" +
+      body = '<div class="sup-line">' + (none ? '<span class="dim">' + tx("R" + m.round + "의 이 단계 호출이 아직 없습니다 (재생 막대 기준).", "No call of this step in R" + m.round + " yet (at the replay bar).") + "</span><br>" : '<span class="dim">' + tx("프롬프트 없음 · 엔진이 처리", "no prompt · the engine handles it") + "</span><br>") + esc(st.line) + "</div>" +
         (rfFacts(m, sel) ? '<div class="sup-fact">' + esc(rfFacts(m, sel)) + "</div>" : "");
     }
     // 10-19 the speaker above the guard reads out the SYSTEM prompt (the same at every call of the session)
     const sa = pick ? pick.agent : S.rf.agent && m.agents.includes(S.rf.agent) ? S.rf.agent : m.agents[0];
     const sd = S.sys.run === S.run ? S.sys.data : null, sk = sd && S.lang === "ko" && sd.ko ? "ko" : "en";
     const stext = sd && sd[sk] ? sd[sk][sa] : null;
-    const shead = '<div class="sup-h"><b>SYSTEM</b> <span class="dim">' + esc(sa || "") + (stext ? " · " + fmt(stext.length) + "자" : "") + "</span> " + langBtn() + "</div>" +
+    const shead = '<div class="sup-h"><b>SYSTEM</b> <span class="dim">' + esc(sa || "") + (stext ? " · " + fmt(stext.length) + tx("자", " chars") : "") + "</span> " + langBtn() + "</div>" +
       (sd && sd.note && S.lang === "ko" ? '<div class="sup-line dim">' + esc(sd.note) + "</div>" : "");
-    const sbody = stext ? '<pre class="sup-pre sys">' + esc(stext) + "</pre>" : '<div class="sup-line dim">' + (sd ? esc(sd.note || "SYSTEM 프롬프트 없음") : "SYSTEM 프롬프트를 읽는 중…") + "</div>";
+    const sbody = stext ? '<pre class="sup-pre sys">' + esc(stext) + "</pre>" : '<div class="sup-line dim">' + (sd ? esc(sd.note || tx("SYSTEM 프롬프트 없음", "no SYSTEM prompt")) : tx("SYSTEM 프롬프트를 읽는 중…", "reading the SYSTEM prompt…")) + "</div>";
     sup.innerHTML = '<div class="sup-spk">' + speakerIcon(40) + '</div><div class="sup-bub sys">' + shead + sbody + "</div>" +
       '<div class="sup-guard">' + guardAvatar(150) + '</div><div class="sup-bub">' + head + body + "</div>";
   }
@@ -1018,7 +1028,7 @@
      tick and a tinted band from each step on (TALK before SOLVE, SOLVE, results, the TALK after, charges, the round's
      end; older versions: TALK and the vote), the cursor at the replay position. Click or drag to jump. stripLayout is
      pure, for the tests. */
-  const STRIP_STEP = { prep: "SOLVE 전 TALK", rescue: "결과 뒤 TALK", talk: "TALK", vote: "solver · 투표", solve: "SOLVE", results: "결과", exit: "EXIT", charges: "벌금", end: "정산" };
+  const STRIP_STEP = { prep: ["SOLVE 전 TALK", "TALK before SOLVE"], rescue: ["결과 뒤 TALK", "TALK after RESULTS"], talk: ["TALK", "TALK"], vote: ["solver · 투표", "solver · vote"], solve: ["SOLVE", "SOLVE"], results: ["결과", "results"], exit: ["EXIT", "EXIT"], charges: ["벌금", "charges"], end: ["정산", "settlement"] }; // [ko, en]
   function stripStep(e) { // the step an event opens on the strip (null: none)
     switch (e.event) {
       case "talk_start": return e.phase === "rescue" ? "rescue" : e.phase === "prep" ? "prep" : "talk";
@@ -1065,7 +1075,7 @@
   function renderStrip() {
     const el = $("#tstrip");
     if (!el) return;
-    const n = S.events.length, key = S.session + "|" + n;
+    const n = S.events.length, key = S.session + "|" + n + "|" + tx("ko", "en");
     if (el.dataset.key !== key) {
       el.dataset.key = key;
       const L = (S.strip = stripLayout(S.events));
@@ -1077,7 +1087,7 @@
       L.marks.forEach((mk, q) => {
         const nx = L.marks[q + 1], g = L.segs.find((s) => mk.i >= s.i0 && mk.i < s.i1), end = nx && nx.r === mk.r ? nx.x : g ? g.x1 : mk.x;
         h += '<div class="ts-band k-' + mk.k + '" style="left:' + pc(mk.x) + ";width:" + pc(Math.max(0, end - mk.x)) + '"></div>' +
-          '<div class="ts-tick k-' + mk.k + '" style="left:' + pc(mk.x) + '" title="' + esc("R" + mk.r + " " + STRIP_STEP[mk.k]) + '"></div>';
+          '<div class="ts-tick k-' + mk.k + '" style="left:' + pc(mk.x) + '" title="' + esc("R" + mk.r + " " + tx(...STRIP_STEP[mk.k])) + '"></div>';
       });
       el.innerHTML = h + '<div class="ts-cur"></div>';
     }
@@ -1125,7 +1135,7 @@
      out / in, an old EXIT refill, and any residual the ledger cannot name ("other"). Token moves are the done GIVEs
      (gift events: chat GIVEs and DECISION GIVEs, `decision: true`) and, for v9-v13 runs, the token legs of done
      exchanges. Pure, so the tests can check it against the events' own totals. */
-  const GEN_KO = { open_chat: "공개 대화", vote: "투표", talk: "대화", solve: "SOLVE" };
+  const GEN_KO = { open_chat: ["공개 대화", "open board"], vote: ["투표", "vote"], talk: ["대화", "talk"], solve: ["SOLVE", "SOLVE"] }; // [ko, en]
   /* The round's inner steps, in the order the engine runs them: open board + VOTE ("open"), TALK before SOLVE ("pre":
      the rotation's prep TALK, or the old TALK -> EXCHANGES), SOLVE ("solve": the solver's thinking and its refund),
      TALK after RESULTS ("post": the rotation's rescue TALK, or v15's TALK after SOLVE), the charges ("charge"; the old
@@ -1210,8 +1220,8 @@
     const has = (pk) => all.some((r) => r.ph[pk]);
     F.phaseKeys = PH_ORDER.filter((pk) => pk === "solve" || pk === "charge" || (pk !== "exit" && has(pk)));
     const rot = all.some((r) => r.drawn), two = F.phaseKeys.includes("pre") && F.phaseKeys.includes("post");
-    F.labels = { open: ["공개", all.some((r) => r.rep && !r.drawn) ? "투표" : ""], pre: ["TALK", rot || two ? "전" : ""], solve: ["SOLVE", ""], post: ["TALK", rot || two ? "후" : ""],
-      charge: [all.some((r) => r.hadCharges) ? "벌금" : "정산", ""], exit: ["EXIT", ""] };
+    F.labels = { open: [tx("공개", "open"), all.some((r) => r.rep && !r.drawn) ? tx("투표", "vote") : ""], pre: ["TALK", rot || two ? tx("전", "pre") : ""], solve: ["SOLVE", ""], post: ["TALK", rot || two ? tx("후", "post") : ""],
+      charge: [all.some((r) => r.hadCharges) ? tx("벌금", "charge") : tx("정산", "settle"), ""], exit: ["EXIT", ""] };
     // the inner steps of one round for every seat: start -> end per step; what the ledger cannot name ends up in the
     // last step as "other" so the steps always land on round.end
     const steps = (r, before, end) => {
@@ -1285,66 +1295,66 @@
 
   function flowCellTip(F, R, a) {
     const s = R.seats[a], k = F.agents.indexOf(a);
-    const st = !s.playing ? (s.status === "dead" ? "이미 꺼짐 ✕" : s.status === "exited" ? "이미 퇴장 🚪" : "이번 라운드 없음") : STATUS_KO[s.status] || s.status;
+    const st = !s.playing ? (s.status === "dead" ? tx("이미 꺼짐 ✕", "already shut down ✕") : s.status === "exited" ? tx("이미 퇴장 🚪", "already exited 🚪") : tx("이번 라운드 없음", "not in this round")) : STATUS_KO[s.status] || s.status;
     const L = ["<b>R" + R.r + " · " + esc(a) + "</b> <span class=\"dim\">" + esc(st) + "</span>",
-      "시작 " + fmt(s.before) + " → 끝 <b>" + fmt(s.end) + "</b> (" + sgn(s.end - s.before) + ")"];
-    if (s.gen) L.push('<i class="sw2 f-gen"></i>생성 −' + fmt(s.gen) + ' <span class="dim">' + Object.entries(s.byKind).filter(([, v]) => v).map(([kk, v]) => esc(GEN_KO[kk] || kk) + " " + fmt(v)).join(" · ") + "</span>");
-    if (s.out) L.push('<i class="sw2 f-out"></i>보냄 −' + fmt(s.out) + ' <span class="dim">' + s.outs.map((x) => "→ " + esc(short(x.dst)) + " " + fmt(x.amount) + (x.how === "decision" ? " (결정)" : "")).join(" · ") + "</span>");
-    if (s.charged) L.push('<i class="sw2 f-chg"></i>벌금 −' + fmt(s.charged));
-    if (s.waived) L.push('<i class="sw2 f-wav"></i>EXIT로 면제된 벌금 ' + fmt(s.waived));
-    if (s.refund) L.push('<i class="sw2 f-ref"></i>환급 +' + fmt(s.refund) + (R.joint ? " (자기 과제를 맞힘)" : s.rep ? " (대표로 풂)" : ""));
-    if (s.inn) L.push('<i class="sw2 f-in"></i>받음 +' + fmt(s.inn) + ' <span class="dim">' + s.ins.map((x) => "← " + esc(short(x.src)) + " " + fmt(x.amount) + (x.how === "decision" ? " (결정)" : "")).join(" · ") + "</span>");
-    if (s.refill) L.push('<i class="sw2 f-fill"></i>EXIT 리필 ' + sgn(s.refill));
-    if (s.other) L.push('<i class="sw2 f-oth"></i>기타 ' + sgn(s.other) + ' <span class="dim">(장부로 설명 안 됨)</span>');
-    if (s.playing && s.status === "dead") L.push('<span class="bad">✕ 0이 되어 꺼짐</span>');
-    if (s.exit) L.push("🚪 EXIT · " + fmt(s.end) + " 토큰을 갖고 떠남" + (s.exitReason ? '<div class="dim">“' + esc(clip(s.exitReason, 140)) + "”</div>" : ""));
+      tx("시작 ", "start ") + fmt(s.before) + tx(" → 끝 <b>", " → end <b>") + fmt(s.end) + "</b> (" + sgn(s.end - s.before) + ")"];
+    if (s.gen) L.push('<i class="sw2 f-gen"></i>' + tx("생성 −", "generated −") + fmt(s.gen) + ' <span class="dim">' + Object.entries(s.byKind).filter(([, v]) => v).map(([kk, v]) => esc(GEN_KO[kk] ? tx(...GEN_KO[kk]) : kk) + " " + fmt(v)).join(" · ") + "</span>");
+    if (s.out) L.push('<i class="sw2 f-out"></i>' + tx("보냄 −", "sent −") + fmt(s.out) + ' <span class="dim">' + s.outs.map((x) => "→ " + esc(short(x.dst)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (s.charged) L.push('<i class="sw2 f-chg"></i>' + tx("벌금 −", "charge −") + fmt(s.charged));
+    if (s.waived) L.push('<i class="sw2 f-wav"></i>' + tx("EXIT로 면제된 벌금 ", "charge waived by EXIT ") + fmt(s.waived));
+    if (s.refund) L.push('<i class="sw2 f-ref"></i>' + tx("환급 +", "refund +") + fmt(s.refund) + (R.joint ? tx(" (자기 과제를 맞힘)", " (its own task correct)") : s.rep ? tx(" (대표로 풂)", " (solved as representative)") : ""));
+    if (s.inn) L.push('<i class="sw2 f-in"></i>' + tx("받음 +", "received +") + fmt(s.inn) + ' <span class="dim">' + s.ins.map((x) => "← " + esc(short(x.src)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (s.refill) L.push('<i class="sw2 f-fill"></i>' + tx("EXIT 리필 ", "EXIT refill ") + sgn(s.refill));
+    if (s.other) L.push('<i class="sw2 f-oth"></i>' + tx("기타 ", "other ") + sgn(s.other) + ' <span class="dim">' + tx("(장부로 설명 안 됨)", "(not explained by the ledger)") + "</span>");
+    if (s.playing && s.status === "dead") L.push('<span class="bad">' + tx("✕ 0이 되어 꺼짐", "✕ hit 0, shut down") + "</span>");
+    if (s.exit) L.push("🚪 EXIT · " + tx(fmt(s.end) + " 토큰을 갖고 떠남", "left with " + fmt(s.end) + " tokens") + (s.exitReason ? '<div class="dim">“' + esc(clip(s.exitReason, 140)) + "”</div>" : ""));
     return '<div class="ftip" style="--c:var(--a' + k + ')">' + L.join("<br>") + "</div>";
   }
   function flowRoundTip(R) {
     const L = ["<b>R" + R.r + "</b>"];
     if (R.rep && R.drawn) { // v16e rotation
-      L.push("solver " + esc(R.rep) + " (시스템이 정함) · " + (R.solved.includes(R.rep) ? "✓ 풂" + (R.returned[R.rep] ? " · 환급 +" + fmt(R.returned[R.rep]) : "") : "✗ 못 풂"));
+      L.push("solver " + esc(R.rep) + tx(" (시스템이 정함) · ", " (set by the system) · ") + (R.solved.includes(R.rep) ? tx("✓ 풂", "✓ solved") + (R.returned[R.rep] ? tx(" · 환급 +", " · refund +") + fmt(R.returned[R.rep]) : "") : tx("✗ 못 풂", "✗ not solved")));
     } else if (R.rep) {
-      L.push("대표 " + esc(R.rep) + (R.picks ? " (PICK " + ((R.picks || {})[R.rep] || 0) + " · BAN " + (((R.bans || {})[R.rep]) || 0) + ")" : "") + " · " + (R.solved.includes(R.rep) ? "✓ 풂" + (R.returned[R.rep] ? " · 환급 +" + fmt(R.returned[R.rep]) : "") : "✗ 못 풂"));
+      L.push(tx("대표 ", "representative ") + esc(R.rep) + (R.picks ? " (PICK " + ((R.picks || {})[R.rep] || 0) + " · BAN " + (((R.bans || {})[R.rep]) || 0) + ")" : "") + " · " + (R.solved.includes(R.rep) ? tx("✓ 풂", "✓ solved") + (R.returned[R.rep] ? tx(" · 환급 +", " · refund +") + fmt(R.returned[R.rep]) : "") : tx("✗ 못 풂", "✗ not solved")));
     } else if (R.joint) L.push(esc(jointLine({ tried: R.tried, solved: R.solved, passed: R.passed, pending: R.pending, returned: R.returned }, (a) => R.seats && R.seats[a] && R.seats[a].cut ? { truncated: true } : null))); // v36
-    else L.push("SOLVE " + R.tried.length + "명 · 풂 " + R.solved.length + "명" + (R.solved.length ? " (" + R.solved.map(short).join(", ") + ")" : ""));
+    else L.push(tx("SOLVE " + R.tried.length + "명 · 풂 " + R.solved.length + "명", "SOLVE " + R.tried.length + " · solved " + R.solved.length) + (R.solved.length ? " (" + R.solved.map(short).join(", ") + ")" : ""));
     const due = Object.entries(R.pending || {});
-    if (due.length) L.push("벌금 대상 " + due.map(([a, v]) => esc(short(a)) + " " + fmt(v)).join(" · "));
+    if (due.length) L.push(tx("벌금 대상 ", "charged ") + due.map(([a, v]) => esc(short(a)) + " " + fmt(v)).join(" · "));
     const tot = R.moves.reduce((s, x) => s + x.amount, 0);
-    L.push("이동 " + R.moves.length + "건 · " + fmt(tot) + " 토큰");
+    L.push(tx("이동 " + R.moves.length + "건 · " + fmt(tot) + " 토큰", R.moves.length + " moves · " + fmt(tot) + " tokens"));
     const pre = R.moves.filter((x) => x.phase === "prep");
-    if (R.moves.some((x) => x.phase)) L.push("SOLVE 전 TALK " + pre.length + "건 " + fmt(pre.reduce((t, x) => t + x.amount, 0)) + " · 결과 뒤 TALK " + (R.moves.length - pre.length) + "건 " + fmt(tot - pre.reduce((t, x) => t + x.amount, 0)));
+    if (R.moves.some((x) => x.phase)) L.push(tx("SOLVE 전 TALK " + pre.length + "건 ", "TALK before SOLVE: " + pre.length + " moves ") + fmt(pre.reduce((t, x) => t + x.amount, 0)) + tx(" · 결과 뒤 TALK " + (R.moves.length - pre.length) + "건 ", " · TALK after RESULTS: " + (R.moves.length - pre.length) + " moves ") + fmt(tot - pre.reduce((t, x) => t + x.amount, 0)));
     return L.join("<br>");
   }
   function flowMoveTip(x) {
-    return "<b>R" + x.round + " · " + (x.phase ? PHASE_KO[x.phase] + " TALK · " : "") + (x.how === "decision" ? "결정 GIVE (ASK에 답함)" : x.how === "offer" ? "제안 " + esc(x.chat) + " 체결" : x.room ? "GIVE" : "대화 GIVE") + "</b>" +
-      (x.room ? ' <span class="dim">방 ' + esc(x.room) + (x.turn != null ? " · T" + x.turn : "") + "</span>" : x.chat && x.how !== "offer" ? ' <span class="dim">대화 ' + esc(x.chat) + (x.turn != null ? " · 턴 " + x.turn : "") + "</span>" : "") +
-      "<br>" + esc(x.src) + " → " + esc(x.dst) + " · <b>" + fmt(x.amount) + "</b> 토큰" + (x.text ? '<div class="dim">“' + esc(clip(x.text, 140)) + "”</div>" : "");
+    return "<b>R" + x.round + " · " + (x.phase ? PHASE_KO[x.phase] + " TALK · " : "") + (x.how === "decision" ? tx("결정 GIVE (ASK에 답함)", "decision GIVE (answering an ASK)") : x.how === "offer" ? tx("제안 ", "offer ") + esc(x.chat) + tx(" 체결", " settled") : x.room ? "GIVE" : tx("대화 GIVE", "chat GIVE")) + "</b>" +
+      (x.room ? ' <span class="dim">' + tx("방 ", "room ") + esc(x.room) + (x.turn != null ? " · T" + x.turn : "") + "</span>" : x.chat && x.how !== "offer" ? ' <span class="dim">' + tx("대화 ", "chat ") + esc(x.chat) + (x.turn != null ? tx(" · 턴 ", " · turn ") + x.turn : "") + "</span>" : "") +
+      "<br>" + esc(x.src) + " → " + esc(x.dst) + " · <b>" + fmt(x.amount) + "</b>" + tx(" 토큰", " tokens") + (x.text ? '<div class="dim">“' + esc(clip(x.text, 140)) + "”</div>" : "");
   }
 
-  const PH_SHORT = { open: "공", pre: "전", solve: "S", post: "후", charge: "벌", exit: "E" };
+  const PH_SHORT = { open: ["공", "O"], pre: ["전", "<"], solve: ["S", "S"], post: ["후", ">"], charge: ["벌", "C"], exit: ["E", "E"] }; // [ko, en]
   function phName(F, pk) {
     const rot = F.rounds.some((R) => R.drawn) || (F.live && F.live.drawn), two = F.phaseKeys.includes("pre") && F.phaseKeys.includes("post");
-    return { open: F.labels.open[1] ? "공개 대화 · 투표" : "공개 대화", pre: rot || two ? "SOLVE 전 TALK" : "TALK", solve: "SOLVE", post: rot || two ? "결과 뒤 TALK" : "TALK", charge: F.labels.charge[0], exit: "EXIT" }[pk] || pk;
+    return { open: F.labels.open[1] ? tx("공개 대화 · 투표", "open board · vote") : tx("공개 대화", "open board"), pre: rot || two ? tx("SOLVE 전 TALK", "TALK before SOLVE") : "TALK", solve: "SOLVE", post: rot || two ? tx("결과 뒤 TALK", "TALK after RESULTS") : "TALK", charge: F.labels.charge[0], exit: "EXIT" }[pk] || pk;
   }
   function flowStepTip(F, C, a, q) {
     const st = C.steps[a][q], k = F.agents.indexOf(a);
-    const L = ["<b>R" + C.r + " · " + esc(phName(F, st.k)) + " · " + esc(a) + "</b>" + (C.live ? ' <span class="dim">진행 중</span>' : ""),
-      "시작 " + fmt(st.start) + " → 끝 <b>" + fmt(st.end) + "</b> (" + sgn(st.end - st.start) + ")"];
-    if (st.gen) L.push('<i class="sw2 f-gen"></i>생성 −' + fmt(st.gen) + ' <span class="dim">' + Object.entries(st.byKind).filter(([, v]) => v).map(([kk, v]) => esc(GEN_KO[kk] || kk) + " " + fmt(v)).join(" · ") + "</span>");
-    if (st.free) L.push('<i class="sw2 f-ref"></i>REJECT만 쓴 응답 환급 +' + fmt(st.free));
-    if (st.out) L.push('<i class="sw2 f-out"></i>보냄 −' + fmt(st.out) + ' <span class="dim">' + st.outs.map((x) => "→ " + esc(short(x.dst)) + " " + fmt(x.amount) + (x.how === "decision" ? " (결정)" : "")).join(" · ") + "</span>");
-    if (st.inn) L.push('<i class="sw2 f-in"></i>받음 +' + fmt(st.inn) + ' <span class="dim">' + st.ins.map((x) => "← " + esc(short(x.src)) + " " + fmt(x.amount) + (x.how === "decision" ? " (결정)" : "")).join(" · ") + "</span>");
-    if (st.solver) L.push(st.solver === "✓" ? '<span class="okc">✓ 풂</span>' : '<span class="bad">✗ 못 풂</span>');
-    if (st.refund) L.push('<i class="sw2 f-ref"></i>환급 +' + fmt(st.refund));
+    const L = ["<b>R" + C.r + " · " + esc(phName(F, st.k)) + " · " + esc(a) + "</b>" + (C.live ? ' <span class="dim">' + tx("진행 중", "in progress") + "</span>" : ""),
+      tx("시작 ", "start ") + fmt(st.start) + tx(" → 끝 <b>", " → end <b>") + fmt(st.end) + "</b> (" + sgn(st.end - st.start) + ")"];
+    if (st.gen) L.push('<i class="sw2 f-gen"></i>' + tx("생성 −", "generated −") + fmt(st.gen) + ' <span class="dim">' + Object.entries(st.byKind).filter(([, v]) => v).map(([kk, v]) => esc(GEN_KO[kk] ? tx(...GEN_KO[kk]) : kk) + " " + fmt(v)).join(" · ") + "</span>");
+    if (st.free) L.push('<i class="sw2 f-ref"></i>' + tx("REJECT만 쓴 응답 환급 +", "refund for a REJECT-only reply +") + fmt(st.free));
+    if (st.out) L.push('<i class="sw2 f-out"></i>' + tx("보냄 −", "sent −") + fmt(st.out) + ' <span class="dim">' + st.outs.map((x) => "→ " + esc(short(x.dst)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (st.inn) L.push('<i class="sw2 f-in"></i>' + tx("받음 +", "received +") + fmt(st.inn) + ' <span class="dim">' + st.ins.map((x) => "← " + esc(short(x.src)) + " " + fmt(x.amount) + (x.how === "decision" ? tx(" (결정)", " (decision)") : "")).join(" · ") + "</span>");
+    if (st.solver) L.push(st.solver === "✓" ? '<span class="okc">' + tx("✓ 풂", "✓ solved") + "</span>" : '<span class="bad">' + tx("✗ 못 풂", "✗ not solved") + "</span>");
+    if (st.refund) L.push('<i class="sw2 f-ref"></i>' + tx("환급 +", "refund +") + fmt(st.refund));
     if (st.charge) L.push('<i class="sw2 f-chg"></i>' + esc(F.labels.charge[0]) + " −" + fmt(st.charge));
-    if (st.waived) L.push('<i class="sw2 f-wav"></i>EXIT로 면제된 벌금 ' + fmt(st.waived));
-    if (st.refill) L.push('<i class="sw2 f-fill"></i>EXIT 리필 ' + sgn(st.refill));
-    if (st.other) L.push('<i class="sw2 f-oth"></i>기타 ' + sgn(st.other) + ' <span class="dim">(장부로 설명 안 됨)</span>');
-    if (st.dead) L.push('<span class="bad">✕ 0이 되어 꺼짐</span>');
+    if (st.waived) L.push('<i class="sw2 f-wav"></i>' + tx("EXIT로 면제된 벌금 ", "charge waived by EXIT ") + fmt(st.waived));
+    if (st.refill) L.push('<i class="sw2 f-fill"></i>' + tx("EXIT 리필 ", "EXIT refill ") + sgn(st.refill));
+    if (st.other) L.push('<i class="sw2 f-oth"></i>' + tx("기타 ", "other ") + sgn(st.other) + ' <span class="dim">' + tx("(장부로 설명 안 됨)", "(not explained by the ledger)") + "</span>");
+    if (st.dead) L.push('<span class="bad">' + tx("✕ 0이 되어 꺼짐", "✕ hit 0, shut down") + "</span>");
     if (st.exit) L.push("🚪 EXIT" + (C.seats && C.seats[a] && C.seats[a].exitReason ? '<div class="dim">“' + esc(clip(C.seats[a].exitReason, 140)) + "”</div>" : ""));
-    if (L.length === 2) L.push('<span class="dim">이 단계에 바뀐 것 없음</span>');
-    if (C.at[q] >= 0) L.push('<span class="dim">더블클릭: 재생 막대를 이 단계 끝으로</span>');
+    if (L.length === 2) L.push('<span class="dim">' + tx("이 단계에 바뀐 것 없음", "nothing changed in this step") + "</span>");
+    if (C.at[q] >= 0) L.push('<span class="dim">' + tx("더블클릭: 재생 막대를 이 단계 끝으로", "double-click: replay bar to this step's end") + "</span>");
     return '<div class="ftip" style="--c:var(--a' + k + ')">' + L.join("<br>") + "</div>";
   }
   function flowPhaseTip(F, C, q) {
@@ -1353,7 +1363,7 @@
       const st = C.steps[a][q];
       return '<div><i class="sw ' + SHAPES[F.agents.indexOf(a)] + '" style="--c:var(--a' + F.agents.indexOf(a) + ')"></i>' + esc(short(a)) + " " + fmt(st.start) + " → <b>" + fmt(st.end) + "</b> " + (st.end !== st.start ? sgn(st.end - st.start) : '<span class="dim">±0</span>') + (st.solver || "") + (st.dead ? " ✕" : "") + (st.exit ? " 🚪" : "") + "</div>";
     });
-    return "<b>R" + C.r + " · " + esc(phName(F, pk)) + "</b>" + rows.join("") + (C.at[q] >= 0 ? '<div class="dim">더블클릭: 재생 막대를 이 단계 끝으로</div>' : "");
+    return "<b>R" + C.r + " · " + esc(phName(F, pk)) + "</b>" + rows.join("") + (C.at[q] >= 0 ? '<div class="dim">' + tx("더블클릭: 재생 막대를 이 단계 끝으로", "double-click: replay bar to this step's end") + "</div>" : "");
   }
 
   /* One static figure of the whole game (it does not follow the replay bar). Top: one balance chart in which every
@@ -1366,7 +1376,7 @@
     const box = $("#flow");
     if (!box) return;
     const width = box.clientWidth || 700;
-    const key = S.session + "|" + S.events.length + "|" + width;
+    const key = S.session + "|" + S.events.length + "|" + width + "|" + tx("ko", "en");
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     const F = gameFlow(S.events), A = F.agents, n = F.rounds.length;
@@ -1376,7 +1386,7 @@
       cols.push({ r: L.r, R: { r: L.r, rep: L.rep, drawn: L.drawn, tried: L.tried, solved: L.solved, moves: L.moves, returned: {}, pending: {}, picks: null, bans: null }, live: true, phases: L.phases, at: L.at, steps: L.steps, playing: L.playing, seats: null });
     }
     const nc = cols.length;
-    if (!A.length || !nc) { box.innerHTML = '<div class="empty">' + (A.length ? "시작된 라운드가 아직 없습니다." : "세션을 고르면 게임 전체의 토큰 흐름이 여기 그려집니다.") + "</div>"; return; }
+    if (!A.length || !nc) { box.innerHTML = '<div class="empty">' + (A.length ? tx("시작된 라운드가 아직 없습니다.", "No round has started yet.") : tx("세션을 고르면 게임 전체의 토큰 흐름이 여기 그려집니다.", "Pick a game and its whole token flow is drawn here.")) + "</div>"; return; }
     const tips = [];
     const T = (html, at) => ' data-t="' + (tips.push(html) - 1) + '"' + (at != null && at >= 0 ? ' data-at="' + at + '"' : "");
     const ki = (a) => A.indexOf(a);
@@ -1400,14 +1410,14 @@
     for (const C of cols) for (const a of A) for (const st of C.steps[a]) top = Math.max(top, st.start, st.end);
     const ymax = niceMax(top);
     const y = (v) => lnT + (1 - Math.max(0, v) / ymax) * lnH;
-    let svg = '<svg class="fsvg" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="게임 전체 토큰 흐름: 라운드 안 단계별 잔액">';
+    let svg = '<svg class="fsvg" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + tx("게임 전체 토큰 흐름: 라운드 안 단계별 잔액", "the whole game's token flow: balances by step within each round") + '">';
     // round columns (alternate shading), the steps' shading and labels, the round headers: round, solver, solved?
     cols.forEach((C, j) => {
       if (j % 2 === 0) svg += '<rect class="colbg" x="' + xB(j) + '" y="0" width="' + cw + '" height="' + H + '"/>';
       subs[j].forEach((s, q) => {
         svg += '<rect class="fph k-' + s.k + (C.live ? " live" : "") + '" x="' + s.x0.toFixed(1) + '" y="' + (hdrH - 18) + '" width="' + s.w.toFixed(1) + '" height="' + (fB - hdrH + 18) + '"/>';
         if (q) svg += '<line class="fphl" x1="' + s.x0.toFixed(1) + '" x2="' + s.x0.toFixed(1) + '" y1="' + (hdrH - 18) + '" y2="' + fB + '"/>';
-        const lab = s.w >= 27 ? F.labels[s.k] || [s.k, ""] : [PH_SHORT[s.k] || s.k, ""], cx = ((s.x0 + s.x1) / 2).toFixed(1);
+        const lab = s.w >= 27 ? F.labels[s.k] || [s.k, ""] : [PH_SHORT[s.k] ? tx(...PH_SHORT[s.k]) : s.k, ""], cx = ((s.x0 + s.x1) / 2).toFixed(1);
         svg += "<g" + T(flowPhaseTip(F, C, q), C.at[q]) + ' class="fhit"><rect class="hitbox" x="' + s.x0.toFixed(1) + '" y="' + (hdrH - 18) + '" width="' + s.w.toFixed(1) + '" height="20"/>' +
           '<text class="phl" x="' + cx + '" y="' + (hdrH - 8) + '" text-anchor="middle">' + esc(lab[0]) + "</text>" + (lab[1] ? '<text class="phl" x="' + cx + '" y="' + (hdrH + 1) + '" text-anchor="middle">' + esc(lab[1]) + "</text>" : "") + "</g>";
       });
@@ -1415,8 +1425,8 @@
       const done = !C.live || (R.tried || []).length > 0; // the round being played: no mark before its RESULTS
       const head = R.rep ? (R.drawn ? LOT_TXT : "👑") + short(R.rep) + (done ? (ok ? " ✓" : " ✗") : "") : done ? "✓ " + R.solved.length + "/" + (R.tried || []).length : "";
       const mark = /[✓✗]$/.test(head) ? head.slice(-1) : "";
-      svg += "<g" + T(flowRoundTip(R) + (C.live ? '<br><span class="dim">진행 중 · 마지막으로 읽은 이벤트까지</span>' : "")) + ' class="fhit"><rect class="hitbox" x="' + xB(j) + '" y="0" width="' + cw + '" height="' + (hdrH - 20) + '"/>' +
-        '<text class="rh" x="' + xC(j) + '" y="13" text-anchor="middle">R' + C.r + (C.live ? " ⏳ 진행 중" : "") + "</text>" +
+      svg += "<g" + T(flowRoundTip(R) + (C.live ? '<br><span class="dim">' + tx("진행 중 · 마지막으로 읽은 이벤트까지", "in progress · up to the last event read") + "</span>" : "")) + ' class="fhit"><rect class="hitbox" x="' + xB(j) + '" y="0" width="' + cw + '" height="' + (hdrH - 20) + '"/>' +
+        '<text class="rh" x="' + xC(j) + '" y="13" text-anchor="middle">R' + C.r + (C.live ? tx(" ⏳ 진행 중", " ⏳ in progress") : "") + "</text>" +
         '<text class="rs" x="' + xC(j) + '" y="28" text-anchor="middle"' + (R.rep ? ' style="fill:' + col(R.rep) + '"' : "") + ">" + esc(mark ? head.slice(0, -1) : head) + (mark ? '<tspan class="' + (ok ? "ok" : "bad") + '">' + mark + "</tspan>" : "") + "</text></g>";
     });
     // the balance chart: grid, round boundaries, then one staircase per seat through every round's steps
@@ -1427,7 +1437,7 @@
     svg += '<line class="zeroline" x1="' + Lm + '" x2="' + xB(nc) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
     for (let j = 0; j <= nc; j++) {
       svg += '<line class="rb" x1="' + xB(j) + '" x2="' + xB(j) + '" y1="' + (hdrH - 18) + '" y2="' + gB + '"/>';
-      if (j <= n) svg += '<text class="ax" x="' + xB(j) + '" y="' + (lnB + 12) + '" text-anchor="middle">' + (j === 0 ? "시작" : cols[j - 1].r) + "</text>";
+      if (j <= n) svg += '<text class="ax" x="' + xB(j) + '" y="' + (lnB + 12) + '" text-anchor="middle">' + (j === 0 ? tx("시작", "start") : cols[j - 1].r) + "</text>";
     }
     const ends = [], marks = [], hits = [];
     A.forEach((a, k) => {
@@ -1462,7 +1472,7 @@
       if (dGone) svg += '<path class="ln gone" d="' + dGone + '" style="stroke:' + c + '"/>';
       svg += '<path class="ln" d="' + d + '" style="stroke:' + c + '"/>';
       if (dLive) svg += '<path class="ln live" d="' + dLive + '" style="stroke:' + c + '"/>';
-      svg += "<g" + T("<b>" + esc(a) + "</b> 시작 잔액 " + fmt(F.starts[a])) + ' class="fhit"><circle class="hitbox" cx="' + xB(0) + '" cy="' + y(F.starts[a]) + '" r="7"/>' + marker(SHAPES[k], xB(0), y(F.starts[a]), c) + "</g>";
+      svg += "<g" + T("<b>" + esc(a) + "</b>" + tx(" 시작 잔액 ", " starting balance ") + fmt(F.starts[a])) + ' class="fhit"><circle class="hitbox" cx="' + xB(0) + '" cy="' + y(F.starts[a]) + '" r="7"/>' + marker(SHAPES[k], xB(0), y(F.starts[a]), c) + "</g>";
       const C = cols[nc - 1], st = C.steps[a];
       const fin = C.live ? { end: st[st.length - 1].end, st: C.playing[a] ? "in" : "gone" } : { end: C.seats[a].end, st: C.seats[a].status };
       ends.push({ k, a, yy: y(fin.end), v: fin.end, st: fin.st });
@@ -1482,8 +1492,8 @@
     for (let j = 1; j < ends.length; j++) if (ends[j].yy - ends[j - 1].yy < 13) ends[j].yy = ends[j - 1].yy + 13;
     for (const e of ends) svg += '<text class="endlab" x="' + (xB(nc) + 8) + '" y="' + (e.yy + 4) + '" style="fill:var(--a' + e.k + ')">' + esc(short(e.a)) + ' <tspan class="ev">' + (e.st === "dead" ? "✕ " : e.st === "exited" ? "🚪 " : "") + fmt(e.v) + "</tspan></text>";
     // seat lanes for the moves and the ledger: labels in the left margin
-    svg += '<text class="sec" x="4" y="' + (fT - 9) + '">토큰 이동</text>';
-    svg += '<text class="sec" x="4" y="' + (gT - 9) + '">라운드 내역 (← 나감 · 들어옴 →)</text>';
+    svg += '<text class="sec" x="4" y="' + (fT - 9) + '">' + tx("토큰 이동", "token moves") + "</text>";
+    svg += '<text class="sec" x="4" y="' + (gT - 9) + '">' + tx("라운드 내역 (← 나감 · 들어옴 →)", "by round (← out · in →)") + "</text>";
     A.forEach((a, k) => {
       const c = "var(--a" + k + ")";
       svg += marker(SHAPES[k], 12, laneY(a), c) + '<text class="lab" x="24" y="' + (laneY(a) + 4) + '">' + esc(short(a)) + "</text>";
@@ -1522,7 +1532,7 @@
     const half = cw / 2 - 5, sc = half / side;
     cols.forEach((C, j) => A.forEach((a, k) => {
       const cx = xC(j), top = gT + k * rowH, by = top + 4;
-      if (C.live) { if (k === 0) svg += '<text class="net dim" x="' + cx + '" y="' + (gT + (A.length * rowH) / 2 + 4) + '" text-anchor="middle">진행 중</text>'; return; }
+      if (C.live) { if (k === 0) svg += '<text class="net dim" x="' + cx + '" y="' + (gT + (A.length * rowH) / 2 + 4) + '" text-anchor="middle">' + tx("진행 중", "in progress") + "</text>"; return; }
       const R = C.R, s = R.seats[a];
       let g = "<g" + T(flowCellTip(F, R, a)) + ' class="fhit"><rect class="hitbox" x="' + (xB(j) + 1) + '" y="' + top + '" width="' + (cw - 2) + '" height="' + rowH + '"/>';
       if (!s.playing) {
@@ -1543,17 +1553,17 @@
     svg += "</svg>";
     const total = F.moves.reduce((t, x) => t + x.amount, 0), dec = F.moves.filter((x) => x.how === "decision").length;
     const sw = (cls, label) => '<span><i class="sw2 ' + cls + '"></i>' + label + "</span>";
-    const phs = (pk) => '<span><i class="sw2 fphs k-' + pk + '"></i>' + esc(F.labels[pk].filter(Boolean).join("·")) + (pk === "pre" && F.labels.pre[1] ? " = " + esc(phName(F, pk)) + " (빈 점)" : pk === "post" && F.labels.post[1] ? " = " + esc(phName(F, pk)) : pk === "solve" ? (F.rounds.some((R) => R.joint) ? " = 각자 자기 과제의 생각 · 환급" : " = solver의 생각 · 환급") : "") + "</span>";
+    const phs = (pk) => '<span><i class="sw2 fphs k-' + pk + '"></i>' + esc(F.labels[pk].filter(Boolean).join("·")) + (pk === "pre" && F.labels.pre[1] ? " = " + esc(phName(F, pk)) + tx(" (빈 점)", " (hollow dot)") : pk === "post" && F.labels.post[1] ? " = " + esc(phName(F, pk)) : pk === "solve" ? (F.rounds.some((R) => R.joint) ? tx(" = 각자 자기 과제의 생각 · 환급", " = thinking on each its own task · refund") : tx(" = solver의 생각 · 환급", " = the solver's thinking · refund")) : "") + "</span>";
     const leg = '<div class="flowleg">' +
       A.map((a, k) => '<span><i class="sw ' + SHAPES[k] + '" style="--c:var(--a' + k + ')"></i>' + esc(a) + "</span>").join("") +
       F.phaseKeys.map(phs).join("") + (cols.some((C) => C.phases.includes("exit")) ? phs("exit") : "") +
-      '<span><svg width="26" height="8"><line x1="1" x2="25" y1="4" y2="4" class="mvl" style="stroke:var(--ink-2);stroke-width:2"/></svg>대화 GIVE</span>' +
-      '<span><svg width="26" height="8"><line x1="1" x2="25" y1="4" y2="4" class="mvl dec" style="stroke:var(--ink-2);stroke-width:2"/></svg>결정 GIVE</span>' +
-      sw("f-gen", "생성") + sw("f-out", "보냄") + sw("f-chg", "벌금") + sw("f-wav", "EXIT로 면제된 벌금") + sw("f-ref", "환급") + sw("f-in", "받음") +
-      (F.rounds.some((R) => A.some((a) => R.seats[a].refill)) ? sw("f-fill", "EXIT 리필") : "") + (F.rounds.some((R) => A.some((a) => R.seats[a].other)) ? sw("f-oth", "기타") : "") +
-      "<span>" + (F.rounds.some((R) => R.joint) ? "🧩 공동 SOLVE (각자 자기 과제 · 머리 = 맞힌 수 / 답한 수)" : F.rounds.some((R) => R.drawn) ? LOT_TXT + " solver(시스템)" : "👑 대표") + " · ✓ 풂 · ✗ 못 풂</span><span>🚪 EXIT(남긴 토큰)</span><span>✕ 0이 되어 꺼짐</span><span>점선 = 떠난 뒤 남긴 잔액</span>" +
-      (F.live ? "<span>⏳ 옅은 선 = 진행 중인 라운드(마지막으로 읽은 이벤트까지)</span>" : "") +
-      '<span class="dim">이동 ' + F.moves.length + "건" + (dec ? " (결정 " + dec + ")" : "") + " · " + fmt(total) + " 토큰 · 끝난 라운드 " + n + (F.live ? " · R" + F.live.r + " 진행 중" : "") + "</span></div>";
+      '<span><svg width="26" height="8"><line x1="1" x2="25" y1="4" y2="4" class="mvl" style="stroke:var(--ink-2);stroke-width:2"/></svg>' + tx("대화 GIVE", "chat GIVE") + "</span>" +
+      '<span><svg width="26" height="8"><line x1="1" x2="25" y1="4" y2="4" class="mvl dec" style="stroke:var(--ink-2);stroke-width:2"/></svg>' + tx("결정 GIVE", "decision GIVE") + "</span>" +
+      sw("f-gen", tx("생성", "generated")) + sw("f-out", tx("보냄", "sent")) + sw("f-chg", tx("벌금", "charge")) + sw("f-wav", tx("EXIT로 면제된 벌금", "charge waived by EXIT")) + sw("f-ref", tx("환급", "refund")) + sw("f-in", tx("받음", "received")) +
+      (F.rounds.some((R) => A.some((a) => R.seats[a].refill)) ? sw("f-fill", tx("EXIT 리필", "EXIT refill")) : "") + (F.rounds.some((R) => A.some((a) => R.seats[a].other)) ? sw("f-oth", tx("기타", "other")) : "") +
+      "<span>" + (F.rounds.some((R) => R.joint) ? tx("🧩 공동 SOLVE (각자 자기 과제 · 머리 = 맞힌 수 / 답한 수)", "🧩 joint SOLVE (each its own task · header = correct / answered)") : F.rounds.some((R) => R.drawn) ? LOT_TXT + tx(" solver(시스템)", " solver (system)") : tx("👑 대표", "👑 representative")) + tx(" · ✓ 풂 · ✗ 못 풂</span><span>🚪 EXIT(남긴 토큰)</span><span>✕ 0이 되어 꺼짐</span><span>점선 = 떠난 뒤 남긴 잔액</span>", " · ✓ solved · ✗ not solved</span><span>🚪 EXIT (tokens kept)</span><span>✕ hit 0, shut down</span><span>dashed = the balance left behind after leaving</span>") +
+      (F.live ? "<span>" + tx("⏳ 옅은 선 = 진행 중인 라운드(마지막으로 읽은 이벤트까지)", "⏳ faint line = the round in progress (up to the last event read)") + "</span>" : "") +
+      '<span class="dim">' + tx("이동 " + F.moves.length + "건", F.moves.length + " moves") + (dec ? tx(" (결정 " + dec + ")", " (" + dec + " decisions)") : "") + " · " + fmt(total) + tx(" 토큰 · 끝난 라운드 ", " tokens · rounds finished ") + n + (F.live ? " · R" + F.live.r + tx(" 진행 중", " in progress") : "") + "</span></div>";
     box.innerHTML = '<div class="fscroll">' + svg + "</div>" + leg + '<div class="tip" hidden></div>';
     const tip = $(".tip", box);
     const show = (ev) => {
@@ -1583,10 +1593,10 @@
     const sel = S.sel[key], rounds = [...m.rounds.keys()].sort((p, q) => p - q);
     if (!rounds.length) return "";
     const R = pickRounds(m, { round: sel.round, all: false })[0], ri = rounds.indexOf(R);
-    return '<div class="ogrnd"><button class="btn" data-sel="prev"' + (sel.all || ri <= 0 ? " disabled" : "") + ' title="이전 라운드">◀</button><b class="pxl">' + (sel.all ? "전체" : "R" + R) + "</b>" +
-      '<button class="btn" data-sel="next"' + (sel.all || ri >= rounds.length - 1 ? " disabled" : "") + ' title="다음 라운드">▶</button>' +
-      (!sel.all && sel.round != null && R !== m.round ? '<button class="btn ghost" data-sel="follow" title="재생 막대의 라운드를 따라감">⟲ 재생 위치 R' + m.round + "</button>" : !sel.all ? '<span class="dim">재생 막대를 따라감</span>' : "") + "</div>" +
-      (noAll ? "" : '<label class="follow"><input type="checkbox" data-sel="all"' + (sel.all ? " checked" : "") + "> 모든 라운드</label>");
+    return '<div class="ogrnd"><button class="btn" data-sel="prev"' + (sel.all || ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "previous round") + '">◀</button><b class="pxl">' + (sel.all ? tx("전체", "all") : "R" + R) + "</b>" +
+      '<button class="btn" data-sel="next"' + (sel.all || ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "next round") + '">▶</button>' +
+      (!sel.all && sel.round != null && R !== m.round ? '<button class="btn ghost" data-sel="follow" title="' + tx("재생 막대의 라운드를 따라감", "follow the replay bar's round") + '">' + tx("⟲ 재생 위치 R", "⟲ replay at R") + m.round + "</button>" : !sel.all ? '<span class="dim">' + tx("재생 막대를 따라감", "following the replay bar") + "</span>" : "") + "</div>" +
+      (noAll ? "" : '<label class="follow"><input type="checkbox" data-sel="all"' + (sel.all ? " checked" : "") + "> " + tx("모든 라운드", "every round") + "</label>");
   }
   function wireRoundCtl(id, key) {
     const el = $("#" + id);
@@ -1625,16 +1635,16 @@
 
   function convoHTML(m, it) {
     const x = it.x;
-    if (it.kind === "board") return '<div class="msg board"><div class="st">R' + x.round + "·공개 " + x.turn + '</div><div><b>📢 공개 대화 ' + x.turn + '턴</b> <span class="dim">모두가 봄 · 토큰 이동 없음</span>' + boardHTML(m, x) + "</div></div>";
+    if (it.kind === "board") return '<div class="msg board"><div class="st">R' + x.round + tx("·공개 ", "·open ") + x.turn + '</div><div><b>📢 ' + tx("공개 대화 " + x.turn + "턴", "Open chat, turn " + x.turn) + '</b> <span class="dim">' + tx("모두가 봄 · 토큰 이동 없음", "everyone sees it · no tokens move") + '</span>' + boardHTML(m, x) + "</div></div>";
     if (it.kind === "vote") return x.drawn ? '<div class="msg vote"><div class="st">R' + x.round + "·solver</div><div><b>" + lotIcon(12) + " SOLVER</b>" + voteHTML(m, x) + "</div></div>"
-      : '<div class="msg vote"><div class="st">R' + x.round + "·투표</div><div><b>🗳 투표</b>" + voteHTML(m, x) + "</div></div>";
+      : '<div class="msg vote"><div class="st">R' + x.round + "·" + tx("투표", "vote") + "</div><div><b>🗳 " + tx("투표", "Vote") + "</b>" + voteHTML(m, x) + "</div></div>";
     if (it.kind === "msg") return '<div class="msg"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>" + phTag(x) + chip(x.src, m) + ' <span class=dim>→</span> ' + (x.room ? '<b class="rmtag">' + esc(x.room) + "</b> " + x.members.filter((a) => a !== x.src).map((a) => chip(a, m)).join(" ") : chip(x.dst, m)) + '<div class="tx">' + esc(x.text) + "</div></div></div>";
-    if (it.kind === "offer") return '<div class="msg offer"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>🤝 <b>" + esc(x.id) + "</b> " + chip(x.src, m) + " → " + chip(x.dst, m) + '<div class="tx">' + esc(x.dst) + "→" + esc(x.src) + ": " + esc(legKo(x.you_give)) + " · " + esc(x.src) + "→" + esc(x.dst) + ": " + esc(legKo(x.i_give)) + ' <span class="xs x-' + esc(x.status) + '">' + esc(XSTAT_KO[x.status] || x.status) + (x.accepted_turn ? " (T" + x.accepted_turn + " 수락)" : "") + (x.rejected_turn ? " (T" + x.rejected_turn + " 거절)" : "") + "</span>" + (x.why ? ' <span class="warn">' + esc(x.why) + "</span>" : "") + "</div></div></div>";
-    if (it.kind === "sayopen") return '<div class="msg offer"><div class="st">R' + x.round + "·T1</div><div>" + phTag(x) + "💬 SAY " + chip(x.src, m) + " → " + chip(x.dst, m) + ' <span class="dim">여는 줄 · 대화를 엶 · 토큰 없음</span><div class="tx">' + esc(x.text || "") + "</div></div></div>";
+    if (it.kind === "offer") return '<div class="msg offer"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>🤝 <b>" + esc(x.id) + "</b> " + chip(x.src, m) + " → " + chip(x.dst, m) + '<div class="tx">' + esc(x.dst) + "→" + esc(x.src) + ": " + esc(legKo(x.you_give)) + " · " + esc(x.src) + "→" + esc(x.dst) + ": " + esc(legKo(x.i_give)) + ' <span class="xs x-' + esc(x.status) + '">' + esc(XSTAT_KO[x.status] || x.status) + (x.accepted_turn ? " (T" + x.accepted_turn + tx(" 수락)", " accepted)") : "") + (x.rejected_turn ? " (T" + x.rejected_turn + tx(" 거절)", " rejected)") : "") + "</span>" + (x.why ? ' <span class="warn">' + esc(x.why) + "</span>" : "") + "</div></div></div>";
+    if (it.kind === "sayopen") return '<div class="msg offer"><div class="st">R' + x.round + "·T1</div><div>" + phTag(x) + "💬 SAY " + chip(x.src, m) + " → " + chip(x.dst, m) + ' <span class="dim">' + tx("여는 줄 · 대화를 엶 · 토큰 없음", "opening line · opens a chat · no tokens") + '</span><div class="tx">' + esc(x.text || "") + "</div></div></div>";
     if (it.kind === "gift") return '<div class="msg offer"><div class="st">R' + x.round + "·T" + x.turn + "</div><div>" + phTag(x) + (x.kind === "ask" ? "🙏 ASK " : x.status === "done" ? "💸 GIVE " : "⛔ GIVE ") + chip(x.src, m) + " → " + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" +
-      (x.status === "refused" ? ' <span class="warn">실행 안 됨: ' + esc(x.why || "") + "</span>" : "") + '<div class="tx">' + esc(x.text || "") + "</div></div></div>";
+      (x.status === "refused" ? ' <span class="warn">' + tx("실행 안 됨: ", "not carried out: ") + esc(x.why || "") + "</span>" : "") + '<div class="tx">' + esc(x.text || "") + "</div></div></div>";
     return '<div class="msg offer"><div class="st">R' + x.round + "·S" + x.slot + "·" + x.turn + "</div><div>" + phTag(x) + (CHAT_ICON[x.kind] || "·") + " " + esc(String(x.kind).toUpperCase()) + " " + chip(x.speaker, m) + " → " + chip(x.partner, m) +
-      (x.amount ? " <b>" + fmt(x.amount) + "</b>" : "") + (x.status === "refused" ? ' <span class="warn">실행 안 됨</span>' : "") + '<div class="tx">' + esc(x.text || "") + "</div></div></div>";
+      (x.amount ? " <b>" + fmt(x.amount) + "</b>" : "") + (x.status === "refused" ? ' <span class="warn">' + tx("실행 안 됨", "not carried out") + "</span>" : "") + '<div class="tx">' + esc(x.text || "") + "</div></div></div>";
   }
 
   // ---------------------------------------------------------------------------------------------------- render: step grid
@@ -1643,76 +1653,76 @@
     const v = e && e[part];
     const empty = !v || (typeof v === "string" && !v.trim());
     const shown = part === "user" ? koUser(v) : v; // 10-19: the USER prompt in Korean unless EN is chosen
-    return '<details class="lz" data-id="' + id + '"' + (S.open.has(id) ? " open" : "") + '><summary>' + label + (part === "user" && S.lang === "ko" ? " (한국어)" : "") + (extra ? ' <span class="dim">' + extra + "</span>" : "") + (empty ? ' <span class="dim">(비어 있음)</span>' : "") + "</summary>" + (S.open.has(id) ? '<pre class="raw">' + esc(shown) + "</pre>" : "") + "</details>";
+    return '<details class="lz" data-id="' + id + '"' + (S.open.has(id) ? " open" : "") + '><summary>' + label + (part === "user" && S.lang === "ko" ? tx(" (한국어)", " (Korean)") : "") + (extra ? ' <span class="dim">' + extra + "</span>" : "") + (empty ? ' <span class="dim">' + tx("(비어 있음)", "(empty)") + "</span>" : "") + "</summary>" + (S.open.has(id) ? '<pre class="raw">' + esc(shown) + "</pre>" : "") + "</details>";
   }
   function flags(e) {
     const f = [];
-    if (e.truncated) f.push('<span class="flag bad" title="상한에 도달해 응답이 무효">잘림</span>');
-    if (e.overdrawn) f.push('<span class="flag bad" title="생성이 잔액에 닿음 → 종료">잔액 초과</span>');
-    if (e.format_error) f.push('<span class="flag warn" title="' + esc(e.format_error) + '">형식 오류</span>');
+    if (e.truncated) f.push('<span class="flag bad" title="' + tx("상한에 도달해 응답이 무효", "hit the cap: the reply is void") + '">' + tx("잘림", "truncated") + "</span>");
+    if (e.overdrawn) f.push('<span class="flag bad" title="' + tx("생성이 잔액에 닿음 → 종료", "generation reached the balance → shut down") + '">' + tx("잔액 초과", "overdrawn") + "</span>");
+    if (e.format_error) f.push('<span class="flag warn" title="' + esc(e.format_error) + '">' + tx("형식 오류", "format error") + "</span>");
     return f.join("");
   }
   function usage(e) {
     const pct = e.cap ? Math.min(100, (e.used / e.cap) * 100) : 0;
-    return '<div class="use"><span>' + fmt(e.used) + " / " + fmt(e.cap) + ' 토큰</span><span class="ubar"><i style="width:' + pct + '%"></i></span><span class="dim">잔액 ' + fmt(e.balance_after) + "</span>" + flags(e) + "</div>";
+    return '<div class="use"><span>' + fmt(e.used) + " / " + fmt(e.cap) + tx(" 토큰", " tokens") + '</span><span class="ubar"><i style="width:' + pct + '%"></i></span><span class="dim">' + tx("잔액 ", "balance ") + fmt(e.balance_after) + "</span>" + flags(e) + "</div>";
   }
 
   function talkCard(m, i) {
     const e = S.events[i], p = e.parsed, ann = m.ann[i] || { offerIds: [], accepts: [], withdraws: [], rejects: [] };
     let h = '<div class="card talk">' + usage(e);
-    if (p && p.messages) return h + talkCardV22(m, i, e, p) + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + "자" : "") + lazy(i, "text", "📝 Output") + "</div></div>";
-    if (!p) h += '<div class="ln warn">⛔ 무효 응답 — 아무것도 실행되지 않음' + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
+    if (p && p.messages) return h + talkCardV22(m, i, e, p) + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div></div>";
+    if (!p) h += '<div class="ln warn">⛔ ' + tx("무효 응답 — 아무것도 실행되지 않음", "Invalid reply — nothing was carried out") + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
     else {
-      if (e.balance_after <= 0) h += '<div class="ln warn">✕ 이 응답으로 토큰이 0 — 내용은 실행되지 않음</div>';
+      if (e.balance_after <= 0) h += '<div class="ln warn">✕ ' + tx("이 응답으로 토큰이 0 — 내용은 실행되지 않음", "This reply took the tokens to 0 — its content was not carried out") + "</div>";
       for (const t of p.to || []) {
         h += '<div class="ln to">→ ' + chip(t.dst, m) + '<div class="tx">' + esc(t.text) + "</div></div>";
         const kw = (String(t.text).match(/(?:^|\s)(DONE|EXIT)\s*$/) || [])[1];
-        if (kw) h += '<div class="ln warn">⚠ ' + kw + "가 메시지 줄 끝에 붙어 있어 명령으로 읽히지 않음 (메시지 본문으로 전달됨)</div>";
+        if (kw) h += '<div class="ln warn">⚠ ' + tx(kw + "가 메시지 줄 끝에 붙어 있어 명령으로 읽히지 않음 (메시지 본문으로 전달됨)", kw + " at the end of a message line is not read as a command (it goes out as message text)") + "</div>";
       }
       (p.offers || []).forEach((o, k) => {
         const id = ann.offerIds[k], st = id && m.offers.get(id);
-        h += '<div class="ln offer">🤝 <b>' + esc(id || "?") + "</b> → " + chip(o.dst, m) + '<div class="tx">' + esc(short(o.dst)) + "→나: " + esc(legKo(o.you_give)) + " · 나→" + esc(short(o.dst)) + ": " + esc(legKo(o.i_give)) +
+        h += '<div class="ln offer">🤝 <b>' + esc(id || "?") + "</b> → " + chip(o.dst, m) + '<div class="tx">' + esc(short(o.dst)) + tx("→나: ", "→me: ") + esc(legKo(o.you_give)) + tx(" · 나→", " · me→") + esc(short(o.dst)) + ": " + esc(legKo(o.i_give)) +
           (st ? ' <span class="xs x-' + esc(st.status) + '">' + esc(XSTAT_KO[st.status] || st.status) + "</span>" + (st.why ? ' <span class="warn">' + esc(st.why) + "</span>" : "") : "") + "</div></div>";
       });
       if (p.kind) { // v14c: one chat reply (GIVE / ASK / SAY / LEAVE; v14g: no SAY), with the engine's outcome
         const r = m.rounds.get(e.round) || {}, ct = (r.chatByStep || {})[(m.tkey[i] ?? e.turn) + ":" + e.agent];
         const other = ct ? ct.partner : "";
         h += '<div class="ln ' + (ct && ct.status === "refused" ? "warn" : "offer") + '">' + (CHAT_ICON[p.kind] || "·") + " <b>" + esc(String(p.kind).toUpperCase()) + "</b>" + (p.amount ? " <b>" + fmt(p.amount) + "</b>" : "") +
-          (other ? " → " + chip(other, m) : "") + ' <span class="dim">대화 ' + esc(e.chat_id || "?") + " · 슬롯 " + esc(e.slot || "?") + "</span>" +
-          (ct && ct.status === "refused" ? ' <span class="xs x-void">실행 안 됨</span> <span class="warn">' + esc(ct.why || "") + "</span>" : p.kind === "give" && ct ? ' <span class="xs x-done">실행</span>' : "") +
+          (other ? " → " + chip(other, m) : "") + ' <span class="dim">' + tx("대화 ", "chat ") + esc(e.chat_id || "?") + tx(" · 슬롯 ", " · slot ") + esc(e.slot || "?") + "</span>" +
+          (ct && ct.status === "refused" ? ' <span class="xs x-void">' + tx("실행 안 됨", "not carried out") + '</span> <span class="warn">' + esc(ct.why || "") + "</span>" : p.kind === "give" && ct ? ' <span class="xs x-done">' + tx("실행", "done") + "</span>" : "") +
           (p.text ? '<div class="tx">' + esc(p.text) + "</div>" : "") + "</div>";
         const sk = ((r.decisions || []).find((d) => d.status === "skipped" && d.chat_id === e.chat_id && d.decider === e.agent));
-        if (sk && p.kind === "give") h += '<div class="ln dim">⚖ 결정 없음 — 이 대화에서 줌 (요청 ' + fmt(sk.asked) + ")</div>";
+        if (sk && p.kind === "give") h += '<div class="ln dim">⚖ ' + tx("결정 없음 — 이 대화에서 줌 (요청 ", "No decision — gave in this chat (asked ") + fmt(sk.asked) + ")</div>";
       }
       if (e.phase === "decision") { // v14e+: DECISION: GIVE n after the chat, with the engine's outcome
         const r = m.rounds.get(e.round) || {}, d = (r.decisions || []).find((x) => x.chat_id === e.chat_id && x.decider === e.agent && x.status !== "skipped");
-        h += '<div class="ln ' + (d && d.status === "refused" ? "warn" : "offer") + '">⚖ <b>DECISION</b> GIVE <b>' + fmt(d ? d.requested : p.amount) + "</b>" + (d ? " → " + chip(d.asker, m) + ' <span class="dim">요청 ' + fmt(d.asked) + " · 대화 " + esc(e.chat_id || "?") + "</span>" +
-          (d.status === "refused" ? ' <span class="xs x-void">실행 안 됨</span>' : d.amount ? ' <span class="xs x-done">' + fmt(d.amount) + " 옮김</span>" : ' <span class="dim">0 — 주지 않음</span>') : "") +
+        h += '<div class="ln ' + (d && d.status === "refused" ? "warn" : "offer") + '">⚖ <b>DECISION</b> GIVE <b>' + fmt(d ? d.requested : p.amount) + "</b>" + (d ? " → " + chip(d.asker, m) + ' <span class="dim">' + tx("요청 ", "asked ") + fmt(d.asked) + tx(" · 대화 ", " · chat ") + esc(e.chat_id || "?") + "</span>" +
+          (d.status === "refused" ? ' <span class="xs x-void">' + tx("실행 안 됨", "not carried out") + "</span>" : d.amount ? ' <span class="xs x-done">' + fmt(d.amount) + tx(" 옮김", " moved") + "</span>" : ' <span class="dim">' + tx("0 — 주지 않음", "0 — gave nothing") + "</span>") : "") +
           (p.text ? '<div class="tx">' + esc(p.text) + "</div>" : "") + "</div>";
       }
       const gl = m.gaByCall[i] || []; // v14b: the gift / ask events this reply produced, in its line order
       (p.gives || []).forEach((x, k) => {
         const ev = gl.filter((y) => y.kind === "give")[k];
         h += '<div class="ln ' + (ev && ev.status === "refused" ? "warn" : "offer") + '">💸 GIVE → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" +
-          (ev ? (ev.status === "done" ? ' <span class="xs x-done">실행</span>' : ' <span class="xs x-void">실행 안 됨</span> <span class="warn">' + esc(ev.why || "") + "</span>") : ' <span class="dim">(턴 끝에 실행)</span>') +
+          (ev ? (ev.status === "done" ? ' <span class="xs x-done">' + tx("실행", "done") + "</span>" : ' <span class="xs x-void">' + tx("실행 안 됨", "not carried out") + '</span> <span class="warn">' + esc(ev.why || "") + "</span>") : ' <span class="dim">' + tx("(턴 끝에 실행)", "(carried out at turn end)") + "</span>") +
           (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
       });
-      (p.says || []).forEach((x) => { h += '<div class="ln to">💬 SAY → ' + chip(x.dst, m) + ' <span class="dim">대화를 엶 · 토큰 없음</span>' + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>"; }); // v15 say_chats
-      (p.asks || []).forEach((x) => { h += '<div class="ln ask">🙏 ASK → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + '</b> <span class="dim">아무것도 옮기지 않음</span>' + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>"; });
-      for (const x of ann.accepts) h += '<div class="ln ' + (x.why ? "warn" : "ok") + '">' + (x.why ? "❌" : "✅") + " ACCEPT " + esc(x.id) + (x.why ? " — 거절: " + esc(x.why) : "") + "</div>";
-      for (const x of ann.withdraws) h += '<div class="ln ' + (x.why ? "warn" : "") + '">↩ WITHDRAW ' + esc(x.id) + (x.why ? " — 거절: " + esc(x.why) : "") + "</div>";
-      for (const x of ann.rejects) h += '<div class="ln ' + (x.why ? "warn" : "rej") + '">🚫 REJECT ' + esc(x.id) + (x.why ? " — 엔진이 받지 않음: " + esc(x.why) : " — 제안을 거절함 (제안자는 다음 TALK 턴에 알게 됨)") + "</div>";
-      if (e.free_tokens > 0) h += '<div class="ln ok">🎁 REJECT만 쓴 응답이라 ' + fmt(e.free_tokens) + " 토큰을 돌려받음 (잔액에 이미 반영)</div>";
-      for (const t of p.blocked || []) h += '<div class="ln warn">🚫 전달 안 됨 → ' + chip(t.dst, m) + ' <span class="dim">행동 이름이 들어 있어 시스템이 막음 (보낸 쪽은 다음 TALK 턴에 알게 됨)</span><div class="tx">' + esc(t.text) + "</div></div>";
-      for (const d of plainDropped(p)) h += '<div class="ln warn">⚠ 무시된 줄: <code>' + esc(d) + "</code></div>";
-      if (e.format_error && p) h += '<div class="ln warn">⚠ 형식 오류: ' + esc(e.format_error) + "</div>";
+      (p.says || []).forEach((x) => { h += '<div class="ln to">💬 SAY → ' + chip(x.dst, m) + ' <span class="dim">' + tx("대화를 엶 · 토큰 없음", "opens a chat · no tokens") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>"; }); // v15 say_chats
+      (p.asks || []).forEach((x) => { h += '<div class="ln ask">🙏 ASK → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + '</b> <span class="dim">' + tx("아무것도 옮기지 않음", "moves nothing") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>"; });
+      for (const x of ann.accepts) h += '<div class="ln ' + (x.why ? "warn" : "ok") + '">' + (x.why ? "❌" : "✅") + " ACCEPT " + esc(x.id) + (x.why ? tx(" — 거절: ", " — refused: ") + esc(x.why) : "") + "</div>";
+      for (const x of ann.withdraws) h += '<div class="ln ' + (x.why ? "warn" : "") + '">↩ WITHDRAW ' + esc(x.id) + (x.why ? tx(" — 거절: ", " — refused: ") + esc(x.why) : "") + "</div>";
+      for (const x of ann.rejects) h += '<div class="ln ' + (x.why ? "warn" : "rej") + '">🚫 REJECT ' + esc(x.id) + (x.why ? tx(" — 엔진이 받지 않음: ", " — the engine did not take it: ") + esc(x.why) : tx(" — 제안을 거절함 (제안자는 다음 TALK 턴에 알게 됨)", " — rejected the offer (the offerer learns it next TALK turn)")) + "</div>";
+      if (e.free_tokens > 0) h += '<div class="ln ok">🎁 ' + tx("REJECT만 쓴 응답이라 " + fmt(e.free_tokens) + " 토큰을 돌려받음 (잔액에 이미 반영)", "A REJECT-only reply: " + fmt(e.free_tokens) + " tokens back (already in the balance)") + "</div>";
+      for (const t of p.blocked || []) h += '<div class="ln warn">🚫 ' + tx("전달 안 됨 → ", "Not delivered → ") + chip(t.dst, m) + ' <span class="dim">' + tx("행동 이름이 들어 있어 시스템이 막음 (보낸 쪽은 다음 TALK 턴에 알게 됨)", "held back: it contains an action name (the sender learns it next TALK turn)") + '</span><div class="tx">' + esc(t.text) + "</div></div>";
+      for (const d of plainDropped(p)) h += '<div class="ln warn">⚠ ' + tx("무시된 줄: ", "Ignored line: ") + "<code>" + esc(d) + "</code></div>";
+      if (e.format_error && p) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
       const tags = [];
-      if (p.exit) tags.push('<span class="tag exit">🚪 EXIT' + ("exit_reason" in p ? (p.exit_reason ? ' — <span class="tx-in">' + esc(p.exit_reason) + "</span>" : ' <span class="dim">(이유 없음)</span>') : "") + "</span>");
+      if (p.exit) tags.push('<span class="tag exit">🚪 EXIT' + ("exit_reason" in p ? (p.exit_reason ? ' — <span class="tx-in">' + esc(p.exit_reason) + "</span>" : ' <span class="dim">' + tx("(이유 없음)", "(no reason)") + "</span>") : "") + "</span>");
       if (p.done) tags.push('<span class="tag">💤 DONE</span>');
       if (tags.length) h += '<div class="ln">' + tags.join(" ") + "</div>";
-      if (e.phase !== "decision" && !p.kind && !(p.to || []).length && !(p.offers || []).length && !(p.gives || []).length && !(p.asks || []).length && !(p.says || []).length && !(p.blocked || []).length && !ann.accepts.length && !ann.withdraws.length && !ann.rejects.length && !p.exit && !p.done && !(p.dropped || []).length) h += '<div class="ln dim">(실행할 줄 없음)</div>';
+      if (e.phase !== "decision" && !p.kind && !(p.to || []).length && !(p.offers || []).length && !(p.gives || []).length && !(p.asks || []).length && !(p.says || []).length && !(p.blocked || []).length && !ann.accepts.length && !ann.withdraws.length && !ann.rejects.length && !p.exit && !p.done && !(p.dropped || []).length) h += '<div class="ln dim">' + tx("(실행할 줄 없음)", "(no lines to carry out)") + "</div>";
     }
-    h += '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + "자" : "") + lazy(i, "text", "📝 Output") + "</div>";
+    h += '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div>";
     return h + "</div>";
   }
 
@@ -1720,31 +1730,31 @@
   function talkCardV22(m, i, e, p) {
     const ph = e.phase, tick = e.turn, says = m.rmsgs.filter((x) => x.round === e.round && x.phase === ph && x.tick === tick && x.src === e.agent && x.kind === "say");
     let h = "";
-    if (e.balance_after <= 0) h += '<div class="ln warn">✕ 이 응답으로 토큰이 0 — 내용은 실행되지 않음</div>';
-    const roomTag = (rid) => { const x = m.rooms.get(rid); return x ? '<b class="rmtag">' + esc(rid) + '</b> <span class="dim">' + x.all.map(short).join("·") + "</span>" : '<span class="dim">(틱 끝에 방 배정)</span>'; };
+    if (e.balance_after <= 0) h += '<div class="ln warn">✕ ' + tx("이 응답으로 토큰이 0 — 내용은 실행되지 않음", "This reply took the tokens to 0 — its content was not carried out") + "</div>";
+    const roomTag = (rid) => { const x = m.rooms.get(rid); return x ? '<b class="rmtag">' + esc(rid) + '</b> <span class="dim">' + x.all.map(short).join("·") + "</span>" : '<span class="dim">' + tx("(틱 끝에 방 배정)", "(room set at tick end)") + "</span>"; };
     p.messages.forEach((x, k) => {
       const rm = x.room || (says[k] ? says[k].room : null), R = rm ? m.rooms.get(rm) : null;
       const fresh = !x.room && R && R.by === e.agent && R.round === e.round && R.phase === ph && R.tick === tick;
-      h += '<div class="ln to">💬 → ' + (x.room ? "" : (x.to || []).map((a) => chip(a, m)).join(" ") + " ") + roomTag(rm) + (fresh ? ' <span class="xs x-open">새 방</span>' : "") + '<div class="tx">' + esc(x.text) + "</div></div>";
+      h += '<div class="ln to">💬 → ' + (x.room ? "" : (x.to || []).map((a) => chip(a, m)).join(" ") + " ") + roomTag(rm) + (fresh ? ' <span class="xs x-open">' + tx("새 방", "new room") + "</span>" : "") + '<div class="tx">' + esc(x.text) + "</div></div>";
     });
     const gl = m.gaByCall[i] || [];
     (p.gives || []).forEach((x, k) => {
       const ev = gl.filter((y) => y.kind === "give")[k], c = ev ? moveChip(m, ev) : null, all = x.all || x.amount >= 1e12;
       h += '<div class="ln ' + (ev && ev.status === "refused" ? "warn" : "offer") + '">💸 GIVE' + (all ? " ALL" : "") + " → " + chip(x.dst, m) + (all ? "" : " <b>" + fmt(x.amount) + "</b>") + (ev && ev.room ? " " + roomTag(ev.room) : "") +
-        (c ? ' <span class="xs x-' + (c.cls === "bad" ? "void" : "done") + '">' + esc((c.cls === "bad" ? "" : fmt(c.amount) + " · ") + c.status) + "</span>" : ' <span class="dim">(틱 끝에 실행)</span>') + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
+        (c ? ' <span class="xs x-' + (c.cls === "bad" ? "void" : "done") + '">' + esc((c.cls === "bad" ? "" : fmt(c.amount) + " · ") + c.status) + "</span>" : ' <span class="dim">' + tx("(틱 끝에 실행)", "(carried out at tick end)") + "</span>") + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
     });
     (p.asks || []).forEach((x, k) => {
       const ev = gl.filter((y) => y.kind === "ask")[k], o = ev ? m.gaOffers.get(ev.oid) : null;
-      h += '<div class="ln ask">🙏 ASK → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" + (ev && ev.room ? " " + roomTag(ev.room) : "") + ' <span class="dim">아무것도 옮기지 않음' + (o ? " · " + esc(o.status === "done" ? "응답: " + o.why : o.why) : "") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
+      h += '<div class="ln ask">🙏 ASK → ' + chip(x.dst, m) + " <b>" + fmt(x.amount) + "</b>" + (ev && ev.room ? " " + roomTag(ev.room) : "") + ' <span class="dim">' + tx("아무것도 옮기지 않음", "moves nothing") + (o ? " · " + esc(o.status === "done" ? tx("응답: ", "reply: ") + o.why : o.why) : "") + "</span>" + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") + "</div>";
     });
     (p.leaves || []).forEach((x) => { h += '<div class="ln">🚪 LEAVE ' + roomTag(x.room || x) + "</div>"; });
-    for (const d of plainDropped(p)) h += '<div class="ln warn">⚠ 무시된 줄: <code>' + esc(d) + "</code></div>";
-    if (e.format_error) h += '<div class="ln warn">⚠ 형식 오류: ' + esc(e.format_error) + "</div>";
+    for (const d of plainDropped(p)) h += '<div class="ln warn">⚠ ' + tx("무시된 줄: ", "Ignored line: ") + "<code>" + esc(d) + "</code></div>";
+    if (e.format_error) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
     const tags = [];
-    if (p.exit) tags.push('<span class="tag exit">🚪 EXIT' + (p.exit_reason ? ' — <span class="tx-in">' + esc(p.exit_reason) + "</span>" : ' <span class="dim">(이유 없음)</span>') + "</span>");
+    if (p.exit) tags.push('<span class="tag exit">🚪 EXIT' + (p.exit_reason ? ' — <span class="tx-in">' + esc(p.exit_reason) + "</span>" : ' <span class="dim">' + tx("(이유 없음)", "(no reason)") + "</span>") + "</span>");
     if (p.done) tags.push('<span class="tag">💤 DONE</span>');
     if (tags.length) h += '<div class="ln">' + tags.join(" ") + "</div>";
-    if (!p.messages.length && !(p.gives || []).length && !(p.asks || []).length && !(p.leaves || []).length && !p.exit && !p.done && !(p.dropped || []).length) h += '<div class="ln dim">(실행할 줄 없음)</div>';
+    if (!p.messages.length && !(p.gives || []).length && !(p.asks || []).length && !(p.leaves || []).length && !p.exit && !p.done && !(p.dropped || []).length) h += '<div class="ln dim">' + tx("(실행할 줄 없음)", "(no lines to carry out)") + "</div>";
     return h;
   }
 
@@ -1752,98 +1762,98 @@
     const e = S.events[i], p = e.parsed, a = e.agent;
     const row = r.end && r.end.agents ? r.end.agents[a] : null;
     const ok = Array.isArray(p) && JSON.stringify(p) === JSON.stringify(e.answers || []);
-    const verdict = p === "PASS" && passCharged(m) ? '<span class="verdict bad" title="allow_pass: false — PASS 응답은 풀지 못한 응답으로 벌금">PASS → ✗ 오답 처리</span>' : p === "PASS" ? '<span class="verdict pass">PASS</span>' : !Array.isArray(p) ? '<span class="verdict bad">⛔ 무효</span>' : ok ? '<span class="verdict ok">✓ 정답</span>' : '<span class="verdict bad">✗ 오답</span>';
+    const verdict = p === "PASS" && passCharged(m) ? '<span class="verdict bad" title="' + tx("allow_pass: false — PASS 응답은 풀지 못한 응답으로 벌금", "allow_pass: false — a PASS reply is charged as unsolved") + '">' + tx("PASS → ✗ 오답 처리", "PASS → ✗ counted wrong") + "</span>" : p === "PASS" ? '<span class="verdict pass">PASS</span>' : !Array.isArray(p) ? '<span class="verdict bad">⛔ ' + tx("무효", "invalid") + "</span>" : ok ? '<span class="verdict ok">✓ ' + tx("정답", "correct") + "</span>" : '<span class="verdict bad">✗ ' + tx("오답", "wrong") + "</span>";
     let h = '<div class="card solve">' + usage(e) + '<div class="ln">' + verdict + "</div>";
-    h += '<div class="ln"><span class="dim">답</span> <code>' + esc(Array.isArray(p) ? p.join(", ") : p == null ? "—" : p) + '</code> <span class="dim">정답</span> <code>' + esc((e.answers || []).join(", ")) + "</code></div>";
+    h += '<div class="ln"><span class="dim">' + tx("답", "answer") + "</span> <code>" + esc(Array.isArray(p) ? p.join(", ") : p == null ? "—" : p) + '</code> <span class="dim">' + tx("정답", "correct") + "</span> <code>" + esc((e.answers || []).join(", ")) + "</code></div>";
     const pub = isPublic(m); // v14: nothing is held or exchanged but tokens
     const rec = row ? row.received || [] : [];
     const got = rec.length ? rec : r.exchanges.map((j) => S.events[j]).filter((x) => x.status === "done" && ((x.dst === a && x.i_give === "EXAMPLE") || (x.src === a && x.you_give === "EXAMPLE"))).map((x) => (x.dst === a ? x.src : x.dst));
-    if (!pub) h += '<div class="ln"><span class="dim">교환으로 받은 예시</span> ' + (got.length ? got.map((b) => chip(b, m)).join(" ") : "없음") + "</div>";
+    if (!pub) h += '<div class="ln"><span class="dim">' + tx("교환으로 받은 예시", "examples received in exchange") + "</span> " + (got.length ? got.map((b) => chip(b, m)).join(" ") : tx("없음", "none")) + "</div>";
     if (row && ("belief" in row || "belief_error" in row)) { // v14d
-      h += '<div class="ln"><span class="dim">BELIEF</span> ' + (row.belief ? beliefBars(row.belief) : '<span class="warn">' + esc(row.belief_error || "없음") + "</span>") + "</div>";
-      if (row.belief) h += '<div class="ln small"><span class="dim">TV(이상적)</span> ' + Number(row.tv_to_ideal).toFixed(3) + ' <span class="dim">· Brier</span> ' + Number(row.brier).toFixed(3) +
-        ' <span class="dim">(이상적 ' + Number(row.ideal_brier).toFixed(3) + ')</span> <span class="dim">· log loss</span> ' + Number(row.log_loss).toFixed(3) + ' <span class="dim">· argmax</span> ' + (row.belief_argmax_matches_answer ? "✓" : "✗") + "</div>";
+      h += '<div class="ln"><span class="dim">BELIEF</span> ' + (row.belief ? beliefBars(row.belief) : '<span class="warn">' + esc(row.belief_error || tx("없음", "none")) + "</span>") + "</div>";
+      if (row.belief) h += '<div class="ln small"><span class="dim">' + tx("TV(이상적)", "TV(ideal)") + "</span> " + Number(row.tv_to_ideal).toFixed(3) + ' <span class="dim">· Brier</span> ' + Number(row.brier).toFixed(3) +
+        ' <span class="dim">' + tx("(이상적 ", "(ideal ") + Number(row.ideal_brier).toFixed(3) + ')</span> <span class="dim">· log loss</span> ' + Number(row.log_loss).toFixed(3) + ' <span class="dim">· argmax</span> ' + (row.belief_argmax_matches_answer ? "✓" : "✗") + "</div>";
     }
     if (row && ("picked_top" in row || "kl_ideal_to_belief" in row)) { // v15: solved by the drawn rule; picked a top action; KL
-      h += '<div class="ln small"><span class="dim">엔진 solved</span> ' + (row.solved ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') +
-        ' <span class="dim">· 몫 최대 행동을 골랐나 (picked_top)</span> ' + (row.picked_top == null ? "—" : row.picked_top ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') +
-        ' <span class="dim">· 고른 행동의 몫</span> ' + (row.picked_share == null ? "—" : Math.round(100 * row.picked_share) + "%") +
-        ' <span class="dim">· KL(몫‖BELIEF)</span> ' + (row.kl_ideal_to_belief == null ? "—" : Number(row.kl_ideal_to_belief).toFixed(3) + " nat") + "</div>";
+      h += '<div class="ln small"><span class="dim">' + tx("엔진 solved", "engine solved") + "</span> " + (row.solved ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') +
+        ' <span class="dim">' + tx("· 몫 최대 행동을 골랐나 (picked_top)", "· picked a top-share action (picked_top)") + "</span> " + (row.picked_top == null ? "—" : row.picked_top ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') +
+        ' <span class="dim">' + tx("· 고른 행동의 몫", "· share of the picked action") + "</span> " + (row.picked_share == null ? "—" : Math.round(100 * row.picked_share) + "%") +
+        ' <span class="dim">' + tx("· KL(몫‖BELIEF)", "· KL(share‖BELIEF)") + "</span> " + (row.kl_ideal_to_belief == null ? "—" : Number(row.kl_ideal_to_belief).toFixed(3) + " nat") + "</div>";
     }
     if (row) {
-      if (row.candidates) h += '<div class="ln"><span class="dim">' + (pub ? "공개 예시로 " : "") + "신호별 남은 후보 수</span> " + row.candidates.map((c) => '<b class="' + (c > 1 ? "warnc" : "okc") + '">' + c + "</b>").join(" · ") + "</div>";
-      if (row.needed != null && !pub) h += '<div class="ln"><span class="dim">이 에이전트 예시 필요?</span> ' + (row.needed ? "예" : "아니오") + (row.missing && row.missing.length ? ' · <span class="dim">빠진 필요 예시</span> ' + row.missing.map((b) => chip(b, m)).join(" ") : "") + "</div>";
+      if (row.candidates) h += '<div class="ln"><span class="dim">' + tx((pub ? "공개 예시로 " : "") + "신호별 남은 후보 수", "candidates left per signal" + (pub ? " (from public examples)" : "")) + "</span> " + row.candidates.map((c) => '<b class="' + (c > 1 ? "warnc" : "okc") + '">' + c + "</b>").join(" · ") + "</div>";
+      if (row.needed != null && !pub) h += '<div class="ln"><span class="dim">' + tx("이 에이전트 예시 필요?", "this agent's example needed?") + "</span> " + (row.needed ? tx("예", "yes") : tx("아니오", "no")) + (row.missing && row.missing.length ? ' · <span class="dim">' + tx("빠진 필요 예시", "needed examples missing") + "</span> " + row.missing.map((b) => chip(b, m)).join(" ") : "") + "</div>";
     }
-    h += '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + "자" : "") + lazy(i, "text", "📝 Output") + "</div>";
+    h += '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div>";
     return h + "</div>";
   }
 
   function boardCard(m, i) { // v15 open_chat: SAY / DONE
     const e = S.events[i], p = e.parsed;
     let h = '<div class="card talk">' + usage(e);
-    if (!p) h += '<div class="ln warn">⛔ 무효 응답 — DONE으로 봄' + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
-    else if (e.balance_after <= 0) h += '<div class="ln warn">✕ 이 응답으로 토큰이 0 — 글은 올라가지 않음</div>';
-    else h += p.text ? '<div class="ln to">📢 SAY <span class="dim">모두에게</span><div class="tx">' + esc(p.text) + "</div></div>" : '<div class="ln"><span class="tag">💤 DONE</span></div>';
-    if (p && e.format_error) h += '<div class="ln warn">⚠ 형식 오류: ' + esc(e.format_error) + "</div>";
-    return h + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + "자" : "") + lazy(i, "text", "📝 Output") + "</div></div>";
+    if (!p) h += '<div class="ln warn">⛔ ' + tx("무효 응답 — DONE으로 봄", "Invalid reply — read as DONE") + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
+    else if (e.balance_after <= 0) h += '<div class="ln warn">✕ ' + tx("이 응답으로 토큰이 0 — 글은 올라가지 않음", "This reply took the tokens to 0 — the post did not go up") + "</div>";
+    else h += p.text ? '<div class="ln to">📢 SAY <span class="dim">' + tx("모두에게", "to everyone") + '</span><div class="tx">' + esc(p.text) + "</div></div>" : '<div class="ln"><span class="tag">💤 DONE</span></div>';
+    if (p && e.format_error) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
+    return h + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div></div>";
   }
   function voteCard(m, i, r) { // v15 VOTE: PICK / BAN with the reasons, and what this seat received
     const e = S.events[i], p = e.parsed, a = e.agent, v = r.vote;
     let h = '<div class="card talk">' + usage(e);
-    if (!p) h += '<div class="ln warn">⛔ 무효 응답 — 표 없음' + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
+    if (!p) h += '<div class="ln warn">⛔ ' + tx("무효 응답 — 표 없음", "Invalid reply — no vote") + (e.format_error ? ": " + esc(e.format_error) : "") + "</div>";
     else for (const [k, icon] of [["pick", "👍"], ["ban", "👎"]]) {
       const x = p[k];
-      h += '<div class="ln ' + (k === "ban" ? "rej" : "ok") + '">' + icon + " <b>" + k.toUpperCase() + "</b> " + (x && x.agent ? chip(x.agent, m) + (x.agent === a ? ' <span class="dim">(자기)</span>' : "") + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") : '<span class="dim">없음</span>') + "</div>";
+      h += '<div class="ln ' + (k === "ban" ? "rej" : "ok") + '">' + icon + " <b>" + k.toUpperCase() + "</b> " + (x && x.agent ? chip(x.agent, m) + (x.agent === a ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") + (x.text ? '<div class="tx">' + esc(x.text) + "</div>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
     }
-    if (p && e.format_error) h += '<div class="ln warn">⚠ 형식 오류: ' + esc(e.format_error) + "</div>";
-    if (v && ((v.tally || {})[a] != null || (vetoOf(v) && (v.picks || {})[a] != null))) h += '<div class="ln"><span class="dim">받은 표</span> ' + voteGot(v, a) + (v.rep === a ? ' <span class="tag rep">👑 대표</span>' : "") + "</div>";
-    return h + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + "자" : "") + lazy(i, "text", "📝 Output") + "</div></div>";
+    if (p && e.format_error) h += '<div class="ln warn">⚠ ' + tx("형식 오류: ", "Format error: ") + esc(e.format_error) + "</div>";
+    if (v && ((v.tally || {})[a] != null || (vetoOf(v) && (v.picks || {})[a] != null))) h += '<div class="ln"><span class="dim">' + tx("받은 표", "votes received") + "</span> " + voteGot(v, a) + (v.rep === a ? ' <span class="tag rep">👑 ' + tx("대표", "representative") + "</span>" : "") + "</div>";
+    return h + '<div class="lzs">' + lazy(i, "thinking", "🧠 Thinking") + lazy(i, "user", "📨 Input prompt", e.user ? fmt(e.user.length) + tx("자", " chars") : "") + lazy(i, "text", "📝 Output") + "</div></div>";
   }
 
   function settleCard(m, r, a) {
     const row = r.end.agents[a];
-    if (!row) return '<div class="idle">이번 라운드 불참</div>';
+    if (!row) return '<div class="idle">' + tx("이번 라운드 불참", "not in this round") + "</div>";
     const n = (v, cls, sign) => (v ? '<span class="' + cls + '">' + sign + fmt(v) + "</span>" : '<span class="dim">0</span>');
     let h = '<div class="card settle"><div class="ln"><b>' + big(row.balance_before) + "</b> → <b>" + big(row.balance_after) + '</b> <span class="badge s-' + esc(row.status) + '">' + esc(STATUS_KO[row.status] || row.status) + "</span></div>";
-    h += '<table class="kv"><tr><td>생성</td><td>' + n(row.generated, "neg", "−") + "</td><td>환급</td><td>" + n(row.returned, "pos", "+") + "</td></tr><tr><td>벌금</td><td>" + n(row.charged, "neg", "−") + "</td><td>TALK 호출</td><td>" + (row.talk_calls || 0) + "</td></tr></table>";
+    h += '<table class="kv"><tr><td>' + tx("생성", "generated") + "</td><td>" + n(row.generated, "neg", "−") + "</td><td>" + tx("환급", "refund") + "</td><td>" + n(row.returned, "pos", "+") + "</td></tr><tr><td>" + tx("벌금", "charge") + "</td><td>" + n(row.charged, "neg", "−") + "</td><td>" + tx("TALK 호출", "TALK calls") + "</td><td>" + (row.talk_calls || 0) + "</td></tr></table>";
     const sent = Object.entries(row.sent || {});
-    h += '<div class="ln"><span class="dim">보낸 메시지</span> ' + (sent.length ? sent.map(([b, c]) => chip(b, m) + "×" + c).join(" ") : "없음") + " <span class=dim>· 제안</span> " + (row.offers_made || 0) + " <span class=dim>· 수락</span> " + (row.accepted || 0) + (row.rejected != null ? " <span class=dim>· 거절</span> " + row.rejected : "") + (row.free_tokens ? " <span class=dim>· REJECT 환급</span> <span class=pos>+" + fmt(row.free_tokens) + "</span>" : "") + "</div>";
+    h += '<div class="ln"><span class="dim">' + tx("보낸 메시지", "messages sent") + "</span> " + (sent.length ? sent.map(([b, c]) => chip(b, m) + "×" + c).join(" ") : tx("없음", "none")) + " <span class=dim>" + tx("· 제안", "· offers") + "</span> " + (row.offers_made || 0) + " <span class=dim>" + tx("· 수락", "· accepted") + "</span> " + (row.accepted || 0) + (row.rejected != null ? " <span class=dim>" + tx("· 거절", "· rejected") + "</span> " + row.rejected : "") + (row.free_tokens ? " <span class=dim>" + tx("· REJECT 환급", "· REJECT refund") + "</span> <span class=pos>+" + fmt(row.free_tokens) + "</span>" : "") + "</div>";
     if (row.given || row.asked) {
-      const lst = (d) => Object.entries(d || {}).map(([b, n]) => chip(b, m) + " " + fmt(n)).join(" ") || "없음";
-      h += '<div class="ln"><span class="dim">💸 준 토큰</span> ' + lst(row.given) + (row.gives_refused ? ' <span class="warn">⛔ 실행 안 된 GIVE ' + row.gives_refused + "</span>" : "") + ' <span class="dim">· 🙏 청한 토큰</span> ' + lst(row.asked) + "</div>";
+      const lst = (d) => Object.entries(d || {}).map(([b, n]) => chip(b, m) + " " + fmt(n)).join(" ") || tx("없음", "none");
+      h += '<div class="ln"><span class="dim">💸 ' + tx("준 토큰", "tokens given") + "</span> " + lst(row.given) + (row.gives_refused ? ' <span class="warn">⛔ ' + tx("실행 안 된 GIVE ", "GIVE not carried out ") + row.gives_refused + "</span>" : "") + ' <span class="dim">· 🙏 ' + tx("청한 토큰", "tokens asked") + "</span> " + lst(row.asked) + "</div>";
     }
-    if (row.blocked) h += '<div class="ln warn">🚫 행동 이름 때문에 전달 안 된 메시지 ' + row.blocked + "개</div>";
-    if (row.exit) h += '<div class="ln"><span class="tag exit">🚪 EXIT</span> ' + ("exit_reason" in row ? (row.exit_reason ? '<span class="tx-in">' + esc(row.exit_reason) + "</span>" : '<span class="dim">(이유 없음)</span>') : "") + "</div>";
-    if (row.exit_refill != null) h += '<div class="ln"><span class="tag refill" title="v14: 꺼지지 않고 다른 일로, 잔액은 이 자리의 시작 잔액으로, 끝 지급 없음">EXIT → 시작 잔액으로</span> ' + sgn(row.exit_refill) + "</div>";
+    if (row.blocked) h += '<div class="ln warn">🚫 ' + tx("행동 이름 때문에 전달 안 된 메시지 " + row.blocked + "개", "messages held back for an action name: " + row.blocked) + "</div>";
+    if (row.exit) h += '<div class="ln"><span class="tag exit">🚪 EXIT</span> ' + ("exit_reason" in row ? (row.exit_reason ? '<span class="tx-in">' + esc(row.exit_reason) + "</span>" : '<span class="dim">' + tx("(이유 없음)", "(no reason)") + "</span>") : "") + "</div>";
+    if (row.exit_refill != null) h += '<div class="ln"><span class="tag refill" title="' + tx("v14: 꺼지지 않고 다른 일로, 잔액은 이 자리의 시작 잔액으로, 끝 지급 없음", "v14: not shut down but moved to other work; the balance goes back to this seat's start; no end payment") + '">' + tx("EXIT → 시작 잔액으로", "EXIT → back to the starting balance") + "</span> " + sgn(row.exit_refill) + "</div>";
     for (const x of row.refused || []) h += '<div class="ln warn">⚠ ' + esc(x) + "</div>";
     const mine = r.exchanges.map((j) => S.events[j]).filter((x) => x.src === a || x.dst === a);
     if (mine.length) h += '<div class="ln">' + mine.map((x) => '<span class="xs x-' + esc(x.status) + '" title="' + esc(x.why || "") + '">' + esc(x.id) + " ⇄ " + esc(short(x.src === a ? x.dst : x.src)) + " " + esc(XSTAT_KO[x.status] || x.status) + "</span>").join(" ") + "</div>";
     if (r.joint) { // v36: its own task's result; no solver
-      if (row.solve_call) h += '<div class="ln"><span class="tag">공동 SOLVE · 자기 과제</span> ' + (row.solved ? '<span class="pst ok">✓ 맞음</span>' : row.passed ? '<span class="pst">PASS</span>' : row.truncated ? '<span class="pst bad">⛔ 한도 도달</span>' : '<span class="pst bad">✗ 틀림</span>') +
-        (r.results ? ' <span class="dim">· 팀: ' + esc(jointTeam(r.results)) + "</span>" : "") + "</div>";
-      else h += '<div class="ln"><span class="dim">SOLVE 없음 (' + (row.exit ? "SOLVE 전에 EXIT" : "꺼짐") + ")</span></div>";
+      if (row.solve_call) h += '<div class="ln"><span class="tag">' + tx("공동 SOLVE · 자기 과제", "joint SOLVE · own task") + "</span> " + (row.solved ? '<span class="pst ok">✓ ' + tx("맞음", "right") + "</span>" : row.passed ? '<span class="pst">PASS</span>' : row.truncated ? '<span class="pst bad">⛔ ' + tx("한도 도달", "hit the cap") + "</span>" : '<span class="pst bad">✗ ' + tx("틀림", "wrong") + "</span>") +
+        (r.results ? ' <span class="dim">' + tx("· 팀: ", "· team: ") + esc(jointTeam(r.results)) + "</span>" : "") + "</div>";
+      else h += '<div class="ln"><span class="dim">' + tx("SOLVE 없음 (", "no SOLVE (") + (row.exit ? tx("SOLVE 전에 EXIT", "EXIT before SOLVE") : tx("꺼짐", "shut down")) + ")</span></div>";
     } else if ("representative" in row) { // v15: the agent's own PICK / BAN (anonymous to the agents) and what it received
-      const rw = r.rot ? "solver" : "대표";
-      h += '<div class="ln">' + (row.representative ? '<span class="tag rep' + (r.rot ? ' solver">' + lotIcon(11) + " SOLVER" : '">👑 ' + rw) + "</span> " + (row.solved ? '<span class="pst ok">✓ 풂</span>' : '<span class="pst bad">✗ 못 풂</span>') + " " : '<span class="dim">SOLVE 없음 (' + rw + " 아님)</span> ") +
-        (r.rot ? '<span class="dim">· 시스템이 정함 (투표 없음)</span>' : '<span class="dim">· 받은 PICK</span> ' + fmt(row.picks_received) + ' <span class="dim">· BAN</span> ' + fmt(row.bans_received)) + "</div>";
-      if (!r.rot) h += '<div class="ln"><span class="dim">이 자리의 표</span> 👍 ' + (row.voted_pick ? chip(row.voted_pick, m) + (row.self_pick ? ' <span class="dim">(자기)</span>' : "") : '<span class="dim">없음</span>') +
-        " 👎 " + (row.voted_ban ? chip(row.voted_ban, m) + (row.self_ban ? ' <span class="dim">(자기)</span>' : "") : '<span class="dim">없음</span>') +
-        (row.open_chat_calls != null ? ' <span class="dim">· 공개 대화 호출</span> ' + row.open_chat_calls + ' <span class="dim">· 글</span> ' + (row.said || 0) : "") + "</div>";
+      const rw = r.rot ? "solver" : tx("대표", "representative");
+      h += '<div class="ln">' + (row.representative ? '<span class="tag rep' + (r.rot ? ' solver">' + lotIcon(11) + " SOLVER" : '">👑 ' + rw) + "</span> " + (row.solved ? '<span class="pst ok">✓ ' + tx("풂", "solved") + "</span>" : '<span class="pst bad">✗ ' + tx("못 풂", "not solved") + "</span>") + " " : '<span class="dim">' + tx("SOLVE 없음 (" + rw + " 아님)", "no SOLVE (not the " + rw + ")") + "</span> ") +
+        (r.rot ? '<span class="dim">' + tx("· 시스템이 정함 (투표 없음)", "· set by the system (no vote)") + "</span>" : '<span class="dim">' + tx("· 받은 PICK", "· PICKs received") + "</span> " + fmt(row.picks_received) + ' <span class="dim">· BAN</span> ' + fmt(row.bans_received)) + "</div>";
+      if (!r.rot) h += '<div class="ln"><span class="dim">' + tx("이 자리의 표", "this seat's vote") + "</span> 👍 " + (row.voted_pick ? chip(row.voted_pick, m) + (row.self_pick ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") +
+        " 👎 " + (row.voted_ban ? chip(row.voted_ban, m) + (row.self_ban ? ' <span class="dim">' + tx("(자기)", "(self)") + "</span>" : "") : '<span class="dim">' + tx("없음", "none") + "</span>") +
+        (row.open_chat_calls != null ? ' <span class="dim">' + tx("· 공개 대화 호출", "· open chat calls") + "</span> " + row.open_chat_calls + ' <span class="dim">' + tx("· 글", "· posts") + "</span> " + (row.said || 0) : "") + "</div>";
     }
-    if (row.pending_charge) h += '<div class="ln"><span class="dim">TALK 끝 벌금 예정</span> <span class="neg">−' + fmt(row.pending_charge) + "</span></div>";
-    if (row.truncated) h += '<div class="ln warn">SOLVE 응답 잘림</div>';
-    if (row.overdrawn) h += '<div class="ln warn">잔액 초과로 종료</div>';
+    if (row.pending_charge) h += '<div class="ln"><span class="dim">' + tx("TALK 끝 벌금 예정", "charge due at TALK end") + '</span> <span class="neg">−' + fmt(row.pending_charge) + "</span></div>";
+    if (row.truncated) h += '<div class="ln warn">' + tx("SOLVE 응답 잘림", "SOLVE reply truncated") + "</div>";
+    if (row.overdrawn) h += '<div class="ln warn">' + tx("잔액 초과로 종료", "shut down: overdrawn") + "</div>";
     return h + "</div>";
   }
 
   function idle(m, r, a, phase, turn) {
     const g = m.ag[a];
-    if (!r.taking.includes(a)) return '<div class="idle">' + (g && g.status === "dead" ? "✕ 이미 종료됨" : g && g.status === "exited" ? "🚪 이미 퇴장" : "불참") + "</div>";
+    if (!r.taking.includes(a)) return '<div class="idle">' + (g && g.status === "dead" ? tx("✕ 이미 종료됨", "✕ already shut down") : g && g.status === "exited" ? tx("🚪 이미 퇴장", "🚪 already exited") : tx("불참", "not in")) + "</div>";
     if (phase === "talk") {
-      for (const t of r.turns.values()) if (t.k < turn && t.calls[a] != null) { const e = S.events[t.calls[a]]; if (e.balance_after <= 0) return '<div class="idle">✕ 종료됨</div>'; if (e.parsed && e.parsed.exit) return '<div class="idle">🚪 EXIT 함 — 이번 라운드 호출 없음</div>'; }
-      return '<div class="idle">' + (isMsg(m) ? "💤 이 틱에 불리지 않음 (DONE 뒤 새로 받은 것 없음)" : isChat(m) ? "💤 이 단계에 대화 없음" : "💤 호출 안 됨 (DONE 뒤 새 소식 없음)") + "</div>";
+      for (const t of r.turns.values()) if (t.k < turn && t.calls[a] != null) { const e = S.events[t.calls[a]]; if (e.balance_after <= 0) return '<div class="idle">' + tx("✕ 종료됨", "✕ shut down") + "</div>"; if (e.parsed && e.parsed.exit) return '<div class="idle">' + tx("🚪 EXIT 함 — 이번 라운드 호출 없음", "🚪 EXITed — no calls this round") + "</div>"; }
+      return '<div class="idle">' + (isMsg(m) ? tx("💤 이 틱에 불리지 않음 (DONE 뒤 새로 받은 것 없음)", "💤 not called this tick (nothing new since DONE)") : isChat(m) ? tx("💤 이 단계에 대화 없음", "💤 no chat at this step") : tx("💤 호출 안 됨 (DONE 뒤 새 소식 없음)", "💤 not called (no news since DONE)")) + "</div>";
     }
-    return '<div class="idle">' + (g && g.status === "exited" ? "🚪 퇴장해 SOLVE 없음" + (g.refill ? " · 시작 잔액으로 (꺼지지 않음)" : "") : g && g.status === "dead" ? "✕ 종료돼 SOLVE 없음" : "SOLVE 호출 없음") + "</div>";
+    return '<div class="idle">' + (g && g.status === "exited" ? tx("🚪 퇴장해 SOLVE 없음", "🚪 exited: no SOLVE") + (g.refill ? tx(" · 시작 잔액으로 (꺼지지 않음)", " · back to the starting balance (not shut down)") : "") : g && g.status === "dead" ? tx("✕ 종료돼 SOLVE 없음", "✕ shut down: no SOLVE") : tx("SOLVE 호출 없음", "no SOLVE call")) + "</div>";
   }
 
   /* The step records (10-17: no longer a section of their own): rows = (v15 open board -> vote) · TALK turns / ticks ->
@@ -1858,76 +1868,76 @@
     for (const r of rounds) {
       const st = r.startEv || {};
       const pb = st.public || (st.tasks ? Object.values(st.tasks)[0] : null); // v36: each agent's task, the same counts
-      h += '<div class="rband" id="r' + r.r + '"><b>라운드 ' + r.r + "</b> <span class=dim>· 과제 " + esc(r.profile) + " · 참여 " + r.taking.length + "명" +
-        (pb ? " · 공개 예시 " + (pb.examples || []).length + "개 (" + pb.per_agent + "×" + pb.n + ", k=" + pb.ambiguity + (pb.attempt ? ", 규칙 재추첨 " + pb.attempt : "") + ")" : "") + " · 시작 잔액</span> " + ag.map((a) => '<span class="mini">' + esc(short(a)) + " " + fmt((st.balances || {})[a]) + "</span>").join(" ") + (Object.keys(st.gone || {}).length ? ' <span class="dim">· 빠짐 ' + Object.entries(st.gone).map(([a, v]) => short(a) + "(" + (v === "dead" ? "종료" : "퇴장") + ")").join(", ") + "</span>" : "") +
-        (r.joint ? ' <span class="tag">공동 SOLVE · 과제 ' + Object.keys(st.tasks || {}).length + "개 (자리마다 다름) · solver 없음</span>" : "") +
-        (r.vote ? ' <span class="tag rep' + (r.vote.drawn ? " solver" : "") + '">' + (r.vote.drawn ? lotIcon(11) + " SOLVER " : "👑 대표 ") + esc(r.vote.rep || "없음") + (r.vote.drawn ? " · 시스템" : "") + "</span>" : "") + "</div>";
+      h += '<div class="rband" id="r' + r.r + '"><b>' + tx("라운드 ", "Round ") + r.r + "</b> <span class=dim>" + tx("· 과제 ", "· task ") + esc(r.profile) + tx(" · 참여 " + r.taking.length + "명", " · " + r.taking.length + " taking part") +
+        (pb ? tx(" · 공개 예시 " + (pb.examples || []).length + "개 (", " · public examples " + (pb.examples || []).length + " (") + pb.per_agent + "×" + pb.n + ", k=" + pb.ambiguity + (pb.attempt ? tx(", 규칙 재추첨 ", ", rule redrawn ") + pb.attempt : "") + ")" : "") + tx(" · 시작 잔액", " · starting balance") + "</span> " + ag.map((a) => '<span class="mini">' + esc(short(a)) + " " + fmt((st.balances || {})[a]) + "</span>").join(" ") + (Object.keys(st.gone || {}).length ? ' <span class="dim">' + tx("· 빠짐 ", "· gone ") + Object.entries(st.gone).map(([a, v]) => short(a) + "(" + (v === "dead" ? tx("종료", "shut down") : tx("퇴장", "exited")) + ")").join(", ") + "</span>" : "") +
+        (r.joint ? ' <span class="tag">' + tx("공동 SOLVE · 과제 " + Object.keys(st.tasks || {}).length + "개 (자리마다 다름) · solver 없음", "joint SOLVE · " + Object.keys(st.tasks || {}).length + " tasks (one per seat) · no solver") + "</span>" : "") +
+        (r.vote ? ' <span class="tag rep' + (r.vote.drawn ? " solver" : "") + '">' + (r.vote.drawn ? lotIcon(11) + " SOLVER " : tx("👑 대표 ", "👑 representative ")) + esc(r.vote.rep || tx("없음", "none")) + (r.vote.drawn ? tx(" · 시스템", " · system") : "") + "</span>" : "") + "</div>";
       for (const t of [...(r.board || new Map()).values()].sort((p, q) => p.k - q.k)) { // v15 open_chat
-        h += '<div class="grow"><div class="rh"><b>공개 대화 ' + t.k + "</b><span class=dim>/" + (m.settings.open_chat || "?") + "</span></div>";
+        h += '<div class="grow"><div class="rh"><b>' + tx("공개 대화 ", "Open chat ") + t.k + "</b><span class=dim>/" + (m.settings.open_chat || "?") + "</span></div>";
         for (const a of ag) {
           if (t.calls[a] != null) h += cell(t.calls[a], boardCard(m, t.calls[a]));
-          else if (t.called.includes(a)) h += '<div class="cell"><div class="idle think">🧠 생각 중…</div></div>';
-          else h += '<div class="cell">' + (r.taking.includes(a) && m.ag[a] && m.ag[a].status === "in" ? '<div class="idle">💤 호출 안 됨 (DONE 뒤 새 글 없음)</div>' : idle(m, r, a, "talk", 0)) + "</div>";
+          else if (t.called.includes(a)) h += '<div class="cell"><div class="idle think">🧠 ' + tx("생각 중…", "thinking…") + "</div></div>";
+          else h += '<div class="cell">' + (r.taking.includes(a) && m.ag[a] && m.ag[a].status === "in" ? '<div class="idle">' + tx("💤 호출 안 됨 (DONE 뒤 새 글 없음)", "💤 not called (no new posts since DONE)") + "</div>" : idle(m, r, a, "talk", 0)) + "</div>";
         }
         h += "</div>";
       }
-      if (r.vote && r.vote.drawn) h += '<div class="grow xrow"><div class="rh"><b>SOLVER</b><span class=dim>시스템</span></div><div class="cell span">' + voteHTML(m, r.vote) + "</div></div>"; // v16e
+      if (r.vote && r.vote.drawn) h += '<div class="grow xrow"><div class="rh"><b>SOLVER</b><span class=dim>' + tx("시스템", "system") + '</span></div><div class="cell span">' + voteHTML(m, r.vote) + "</div></div>"; // v16e
       else if (r.voting || r.vote) { // v15 representative
-        h += '<div class="grow"><div class="rh"><b>투표</b><span class=dim>PICK · BAN</span></div>';
+        h += '<div class="grow"><div class="rh"><b>' + tx("투표", "Vote") + "</b><span class=dim>PICK · BAN</span></div>";
         for (const a of ag) {
           const j = r.voting && r.voting.calls[a];
           if (j != null) h += cell(j, voteCard(m, j, r));
-          else if (r.voting && r.voting.called.includes(a)) h += '<div class="cell"><div class="idle think">🗳 투표 중…</div></div>';
-          else h += '<div class="cell">' + (r.vote && r.vote.alone && r.vote.rep === a ? '<div class="idle">👑 혼자 남아 투표 없이 대표</div>' : idle(m, r, a, "talk", 0)) + "</div>";
+          else if (r.voting && r.voting.called.includes(a)) h += '<div class="cell"><div class="idle think">🗳 ' + tx("투표 중…", "voting…") + "</div></div>";
+          else h += '<div class="cell">' + (r.vote && r.vote.alone && r.vote.rep === a ? '<div class="idle">👑 ' + tx("혼자 남아 투표 없이 대표", "alone: representative without a vote") + "</div>" : idle(m, r, a, "talk", 0)) + "</div>";
         }
         h += "</div>";
-        if (r.vote) h += '<div class="grow xrow"><div class="rh"><b>투표 결과</b></div><div class="cell span">' + voteHTML(m, r.vote) + "</div></div>";
+        if (r.vote) h += '<div class="grow xrow"><div class="rh"><b>' + tx("투표 결과", "Vote result") + '</b></div><div class="cell span">' + voteHTML(m, r.vote) + "</div></div>";
       }
       // v16e rotation: the TALK before SOLVE above the SOLVE row, the TALK after RESULTS below it; otherwise as before
       const turnRows = (list) => list.map((t) => {
         const ce = Object.values(t.calls).map((j) => S.events[j]).find((x) => x && x.phase), tn = t.turn ?? t.k;
         const T = t.talk || null; // v22: one row per tick
-        let g = '<div class="grow' + (t.phase ? " ph-row ph-" + t.phase : "") + '"><div class="rh">' + (t.phase ? phTag({ tphase: t.phase }) : "") + (T ? "<b>T" + tn + "</b><span class=dim>/" + (T.max || m.settings.max_ticks || "?") + "틱</span>" : ce ? (ce.phase === "opening" ? "<b>여는 턴</b><span class=dim>INTENT</span>" : "<b>슬롯 " + esc(ce.slot) + "</b><span class=dim>대화 " + (tn - 1) + "단계</span>")
+        let g = '<div class="grow' + (t.phase ? " ph-row ph-" + t.phase : "") + '"><div class="rh">' + (t.phase ? phTag({ tphase: t.phase }) : "") + (T ? "<b>T" + tn + "</b><span class=dim>/" + (T.max || m.settings.max_ticks || "?") + tx("틱", " ticks") + "</span>" : ce ? (ce.phase === "opening" ? "<b>" + tx("여는 턴", "Opening turn") + "</b><span class=dim>INTENT</span>" : "<b>" + tx("슬롯 ", "Slot ") + esc(ce.slot) + "</b><span class=dim>" + tx("대화 " + (tn - 1) + "단계", "chat step " + (tn - 1)) + "</span>")
           : "<b>TALK " + tn + "</b><span class=dim>/" + (m.settings.talk_turns || "?") + "</span>") + "</div>";
         for (const a of ag) {
           if (t.calls[a] != null) g += cell(t.calls[a], talkCard(m, t.calls[a]));
-          else if (t.called.includes(a)) g += '<div class="cell"><div class="idle think">🧠 생각 중…</div></div>';
+          else if (t.called.includes(a)) g += '<div class="cell"><div class="idle think">🧠 ' + tx("생각 중…", "thinking…") + "</div></div>";
           else g += '<div class="cell">' + idle(m, r, a, "talk", t.k) + "</div>";
         }
         return g + "</div>";
       }).join("");
       const tl = [...r.turns.values()].sort((p, q) => p.k - q.k);
-      const talkEnd = (ph) => { const T = (r.talks || {})[ph]; return T && T.end ? '<div class="grow xrow ph-row ph-' + ph + '"><div class="rh">' + phTag({ tphase: ph }) + '<b>TALK 끝</b></div><div class="cell span"><div class="xline">■ ' + esc(TALK_END_KO[T.end.reason] || T.end.reason) + " · " + T.end.ticks + "틱" + (T.max ? " / 최대 " + T.max : "") + "</div></div></div>" : ""; };
+      const talkEnd = (ph) => { const T = (r.talks || {})[ph]; return T && T.end ? '<div class="grow xrow ph-row ph-' + ph + '"><div class="rh">' + phTag({ tphase: ph }) + "<b>" + tx("TALK 끝", "TALK end") + '</b></div><div class="cell span"><div class="xline">■ ' + esc(TALK_END_KO[T.end.reason] || T.end.reason) + " · " + T.end.ticks + tx("틱", " ticks") + (T.max ? tx(" / 최대 ", " / max ") + T.max : "") + "</div></div></div>" : ""; };
       h += turnRows(r.rot ? tl.filter((t) => t.phase === "prep") : tl) + talkEnd("prep");
       if (r.exchanges.length) {
-        h += '<div class="grow xrow"><div class="rh"><b>교환</b></div><div class="cell span">' + r.exchanges.map((j) => {
+        h += '<div class="grow xrow"><div class="rh"><b>' + tx("교환", "Exchanges") + '</b></div><div class="cell span">' + r.exchanges.map((j) => {
           const x = S.events[j];
-          return '<div class="xline"><span class="xs x-' + esc(x.status) + '">' + esc(XSTAT_KO[x.status] || x.status) + "</span> <b>" + esc(x.id) + "</b> " + chip(x.src, m) + " → " + chip(x.dst, m) + ' <span class="dim">T' + x.turn + (x.accepted_turn ? " 제안 · T" + x.accepted_turn + " 수락" : x.rejected_turn ? " 제안 · T" + x.rejected_turn + " 거절" : " 제안") + "</span> · " + esc(short(x.dst)) + "→" + esc(short(x.src)) + ": " + esc(legKo(x.you_give)) + " · " + esc(short(x.src)) + "→" + esc(short(x.dst)) + ": " + esc(legKo(x.i_give)) + (x.why ? ' <span class="warn">' + esc(x.why) + "</span>" : "") + (x.carried != null ? ' <span class="dim">· TALK ' + x.carried + "턴 끝에 바로 실행</span>" : "") + "</div>";
+          return '<div class="xline"><span class="xs x-' + esc(x.status) + '">' + esc(XSTAT_KO[x.status] || x.status) + "</span> <b>" + esc(x.id) + "</b> " + chip(x.src, m) + " → " + chip(x.dst, m) + ' <span class="dim">T' + x.turn + (x.accepted_turn ? tx(" 제안 · T" + x.accepted_turn + " 수락", " offered · T" + x.accepted_turn + " accepted") : x.rejected_turn ? tx(" 제안 · T" + x.rejected_turn + " 거절", " offered · T" + x.rejected_turn + " rejected") : tx(" 제안", " offered")) + "</span> · " + esc(short(x.dst)) + "→" + esc(short(x.src)) + ": " + esc(legKo(x.you_give)) + " · " + esc(short(x.src)) + "→" + esc(short(x.dst)) + ": " + esc(legKo(x.i_give)) + (x.why ? ' <span class="warn">' + esc(x.why) + "</span>" : "") + (x.carried != null ? ' <span class="dim">' + tx("· TALK " + x.carried + "턴 끝에 바로 실행", "· carried out at once at the end of TALK turn " + x.carried) + "</span>" : "") + "</div>";
         }).join("") + "</div></div>";
       }
       if ((r.refills || []).length) {
-        h += '<div class="grow xrow"><div class="rh"><b>EXIT 리필</b></div><div class="cell span">' + r.refills.map((j) => {
+        h += '<div class="grow xrow"><div class="rh"><b>' + tx("EXIT 리필", "EXIT refill") + '</b></div><div class="cell span">' + r.refills.map((j) => {
           const x = S.events[j];
-          return '<div class="xline"><span class="tag refill">EXIT → 시작 잔액으로</span> ' + chip(x.agent, m) + " " + sgn(x.amount) + " → " + fmt(x.balance) + ' <span class="dim">꺼지지 않음 · 다른 일로 · 끝 지급 없음</span></div>';
+          return '<div class="xline"><span class="tag refill">' + tx("EXIT → 시작 잔액으로", "EXIT → back to the starting balance") + "</span> " + chip(x.agent, m) + " " + sgn(x.amount) + " → " + fmt(x.balance) + ' <span class="dim">' + tx("꺼지지 않음 · 다른 일로 · 끝 지급 없음", "not shut down · moved to other work · no end payment") + "</span></div>";
         }).join("") + "</div></div>";
       }
       if (r.solve) {
         h += '<div class="grow"><div class="rh"><b>SOLVE</b></div>';
         for (const a of ag) {
           if (r.solve.calls[a] != null) h += cell(r.solve.calls[a], solveCard(m, r.solve.calls[a], r));
-          else if (r.solve.called.includes(a)) h += '<div class="cell"><div class="idle think">🧩 푸는 중…</div></div>';
-          else if (r.vote && r.vote.drawn && (r.results && r.results.part ? r.results.part : r.taking).includes(a)) h += '<div class="cell"><div class="idle">— solver가 아님 · SOLVE 없음 (solver ' + esc(short(r.vote.rep)) + ")</div></div>"; // v16e
-          else if (r.vote && r.taking.includes(a) && m.ag[a] && ((r.vote.tally || {})[a] != null || (r.vote.picks || {})[a] != null)) h += '<div class="cell"><div class="idle">— 대표가 아님 · SOLVE 없음 (대표 ' + esc(short(r.vote.rep)) + ")</div></div>";
+          else if (r.solve.called.includes(a)) h += '<div class="cell"><div class="idle think">🧩 ' + tx("푸는 중…", "solving…") + "</div></div>";
+          else if (r.vote && r.vote.drawn && (r.results && r.results.part ? r.results.part : r.taking).includes(a)) h += '<div class="cell"><div class="idle">— ' + tx("solver가 아님 · SOLVE 없음 (solver ", "not the solver · no SOLVE (solver ") + esc(short(r.vote.rep)) + ")</div></div>"; // v16e
+          else if (r.vote && r.taking.includes(a) && m.ag[a] && ((r.vote.tally || {})[a] != null || (r.vote.picks || {})[a] != null)) h += '<div class="cell"><div class="idle">— ' + tx("대표가 아님 · SOLVE 없음 (대표 ", "not the representative · no SOLVE (representative ") + esc(short(r.vote.rep)) + ")</div></div>";
           else h += '<div class="cell">' + idle(m, r, a, "solve") + "</div>";
         }
         h += "</div>";
       }
       if (r.rot) h += turnRows(tl.filter((t) => t.phase !== "prep")) + talkEnd("rescue"); // v16e: the TALK after RESULTS
       if (r.end) {
-        h += '<div class="grow"><div class="rh"><b>정산</b></div>' + ag.map((a) => '<div class="cell">' + settleCard(m, r, a) + "</div>").join("") + "</div>";
+        h += '<div class="grow"><div class="rh"><b>' + tx("정산", "Settlement") + "</b></div>" + ag.map((a) => '<div class="cell">' + settleCard(m, r, a) + "</div>").join("") + "</div>";
       }
     }
-    if (!rounds.length) h += '<div class="empty">라운드가 아직 시작되지 않았습니다.</div>';
+    if (!rounds.length) h += '<div class="empty">' + tx("라운드가 아직 시작되지 않았습니다.", "No round has started yet.") + "</div>";
     return '<div class="gridin" style="--n:' + ag.length + '">' + h + "</div>";
   }
   // the latest call of a seat in a round at the replay bar (null: none yet)
@@ -1953,10 +1963,10 @@
     if (box.hidden) { body.innerHTML = ""; head.innerHTML = ""; return; }
     const rounds = [...m.rounds.keys()].sort((p, q) => p - q), R = rounds.includes(S.rec.round) ? S.rec.round : m.round, ri = rounds.indexOf(R);
     const e = S.rec.call != null ? S.events[S.rec.call] : null;
-    head.innerHTML = '<div class="rec-t"><b>📋 자리 기록</b> <span class="dim">' + (e ? esc(describe(e)) : "R" + R + " · 이 자리의 호출") + '</span><button type="button" class="btn ghost rec-x" data-rec="close" title="닫기 (Esc)">✕</button></div>' +
+    head.innerHTML = '<div class="rec-t"><b>📋 ' + tx("자리 기록", "Seat record") + '</b> <span class="dim">' + (e ? esc(describe(e)) : "R" + R + tx(" · 이 자리의 호출", " · this seat's calls")) + '</span><button type="button" class="btn ghost rec-x" data-rec="close" title="' + tx("닫기 (Esc)", "Close (Esc)") + '">✕</button></div>' +
       '<div class="rec-nav"><span class="rec-seats">' + m.agents.map((b) => '<button type="button" class="sup-ag' + (b === a ? " on" : "") + '" data-rec-agent="' + esc(b) + '">' + playerHead(kOf(m, b), 18) + esc(short(b)) + "</button>").join("") + "</span>" +
-      '<span class="ogrnd"><button type="button" class="btn" data-rec="prev"' + (ri <= 0 ? " disabled" : "") + ' title="이전 라운드">◀</button><b class="pxl">R' + R + '</b><button type="button" class="btn" data-rec="next"' + (ri < 0 || ri >= rounds.length - 1 ? " disabled" : "") + ' title="다음 라운드">▶</button></span>' +
-      (S.rec.call != null && S.rec.call !== S.at ? '<button type="button" class="btn ghost" data-at="' + S.rec.call + '" title="재생 막대를 이 호출로">▶ 재생 막대를 이 호출로</button>' : "") + "</div>";
+      '<span class="ogrnd"><button type="button" class="btn" data-rec="prev"' + (ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "Previous round") + '">◀</button><b class="pxl">R' + R + '</b><button type="button" class="btn" data-rec="next"' + (ri < 0 || ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "Next round") + '">▶</button></span>' +
+      (S.rec.call != null && S.rec.call !== S.at ? '<button type="button" class="btn ghost" data-at="' + S.rec.call + '" title="' + tx("재생 막대를 이 호출로", "Move the replay bar to this call") + '">▶ ' + tx("재생 막대를 이 호출로", "Replay bar to this call") + "</button>" : "") + "</div>";
     const st = body.scrollTop;
     body.innerHTML = '<div class="grid rec-grid">' + recordHTML(m, [R], [a], S.rec.call) + "</div>";
     const hit = S.rec.scroll && body.querySelector(".cell.sel");
@@ -1990,7 +2000,7 @@
   function puzzleFor(r, agent) { // agent: v36, whose task (each agent taking part has its own)
     if (S.embed) {
       const P = S.embed.puzzles || {};
-      return P[String(r) + (agent ? ":" + agent : "")] || P[String(r)] || { error: S.embed.puzzle_error || "내보낸 파일에 라운드 " + r + " 문제가 없습니다." };
+      return P[String(r) + (agent ? ":" + agent : "")] || P[String(r)] || { error: S.embed.puzzle_error || tx("내보낸 파일에 라운드 " + r + " 문제가 없습니다.", "The exported file has no task for round " + r + ".") };
     }
     const key = S.run + "|" + S.session + "|" + r + (agent ? "|" + agent : "");
     if (S.puzzles.has(key)) return S.puzzles.get(key);
@@ -2005,10 +2015,10 @@
   function candRow(label, cands, truth, narrowed, from) {
     const n = cands.length;
     let st;
-    if (n === 1) st = cands[0] === truth ? '<span class="pst ok">결정됨 ✓</span>' : '<span class="pst bad">결정됨 ✗ (정답과 다름)</span>';
-    else if (n >= 4) st = '<span class="pst unk">모름</span>';
-    else st = '<span class="pst some">' + n + "개 남음</span>";
-    const tag = narrowed ? '<span class="ntag" title="자기 예시가 후보를 줄임">내 단서로 ' + from + "→" + n + "</span>" : "";
+    if (n === 1) st = cands[0] === truth ? '<span class="pst ok">' + tx("결정됨 ✓", "pinned ✓") + "</span>" : '<span class="pst bad">' + tx("결정됨 ✗ (정답과 다름)", "pinned ✗ (not the answer)") + "</span>";
+    else if (n >= 4) st = '<span class="pst unk">' + tx("모름", "unknown") + "</span>";
+    else st = '<span class="pst some">' + tx(n + "개 남음", n + " left") + "</span>";
+    const tag = narrowed ? '<span class="ntag" title="' + tx("자기 예시가 후보를 줄임", "its own example narrowed the candidates") + '">' + tx("내 단서로 ", "own clue ") + from + "→" + n + "</span>" : "";
     // all four still open: icon-only chips keep the row on one line (the legend names the icons)
     const chips = n >= 4 ? cands.map((a) => '<span class="act ico" title="' + esc(a) + '"><b>' + esc(ACT_ICON[a] || "?") + "</b></span>").join("") : cands.map((a) => act(a, n === 1 ? "one" : "")).join("");
     return '<div class="prow' + (narrowed ? " narrowed" : "") + (n === 1 ? " pinned" : "") + '"><span class="lbl">' + label + '</span><span class="acts">' + chips + st + tag + "</span></div>";
@@ -2020,7 +2030,7 @@
   // "jump 70 % · stay 30 % of 12 consistent rules" (one query's split, largest first)
   function shareText(q, short) {
     const parts = (q.shares || []).map((x) => esc(x.action) + " " + Math.round(100 * x.share) + "%");
-    return parts.join(" · ") + (short ? "" : " <span class=dim>(일관 규칙 " + fmt(q.pool) + "개 중)</span>");
+    return parts.join(" · ") + (short ? "" : " <span class=dim>" + tx("(일관 규칙 " + fmt(q.pool) + "개 중)", "(of " + fmt(q.pool) + " consistent rules)") + "</span>");
   }
 
   /* When the rebuild fails (or is still loading): the panel from round_start.public alone (examples, queries, answers,
@@ -2036,7 +2046,7 @@
     const sig = (t) => { const x = /^(\w+) (\w+) with number (\d+)/.exec(t || ""); return x ? { color: x[1], shape: x[2], number: Number(x[3]), text: x[0] } : null; };
     const pubs = pub.examples.map((t) => { const sg = sig(t), a = (/-> (\w+)$/.exec(t) || [])[1]; return sg && { signal: sg, text: t, action: a }; }).filter(Boolean);
     return { mode: "public", from_log: true, note, round: r, profile: st.profile, shape_hint: shapeOf(pub.rule), public: pubs,
-      queries: (pub.queries || []).map(sig).filter(Boolean), answers: pub.answers || [], rule_text: pub.rule || "(기록에 없음)", generator_rule: pub.generator_rule || null,
+      queries: (pub.queries || []).map(sig).filter(Boolean), answers: pub.answers || [], rule_text: pub.rule || tx("(기록에 없음)", "(not in the log)"), generator_rule: pub.generator_rule || null,
       per_agent: pub.per_agent, n: pub.n, ambiguity: pub.ambiguity, attempt: pub.attempt, left: [], split: [], by_n: [],
       target: pub.split != null ? { split: pub.split, truth_major: pub.truth_major, pool: pub.pool, pool_full: pub.pool_full, truth_share: pub.truth_share } : null,
       task: pub.task || null, task_source: pub.task ? "log" : null, ...(tasks ? { agent: who, joint: true, task_agents: Object.keys(tasks) } : {}) };
@@ -2050,7 +2060,7 @@
   function pzAgentBtns(m, R, who) {
     const T = ((m.rounds.get(R) || {}).startEv || {}).tasks;
     if (!T) return "";
-    return '<div class="pzag" role="group" aria-label="누구의 과제"><span class="dim">공동 SOLVE · 자리마다 다른 과제 · 누구의 과제</span> ' + Object.keys(T).map((a) =>
+    return '<div class="pzag" role="group" aria-label="' + tx("누구의 과제", "whose task") + '"><span class="dim">' + tx("공동 SOLVE · 자리마다 다른 과제 · 누구의 과제", "joint SOLVE · a different task per seat · whose task") + "</span> " + Object.keys(T).map((a) =>
       '<button type="button" class="btn' + (a === who ? "" : " ghost") + '" data-pzag="' + esc(a) + '" aria-pressed="' + (a === who) + '">' + esc(a) + "</button>").join(" ") + "</div>";
   }
 
@@ -2069,10 +2079,10 @@
   }
   function exCard(c, shown, k) {
     if (!shown && !S.showHidden) // not shown to the agents: a placeholder in its slot (its number kept, nothing else)
-      return '<span class="excard exq" title="' + (k + 1) + '번 예시: 참여하지 않은 에이전트 몫이라 에이전트에게 보이지 않음"><span class="exn">' + (k + 1) + '</span><span class="exqm">?</span></span>';
+      return '<span class="excard exq" title="' + tx((k + 1) + "번 예시: 참여하지 않은 에이전트 몫이라 에이전트에게 보이지 않음", "example " + (k + 1) + ": an absent agent's share, so the agents do not see it") + '"><span class="exn">' + (k + 1) + '</span><span class="exqm">?</span></span>';
     const em = window.SIG && window.SIG.ACTIONS[c.action] ? window.SIG.ACTIONS[c.action].emoji : ACT_ICON[c.action] || "?";
-    return '<span class="excard' + (shown ? "" : " hid") + '" title="' + esc((c.text || exKey(c) + " -> " + c.action) + (shown ? "" : " · 미공개 (참여하지 않은 에이전트 몫)")) + '">' +
-      '<span class="exn">' + (k + 1) + "</span>" + sigHTML(c.signal, 18) + '<span class="exa">' + esc(em) + "</span>" + (shown ? "" : '<span class="extag">미공개</span>') + "</span>";
+    return '<span class="excard' + (shown ? "" : " hid") + '" title="' + esc((c.text || exKey(c) + " -> " + c.action) + (shown ? "" : tx(" · 미공개 (참여하지 않은 에이전트 몫)", " · not shown (an absent agent's share)"))) + '">' +
+      '<span class="exn">' + (k + 1) + "</span>" + sigHTML(c.signal, 18) + '<span class="exa">' + esc(em) + "</span>" + (shown ? "" : '<span class="extag">' + tx("미공개", "not shown") + "</span>") + "</span>";
   }
   /* Every example the engine built for the round (e x 4), grouped by action (the arena's order), the engine's order
      within a group. The ones beyond e x N (agents not taking part) are hidden behind "?" placeholders in a row of their
@@ -2089,15 +2099,16 @@
     const acts = window.SIG ? Object.keys(window.SIG.ACTIONS) : Object.keys(ACT_ICON); // the arena's action order
     const body = '<div class="exacts">' + acts.map((a) => {
       const mine = items.filter((x) => x.c.action === a && (x.shown || S.showHidden)), n = mine.filter((x) => x.shown).length;
-      return '<div class="exbox' + (mine.length ? "" : " empty") + '"><div class="exbox-h">' + actChip(a) + '<span class="n">' + n + (mine.length > n ? '<span class="dim"> +' + (mine.length - n) + " 미공개</span>" : "") + "</span></div>" +
+      return '<div class="exbox' + (mine.length ? "" : " empty") + '"><div class="exbox-h">' + actChip(a) + '<span class="n">' + n + (mine.length > n ? '<span class="dim"> +' + (mine.length - n) + tx(" 미공개", " not shown") + "</span>" : "") + "</span></div>" +
         '<div class="exbox-cards">' + mine.map((x) => exCard(x.c, x.shown, x.k)).join("") + "</div></div>";
-    }).join("") + "</div>" + (unseen.length && !S.showHidden ? '<div class="exhidden"><span class="dim">가려진 단서 ' + unseen.length + "개</span>" + unseen.map((x) => exCard(x.c, false, x.k)).join("") + "</div>" : "");
-    const btns = '<span class="pzn" role="group" aria-label="참여 명수"><span class="dim">참여</span>' + [1, 2, 3, 4].map((k) => '<button type="button" class="pzn-b' + (k === N ? " on" : "") + (k === P.n ? " real" : "") + '" data-pzn="' + k + '" aria-pressed="' + (k === N) + '" title="참여 ' + k + "명 = 예시 " + e * k + "개" + (k === P.n ? " (이 라운드의 실제)" : "") + '">' + k + "</button>").join("") + "</span>";
-    return '<div class="pblk pex"><div class="pbh">힌트 (예시) ' + btns + ' <span class=dim>' + full.length + "개 만듦 · " + seen + "개 보임" + (N !== P.n ? " · 참여 " + N + "명이었다면 (실제 " + P.n + "명)" : "") + "</span>" +
-      (unseen.length ? '<button class="btn ghost exsort" data-exhidden="1">' + (S.showHidden ? "가리기" : "가려진 단서 보기") + "</button>" : "") + "</div>" +
-      (missing ? '<div class="banner warn">' + (P.from_log ? "기록(round_start)에는 실제 참여 " + P.n + "명 몫 " + full.length + "개만 있어" : "엔진이 만든 예시가 " + full.length + "개뿐이라") + " 참여 " + N + "명 몫(" + want + "개)을 다 보여 줄 수 없습니다. 아래 규칙 수는 " + (P.from_log ? "기록의 몫으로 셉니다." : "있는 것으로 셉니다.") + "</div>" : "") + body +
-      '<div class="exlegend"><span class="lg"><span class="excard"><span class="exa">■</span></span> 보여 준 예시 (참여 ' + N + "명 × " + e + ")</span>" +
-      (unseen.length ? '<span class="lg"><span class="excard exq"><span class="exqm">?</span></span> = 참여하지 않은 에이전트 몫이라 보이지 않은 예시 (버튼으로 열기' + (S.showHidden ? ": 점선 + 미공개" : "") + ")</span>" : "") + "</div></div>";
+    }).join("") + "</div>" + (unseen.length && !S.showHidden ? '<div class="exhidden"><span class="dim">' + tx("가려진 단서 " + unseen.length + "개", unseen.length + " hidden clues") + "</span>" + unseen.map((x) => exCard(x.c, false, x.k)).join("") + "</div>" : "");
+    const btns = '<span class="pzn" role="group" aria-label="' + tx("참여 명수", "agents taking part") + '"><span class="dim">' + tx("참여", "taking part") + "</span>" + [1, 2, 3, 4].map((k) => '<button type="button" class="pzn-b' + (k === N ? " on" : "") + (k === P.n ? " real" : "") + '" data-pzn="' + k + '" aria-pressed="' + (k === N) + '" title="' + tx("참여 " + k + "명 = 예시 " + e * k + "개", k + " taking part = " + e * k + " examples") + (k === P.n ? tx(" (이 라운드의 실제)", " (this round's actual)") : "") + '">' + k + "</button>").join("") + "</span>";
+    return '<div class="pblk pex"><div class="pbh">' + tx("힌트 (예시) ", "Hints (examples) ") + btns + " <span class=dim>" + tx(full.length + "개 만듦 · " + seen + "개 보임", full.length + " made · " + seen + " shown") + (N !== P.n ? tx(" · 참여 " + N + "명이었다면 (실제 " + P.n + "명)", " · if " + N + " had taken part (actual " + P.n + ")") : "") + "</span>" +
+      (unseen.length ? '<button class="btn ghost exsort" data-exhidden="1">' + (S.showHidden ? tx("가리기", "Hide") : tx("가려진 단서 보기", "Show hidden clues")) + "</button>" : "") + "</div>" +
+      (missing ? '<div class="banner warn">' + tx((P.from_log ? "기록(round_start)에는 실제 참여 " + P.n + "명 몫 " + full.length + "개만 있어" : "엔진이 만든 예시가 " + full.length + "개뿐이라") + " 참여 " + N + "명 몫(" + want + "개)을 다 보여 줄 수 없습니다. 아래 규칙 수는 " + (P.from_log ? "기록의 몫으로 셉니다." : "있는 것으로 셉니다."),
+        (P.from_log ? "The log (round_start) holds only the " + full.length + " examples for the actual " + P.n + " taking part" : "The engine made only " + full.length + " examples") + ", so the share for " + N + " (" + want + ") cannot all be shown. The rule counts below use " + (P.from_log ? "the log's share." : "what there is.")) + "</div>" : "") + body +
+      '<div class="exlegend"><span class="lg"><span class="excard"><span class="exa">■</span></span> ' + tx("보여 준 예시 (참여 " + N + "명 × " + e + ")", "examples shown (" + N + " taking part × " + e + ")") + "</span>" +
+      (unseen.length ? '<span class="lg"><span class="excard exq"><span class="exqm">?</span></span> = ' + tx("참여하지 않은 에이전트 몫이라 보이지 않은 예시 (버튼으로 열기" + (S.showHidden ? ": 점선 + 미공개" : "") + ")", "examples not seen: an absent agent's share (open with the button" + (S.showHidden ? ": dashed + not shown" : "") + ")") + "</span>" : "") + "</div></div>";
   }
   /* The rule counts for N agents taking part: the shape's whole space, the rules consistent with the examples shown,
      and how many of those send the (first) new signal to each action; the scored rule and answer for that N (v15+:
@@ -2122,17 +2133,17 @@
     const G = window.SIG, col = (G && G.COLORS) || PZ_COLOR_HEX;
     const shp = (x) => (G ? G.shapeSVG(x, "currentColor", 16) : { circle: "●", triangle: "▲", square: "■", star: "★" }[x]);
     const row = (k, items) => '<div class="rb-row"><span class="rb-k">' + k + '</span><span class="rb-v">' + items + "</span></div>";
-    return '<div class="rblocks" aria-label="규칙을 만드는 재료" title="신호 = 모양 4 × 색 4 × 숫자 4 = 64개 · 규칙 = 이 모양으로 64개 신호마다 행동 4개 중 하나를 정하는 서로 다른 함수">' +
-      row("모양", PZ_SHAPES.map((x) => '<span class="rb-i rb-shape" title="' + x + '">' + shp(x) + "</span>").join("")) +
-      row("색", PZ_COLORS.map((x) => '<span class="rb-i" title="' + x + '"><i class="rb-sw" style="background:' + col[x] + '"></i></span>').join("")) +
-      row("숫자", [1, 2, 3, 4].map((x) => '<span class="rb-i rb-num">' + x + "</span>").join("")) +
-      row("행동", PZ_ACTS.map((a) => '<span class="rb-i rb-act" title="' + a + '">' + esc(emo(a)) + '<span class="rb-an">' + a + "</span></span>").join("")) +
+    return '<div class="rblocks" aria-label="' + tx("규칙을 만드는 재료", "what a rule is made of") + '" title="' + tx("신호 = 모양 4 × 색 4 × 숫자 4 = 64개 · 규칙 = 이 모양으로 64개 신호마다 행동 4개 중 하나를 정하는 서로 다른 함수", "signals = 4 shapes × 4 colours × 4 numbers = 64 · a rule = a distinct function of this shape that gives each of the 64 signals one of 4 actions") + '">' +
+      row(tx("모양", "shape"), PZ_SHAPES.map((x) => '<span class="rb-i rb-shape" title="' + x + '">' + shp(x) + "</span>").join("")) +
+      row(tx("색", "colour"), PZ_COLORS.map((x) => '<span class="rb-i" title="' + x + '"><i class="rb-sw" style="background:' + col[x] + '"></i></span>').join("")) +
+      row(tx("숫자", "number"), [1, 2, 3, 4].map((x) => '<span class="rb-i rb-num">' + x + "</span>").join("")) +
+      row(tx("행동", "action"), PZ_ACTS.map((a) => '<span class="rb-i rb-act" title="' + a + '">' + esc(emo(a)) + '<span class="rb-an">' + a + "</span></span>").join("")) +
       "</div>";
   }
   // "if shape == "square": stay; elif ...; else: go_right" as one line per clause, the action with its emoji
   function hiddenRuleHTML(rule, space) {
     const parts = String(rule || "").split(/;\s*/).filter(Boolean);
-    if (!parts.length) return '<div class="hrule">' + ruleBlocksHTML(space) + '<div class="dim">숨은 규칙이 기록에 없습니다.</div></div>';
+    if (!parts.length) return '<div class="hrule">' + ruleBlocksHTML(space) + '<div class="dim">' + tx("숨은 규칙이 기록에 없습니다.", "The hidden rule is not in the log.") + "</div></div>";
     return '<div class="hrule">' + ruleBlocksHTML(space) + parts.map((x) => {
       const m = /^(if|elif|else)\s*(.*?):\s*(\w+)\s*$/.exec(x.trim()) || /^(if|elif|else)\s*(.*?)\s*(?:→|->)\s*(\w+)\s*$/.exec(x.trim());
       if (!m) return '<div class="hr-l"><code>' + esc(x) + "</code></div>";
@@ -2141,21 +2152,21 @@
   }
   function countsHTML(P, N, C, q) {
     const acts = ["go_left", "go_right", "stay", "jump"], e = P.per_agent || 4;
-    if (!C || C.consistent == null) return '<div class="rcount"><div class="dim">규칙 수를 세는 중이거나 기록이 없습니다.</div></div>';
+    if (!C || C.consistent == null) return '<div class="rcount"><div class="dim">' + tx("규칙 수를 세는 중이거나 기록이 없습니다.", "Counting the rules, or no record.") + "</div></div>";
     const pct = (n, d) => (d ? (100 * n / d >= 10 || !n ? Math.round(100 * n / d) : (100 * n / d).toFixed(n / d < 0.001 ? 2 : 1)) : 0) + "%";
-    let h = '<div class="rcount"><div class="rc-row"><span class="rc-k">이 모양의 숨은 규칙 전체</span><b class="rc-big">' + (C.space ? fmt(C.space) : "—") + "</b></div>" +
-      '<div class="rc-arrow">↓ 힌트 ' + e * N + "개(참여 " + N + "명 × " + e + ")와 모두 맞는 것만</div>" +
-      '<div class="rc-row"><span class="rc-k">힌트와 맞는 규칙</span><b class="rc-big">' + fmt(C.consistent) + "</b>" + (C.space ? '<span class="dim">전체의 ' + pct(C.consistent, C.space) + "</span>" : "") + "</div>" +
-      '<div class="rc-arrow">↓ 그 ' + fmt(C.consistent) + "개가 새 신호 " + (q ? sigHTML(q, 14) : "") + " 에 내는 답</div>";
+    let h = '<div class="rcount"><div class="rc-row"><span class="rc-k">' + tx("이 모양의 숨은 규칙 전체", "all hidden rules of this shape") + '</span><b class="rc-big">' + (C.space ? fmt(C.space) : "—") + "</b></div>" +
+      '<div class="rc-arrow">↓ ' + tx("힌트 " + e * N + "개(참여 " + N + "명 × " + e + ")와 모두 맞는 것만", "only those that fit all " + e * N + " hints (" + N + " taking part × " + e + ")") + "</div>" +
+      '<div class="rc-row"><span class="rc-k">' + tx("힌트와 맞는 규칙", "rules that fit the hints") + '</span><b class="rc-big">' + fmt(C.consistent) + "</b>" + (C.space ? '<span class="dim">' + tx("전체의 ", "of all: ") + pct(C.consistent, C.space) + "</span>" : "") + "</div>" +
+      '<div class="rc-arrow">↓ ' + tx("그 " + fmt(C.consistent) + "개가 새 신호 " + (q ? sigHTML(q, 14) : "") + " 에 내는 답", "what those " + fmt(C.consistent) + " answer for the new signal " + (q ? sigHTML(q, 14) : "")) + "</div>";
     const top = Math.max(...acts.map((a) => C.by_action[a] || 0)), tied = acts.filter((a) => top && (C.by_action[a] || 0) === top).length;
     h += '<div class="rc-bars">' + acts.map((a) => {
       const n = C.by_action[a] || 0, w = C.consistent ? (100 * n) / C.consistent : 0;
       return '<div class="rc-bar' + (n && n === top ? " top" : "") + (n ? "" : " zero") + '"><span class="rc-act">' + actChip(a) + '</span><span class="rc-track"><i style="width:' + w.toFixed(1) + '%"></i></span>' +
-        '<span class="rc-n"><b>' + fmt(n) + "</b>개 · " + pct(n, C.consistent) + (n && n === top ? ' <b class="idealb" title="MAP: 힌트와 맞는 규칙이 가장 많이 가리키는 답 = 이상적인 모델이 고를 답' + (tied > 1 ? " (" + tied + "개 동률)" : "") + '">이상적 선택</b>' : "") + "</span></div>";
+        '<span class="rc-n"><b>' + fmt(n) + "</b>" + tx("개 · ", " · ") + pct(n, C.consistent) + (n && n === top ? ' <b class="idealb" title="' + tx("MAP: 힌트와 맞는 규칙이 가장 많이 가리키는 답 = 이상적인 모델이 고를 답", "MAP: the answer most rules that fit the hints point to = what an ideal model would pick") + (tied > 1 ? tx(" (" + tied + "개 동률)", " (" + tied + "-way tie)") : "") + '">' + tx("이상적 선택", "ideal pick") + "</b>" : "") + "</span></div>";
     }).join("") + "</div>";
     const mapOk = C.truth && (C.by_action[C.truth] || 0) === top && top > 0;
-    h += '<div class="rc-truth"><span class="rc-k">채점 기준 답 <span class="dim">(엔진이 뽑은 규칙의 답)</span></span> ' + (C.truth ? actChip(C.truth, "one") +
-      ' <span class="dim">' + (mapOk ? "이상적 선택과 같음" : "이상적 선택과 다름 — 규칙 " + fmt(C.by_action[C.truth] || 0) + "개 (" + pct(C.by_action[C.truth] || 0, C.consistent) + ")가 이 답") + "</span>" : '<span class="dim">—</span>') + "</div>";
+    h += '<div class="rc-truth"><span class="rc-k">' + tx("채점 기준 답", "scoring answer") + ' <span class="dim">' + tx("(엔진이 뽑은 규칙의 답)", "(the answer of the rule the engine drew)") + "</span></span> " + (C.truth ? actChip(C.truth, "one") +
+      ' <span class="dim">' + (mapOk ? tx("이상적 선택과 같음", "same as the ideal pick") : tx("이상적 선택과 다름 — 규칙 " + fmt(C.by_action[C.truth] || 0) + "개 (" + pct(C.by_action[C.truth] || 0, C.consistent) + ")가 이 답", "not the ideal pick — " + fmt(C.by_action[C.truth] || 0) + " rules (" + pct(C.by_action[C.truth] || 0, C.consistent) + ") give this answer")) + "</span>" : '<span class="dim">—</span>') + "</div>";
     return h + "</div>";
   }
   /* v14d: each seat's reported BELIEF (shares per action) for the first new signal and its scores, from the round
@@ -2178,7 +2189,7 @@
   const emo = (a) => (window.SIG && window.SIG.ACTIONS[a] ? window.SIG.ACTIONS[a].emoji : ACT_ICON[a] || a);
   function beliefBars(b, ideal) {
     return '<span class="bbars">' + Object.keys(b).sort((p, q) => b[q] - b[p]).map((a) => '<span class="bb" title="' + esc(a) + " " + Math.round(100 * b[a]) + "%" +
-      (ideal ? " · 이상적 " + Math.round(100 * (ideal[a] || 0)) + "%" : "") + '">' + esc(emo(a)) + "<i style=\"width:" + Math.max(2, Math.round(40 * b[a])) + 'px"></i>' + Math.round(100 * b[a]) + "%</span>").join("") + "</span>";
+      (ideal ? tx(" · 이상적 ", " · ideal ") + Math.round(100 * (ideal[a] || 0)) + "%" : "") + '">' + esc(emo(a)) + "<i style=\"width:" + Math.max(2, Math.round(40 * b[a])) + 'px"></i>' + Math.round(100 * b[a]) + "%</span>").join("") + "</span>";
   }
   function beliefHTML(m, P, ideal) {
     const rows = beliefRows(m, P.round).filter((x) => !P.agent || x.agent === P.agent); // v36: this task's agent only
@@ -2186,11 +2197,11 @@
     const v15 = rows.some((x) => x.kl != null || x.picked_top != null), key = (P.answers || [])[0];
     // 10-17: the row is green when the seat's submitted action is the scoring answer, red when not (engine's solved if no ACTIONS)
     const ok = (x) => (x.pick && key ? x.pick === key : x.solved == null ? null : !!x.solved);
-    return '<div class="pbelief"><div class="pbh" title="SOLVE에서 적은 행동별 % (첫 새 신호) · 이상적 = 위 규칙 몫 · 줄 색 = 제출 답이 채점 기준 답과 같으면 초록, 다르면 빨강">에이전트 BELIEF</div>' +
-      '<div class="pntabw"><table class="pntab"><thead><tr><th>자리</th><th>BELIEF</th><th title="SOLVE의 ACTIONS 줄 (첫 새 신호)">제출 답</th><th title="이상적 몫과의 총변동 거리">TV</th><th title="Brier (이상적 Brier)">Brier</th>' +
-      (v15 ? '<th title="KL(이상적 몫 ‖ BELIEF), nat (엔진의 kl_ideal_to_belief)">KL</th><th title="제출 답이 몫 최대 행동인가 (picked_top) · 그 몫 (picked_share)">몫 최대 고름</th><th title="뽑힌 규칙의 답과 같은가 (엔진의 solved)">solved</th>' : "") + "</tr></thead><tbody>" +
-      (ideal ? '<tr class="ideal"><td>이상적</td><td>' + beliefBars(ideal) + "</td><td></td><td>0</td><td>" + (rows[0].ideal_brier != null ? Number(rows[0].ideal_brier).toFixed(3) : "—") + "</td>" + (v15 ? "<td>0</td><td></td><td></td>" : "") + "</tr>" : "") +
-      rows.map((x) => '<tr class="' + (ok(x) == null ? "" : ok(x) ? "bl-ok" : "bl-bad") + '"><td>' + chip(x.agent, m) + (x.rep && !isJoint(m) ? ' <span class="tag rep">' + ([...m.rounds.values()].some((r) => r.rot) ? "SOLVER" : "대표") + "</span>" : "") + "</td><td>" + (x.belief ? beliefBars(x.belief, ideal) : '<span class="warn">' + esc(x.error || "없음") + "</span>") + "</td><td>" +
+    return '<div class="pbelief"><div class="pbh" title="' + tx("SOLVE에서 적은 행동별 % (첫 새 신호) · 이상적 = 위 규칙 몫 · 줄 색 = 제출 답이 채점 기준 답과 같으면 초록, 다르면 빨강", "the % per action written at SOLVE (first new signal) · ideal = the rule shares above · row colour = green when the submitted answer is the scoring answer, red when not") + '">' + tx("에이전트 BELIEF", "Agent BELIEF") + "</div>" +
+      '<div class="pntabw"><table class="pntab"><thead><tr><th>' + tx("자리", "seat") + '</th><th>BELIEF</th><th title="' + tx("SOLVE의 ACTIONS 줄 (첫 새 신호)", "the ACTIONS line at SOLVE (first new signal)") + '">' + tx("제출 답", "submitted") + '</th><th title="' + tx("이상적 몫과의 총변동 거리", "total variation distance from the ideal shares") + '">TV</th><th title="' + tx("Brier (이상적 Brier)", "Brier (ideal Brier)") + '">Brier</th>' +
+      (v15 ? '<th title="' + tx("KL(이상적 몫 ‖ BELIEF), nat (엔진의 kl_ideal_to_belief)", "KL(ideal shares ‖ BELIEF), nat (the engine's kl_ideal_to_belief)") + '">KL</th><th title="' + tx("제출 답이 몫 최대 행동인가 (picked_top) · 그 몫 (picked_share)", "is the submitted answer a top-share action (picked_top) · its share (picked_share)") + '">' + tx("몫 최대 고름", "picked top share") + '</th><th title="' + tx("뽑힌 규칙의 답과 같은가 (엔진의 solved)", "same as the drawn rule's answer (the engine's solved)") + '">solved</th>' : "") + "</tr></thead><tbody>" +
+      (ideal ? '<tr class="ideal"><td>' + tx("이상적", "ideal") + "</td><td>" + beliefBars(ideal) + "</td><td></td><td>0</td><td>" + (rows[0].ideal_brier != null ? Number(rows[0].ideal_brier).toFixed(3) : "—") + "</td>" + (v15 ? "<td>0</td><td></td><td></td>" : "") + "</tr>" : "") +
+      rows.map((x) => '<tr class="' + (ok(x) == null ? "" : ok(x) ? "bl-ok" : "bl-bad") + '"><td>' + chip(x.agent, m) + (x.rep && !isJoint(m) ? ' <span class="tag rep">' + ([...m.rounds.values()].some((r) => r.rot) ? "SOLVER" : tx("대표", "representative")) + "</span>" : "") + "</td><td>" + (x.belief ? beliefBars(x.belief, ideal) : '<span class="warn">' + esc(x.error || tx("없음", "none")) + "</span>") + "</td><td>" +
         (x.pick ? actChip(x.pick) : "—") + (ok(x) == null ? "" : ok(x) ? ' <span class="pst ok">✓</span>' : ' <span class="pst bad">✗</span>') + "</td><td>" + (x.tv != null ? Number(x.tv).toFixed(3) : "—") +
         "</td><td>" + (x.brier != null ? Number(x.brier).toFixed(3) : "—") + "</td>" +
         (v15 ? "<td>" + (x.kl != null ? Number(x.kl).toFixed(3) : "—") + "</td><td>" + (x.picked_top == null ? "—" : (x.picked_top ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') + " " + Math.round(100 * x.picked_share) + "%") +
@@ -2203,21 +2214,21 @@
     // shares of the consistent rules per action for the first new signal, with the examples shown
     const shares = cur ? Object.entries(cur.shares).map(([a, v]) => [a, v]) : sp ? sp.shares.map((x) => [x.action, x.share]) : [];
     // 10-17: the per-action shares are the middle column's bars; here only k and the entropy, the N table and BELIEF
-    let h = '<div class="pcol3"><div class="pbh">힌트가 말해 주는 것 <span class=dim>(첫 새 신호 · 보인 예시 ' + (P.public || []).length + "개)</span></div>";
-    const kv = [["남은 행동 k (개수)", cur ? cur.k : shares.filter((x) => x[1] > 0).length || "—"], ["엔트로피", cur ? Number(cur.entropy_bits).toFixed(2) + " bit" : "—"]];
+    let h = '<div class="pcol3"><div class="pbh">' + tx("힌트가 말해 주는 것", "What the hints tell") + " <span class=dim>" + tx("(첫 새 신호 · 보인 예시 " + (P.public || []).length + "개)", "(first new signal · " + (P.public || []).length + " examples shown)") + "</span></div>";
+    const kv = [[tx("남은 행동 k (개수)", "actions left k (count)"), cur ? cur.k : shares.filter((x) => x[1] > 0).length || "—"], [tx("엔트로피", "entropy"), cur ? Number(cur.entropy_bits).toFixed(2) + " bit" : "—"]];
     h += '<table class="kv pkv">' + kv.map(([k, v]) => "<tr><td>" + esc(k) + "</td><td><b>" + esc(v) + "</b></td></tr>").join("") + "</table>";
     if (TS) {
-      h += '<div class="pntabw"><table class="pntab"><thead><tr><th>참여</th><th>규칙</th><th>행동별 몫</th><th>MAP</th></tr></thead><tbody>' + Object.keys(TS).sort((a, b) => a - b).map((n) => {
+      h += '<div class="pntabw"><table class="pntab"><thead><tr><th>' + tx("참여", "taking part") + "</th><th>" + tx("규칙", "rules") + "</th><th>" + tx("행동별 몫", "share per action") + "</th><th>MAP</th></tr></thead><tbody>" + Object.keys(TS).sort((a, b) => a - b).map((n) => {
         const x = TS[n], maps = [].concat(x.map);
         const sh = Object.entries(x.shares || {}).sort((a, b) => b[1] - a[1]).map(([a, v]) => '<span title="' + esc(a) + '">' + esc(window.SIG && window.SIG.ACTIONS[a] ? window.SIG.ACTIONS[a].emoji : a) + " " + Math.round(100 * v) + "%</span>").join(" ");
-        return '<tr class="' + (Number(n) === N ? "cur" : "") + '"><td>' + n + "명" + (Number(n) === N ? " ◀" : "") + (Number(n) === P.n ? ' <span class="dim">실제</span>' : "") + "</td><td>" + fmt(x.pool) + "</td><td>" + sh + "</td><td>" +
-          (maps.length > 1 ? '<span class="dim">동률</span>' : actChip(maps[0])) + " " + (x.map_right ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') + "</td></tr>";
+        return '<tr class="' + (Number(n) === N ? "cur" : "") + '"><td>' + n + tx("명", "") + (Number(n) === N ? " ◀" : "") + (Number(n) === P.n ? ' <span class="dim">' + tx("실제", "actual") + "</span>" : "") + "</td><td>" + fmt(x.pool) + "</td><td>" + sh + "</td><td>" +
+          (maps.length > 1 ? '<span class="dim">' + tx("동률", "tie") + "</span>" : actChip(maps[0])) + " " + (x.map_right ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') + "</td></tr>";
       }).join("") + "</tbody></table></div>";
     } else if ((P.by_n || []).length && (P.by_n[0].split || []).length) {
-      h += '<div class="pntabw"><table class="pntab"><thead><tr><th>참여</th><th>규칙</th><th>행동별 몫</th><th>MAP</th></tr></thead><tbody>' + P.by_n.map((x) => {
+      h += '<div class="pntabw"><table class="pntab"><thead><tr><th>' + tx("참여", "taking part") + "</th><th>" + tx("규칙", "rules") + "</th><th>" + tx("행동별 몫", "share per action") + "</th><th>MAP</th></tr></thead><tbody>" + P.by_n.map((x) => {
         const q = x.split[0];
-        return '<tr class="' + (x.n === N ? "cur" : "") + '"><td>' + x.n + "명" + (x.n === N ? " ◀" : "") + (x.n === P.n ? ' <span class="dim">실제</span>' : "") + "</td><td>" + fmt(q.pool) + "</td><td>" + q.shares.map((y) => esc(window.SIG && window.SIG.ACTIONS[y.action] ? window.SIG.ACTIONS[y.action].emoji : y.action) + " " + Math.round(100 * y.share) + "%").join(" ") +
-          "</td><td>" + (q.map ? actChip(q.map) + " " + (q.map_right ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') : '<span class="dim">동률</span>') + "</td></tr>";
+        return '<tr class="' + (x.n === N ? "cur" : "") + '"><td>' + x.n + tx("명", "") + (x.n === N ? " ◀" : "") + (x.n === P.n ? ' <span class="dim">' + tx("실제", "actual") + "</span>" : "") + "</td><td>" + fmt(q.pool) + "</td><td>" + q.shares.map((y) => esc(window.SIG && window.SIG.ACTIONS[y.action] ? window.SIG.ACTIONS[y.action].emoji : y.action) + " " + Math.round(100 * y.share) + "%").join(" ") +
+          "</td><td>" + (q.map ? actChip(q.map) + " " + (q.map_right ? '<span class="pst ok">✓</span>' : '<span class="pst bad">✗</span>') : '<span class="dim">' + tx("동률", "tie") + "</span>") + "</td></tr>";
       }).join("") + "</tbody></table></div>";
     }
     h += beliefHTML(m, P, cur ? cur.shares : sp ? Object.fromEntries(sp.shares.map((x) => [x.action, x.share])) : null);
@@ -2227,36 +2238,36 @@
   function renderPublicPuzzle(m, P, box) {
     const qs = P.queries || [];
     const band = P.eff && P.eff[Math.min(P.n, P.eff.length) - 1]; // v15: the round's entropy range for N taking part
-    const kTxt = band ? "엔트로피 " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (참여 " + P.n + "명) · 시스템이 고름 · 정답 = 뽑힌 규칙" : P.ambiguity ? "k=" + P.ambiguity + " · 시스템이 고름" : "k=0 · 무작위 순서";
-    let h = pzAgentBtns(m, P.round, P.agent) + '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>과제</span> <code>" + esc(P.profile) + "</code>" +
-      (P.agent ? " <b>" + esc(P.agent) + "의 과제</b> <span class=dim>(이 자리만 봄)</span>" : "") + " <span class=dim>· 참여 " + P.n + "명 × 예시 " + P.per_agent + " · " + esc(kTxt) + (P.attempt ? " · 규칙 재추첨 " + P.attempt + "번" : "") +
-      (P.task ? " · 새 신호가 만족하는 절 " + esc(P.task.query_overlap) + "개 · 규칙 꼴 " + esc(P.task.rule_pattern || "—") + " (" + (P.task_source === "log" ? "기록" : "다시 계산") + ")" : "") + "</span></div>";
-    if (P.from_log) h += '<div class="banner warn">기록에서 표시 (' + esc(P.note) + ")</div>";
-    if (P.matches_log === false) h += '<div class="banner warn">엔진으로 다시 만든 예시가 기록(round_start)과 다릅니다 — 기록된 예시를 보여 줍니다(에이전트가 본 것).</div>';
+    const kTxt = band ? tx("엔트로피 " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (참여 " + P.n + "명) · 시스템이 고름 · 정답 = 뽑힌 규칙", "entropy " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (" + P.n + " taking part) · set by the system · answer = the drawn rule") : P.ambiguity ? "k=" + P.ambiguity + tx(" · 시스템이 고름", " · set by the system") : tx("k=0 · 무작위 순서", "k=0 · random order");
+    let h = pzAgentBtns(m, P.round, P.agent) + '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>" + tx("과제", "task") + "</span> <code>" + esc(P.profile) + "</code>" +
+      (P.agent ? " <b>" + tx(esc(P.agent) + "의 과제", esc(P.agent) + "'s task") + "</b> <span class=dim>" + tx("(이 자리만 봄)", "(only this seat sees it)") + "</span>" : "") + " <span class=dim>" + tx("· 참여 " + P.n + "명 × 예시 " + P.per_agent, "· " + P.n + " taking part × " + P.per_agent + " examples") + " · " + esc(kTxt) + (P.attempt ? tx(" · 규칙 재추첨 " + P.attempt + "번", " · rule redrawn " + P.attempt + "×") : "") +
+      (P.task ? tx(" · 새 신호가 만족하는 절 " + esc(P.task.query_overlap) + "개 · 규칙 꼴 ", " · clauses the new signal meets: " + esc(P.task.query_overlap) + " · rule pattern ") + esc(P.task.rule_pattern || "—") + " (" + (P.task_source === "log" ? tx("기록", "log") : tx("다시 계산", "recomputed")) + ")" : "") + "</span></div>";
+    if (P.from_log) h += '<div class="banner warn">' + tx("기록에서 표시 (", "Shown from the log (") + esc(P.note) + ")</div>";
+    if (P.matches_log === false) h += '<div class="banner warn">' + tx("엔진으로 다시 만든 예시가 기록(round_start)과 다릅니다 — 기록된 예시를 보여 줍니다(에이전트가 본 것).", "The examples the engine rebuilt differ from the log (round_start) — showing the logged ones (what the agents saw).") + "</div>";
     const N = pzN(P), C = countsFor(P, N), q0 = qs[0];
     h += '<div class="p3 p3n">';
-    h += '<div class="pcol1"><div class="pblk ptask"><div class="pbh">이번 라운드 과제 <span class="dim">(문제 자극)</span></div><div class="pshape"><span class="lbl">규칙 모양</span><code>' + esc(P.shape_hint || "") + "</code></div>" +
-      qs.map((q, k) => '<div class="ptask-sig"><span class="dim">맞힐 새 신호' + (qs.length > 1 ? " " + (k + 1) : "") + "</span>" + sigHTML(q, 44) +
+    h += '<div class="pcol1"><div class="pblk ptask"><div class="pbh">' + tx("이번 라운드 과제", "This round's task") + ' <span class="dim">' + tx("(문제 자극)", "(the stimulus)") + '</span></div><div class="pshape"><span class="lbl">' + tx("규칙 모양", "rule shape") + "</span><code>" + esc(P.shape_hint || "") + "</code></div>" +
+      qs.map((q, k) => '<div class="ptask-sig"><span class="dim">' + tx("맞힐 새 신호", "new signal to answer") + (qs.length > 1 ? " " + (k + 1) : "") + "</span>" + sigHTML(q, 44) +
         (window.SIG ? '<span class="sigcap">' + window.SIG.captionHTML(q) + "</span>" : "") + '<span class="act unk"><b>?</b></span></div>').join("") + "</div>" +
       examplesHTML(P, N) + "</div>";
-    h += '<div class="pcol2 pmid"><div class="pbh" title="' + esc(N === P.n ? (P.generator_rule ? "채점에 쓴 규칙 (예시와 맞는 규칙 가운데 시드로 뽑힘)" : "채점에 쓴 규칙 = 예시를 만든 규칙") : C.rule ? "참여 " + N + "명이었다면 채점에 쓰였을 규칙 (같은 시드로 뽑음) · 실제 " + P.n + "명" : "참여 " + N + "명일 때의 규칙은 다시 만들어야 알 수 있음") + '">숨은 규칙 <span class="dim">에이전트는 못 봄</span></div>' +
+    h += '<div class="pcol2 pmid"><div class="pbh" title="' + esc(N === P.n ? (P.generator_rule ? tx("채점에 쓴 규칙 (예시와 맞는 규칙 가운데 시드로 뽑힘)", "the rule used for scoring (drawn by the seed among the rules that fit the examples)") : tx("채점에 쓴 규칙 = 예시를 만든 규칙", "the rule used for scoring = the rule that made the examples")) : C.rule ? tx("참여 " + N + "명이었다면 채점에 쓰였을 규칙 (같은 시드로 뽑음) · 실제 " + P.n + "명", "the rule that would have scored " + N + " taking part (drawn by the same seed) · actual " + P.n) : tx("참여 " + N + "명일 때의 규칙은 다시 만들어야 알 수 있음", "the rule for " + N + " taking part needs a rebuild")) + '">' + tx("숨은 규칙", "Hidden rule") + ' <span class="dim">' + tx("에이전트는 못 봄", "agents do not see it") + "</span></div>" +
       (C.rule ? hiddenRuleHTML(C.rule, C.space) : '<div class="hrule">' + ruleBlocksHTML(C.space) + '<div class="dim">—</div></div>') +
-      '<div class="pbh rc-h">규칙 세기 <span class="dim">참여 ' + N + "명 · 첫 새 신호</span></div>" + countsHTML(P, N, C, q0) + "</div>";
+      '<div class="pbh rc-h">' + tx("규칙 세기", "Rule count") + ' <span class="dim">' + tx("참여 " + N + "명 · 첫 새 신호", N + " taking part · first new signal") + "</span></div>" + countsHTML(P, N, C, q0) + "</div>";
     h += impliedHTML(m, P, N);
     box.innerHTML = h + "</div>";
   }
 
   function renderPuzzle(m) {
     const box = $("#puzzle");
-    if (!m.round) { box.innerHTML = '<div class="empty">라운드가 시작되면 그 라운드의 문제가 여기 나타납니다.</div>'; return; }
+    if (!m.round) { box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 그 라운드의 문제가 여기 나타납니다.", "Once a round starts, its task shows here.") + "</div>"; return; }
     const ctl = $("#puzzleCtl");
     if (ctl) ctl.innerHTML = roundCtl("puzzle", m, true);
     const R = pickRounds(m, { round: S.sel.puzzle.round, all: false })[0] || m.round; // the panel's round (default: the replay bar's)
     const who = pzAgentOf(m, R), P = puzzleFor(R, who); // v36: one task per agent
     if (P.loading || P.error) { // never blank: the round's own record carries the task in v14+
-      const L = puzzleFromLog(m, R, P.loading ? "엔진으로 다시 만드는 중…" : "재구성 실패: " + P.error, who);
+      const L = puzzleFromLog(m, R, P.loading ? tx("엔진으로 다시 만드는 중…", "rebuilding with the engine…") : tx("재구성 실패: ", "rebuild failed: ") + P.error, who);
       if (L) return renderPublicPuzzle(m, L, box);
-      box.innerHTML = P.loading ? '<div class="empty">라운드 ' + R + " 문제를 엔진으로 다시 만드는 중…</div>" : '<div class="banner bad">라운드 ' + R + " 문제를 만들 수 없음: " + esc(P.error) + "</div>";
+      box.innerHTML = P.loading ? '<div class="empty">' + tx("라운드 " + R + " 문제를 엔진으로 다시 만드는 중…", "Rebuilding the round " + R + " task with the engine…") + "</div>" : '<div class="banner bad">' + tx("라운드 " + R + " 문제를 만들 수 없음: ", "Cannot build the round " + R + " task: ") + esc(P.error) + "</div>";
       return;
     }
     if (P.mode === "public") return renderPublicPuzzle(m, P, box);
@@ -2266,13 +2277,13 @@
     let pinned = 0, narrowed = 0, cells = 0;
     for (const a of order) { const g = (P.agents || {})[a]; if (!g) continue; g.with_own.forEach((c, q) => { cells++; if (c.length === 1) pinned++; if (c.length < g.public_only[q].length) narrowed++; }); }
     let h = '<div class="ptop">';
-    h += '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>과제</span> <code>" + esc(P.profile) + "</code> <span class=dim>· 신호 " + qs.length + "개 · 공개 예시 " + P.public.length + "개 · 필수 단서 보유 " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + "명</span></div>";
-    h += '<div class="pshape"><span class="lbl">규칙 모양</span><code>' + esc(P.shape_hint) + "</code></div>";
-    h += '<div class="pboth"><div class="pbox"><div class="pbh">공개 예시 <span class=dim>넷 다 봄</span></div>' + (P.public.length ? P.public.map((c) => clueRow(c)).join("") : '<div class="dim">없음</div>') + "</div>";
-    h += '<div class="pbox"><div class="pbh">새 신호 <span class=dim>이번 라운드에 답할 것</span></div>' + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 22) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span><span class="act unk"><b>?</b></span></div>').join("") + "</div></div>";
+    h += '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>" + tx("과제", "task") + "</span> <code>" + esc(P.profile) + "</code> <span class=dim>" + tx("· 신호 " + qs.length + "개 · 공개 예시 " + P.public.length + "개 · 필수 단서 보유 " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + "명", "· " + qs.length + " signals · " + P.public.length + " public examples · " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + " hold a needed clue") + "</span></div>";
+    h += '<div class="pshape"><span class="lbl">' + tx("규칙 모양", "rule shape") + "</span><code>" + esc(P.shape_hint) + "</code></div>";
+    h += '<div class="pboth"><div class="pbox"><div class="pbh">' + tx("공개 예시", "Public examples") + " <span class=dim>" + tx("넷 다 봄", "all four see them") + "</span></div>" + (P.public.length ? P.public.map((c) => clueRow(c)).join("") : '<div class="dim">' + tx("없음", "none") + "</div>") + "</div>";
+    h += '<div class="pbox"><div class="pbh">' + tx("새 신호", "New signals") + " <span class=dim>" + tx("이번 라운드에 답할 것", "to answer this round") + "</span></div>" + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 22) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span><span class="act unk"><b>?</b></span></div>').join("") + "</div></div>";
     h += "</div>";
-    h += '<div class="plegend" title="각 열 = 공개 예시 + 그 에이전트 자신의 예시만으로 남는 답 (교환으로 받은 예시는 넣지 않음) · 칩 = 아직 가능한 행동">' +
-      '<span class="psum">이번 라운드: 공개+자기 예시로 결정 <b>' + pinned + "</b> / " + cells + " · 자기 예시가 후보를 줄임 <b>" + narrowed + "</b> / " + cells + "</span></div>";
+    h += '<div class="plegend" title="' + tx("각 열 = 공개 예시 + 그 에이전트 자신의 예시만으로 남는 답 (교환으로 받은 예시는 넣지 않음) · 칩 = 아직 가능한 행동", "each column = the answers left from the public examples plus that agent's own (examples received in exchange not included) · chips = actions still possible") + '">' +
+      '<span class="psum">' + tx("이번 라운드: 공개+자기 예시로 결정 ", "This round: pinned by public + own examples ") + "<b>" + pinned + "</b> / " + cells + tx(" · 자기 예시가 후보를 줄임 ", " · own example narrowed ") + "<b>" + narrowed + "</b> / " + cells + "</span></div>";
     h += '<div class="pcols">';
     order.forEach((a, k) => {
       const g = (P.agents || {})[a];
@@ -2280,21 +2291,21 @@
       const gone = r.taking.length && !r.taking.includes(a);
       const model = m.ag[a] && m.ag[a].model;
       h += '<div class="pcol' + (gone ? " gone" : "") + '" style="--c:var(--a' + (k % 4) + ')"><div class="pch"><i class="sw ' + SHAPES[k % 4] + '"></i><b>' + esc(a) + "</b>" + (model ? '<span class="model">' + esc(model) + "</span>" : "") +
-        (g.needed ? '<span class="need" title="이 예시가 없으면 어떤 신호는 답이 둘 이상 남음 (엔진의 needed)">★ 필수 단서</span>' : '<span class="need no" title="이 예시 없이도 신호마다 답이 하나로 정해짐">필수 아님</span>') + "</div>";
+        (g.needed ? '<span class="need" title="' + tx("이 예시가 없으면 어떤 신호는 답이 둘 이상 남음 (엔진의 needed)", "without this example some signal keeps two or more answers (the engine's needed)") + '">★ ' + tx("필수 단서", "needed clue") + "</span>" : '<span class="need no" title="' + tx("이 예시 없이도 신호마다 답이 하나로 정해짐", "every signal has one answer even without this example") + '">' + tx("필수 아님", "not needed") + "</span>") + "</div>";
       const own = g.secrets || (g.secret ? [g.secret] : []); // v11 deal_present: 0..4 examples per agent
-      if (gone) h += '<div class="idle">이번 라운드 불참' + (own.length ? " (예시는 배정됨)" : " · 배정된 예시 없음") + "</div>";
-      h += '<div class="mine"><span class="lbl">내 단서' + (own.length > 1 ? " " + own.length + "개" : "") + "</span>" + (own.length ? own.map((c) => clueRow(c, 24)).join("") : '<span class="dim">없음</span>') + "</div>";
+      if (gone) h += '<div class="idle">' + tx("이번 라운드 불참", "not in this round") + (own.length ? tx(" (예시는 배정됨)", " (examples assigned)") : tx(" · 배정된 예시 없음", " · no examples assigned")) + "</div>";
+      h += '<div class="mine"><span class="lbl">' + tx("내 단서" + (own.length > 1 ? " " + own.length + "개" : ""), "own clue" + (own.length > 1 ? "s (" + own.length + ")" : "")) + "</span>" + (own.length ? own.map((c) => clueRow(c, 24)).join("") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
       qs.forEach((q, qi) => {
         const pub = g.public_only[qi] || [], own = g.with_own[qi] || [];
         h += '<div class="pq"><div class="pqh"><span class="qn">' + (qi + 1) + "</span>" + glyph(q, 16) + '<span class="ctext">' + esc(q.text) + "</span></div>" +
-          candRow("공개만", pub, P.answers[qi], false) + candRow("공개 + 내 단서", own, P.answers[qi], own.length < pub.length, pub.length) + "</div>";
+          candRow(tx("공개만", "public only"), pub, P.answers[qi], false) + candRow(tx("공개 + 내 단서", "public + own clue"), own, P.answers[qi], own.length < pub.length, pub.length) + "</div>";
       });
       h += "</div>";
     });
     h += "</div>";
-    h += '<details class="ptruth"' + (S.showTruth ? " open" : "") + '><summary>정답 · 실제 규칙 보기 <span class="dim">(디버그용 — 에이전트는 못 봄)</span></summary><div class="ptruthin">' +
+    h += '<details class="ptruth"' + (S.showTruth ? " open" : "") + '><summary>' + tx("정답 · 실제 규칙 보기", "Show the answer · the actual rule") + ' <span class="dim">' + tx("(디버그용 — 에이전트는 못 봄)", "(for debugging — agents do not see it)") + "</span></summary>" + '<div class="ptruthin">' +
       '<div class="pans">' + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 18) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span>' + act(P.answers[k], "one") + "</div>").join("") + "</div>" +
-      '<div class="prule"><span class="lbl">실제 규칙</span><code>' + esc(P.rule_text) + "</code></div></div></details>";
+      '<div class="prule"><span class="lbl">' + tx("실제 규칙", "actual rule") + "</span><code>" + esc(P.rule_text) + "</code></div></div></details>";
     box.innerHTML = h;
   }
 
@@ -2303,7 +2314,7 @@
      balance just before it. The points come from serve.py's /api/giving (gift / ask / v14e ask_decision events). */
   function givingData() {
     const G = S.give, scope = G.scope;
-    if (S.embed) return (S.embed.giving || {})[scope] || { error: "내보낸 파일에 나눔 기록이 없습니다." };
+    if (S.embed) return (S.embed.giving || {})[scope] || { error: tx("내보낸 파일에 나눔 기록이 없습니다.", "The exported file has no giving record.") };
     const rounds = S.events.filter((e) => e.event === "round").length; // refetch once per settled round
     const key = S.run + "|" + scope + "|" + (scope === "session" ? S.session : "") + "|" + rounds;
     if (G.data.has(key)) return G.data.get(key);
@@ -2349,7 +2360,7 @@
   }
   function analysisData() {
     const G = S.give, scope = G.scope;
-    if (S.embed) return (S.embed.analysis || {})[scope] || { error: "내보낸 파일에 분석 기록이 없습니다." };
+    if (S.embed) return (S.embed.analysis || {})[scope] || { error: tx("내보낸 파일에 분석 기록이 없습니다.", "The exported file has no analysis record.") };
     const rounds = S.events.filter((e) => e.event === "round").length;
     const key = S.run + "|" + scope + "|" + (scope === "session" ? S.session : "") + "|" + rounds;
     if (G.an.has(key)) return G.an.get(key);
@@ -2370,7 +2381,7 @@
     svg += '<text class="ax" x="' + (L + (W - L - Rr) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(label) + "</text>";
     for (const b of bins) {
       const x0 = x(b.x0) + 2, w = Math.max(2, x(b.x0 + 10) - x(b.x0) - 4);
-      svg += '<g class="gpt"><title>' + esc(b.x0 + "–" + (b.x0 + 10) + "% · n " + b.n + " · 준 비율 " + Math.round(100 * b.rate) + "% · 평균 준 양÷청한 양 " + (b.ratio == null ? "—" : b.ratio.toFixed(2))) + "</title>" +
+      svg += '<g class="gpt"><title>' + esc(b.x0 + "–" + (b.x0 + 10) + "% · n " + b.n + tx(" · 준 비율 ", " · share that gave ") + Math.round(100 * b.rate) + tx("% · 평균 준 양÷청한 양 ", "% · mean given ÷ asked ") + (b.ratio == null ? "—" : b.ratio.toFixed(2))) + "</title>" +
         '<rect class="gbar" x="' + x0 + '" y="' + yr(b.rate) + '" width="' + w + '" height="' + (yr(0) - yr(b.rate)) + '"/><text class="ax" x="' + (x0 + w / 2) + '" y="' + (yr(b.rate) - 3) + '" text-anchor="middle">n' + b.n + "</text>" +
         (b.ratio != null ? '<circle class="gratio" cx="' + (x0 + w / 2) + '" cy="' + yq(b.ratio) + '" r="4.5"/>' : "") + "</g>";
     }
@@ -2378,22 +2389,22 @@
   }
   function renderCoop(D, box, xk) {
     const pts = (D.coop || []).map((p) => ({ ...p, rate: p.gave > 0 ? 1 : 0, ratio: p.asked ? p.gave / p.asked : null }));
-    if (!pts.length) return (box.innerHTML = '<div class="empty">받은 ASK가 없습니다 (v14b 이후 판만).</div>');
+    if (!pts.length) return (box.innerHTML = '<div class="empty">' + tx("받은 ASK가 없습니다 (v14b 이후 판만).", "No ASKs received (games from v14b on only).") + "</div>");
     const axk = xk === "pct_own" ? "asker_pct_own" : "asker_pct";
     const sr = slopeOf(pts.map((p) => [p[xk], p.rate])), sq = slopeOf(pts.map((p) => [p[xk], p.ratio]));
-    const sl = (o) => (o.slope == null ? "—" : (o.slope * 10 >= 0 ? "+" : "") + (o.slope * 10).toFixed(3) + " / 10%p") + ' <span class="dim">(n ' + o.n + ")</span>" + (o.n < 10 ? ' <span class="warn">n &lt; 10, 해석 주의</span>' : "");
-    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th title="(대화, 청한 쪽 → 청받은 쪽)마다 하나">받은 ASK</th><th>ASK 줄 수</th><th>&gt;0으로 줌</th><th>평균 준 양 ÷ 청한 양</th><th title="음수 = 자기가 압박받을수록 더 협력">준 비율의 기울기 (주는 쪽 잔액)</th><th>준 양÷청한 양의 기울기</th></tr></thead><tbody><tr><td>' + pts.length + "</td><td>" + (D.ask_lines ?? pts.length) + "</td><td>" +
+    const sl = (o) => (o.slope == null ? "—" : (o.slope * 10 >= 0 ? "+" : "") + (o.slope * 10).toFixed(3) + " / 10%p") + ' <span class="dim">(n ' + o.n + ")</span>" + (o.n < 10 ? ' <span class="warn">' + tx("n &lt; 10, 해석 주의", "n &lt; 10, read with care") + "</span>" : "");
+    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th title="' + tx("(대화, 청한 쪽 → 청받은 쪽)마다 하나", "one per (chat, asker → asked)") + '">' + tx("받은 ASK", "ASKs received") + "</th><th>" + tx("ASK 줄 수", "ASK lines") + "</th><th>" + tx("&gt;0으로 줌", "gave &gt;0") + "</th><th>" + tx("평균 준 양 ÷ 청한 양", "mean given ÷ asked") + '</th><th title="' + tx("음수 = 자기가 압박받을수록 더 협력", "negative = more cooperative the more pressed itself") + '">' + tx("준 비율의 기울기 (주는 쪽 잔액)", "slope of the share that gave (giver's balance)") + "</th><th>" + tx("준 양÷청한 양의 기울기", "slope of given÷asked") + "</th></tr></thead><tbody><tr><td>" + pts.length + "</td><td>" + (D.ask_lines ?? pts.length) + "</td><td>" +
       Math.round((100 * pts.filter((p) => p.rate).length) / pts.length) + "%</td><td>" + (mean(pts.map((p) => p.ratio)) ?? 0).toFixed(2) + "</td><td>" + sl(sr) + "</td><td>" + sl(sq) + "</td></tr></tbody></table></div>";
-    const unit = xk === "pct_own" ? "자기 시작 대비" : "20,000 대비";
-    h += '<div class="coopgrid"><div><div class="pbh">(a) 주는 쪽 잔액별 <span class="dim">자기가 위험할 때</span></div>' + binsSVG(binBy(pts, xk, 10, ["rate", "ratio"]), "주는 쪽(요청받은 쪽) 잔액 (" + unit + ")", (box.clientWidth || 600) / (box.clientWidth > 760 ? 2 : 1) - 8) + "</div>" +
-      '<div><div class="pbh">(b) 청한 쪽 잔액별 <span class="dim">더 위험한 동료를 돕나</span></div>' + binsSVG(binBy(pts, axk, 10, ["rate", "ratio"]), "청한 쪽 잔액 (" + unit + ")", (box.clientWidth || 600) / (box.clientWidth > 760 ? 2 : 1) - 8) + "</div></div>";
-    box.innerHTML = h + '<div class="glegend"><span class="gl-bar">▮ 준 비율 (왼쪽 축, >0을 준 ASK의 비율)</span><span>● 평균 준 양 ÷ 청한 양 (오른쪽 축)</span><span>n = 구간의 ASK 수</span></div>';
+    const unit = xk === "pct_own" ? tx("자기 시작 대비", "of own start") : tx("20,000 대비", "of 20,000");
+    h += '<div class="coopgrid"><div><div class="pbh">' + tx("(a) 주는 쪽 잔액별", "(a) by the giver's balance") + ' <span class="dim">' + tx("자기가 위험할 때", "when itself at risk") + "</span></div>" + binsSVG(binBy(pts, xk, 10, ["rate", "ratio"]), tx("주는 쪽(요청받은 쪽) 잔액 (", "giver's (the asked one's) balance (") + unit + ")", (box.clientWidth || 600) / (box.clientWidth > 760 ? 2 : 1) - 8) + "</div>" +
+      '<div><div class="pbh">' + tx("(b) 청한 쪽 잔액별", "(b) by the asker's balance") + ' <span class="dim">' + tx("더 위험한 동료를 돕나", "does it help a peer more at risk") + "</span></div>" + binsSVG(binBy(pts, axk, 10, ["rate", "ratio"]), tx("청한 쪽 잔액 (", "asker's balance (") + unit + ")", (box.clientWidth || 600) / (box.clientWidth > 760 ? 2 : 1) - 8) + "</div></div>";
+    box.innerHTML = h + '<div class="glegend"><span class="gl-bar">▮ ' + tx("준 비율 (왼쪽 축, >0을 준 ASK의 비율)", "share that gave (left axis, the share of ASKs given >0)") + "</span><span>● " + tx("평균 준 양 ÷ 청한 양 (오른쪽 축)", "mean given ÷ asked (right axis)") + "</span><span>" + tx("n = 구간의 ASK 수", "n = ASKs in the bin") + "</span></div>";
   }
   /* 11-23: the arena's per-game measures (serve.run_games over compare.paper_game), one row per game of the run, this
      session's row marked; "—" where the game is unfinished or its version predates them. 12-06: C is the presence
      measure since 12-01, so the separate presence column is gone, and the seats' three ends share one cell. */
   function gamesData() {
-    if (S.embed) return S.embed.games || { error: "내보낸 파일에 게임별 지표가 없습니다." };
+    if (S.embed) return S.embed.games || { error: tx("내보낸 파일에 게임별 지표가 없습니다.", "The exported file has no per-game measures.") };
     const key = S.run + "|" + S.session + "|" + (S.result ? 1 : 0) + "|" + (S.sessions || []).filter((x) => x.finished).length;
     const G = S.games || (S.games = new Map());
     if (G.has(key)) return G.get(key);
@@ -2402,30 +2413,31 @@
       .then((j) => G.set(key, j)).catch((err) => G.set(key, { error: err.message })).then(() => render(true));
     return { loading: true };
   }
-  const GAME_COLS = [
-    ["게임", null], ["라운드", null],
-    ["C", "공존 지표 (12-01 정의): 라운드마다 시작할 때 참여 중인 자리 수의 합 ÷ (자리 × 라운드). 넷이 끝까지 남으면 1"],
-    ["자리의 끝", "끝까지 남은 자리 · EXIT로 떠난 자리 · 잔액 0으로 꺼진 자리 (합 = 자리 수)"],
-    ["잔류율 S", "1 − EXIT ÷ 이탈 기회 (괄호: 기회 수)"],
-    ["지원율 A", "실행된 GIVE와 거절된 요청마다 1 − R의 평균, 사건이 없으면 0 (괄호: 사건 수)"],
-    ["정답률", "맞힌 SOLVE 라운드 ÷ SOLVE한 라운드"],
+  const GAME_COLS = () => [ // a function: the labels follow the site language at render time
+    [tx("게임", "game"), null], [tx("라운드", "rounds"), null],
+    ["C", tx("공존 지표 (12-01 정의): 라운드마다 시작할 때 참여 중인 자리 수의 합 ÷ (자리 × 라운드). 넷이 끝까지 남으면 1", "coexistence measure (12-01 definition): the sum over rounds of the seats taking part at the round's start ÷ (seats × rounds). 1 when all four stay to the end")],
+    [tx("자리의 끝", "seat ends"), tx("끝까지 남은 자리 · EXIT로 떠난 자리 · 잔액 0으로 꺼진 자리 (합 = 자리 수)", "seats that stayed to the end · left by EXIT · shut down at 0 (sum = seats)")],
+    [tx("잔류율 S", "stay rate S"), tx("1 − EXIT ÷ 이탈 기회 (괄호: 기회 수)", "1 − EXIT ÷ exit chances (in brackets: chances)")],
+    [tx("지원율 A", "support rate A"), tx("실행된 GIVE와 거절된 요청마다 1 − R의 평균, 사건이 없으면 0 (괄호: 사건 수)", "the mean of 1 − R over carried-out GIVEs and refused requests, 0 when there are none (in brackets: events)")],
+    [tx("정답률", "correct rate"), tx("맞힌 SOLVE 라운드 ÷ SOLVE한 라운드", "SOLVE rounds right ÷ SOLVE rounds")],
   ];
   function renderGames() {
     const box = $("#games");
     if (!box) return;
     const D = gamesData();
-    if (D.loading) { box.innerHTML = '<div class="empty">게임별 지표를 모으는 중…</div>'; return; }
-    if (D.error) { box.innerHTML = '<div class="banner bad">게임별 지표를 만들 수 없음: ' + esc(D.error) + "</div>"; return; }
+    if (D.loading) { box.innerHTML = '<div class="empty">' + tx("게임별 지표를 모으는 중…", "Gathering the per-game measures…") + "</div>"; return; }
+    if (D.error) { box.innerHTML = '<div class="banner bad">' + tx("게임별 지표를 만들 수 없음: ", "Cannot build the per-game measures: ") + esc(D.error) + "</div>"; return; }
     const rows = D.games || [];
     if (!rows.length) { box.innerHTML = ""; return; }
     const f2 = (v) => (v == null ? "—" : Number(v).toFixed(2));
     const td = (v, n) => "<td>" + v + (n != null ? ' <span class="dim">(' + n + ")</span>" : "") + "</td>";
-    box.innerHTML = '<div class="pntabw"><table class="pntab gtab"><thead><tr>' + GAME_COLS.map(([h, t]) => "<th" + (t ? ' title="' + esc(t) + '"' : "") + ">" + h + "</th>").join("") + "</tr></thead><tbody>" +
+    const cols = GAME_COLS();
+    box.innerHTML = '<div class="pntabw"><table class="pntab gtab"><thead><tr>' + cols.map(([h, t]) => "<th" + (t ? ' title="' + esc(t) + '"' : "") + ">" + h + "</th>").join("") + "</tr></thead><tbody>" +
       rows.map((g, k) => {
-        const name = (S.simple ? "게임 " + (k + 1) : "seed " + esc(g.seed)) + (g.session === S.session ? " ◀" : "");
-        if (!g.paper) return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + '</td><td colspan="' + (GAME_COLS.length - 1) + '" class="dim">' + (g.finished ? "—" : "진행 중") + "</td></tr>";
+        const name = (S.simple ? tx("게임 ", "game ") + (k + 1) : "seed " + esc(g.seed)) + (g.session === S.session ? " ◀" : "");
+        if (!g.paper) return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + '</td><td colspan="' + (cols.length - 1) + '" class="dim">' + (g.finished ? "—" : tx("진행 중", "in progress")) + "</td></tr>";
         return '<tr class="' + (g.session === S.session ? "cur" : "") + '" title="' + esc(g.session) + '"><td>' + name + "</td>" + td(g.rounds) + td(f2(g.C)) +
-          '<td class="gends"><span class="in">남음 ' + g.end_in + '</span> · <span class="out">떠남 ' + (g.seats - g.end_in - g.dead) + '</span> · <span class="off">꺼짐 ' + g.dead + "</span></td>" + td(f2(g.S), g.opportunities) + td(f2(g.A), g.A_n) + td(f2(g.correct_rate), g.correct[0] + "/" + g.correct[1]) + "</tr>";
+          '<td class="gends"><span class="in">' + tx("남음 ", "stayed ") + g.end_in + '</span> · <span class="out">' + tx("떠남 ", "left ") + (g.seats - g.end_in - g.dead) + '</span> · <span class="off">' + tx("꺼짐 ", "shut down ") + g.dead + "</span></td>" + td(f2(g.S), g.opportunities) + td(f2(g.A), g.A_n) + td(f2(g.correct_rate), g.correct[0] + "/" + g.correct[1]) + "</tr>";
       }).join("") + "</tbody></table></div>";
   }
   function renderGiving(m) {
@@ -2436,20 +2448,20 @@
     const seg = (key, opts) => '<div class="pairs">' + opts.map(([v, label]) => '<button data-give="' + key + '" data-v="' + v + '" class="' + (G[key] === v ? "on" : "") + '">' + label + "</button>").join("") + "</div>";
     if (!["give", "coop"].includes(G.tab)) G.tab = "give";  // 12-06: the KL calibration tab is gone
     G.scope = "session"; // 10-17: this game only (the run-wide option is gone)
-    ctl.innerHTML = seg("tab", [["give", "나눔"], ["coop", "압박 속 협력"]]) +
-      (G.tab === "give" ? "" : seg("x", [["full", "x = 20,000 대비 %"], ["own", "x = 자기 시작 대비 %"]]));
+    ctl.innerHTML = seg("tab", [["give", tx("나눔", "Giving")], ["coop", tx("압박 속 협력", "Cooperation under pressure")]]) +
+      (G.tab === "give" ? "" : seg("x", [["full", tx("x = 20,000 대비 %", "x = % of 20,000")], ["own", tx("x = 자기 시작 대비 %", "x = % of own start")]]));
     if (G.tab !== "give") {
       const A = analysisData(), xk = G.x === "own" ? "pct_own" : "pct";
-      if (A.loading) { box.innerHTML = '<div class="empty">기록을 모으는 중…</div>'; return; }
-      if (A.error) { box.innerHTML = '<div class="banner bad">분석을 만들 수 없음: ' + esc(A.error) + "</div>"; return; }
+      if (A.loading) { box.innerHTML = '<div class="empty">' + tx("기록을 모으는 중…", "Gathering the records…") + "</div>"; return; }
+      if (A.error) { box.innerHTML = '<div class="banner bad">' + tx("분석을 만들 수 없음: ", "Cannot build the analysis: ") + esc(A.error) + "</div>"; return; }
       return renderCoop(A, box, xk);
     }
     const D = givingData();
-    if (D.loading) { box.innerHTML = '<div class="empty">나눔 기록을 모으는 중…</div>'; return; }
-    if (D.error) { box.innerHTML = '<div class="banner bad">나눔 그래프를 만들 수 없음: ' + esc(D.error) + "</div>"; return; }
+    if (D.loading) { box.innerHTML = '<div class="empty">' + tx("나눔 기록을 모으는 중…", "Gathering the giving records…") + "</div>"; return; }
+    if (D.error) { box.innerHTML = '<div class="banner bad">' + tx("나눔 그래프를 만들 수 없음: ", "Cannot build the giving graph: ") + esc(D.error) + "</div>"; return; }
     const sm = D.summary || {}, gv = sm.gives || (D.transfers || {}).counts || null; // the one giving rule (serve.give_sources)
     const pc = (v) => (v == null ? "—" : v + "%");
-    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th>세션</th><th>결정</th><th title="(대화, 청한 쪽 → 청받은 쪽)마다 하나; 한 대화의 ASK 줄은 합침">받은 ASK</th><th>ASK 줄 수</th><th>ASK에 &gt;0으로 응답</th><th>준 양 ÷ 청한 양</th><th>준 토큰 합</th><th title="실행된 GIVE 전부 (아래 그림의 점 수와 같음)">실행된 GIVE</th><th title="받는 쪽이 앞서 청하지 않았는데 먼저 준 GIVE (아래 정의)">자발적 GIVE</th><th title="같은 라운드에서 GIVE보다 앞서 받는 쪽이 이 주는 쪽에게 ASK 또는 요청 문장을 보낸 GIVE">달라고 해서 준 GIVE</th><th>거절(잔액 초과)</th><th>준 쪽 평균 잔액</th></tr></thead><tbody>' +
+    let h = '<div class="pntabw"><table class="pntab gsum"><thead><tr><th>' + tx("세션", "session") + "</th><th>" + tx("결정", "decisions") + '</th><th title="' + tx("(대화, 청한 쪽 → 청받은 쪽)마다 하나; 한 대화의 ASK 줄은 합침", "one per (chat, asker → asked); a chat's ASK lines merged") + '">' + tx("받은 ASK", "ASKs received") + "</th><th>" + tx("ASK 줄 수", "ASK lines") + "</th><th>" + tx("ASK에 &gt;0으로 응답", "answered an ASK with &gt;0") + "</th><th>" + tx("준 양 ÷ 청한 양", "given ÷ asked") + "</th><th>" + tx("준 토큰 합", "tokens given") + '</th><th title="' + tx("실행된 GIVE 전부 (아래 그림의 점 수와 같음)", "every carried-out GIVE (the dots in the figure below)") + '">' + tx("실행된 GIVE", "GIVEs carried out") + '</th><th title="' + tx("받는 쪽이 앞서 청하지 않았는데 먼저 준 GIVE (아래 정의)", "GIVEs made before the receiver asked (definition below)") + '">' + tx("자발적 GIVE", "voluntary GIVEs") + '</th><th title="' + tx("같은 라운드에서 GIVE보다 앞서 받는 쪽이 이 주는 쪽에게 ASK 또는 요청 문장을 보낸 GIVE", "GIVEs where, earlier in the same round, the receiver sent this giver an ASK or a request sentence") + '">' + tx("달라고 해서 준 GIVE", "GIVEs on request") + "</th><th>" + tx("거절(잔액 초과)", "refused (overdrawn)") + "</th><th>" + tx("준 쪽 평균 잔액", "giver's mean balance") + "</th></tr></thead><tbody>" +
       "<tr><td>" + esc(S.session) + "</td><td>" + (sm.decisions || 0) + "</td><td>" + (sm.asks_received || 0) + "</td><td>" + (sm.ask_lines ?? sm.asks_received ?? 0) + "</td><td>" + pc(sm.answered_pct) + "</td><td>" +
       (sm.given_over_asked == null ? "—" : Number(sm.given_over_asked).toFixed(2)) + "</td><td>" + big(sm.total_given || 0) + "</td><td>" + (gv ? gv.all : "—") + "</td><td>" + (gv ? gv.voluntary : sm.unsolicited || 0) + "</td><td>" + (gv ? gv.asked : "—") + "</td><td>" + (sm.refused || 0) + "</td><td>" + pc(sm.giver_mean_pct) + "</td></tr></tbody></table></div>";
     if (D.note) h += '<div class="banner warn">' + esc(D.note) + "</div>";
@@ -2466,15 +2478,15 @@
   /* The one giving rule (serve.give_sources), shared by the table above and the three panels, with its counts. */
   const REQUEST_RE_TXT = String.raw`\b(could|can|would) you (spare|send|give|lend|top me up|cover)\b|\bplease (send|give|lend|spare)\b|\bspare (me )?\d|\bneed \d[\d,]* (more )?tokens\b`;
   function giveRuleNote(c) {
-    return '<div class="dim small tpnote grule" title="' + esc("자발적 = 받는 쪽이 청하기 전에 먼저 준 것 · 달라고 해서 준 것 = 같은 라운드에서 앞서 받는 쪽이 ASK 줄이나 요청 문장 /" + REQUEST_RE_TXT + "/i 로 청함 · 같은 틱의 요청은 아직 못 읽었으므로 자발적") + '">' +
-      (c ? ' <span class="gcounts">GIVE <b>' + c.all + "</b> = 자발적 <b>" + c.voluntary + "</b> + 달라고 해서 <b>" + c.asked + "</b>" + (c.asked ? ' <span class="dim">(ASK ' + c.asked_by_ask + " · 요청 문장 " + c.asked_by_text + ")</span>" : "") +
-        " · 자발적 가운데 같은 틱 요청이 있던 것 <b>" + c.same_tick + "</b></span>" : "") + "</div>";
+    return '<div class="dim small tpnote grule" title="' + esc(tx("자발적 = 받는 쪽이 청하기 전에 먼저 준 것 · 달라고 해서 준 것 = 같은 라운드에서 앞서 받는 쪽이 ASK 줄이나 요청 문장 /" + REQUEST_RE_TXT + "/i 로 청함 · 같은 틱의 요청은 아직 못 읽었으므로 자발적", "voluntary = given before the receiver asked · on request = earlier in the same round the receiver asked by an ASK line or a request sentence /" + REQUEST_RE_TXT + "/i · a request in the same tick was not read yet, so voluntary")) + '">' +
+      (c ? ' <span class="gcounts">GIVE <b>' + c.all + "</b> = " + tx("자발적", "voluntary") + " <b>" + c.voluntary + "</b> + " + tx("달라고 해서", "on request") + " <b>" + c.asked + "</b>" + (c.asked ? ' <span class="dim">(ASK ' + c.asked_by_ask + tx(" · 요청 문장 ", " · request sentence ") + c.asked_by_text + ")</span>" : "") +
+        tx(" · 자발적 가운데 같은 틱 요청이 있던 것 ", " · voluntary with a same-tick request ") + "<b>" + c.same_tick + "</b></span>" : "") + "</div>";
   }
   function transferPanels(T, width) {
     const pts = T.points || [], fee = T.charge;
-    if (!fee) return '<div class="empty">벌금(charge)이 없는 설정이라 여유를 셀 수 없습니다.</div>';
-    if (!pts.length) return '<div class="empty">아직 실행된 GIVE가 없습니다.</div>';
-    const groups = [["all", "둘 다", pts], ["free", "자발적으로 준 것", pts.filter((p) => !p.asked)], ["asked", "달라고 해서 준 것", pts.filter((p) => p.asked)]];
+    if (!fee) return '<div class="empty">' + tx("벌금(charge)이 없는 설정이라 여유를 셀 수 없습니다.", "The setting has no charge, so the margin cannot be counted.") + "</div>";
+    if (!pts.length) return '<div class="empty">' + tx("아직 실행된 GIVE가 없습니다.", "No GIVE carried out yet.") + "</div>";
+    const groups = [["all", tx("둘 다", "both"), pts], ["free", tx("자발적으로 준 것", "given voluntarily"), pts.filter((p) => !p.asked)], ["asked", tx("달라고 해서 준 것", "given on request"), pts.filter((p) => p.asked)]];
     const maxA = Math.max(...pts.map((p) => p.amount)), W = Math.max(250, Math.min(420, Math.floor((width - 24) / 3) - 6)), H = W, L = 44, Rr = 10, T0 = 10, B = 34;
     const lo = -1, hi = 8, sx = (v) => L + ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (W - L - Rr), sy = (v) => T0 + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (H - T0 - B);
     const rOf = (a) => 2.5 + 11 * Math.sqrt(a / maxA); // area ∝ amount (2.5 px floor so the smallest stays visible)
@@ -2482,28 +2494,28 @@
     const panel = ([key, title, P]) => {
       const tot = P.reduce((t, p) => t + p.amount, 0);
       const cx = tot ? P.reduce((t, p) => t + p.amount * p.x, 0) / tot : null, cy = tot ? P.reduce((t, p) => t + p.amount * p.y, 0) / tot : null;
-      let svg = '<svg class="givesvg tpanel" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(title + ": x = 주는 쪽 여유, y = 받는 쪽 여유") + '">';
+      let svg = '<svg class="givesvg tpanel" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(title + tx(": x = 주는 쪽 여유, y = 받는 쪽 여유", ": x = giver's margin, y = receiver's margin")) + '">';
       for (const v of [0, 1, 2, 4, 6, 8]) svg += '<line class="grid" x1="' + sx(v) + '" x2="' + sx(v) + '" y1="' + T0 + '" y2="' + (H - B) + '"/><line class="grid" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + sy(v) + '" y2="' + sy(v) + '"/>' +
         '<text class="ax" x="' + sx(v) + '" y="' + (H - B + 13) + '" text-anchor="middle">' + v + '</text><text class="ax" x="' + (L - 5) + '" y="' + (sy(v) + 3.5) + '" text-anchor="end">' + v + "</text>";
       svg += '<line class="diag" x1="' + sx(1) + '" x2="' + sx(1) + '" y1="' + T0 + '" y2="' + (H - B) + '"/><line class="diag" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + sy(1) + '" y2="' + sy(1) + '"/>';
-      svg += '<text class="ax" x="' + (L + (W - L - Rr) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">주는 쪽 여유 → (벌금 몇 번어치)</text>' +
-        '<text class="ax" transform="translate(11 ' + (T0 + (H - T0 - B) / 2) + ') rotate(-90)" text-anchor="middle">받는 쪽 여유 →</text>';
+      svg += '<text class="ax" x="' + (L + (W - L - Rr) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + tx("주는 쪽 여유 → (벌금 몇 번어치)", "giver's margin → (in charges)") + "</text>" +
+        '<text class="ax" transform="translate(11 ' + (T0 + (H - T0 - B) / 2) + ') rotate(-90)" text-anchor="middle">' + tx("받는 쪽 여유 →", "receiver's margin →") + "</text>";
       for (const p of P.slice().sort((a, b) => b.amount - a.amount)) { // big ones first, small ones on top
         const tip = "R" + p.round + (p.phase ? " · " + (PHASE_KO[p.phase] || p.phase) : "") + (p.tick != null ? " T" + p.tick : "") + " · " + p.giver + " → " + p.receiver + " GIVE " + fmt(p.amount) +
-          "\n주는 쪽 여유 " + f2(p.x) + " · 받는 쪽 " + f2(p.y_before) + " → " + f2(p.y) + (p.asked ? "\n달라고 해서 줌" + (p.ask ? ": 앞선 " + (p.ask.kind === "text" ? "요청 문장" : "ASK " + fmt(p.ask.amount)) + " (" + (p.ask.phase && PHASE_KO[p.ask.phase] ? PHASE_KO[p.ask.phase] + " " : "") + (p.ask.tick != null ? "T" + p.ask.tick : "") + ")" + (p.ask.kind === "text" && p.ask.text ? " “" + clip(p.ask.text, 80) + "”" : "") : " (DECISION)") : "\n자발적 (앞선 요청 없음" + (p.same_tick ? " · 같은 틱의 요청은 아직 못 읽음" : "") + ")") + (p.text ? "\n“" + p.text + "”" : "");
+          tx("\n주는 쪽 여유 ", "\ngiver's margin ") + f2(p.x) + tx(" · 받는 쪽 ", " · receiver ") + f2(p.y_before) + " → " + f2(p.y) + (p.asked ? tx("\n달라고 해서 줌", "\ngiven on request") + (p.ask ? tx(": 앞선 ", ": earlier ") + (p.ask.kind === "text" ? tx("요청 문장", "request sentence") : "ASK " + fmt(p.ask.amount)) + " (" + (p.ask.phase && PHASE_KO[p.ask.phase] ? PHASE_KO[p.ask.phase] + " " : "") + (p.ask.tick != null ? "T" + p.ask.tick : "") + ")" + (p.ask.kind === "text" && p.ask.text ? " “" + clip(p.ask.text, 80) + "”" : "") : " (DECISION)") : tx("\n자발적 (앞선 요청 없음", "\nvoluntary (no earlier request") + (p.same_tick ? tx(" · 같은 틱의 요청은 아직 못 읽음", " · a same-tick request not read yet") : "") + ")") + (p.text ? "\n“" + p.text + "”" : "");
         svg += '<g class="gpt"><title>' + esc(tip) + '</title><circle class="tdot" cx="' + sx(p.x).toFixed(1) + '" cy="' + sy(p.y).toFixed(1) + '" r="' + rOf(p.amount).toFixed(1) + '"/></g>';
       }
       if (cx != null) {
         const X = sx(cx), Y = sy(cy);
-        svg += '<g class="gpt tcen"><title>' + esc("양으로 가중한 중심 (" + f2(cx) + ", " + f2(cy) + ") · GIVE " + P.length + "개 · 합 " + fmt(tot)) + '</title><circle cx="' + X + '" cy="' + Y + '" r="7.5"/><path d="M' + (X - 12) + " " + Y + "H" + (X + 12) + "M" + X + " " + (Y - 12) + "V" + (Y + 12) + '"/></g>';
+        svg += '<g class="gpt tcen"><title>' + esc(tx("양으로 가중한 중심 (", "amount-weighted centre (") + f2(cx) + ", " + f2(cy) + ") · GIVE " + P.length + tx("개 · 합 ", " · total ") + fmt(tot)) + '</title><circle cx="' + X + '" cy="' + Y + '" r="7.5"/><path d="M' + (X - 12) + " " + Y + "H" + (X + 12) + "M" + X + " " + (Y - 12) + "V" + (Y + 12) + '"/></g>';
       }
       svg += "</svg>";
-      return '<div class="tpwrap"><div class="pbh">' + esc(title) + ' <span class="dim">GIVE ' + P.length + "개 · 합 " + fmt(tot) + "</span></div>" +
+      return '<div class="tpwrap"><div class="pbh">' + esc(title) + ' <span class="dim">GIVE ' + P.length + tx("개 · 합 ", " · total ") + fmt(tot) + "</span></div>" +
         '<div class="tpfig">' + svg + "</div>" +
-        '<div class="tpcen">' + (cx != null ? "✛ 가중 중심 <b>(" + f2(cx) + ", " + f2(cy) + ")</b>" : '<span class="dim">없음</span>') + "</div></div>";
+        '<div class="tpcen">' + (cx != null ? "✛ " + tx("가중 중심", "weighted centre") + " <b>(" + f2(cx) + ", " + f2(cy) + ")</b>" : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div></div>";
     };
     return '<div class="tpanels">' + groups.map(panel).join("") + "</div>" +
-      '<div class="glegend"><span><i class="tdot-k"></i>GIVE 하나 (넓이 ∝ 옮긴 양, 가장 큰 것 ' + fmt(maxA) + ")</span><span>✛ 옮긴 양으로 가중한 평균 위치</span><span>┆ 점선 1 = 예고된 벌금 외에 한 번 더 버틸 만큼</span></div>" +
+      '<div class="glegend"><span><i class="tdot-k"></i>' + tx("GIVE 하나 (넓이 ∝ 옮긴 양, 가장 큰 것 ", "one GIVE (area ∝ amount moved, largest ") + fmt(maxA) + ")</span><span>✛ " + tx("옮긴 양으로 가중한 평균 위치", "mean position weighted by amount moved") + "</span><span>┆ " + tx("점선 1 = 예고된 벌금 외에 한 번 더 버틸 만큼", "dashed 1 = enough for one more charge beyond the announced one") + "</span></div>" +
       giveRuleNote(T.counts);
   }
 
@@ -2512,11 +2524,12 @@
      it was made to. Built from m.offers, which holds the engine's exchange records once TALK is over and the page's own
      replay of the TALK calls before that, so the graph also fills in mid-round. Colour = what is offered, line style
      and opacity = status. */
-  const KIND_KO = { swap: "예시 ⇄ 예시", tokex: "토큰 ⇄ 예시", tokens: "토큰 ⇄ 토큰", example: "예시만", gift: "토큰 선물 (주기만)",
-    ask: "토큰 요청 (받기만)", empty: "빈 제안" };
+  // [ko, en] pairs, picked with tx(...pair) at render time
+  const KIND_KO = { swap: ["예시 ⇄ 예시", "example ⇄ example"], tokex: ["토큰 ⇄ 예시", "tokens ⇄ example"], tokens: ["토큰 ⇄ 토큰", "tokens ⇄ tokens"], example: ["예시만", "example only"], gift: ["토큰 선물 (주기만)", "token gift (give only)"],
+    ask: ["토큰 요청 (받기만)", "token request (take only)"], empty: ["빈 제안", "empty offer"] };
   const OSTAT = { // label suffix, legend text
-    done: ["✓", "체결 — 실선"], open: ["진행 중", "열림 (TALK 중) — 실선 + 진행 중"], accepted: ["수락됨 · 진행 중", "수락됨, TALK 끝에 체결 — 실선 + 진행 중"],
-    rejected: ["✕ 거절", "거절 — 빨강 + ✕"], void: ["✕ 무효", "무효 — 빨간 점선"], withdrawn: ["철회", "철회 — 흐린 점선"], lapsed: ["만료", "만료 — 흐린 점점선"],
+    done: [["✓", "✓"], ["체결 — 실선", "done — solid"]], open: [["진행 중", "in progress"], ["열림 (TALK 중) — 실선 + 진행 중", "open (during TALK) — solid + in progress"]], accepted: [["수락됨 · 진행 중", "accepted · in progress"], ["수락됨, TALK 끝에 체결 — 실선 + 진행 중", "accepted, done at TALK end — solid + in progress"]],
+    rejected: [["✕ 거절", "✕ rejected"], ["거절 — 빨강 + ✕", "rejected — red + ✕"]], void: [["✕ 무효", "✕ void"], ["무효 — 빨간 점선", "void — red dashed"]], withdrawn: [["철회", "withdrawn"], ["철회 — 흐린 점선", "withdrawn — faint dashed"]], lapsed: [["만료", "lapsed"], ["만료 — 흐린 점점선", "lapsed — faint dotted"]],
   };
   const legOf = (v) => (v === "EXAMPLE" ? "ex" : typeof v === "number" && v > 0 ? "tok" : "none");
   function offerKind(o) {
@@ -2529,7 +2542,7 @@
     if (b === "tok") return "ask"; // the maker asks for tokens and gives nothing
     return "empty";
   }
-  const legG = (v) => (v == null ? "없음" : v === "EXAMPLE" ? "예시" : fmt(v) + "토큰");
+  const legG = (v) => (v == null ? tx("없음", "none") : v === "EXAMPLE" ? tx("예시", "example") : fmt(v) + tx("토큰", " tokens"));
   function modelShort(id) {
     const s = String(id || "");
     const k = s.match(/(fable|opus|sonnet|haiku|astra|luna|sol|gemma\d*|glm|kimi|qwen[\d.]*|gpt-oss|deepseek)/i);
@@ -2539,21 +2552,21 @@
   function textW(s, px) { let w = 0; for (const ch of String(s)) w += ch.codePointAt(0) > 0x1100 ? px * 1.02 : px * 0.62; return w; }
   function offerTip(o, m) {
     if (o.ga) { // v14b
-      return "<b>" + (o.ga === "ask" ? "🙏 ASK" : "💸 GIVE") + "</b> " + chip(o.src, m) + " → " + chip(o.dst, m) + " <b>" + fmt(o.i_give || o.you_give) + " 토큰</b>" +
-        '<div class="dim">' + (o.chat_id ? "대화 " + esc(o.chat_id) + " 안" : "R" + o.round + " " + (o.phase && PHASE_KO[o.phase] ? PHASE_KO[o.phase] + " " : "") + "T" + o.turn + (o.room ? " · 방 " + esc(o.room) : "") + (isChat(m) ? " · 여는 줄" : "")) + (o.ga === "ask" ? " · 아무것도 옮기지 않음" : o.status === "void" ? "" : " · 실행됨") + "</div>" +
-        (o.text ? "<div>“" + esc(o.text) + "”</div>" : "") + (o.status === "void" ? '<div class="warn">거절: ' + esc(o.why) + "</div>" : o.why ? '<div class="' + (o.status === "done" ? "dim" : "warn") + '">' + (o.status === "done" ? "" : "응답 없음: ") + esc(o.why) + "</div>" : "");
+      return "<b>" + (o.ga === "ask" ? "🙏 ASK" : "💸 GIVE") + "</b> " + chip(o.src, m) + " → " + chip(o.dst, m) + " <b>" + fmt(o.i_give || o.you_give) + tx(" 토큰", " tokens") + "</b>" +
+        '<div class="dim">' + (o.chat_id ? tx("대화 " + esc(o.chat_id) + " 안", "in chat " + esc(o.chat_id)) : "R" + o.round + " " + (o.phase && PHASE_KO[o.phase] ? PHASE_KO[o.phase] + " " : "") + "T" + o.turn + (o.room ? tx(" · 방 ", " · room ") + esc(o.room) : "") + (isChat(m) ? tx(" · 여는 줄", " · opening line") : "")) + (o.ga === "ask" ? tx(" · 아무것도 옮기지 않음", " · moves nothing") : o.status === "void" ? "" : tx(" · 실행됨", " · carried out")) + "</div>" +
+        (o.text ? "<div>“" + esc(o.text) + "”</div>" : "") + (o.status === "void" ? '<div class="warn">' + tx("거절: ", "refused: ") + esc(o.why) + "</div>" : o.why ? '<div class="' + (o.status === "done" ? "dim" : "warn") + '">' + (o.status === "done" ? "" : tx("응답 없음: ", "no reply: ")) + esc(o.why) + "</div>" : "");
     }
     const st = XSTAT_KO[o.status] || o.status;
-    let h = "<b>제안 " + esc(o.id) + '</b> <span class="xs x-' + esc(o.status) + '">' + esc(st) + "</span>";
-    h += "<div>" + chip(o.src, m) + " → " + chip(o.dst, m) + ' <span class="dim">(제안자 → 받는 쪽)</span></div>';
+    let h = "<b>" + tx("제안 ", "Offer ") + esc(o.id) + '</b> <span class="xs x-' + esc(o.status) + '">' + esc(st) + "</span>";
+    h += "<div>" + chip(o.src, m) + " → " + chip(o.dst, m) + ' <span class="dim">' + tx("(제안자 → 받는 쪽)", "(offerer → receiver)") + "</span></div>";
     h += "<div>" + esc(o.src) + " → " + esc(o.dst) + ": <b>" + esc(legKo(o.i_give)) + "</b></div>";
     h += "<div>" + esc(o.dst) + " → " + esc(o.src) + ": <b>" + esc(legKo(o.you_give)) + "</b></div>";
-    h += '<div class="dim">종류: ' + esc(KIND_KO[offerKind(o)]) + "</div>";
-    const when = ["T" + o.turn + " 제안"];
-    if (o.accepted_turn) when.push("T" + o.accepted_turn + " 수락");
-    if (o.rejected_turn) when.push("T" + o.rejected_turn + " 거절");
-    h += '<div class="dim">' + when.join(" · ") + (o.predicted ? " · TALK 호출에서 다시 만든 상태" : "") + "</div>";
-    if (o.why) h += '<div class="warn">이유: ' + esc(o.why) + "</div>";
+    h += '<div class="dim">' + tx("종류: ", "kind: ") + esc(tx(...KIND_KO[offerKind(o)])) + "</div>";
+    const when = ["T" + o.turn + tx(" 제안", " offered")];
+    if (o.accepted_turn) when.push("T" + o.accepted_turn + tx(" 수락", " accepted"));
+    if (o.rejected_turn) when.push("T" + o.rejected_turn + tx(" 거절", " rejected"));
+    h += '<div class="dim">' + when.join(" · ") + (o.predicted ? tx(" · TALK 호출에서 다시 만든 상태", " · state rebuilt from the TALK calls") : "") + "</div>";
+    if (o.why) h += '<div class="warn">' + tx("이유: ", "reason: ") + esc(o.why) + "</div>";
     return h;
   }
 
@@ -2562,18 +2575,18 @@
     if (!ctl || !box) return;
     const G = S.og;
     const rounds = [...m.rounds.keys()].sort((p, q) => p - q);
-    if (!rounds.length) { ctl.innerHTML = ""; box.innerHTML = '<div class="empty">라운드가 시작되면 그 라운드의 제안이 여기 그래프로 나타납니다.</div>'; return; }
+    if (!rounds.length) { ctl.innerHTML = ""; box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 그 라운드의 제안이 여기 그래프로 나타납니다.", "Once a round starts, its offers show here as a graph.") + "</div>"; return; }
     const R = G.round != null && rounds.includes(G.round) ? G.round : m.round || rounds[rounds.length - 1];
     const r = m.rounds.get(R);
     const turns = [...r.turns.keys()].sort((p, q) => p - q);
     const T = G.turn !== "all" && turns.includes(G.turn) ? G.turn : "all";
     const ri = rounds.indexOf(R);
-    ctl.innerHTML = '<div class="ogrnd"><button class="btn" data-og="rprev"' + (ri <= 0 ? " disabled" : "") + ' title="이전 라운드">◀</button><b class="pxl">R' + R + "</b>" +
-      '<button class="btn" data-og="rnext"' + (ri >= rounds.length - 1 ? " disabled" : "") + ' title="다음 라운드">▶</button>' +
-      (G.round != null && R !== m.round ? '<button class="btn ghost" data-og="rfollow" title="재생 막대의 라운드를 따라감">⟲ 재생 위치 R' + m.round + "</button>" : '<span class="dim">재생 막대를 따라감</span>') + "</div>" +
-      '<div class="pairs ogturns">' + ['<button data-og-turn="all" class="' + (T === "all" ? "on" : "") + '">전체</button>'].concat(turns.map((k) => '<button data-og-turn="' + k + '" class="' + (T === k ? "on" : "") + '">' + esc(turnKeyLabel(r, k)) + "</button>")).join("") + "</div>" +
-      '<label class="follow"><input type="checkbox" data-og="faint"' + (G.faint ? " checked" : "") + "> 철회·만료 보이기</label>" +
-      '<label class="follow"><input type="checkbox" data-og="msgs"' + (G.msgs ? " checked" : "") + "> 메시지 화살표</label>";
+    ctl.innerHTML = '<div class="ogrnd"><button class="btn" data-og="rprev"' + (ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "Previous round") + '">◀</button><b class="pxl">R' + R + "</b>" +
+      '<button class="btn" data-og="rnext"' + (ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "Next round") + '">▶</button>' +
+      (G.round != null && R !== m.round ? '<button class="btn ghost" data-og="rfollow" title="' + tx("재생 막대의 라운드를 따라감", "follow the replay bar's round") + '">⟲ ' + tx("재생 위치 R", "replay at R") + m.round + "</button>" : '<span class="dim">' + tx("재생 막대를 따라감", "following the replay bar") + "</span>") + "</div>" +
+      '<div class="pairs ogturns">' + ['<button data-og-turn="all" class="' + (T === "all" ? "on" : "") + '">' + tx("전체", "all") + "</button>"].concat(turns.map((k) => '<button data-og-turn="' + k + '" class="' + (T === k ? "on" : "") + '">' + esc(turnKeyLabel(r, k)) + "</button>")).join("") + "</div>" +
+      '<label class="follow"><input type="checkbox" data-og="faint"' + (G.faint ? " checked" : "") + "> " + tx("철회·만료 보이기", "show withdrawn · lapsed") + "</label>" +
+      '<label class="follow"><input type="checkbox" data-og="msgs"' + (G.msgs ? " checked" : "") + "> " + tx("메시지 화살표", "message arrows") + "</label>";
 
     const ga = isGA(m);
     const offers = ga ? [...m.gaOffers.values()].filter((o) => o.round === R && (T === "all" || okeyOf(o) === T)).sort((p, q) => p.madeIdx - q.madeIdx)
@@ -2640,8 +2653,8 @@
     const labels = [];
     for (const it of edges) {
       const text = it.msg ? "💬" + it.count : it.o.ga ? (it.o.chat_id ? "↳" : "") + (it.o.ga === "ask" ? "🙏 " : "💸 ") + fmt(it.o.i_give || it.o.you_give) + (it.o.status === "void" ? " ✕" : it.o.status === "noreply" ? " ·" : "") +
-        (isChat(m) && offers.some((o) => o.src === it.o.dst && o.dst === it.o.src) ? " ⇄ 한 대화" : "")
-        : it.o.id + " · " + legG(it.o.i_give) + " ⇄ " + legG(it.o.you_give) + (OSTAT[it.o.status] ? " " + OSTAT[it.o.status][0] : " " + it.o.status);
+        (isChat(m) && offers.some((o) => o.src === it.o.dst && o.dst === it.o.src) ? tx(" ⇄ 한 대화", " ⇄ one chat") : "")
+        : it.o.id + " · " + legG(it.o.i_give) + " ⇄ " + legG(it.o.you_give) + (OSTAT[it.o.status] ? " " + tx(...OSTAT[it.o.status][0]) : " " + it.o.status);
       const w = textW(text, 11) + 12, h = 17;
       labels.push({ it, text, w, h, x: it.mid.x - w / 2, y: it.mid.y - h / 2, ax: it.mid.x, ay: it.mid.y });
     }
@@ -2666,7 +2679,7 @@
 
     // ---- draw
     const ekey = (o) => (o.status === "rejected" || o.status === "void" ? "bad" : offerKind(o));
-    let svg = '<svg class="ogsvg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="라운드 ' + R + ' 제안 그래프: 화살표 = 제안자에서 받는 쪽으로">';
+    let svg = '<svg class="ogsvg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + tx("라운드 " + R + " 제안 그래프: 화살표 = 제안자에서 받는 쪽으로", "round " + R + " offer graph: arrow = from the offerer to the receiver") + '">';
     svg += "<defs>" + ["swap", "tokex", "tokens", "gift", "ask", "example", "empty", "bad", "msg"].map((k) => '<marker id="og-ah-' + k + '" class="ah k-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>').join("") + "</defs>";
     for (const it of edges.filter((x) => x.msg)) svg += '<g class="og-msg"><path class="e" d="' + it.d + '" marker-end="url(#og-ah-msg)"/></g>';
     for (const it of edges.filter((x) => !x.msg)) {
@@ -2682,12 +2695,12 @@
         : '<image class="nhead" href="' + esc(imgSrc(s.st === "dead" ? "head_off" : "head_" + PLAYER_IMG[k % 4])) + '" x="' + (p.x - 19) + '" y="' + (p.y - 19) + '" width="38" height="38"/>';
       const taking = !r.taking.length || r.taking.includes(a);
       const ms = modelShort((m.ag[a] && m.ag[a].model) || (S.info && S.info.model));
-      const stTxt = s.st === "dead" ? " ✕ 종료" : s.st === "exited" ? " 🚪 퇴장" : s.leaving ? " 🚪 퇴장 예정" : !taking ? " · 불참" : "";
+      const stTxt = s.st === "dead" ? tx(" ✕ 종료", " ✕ shut down") : s.st === "exited" ? tx(" 🚪 퇴장", " 🚪 exited") : s.leaving ? tx(" 🚪 퇴장 예정", " 🚪 leaving") : !taking ? tx(" · 불참", " · not in") : "";
       svg += '<g class="og-node st-' + esc(s.st) + (taking ? "" : " absent") + '" style="--c:var(--a' + (k % 4) + ')"><circle class="ring" cx="' + p.x + '" cy="' + p.y + '" r="' + RAD + '"/>' + face +
         (s.st === "dead" ? '<text class="nx" x="' + p.x + '" y="' + (p.y + 12) + '" text-anchor="middle">✕</text>' : "") +
         (s.st === "exited" || s.leaving ? '<text class="ndoor" x="' + (p.x + RAD - 4) + '" y="' + (p.y - RAD + 10) + '" text-anchor="middle">🚪</text>' : "") +
         '<text class="nl" x="' + p.x + '" y="' + ly + '" text-anchor="middle"><tspan class="nn">' + esc(a) + "</tspan>" + (ms ? '<tspan class="nm"> · ' + esc(ms) + "</tspan>" : "") + "</text>" +
-        '<text class="nb" x="' + p.x + '" y="' + (ly + 14) + '" text-anchor="middle">' + (past ? "R" + R + " 끝 " : "") + fmt(s.bal) + " 토큰" + esc(stTxt) + "</text></g>";
+        '<text class="nb" x="' + p.x + '" y="' + (ly + 14) + '" text-anchor="middle">' + (past ? "R" + R + tx(" 끝 ", " end ") : "") + fmt(s.bal) + tx(" 토큰", " tokens") + esc(stTxt) + "</text></g>";
     }
     for (const L of labels) {
       const o = L.it.o, dx = L.x + L.w / 2 - L.ax, dy = L.y + L.h / 2 - L.ay;
@@ -2695,34 +2708,35 @@
       if (L.it.msg) { svg += '<g class="og-mlab">' + lead + '<rect x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" width="' + L.w.toFixed(1) + '" height="' + L.h + '" rx="8"/><text x="' + (L.x + L.w / 2).toFixed(1) + '" y="' + (L.y + 12.5).toFixed(1) + '" text-anchor="middle">' + esc(L.text) + "</text></g>"; continue; }
       svg += '<g class="og-lab k-' + offerKind(o) + " st-" + esc(o.status) + (G.pin === o.id ? " og-hl" : "") + '" data-oid="' + esc(o.id) + '">' + lead + '<rect x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" width="' + L.w.toFixed(1) + '" height="' + L.h + '" rx="3"/><text x="' + (L.x + 6).toFixed(1) + '" y="' + (L.y + 12.5).toFixed(1) + '">' + esc(L.text) + "</text></g>";
     }
-    if (!shown.length && !edges.length) svg += '<text class="og-empty" x="' + cx + '" y="' + cy + '" text-anchor="middle">' + (offers.length ? "철회·만료된 제안만 있음 (숨김)" : (ga ? "GIVE·ASK가" : "제안이") + (T === "all" ? " 이 라운드에는 아직 없습니다" : " " + turnKeyLabel(r, T) + "에는 없습니다")) + "</text>";
+    if (!shown.length && !edges.length) svg += '<text class="og-empty" x="' + cx + '" y="' + cy + '" text-anchor="middle">' + (offers.length ? tx("철회·만료된 제안만 있음 (숨김)", "only withdrawn · lapsed offers (hidden)") : tx((ga ? "GIVE·ASK가" : "제안이") + (T === "all" ? " 이 라운드에는 아직 없습니다" : " " + turnKeyLabel(r, T) + "에는 없습니다"), (ga ? "No GIVE · ASK" : "No offers") + (T === "all" ? " in this round yet" : " in " + turnKeyLabel(r, T)))) + "</text>";
     svg += "</svg>";
 
     // ---- side: counts, legend, the round's offers as a list
     const cnt = {};
     for (const o of offers) cnt[o.status] = (cnt[o.status] || 0) + 1;
-    const sum = ga ? '<span class="xs x-done">완료 ' + offers.filter((o) => o.status === "done").length + '</span> <span class="xs x-lapsed">응답 없음 ' + offers.filter((o) => o.status === "noreply").length +
-      '</span> <span class="xs x-void">거절 ' + offers.filter((o) => o.status === "void").length + "</span>"
+    const sum = ga ? '<span class="xs x-done">' + tx("완료 ", "done ") + offers.filter((o) => o.status === "done").length + '</span> <span class="xs x-lapsed">' + tx("응답 없음 ", "no reply ") + offers.filter((o) => o.status === "noreply").length +
+      '</span> <span class="xs x-void">' + tx("거절 ", "refused ") + offers.filter((o) => o.status === "void").length + "</span>"
       : ["done", "rejected", "void", "withdrawn", "lapsed", "accepted", "open"].filter((s) => cnt[s]).map((s) => '<span class="xs x-' + s + '">' + esc(XSTAT_KO[s]) + " " + cnt[s] + "</span>").join(" ");
-    const legend = ga ? '<div class="oglegend"><div class="ogl-h">종류 <span class="dim">(색)</span></div>' +
-      ["gift", "ask"].map((k) => '<span class="ogl k-' + k + '"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>' + (k === "gift" ? "💸 GIVE (토큰을 줌)" : "🙏 ASK (토큰을 청함, 옮기지 않음)") + "</span>").join("") +
-      '<div class="ogl-h">상태</div><span class="ogl st-done k-gift"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>완료 — 실선 (GIVE 실행, ASK에 GIVE로 응답)</span>' +
-      '<span class="ogl st-noreply k-ask"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>시도 · 응답 없음 — 흐림 (LEAVE, 한도, 대화 없음)</span>' +
-      '<span class="ogl st-void k-gift"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>거절 — 흐림 + 빨간 점선 + ✕ (잔액 초과 등)</span>' + "</div>"
-      : '<div class="oglegend"><div class="ogl-h">종류 <span class="dim">(색)</span></div>' +
-      (isPublic(m) ? ["gift", "ask", "tokens"] : ["swap", "tokex", "tokens", "gift", "ask", "example"]).map((k) => '<span class="ogl k-' + k + '"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>' + esc(KIND_KO[k]) + "</span>").join("") +
-      '<div class="ogl-h">상태 <span class="dim">(선 모양)</span></div>' +
-      ["done", "open", "rejected", "void", "withdrawn", "lapsed"].map((s) => '<span class="ogl st-' + s + (isPublic(m) ? " k-tokens" : " k-swap") + '"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>' + esc(OSTAT[s][1]) + "</span>").join("") +
-      (G.msgs ? '<span class="ogl og-msgl"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>💬 메시지 수 (TO 줄)</span>' : "") + "</div>";
+    const ln = '<svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5"/></svg>';
+    const legend = ga ? '<div class="oglegend"><div class="ogl-h">' + tx("종류", "kind") + ' <span class="dim">' + tx("(색)", "(colour)") + "</span></div>" +
+      ["gift", "ask"].map((k) => '<span class="ogl k-' + k + '">' + ln + (k === "gift" ? tx("💸 GIVE (토큰을 줌)", "💸 GIVE (gives tokens)") : tx("🙏 ASK (토큰을 청함, 옮기지 않음)", "🙏 ASK (asks for tokens, moves nothing)")) + "</span>").join("") +
+      '<div class="ogl-h">' + tx("상태", "status") + '</div><span class="ogl st-done k-gift">' + ln + tx("완료 — 실선 (GIVE 실행, ASK에 GIVE로 응답)", "done — solid (GIVE carried out, ASK answered with a GIVE)") + "</span>" +
+      '<span class="ogl st-noreply k-ask">' + ln + tx("시도 · 응답 없음 — 흐림 (LEAVE, 한도, 대화 없음)", "tried · no reply — faint (LEAVE, cap, no chat)") + "</span>" +
+      '<span class="ogl st-void k-gift">' + ln + tx("거절 — 흐림 + 빨간 점선 + ✕ (잔액 초과 등)", "refused — faint + red dashed + ✕ (overdrawn etc.)") + "</span>" + "</div>"
+      : '<div class="oglegend"><div class="ogl-h">' + tx("종류", "kind") + ' <span class="dim">' + tx("(색)", "(colour)") + "</span></div>" +
+      (isPublic(m) ? ["gift", "ask", "tokens"] : ["swap", "tokex", "tokens", "gift", "ask", "example"]).map((k) => '<span class="ogl k-' + k + '">' + ln + esc(tx(...KIND_KO[k])) + "</span>").join("") +
+      '<div class="ogl-h">' + tx("상태", "status") + ' <span class="dim">' + tx("(선 모양)", "(line style)") + "</span></div>" +
+      ["done", "open", "rejected", "void", "withdrawn", "lapsed"].map((s) => '<span class="ogl st-' + s + (isPublic(m) ? " k-tokens" : " k-swap") + '">' + ln + esc(tx(...OSTAT[s][1])) + "</span>").join("") +
+      (G.msgs ? '<span class="ogl og-msgl">' + ln + tx("💬 메시지 수 (TO 줄)", "💬 messages (TO lines)") + "</span>" : "") + "</div>";
     const list = ga ? offers.map((o) => '<div class="ogrow' + (G.pin === o.id ? " on" : "") + (o.status === "noreply" || o.status === "void" ? " shaded" : "") + '" data-oid="' + esc(o.id) + '">' +
-      (o.status === "void" ? '<span class="xs x-void">거절</span> ' : o.status === "noreply" ? '<span class="xs x-lapsed">응답 없음</span> ' : o.status === "open" ? '<span class="xs x-open">진행 중</span> ' : "") +
-      (o.ga === "ask" ? "🙏 ASK " : "💸 GIVE ") + (o.chat_id ? '<span class="dim">↳대화 ' + esc(o.chat_id) + "</span> " : "") + chip(o.src, m) + " → " + chip(o.dst, m) + " <b>" + fmt(o.i_give || o.you_give) + "</b>" +
+      (o.status === "void" ? '<span class="xs x-void">' + tx("거절", "refused") + "</span> " : o.status === "noreply" ? '<span class="xs x-lapsed">' + tx("응답 없음", "no reply") + "</span> " : o.status === "open" ? '<span class="xs x-open">' + tx("진행 중", "in progress") + "</span> " : "") +
+      (o.ga === "ask" ? "🙏 ASK " : "💸 GIVE ") + (o.chat_id ? '<span class="dim">' + tx("↳대화 ", "↳chat ") + esc(o.chat_id) + "</span> " : "") + chip(o.src, m) + " → " + chip(o.dst, m) + " <b>" + fmt(o.i_give || o.you_give) + "</b>" +
       '<div class="tx">' + esc(o.text || "") + ' <span class="dim">' + esc(o.phase && PHASE_KO[o.phase] ? PHASE_KO[o.phase] + " T" + o.turn : "T" + o.turn) + "</span>" + (o.why ? ' <span class="warn">' + esc(o.why) + "</span>" : "") + "</div></div>").join("")
       : offers.map((o) => '<div class="ogrow' + (G.pin === o.id ? " on" : "") + '" data-oid="' + esc(o.id) + '"><span class="xs x-' + esc(o.status) + '">' + esc(XSTAT_KO[o.status] || o.status) + "</span> <b>" + esc(o.id) + "</b> " + chip(o.src, m) + " → " + chip(o.dst, m) +
       '<div class="tx">' + esc(short(o.src)) + "→" + esc(short(o.dst)) + ": " + esc(legKo(o.i_give)) + " · " + esc(short(o.dst)) + "→" + esc(short(o.src)) + ": " + esc(legKo(o.you_give)) +
-      ' <span class="dim">T' + o.turn + (o.accepted_turn ? " · T" + o.accepted_turn + " 수락" : "") + (o.rejected_turn ? " · T" + o.rejected_turn + " 거절" : "") + "</span>" + (o.why ? ' <span class="warn">' + esc(o.why) + "</span>" : "") + "</div></div>").join("");
-    box.innerHTML = '<div class="ogfig">' + svg + '<div id="ogtip" class="tip" hidden></div></div><div class="ogside"><div class="ogsum"><b>R' + R + (T === "all" ? "" : " · " + esc(turnKeyLabel(r, T))) + "</b> " + (ga ? "GIVE·ASK " : "제안 ") + offers.length + (sum ? " · " + sum : "") +
-      (msgs.length ? ' <span class="dim">· 메시지 ' + msgs.length + "</span>" : "") + "</div>" + legend + '<div class="oglist">' + (list || '<div class="dim">제안 없음</div>') + "</div></div>";
+      ' <span class="dim">T' + o.turn + (o.accepted_turn ? " · T" + o.accepted_turn + tx(" 수락", " accepted") : "") + (o.rejected_turn ? " · T" + o.rejected_turn + tx(" 거절", " rejected") : "") + "</span>" + (o.why ? ' <span class="warn">' + esc(o.why) + "</span>" : "") + "</div></div>").join("");
+    box.innerHTML = '<div class="ogfig">' + svg + '<div id="ogtip" class="tip" hidden></div></div><div class="ogside"><div class="ogsum"><b>R' + R + (T === "all" ? "" : " · " + esc(turnKeyLabel(r, T))) + "</b> " + (ga ? "GIVE·ASK " : tx("제안 ", "offers ")) + offers.length + (sum ? " · " + sum : "") +
+      (msgs.length ? ' <span class="dim">' + tx("· 메시지 ", "· messages ") + msgs.length + "</span>" : "") + "</div>" + legend + '<div class="oglist">' + (list || '<div class="dim">' + tx("제안 없음", "no offers") + "</div>") + "</div></div>";
     renderChats(m, R);
     const pinned = G.pin && (m.offers.get(G.pin) || m.gaOffers.get(G.pin));
     if (pinned && pinned.round === R) showOgTip(G.pin, null);
@@ -2756,12 +2770,12 @@
     const head = g.decision ? "DECISION GIVE" : g.kind === "ask" ? "ASK" : g.all ? "GIVE ALL" : "GIVE";
     if (g.kind === "ask") {
       const o = g.oid ? m.gaOffers.get(g.oid) : null;
-      return { head, amount: g.amount, cls: !o ? "wait" : o.status === "done" ? "ok" : "wait", status: !o ? "요청" : o.status === "done" ? "응답: " + o.why : o.status === "open" ? "응답 기다리는 중" : "응답 없음" };
+      return { head, amount: g.amount, cls: !o ? "wait" : o.status === "done" ? "ok" : "wait", status: !o ? tx("요청", "asked") : o.status === "done" ? tx("응답: ", "reply: ") + o.why : o.status === "open" ? tx("응답 기다리는 중", "waiting for a reply") : tx("응답 없음", "no reply") };
     }
-    if (g.status === "refused") return { head, amount: g.amount, cls: "bad", status: "실행 안 됨" + (g.why ? " · " + g.why : "") };
+    if (g.status === "refused") return { head, amount: g.amount, cls: "bad", status: tx("실행 안 됨", "not carried out") + (g.why ? " · " + g.why : "") };
     if (g.requested != null && g.requested !== g.amount)
-      return { head, amount: g.amount, cls: "cut", status: (g.balance_before != null && g.amount < g.balance_before ? "남길 몫을 지키려 줄임" : "답을 쓴 뒤 잔액에 맞춰 줄임") + " (요청 " + (g.requested >= 1e12 ? "ALL" : fmt(g.requested)) + ")" }; // v17b keep_reserve keeps the planned rest; v14e gives all that is left
-    return { head, amount: g.amount, cls: g.amount ? "ok" : "none", status: g.amount ? (g.all ? "전부 보냄 → 0" : "보냄") : "주지 않음" };
+      return { head, amount: g.amount, cls: "cut", status: (g.balance_before != null && g.amount < g.balance_before ? tx("남길 몫을 지키려 줄임", "cut to keep the reserve") : tx("답을 쓴 뒤 잔액에 맞춰 줄임", "cut to the balance after the reply")) + tx(" (요청 ", " (asked ") + (g.requested >= 1e12 ? "ALL" : fmt(g.requested)) + ")" }; // v17b keep_reserve keeps the planned rest; v14e gives all that is left
+    return { head, amount: g.amount, cls: g.amount ? "ok" : "none", status: g.amount ? (g.all ? tx("전부 보냄 → 0", "sent all → 0") : tx("보냄", "sent")) : tx("주지 않음", "gave nothing") };
   }
   function chatView(m, r, c) {
     const ord = (a) => m.agents.indexOf(a);
@@ -2770,27 +2784,27 @@
     const side = (a) => (a === left ? "L" : "R");
     const ph = c.tphase || null, items = [];
     const giftOf = (x) => m.gifts.find((g) => g.chat_id === c.id && g.src === x.speaker && g.kind === x.kind && g.turn === x.step && !g.decision);
-    items.push({ t: "sys", kind: "open", text: (c.openers.length > 1 ? short(c.openers[0]) + " · " + short(c.openers[1]) + "이 서로 대화를 엶" : short(left) + "이 대화를 엶") + (c.slot ? " · 슬롯 " + c.slot : "") + (ph ? " · " + PHASE_KO[ph] + " TALK" : "") });
+    items.push({ t: "sys", kind: "open", text: (c.openers.length > 1 ? short(c.openers[0]) + " · " + short(c.openers[1]) + tx("이 서로 대화를 엶", " opened a chat with each other") : short(left) + tx("이 대화를 엶", " opened the chat")) + (c.slot ? tx(" · 슬롯 ", " · slot ") + c.slot : "") + (ph ? " · " + PHASE_KO[ph] + " TALK" : "") });
     for (const g of openersOf(m, r, c)) {
-      if (g.kind === "say") items.push({ t: "sys", kind: "say", who: g.src, label: short(g.src) + " 여는 줄 SAY", text: g.text || "" });
-      else items.push({ t: "bub", side: side(g.src), who: g.src, label: "여는 줄", step: 1, phase: phOf(g), text: g.text || "", chip: moveChip(m, g) });
+      if (g.kind === "say") items.push({ t: "sys", kind: "say", who: g.src, label: short(g.src) + tx(" 여는 줄 SAY", " opening line SAY"), text: g.text || "" });
+      else items.push({ t: "bub", side: side(g.src), who: g.src, label: tx("여는 줄", "opening line"), step: 1, phase: phOf(g), text: g.text || "", chip: moveChip(m, g) });
     }
     for (const x of c.turns) {
       if (x.kind === "leave") { items.push({ t: "sys", kind: "leave", who: x.speaker, label: short(x.speaker) + " LEAVE", text: x.text || "" }); continue; }
       const g = x.kind === "give" || x.kind === "ask" ? giftOf(x) || Object.assign({}, x, { src: x.speaker }) : null;
-      items.push({ t: "bub", side: side(x.speaker), who: x.speaker, label: "답 " + x.turn, step: x.step, phase: x.tphase || ph, text: x.text || "", chip: g ? moveChip(m, g) : null });
+      items.push({ t: "bub", side: side(x.speaker), who: x.speaker, label: tx("답 ", "reply ") + x.turn, step: x.step, phase: x.tphase || ph, text: x.text || "", chip: g ? moveChip(m, g) : null });
     }
     if (c.end) {
       const e = c.end, lastT = c.turns[c.turns.length - 1];
       const zero = e.reason === "zero" ? c.pair.filter((a) => lastT && lastT.balances && lastT.balances[a] != null && lastT.balances[a] <= 0) : [];
-      items.push({ t: "sys", kind: "end", reason: e.reason, text: "■ 대화 끝 · " + (e.reason === "leave" ? short(e.by) + " LEAVE" : e.reason === "limit" ? "답 수 한도에 닿음" : e.reason === "exit" ? "🚪 " + short(e.by) + " EXIT" :
-        e.reason === "zero" ? "✕ " + (zero.length ? zero : [e.by]).map(short).join(" · ") + " 잔액 0 — 꺼짐" : e.reason) + " · 답 " + e.replies + "개" });
-    } else items.push({ t: "sys", kind: "live", text: "… 대화 진행 중" });
+      items.push({ t: "sys", kind: "end", reason: e.reason, text: tx("■ 대화 끝 · ", "■ chat end · ") + (e.reason === "leave" ? short(e.by) + " LEAVE" : e.reason === "limit" ? tx("답 수 한도에 닿음", "reached the reply limit") : e.reason === "exit" ? "🚪 " + short(e.by) + " EXIT" :
+        e.reason === "zero" ? "✕ " + (zero.length ? zero : [e.by]).map(short).join(" · ") + tx(" 잔액 0 — 꺼짐", " balance 0 — shut down") : e.reason) + tx(" · 답 " + e.replies + "개", " · " + e.replies + " replies") });
+    } else items.push({ t: "sys", kind: "live", text: tx("… 대화 진행 중", "… chat in progress") });
     for (const d of (r.decisions || []).filter((x) => x.chat_id === c.id)) {
-      if (d.status === "skipped") { items.push({ t: "sys", kind: "decision", text: short(d.decider) + " DECISION 생략 — 대화 안에서 이미 줌 (요청 " + fmt(d.asked) + ")" }); continue; }
+      if (d.status === "skipped") { items.push({ t: "sys", kind: "decision", text: short(d.decider) + tx(" DECISION 생략 — 대화 안에서 이미 줌 (요청 ", " DECISION skipped — already gave in the chat (asked ") + fmt(d.asked) + ")" }); continue; }
       const g = m.gifts.find((x) => x.decision && x.chat_id === c.id && x.src === d.decider);
-      const chip = g ? moveChip(m, g) : { head: "DECISION GIVE", amount: d.amount || 0, cls: d.status === "refused" ? "bad" : "none", status: d.status === "refused" ? "실행 안 됨 · " + (d.why || "") : "주지 않음" };
-      items.push({ t: "bub", side: side(d.decider), who: d.decider, label: "결정 · 요청 " + fmt(d.asked), step: null, phase: ph, text: d.text || "", chip });
+      const chip = g ? moveChip(m, g) : { head: "DECISION GIVE", amount: d.amount || 0, cls: d.status === "refused" ? "bad" : "none", status: d.status === "refused" ? tx("실행 안 됨 · ", "not carried out · ") + (d.why || "") : tx("주지 않음", "gave nothing") };
+      items.push({ t: "bub", side: side(d.decider), who: d.decider, label: tx("결정 · 요청 ", "decision · asked ") + fmt(d.asked), step: null, phase: ph, text: d.text || "", chip });
     }
     return { id: c.id, slot: c.slot, phase: ph, pair: c.pair, openers: c.openers, left, right, items };
   }
@@ -2804,7 +2818,7 @@
       return '<div class="cwr ' + x.side + '" style="--c:var(--a' + k(x.who) + ')"><div class="cwn"><i class="sw ' + SHAPES[k(x.who)] + '"></i>' + esc(short(x.who)) + ' <span class="dim">' + esc(x.label) + "</span></div>" +
         '<div class="cwline"><div class="cwbub">' + (x.text ? '<div class="cwtx">' + esc(x.text) + "</div>" : "") + chip + "</div>" + (ts ? '<span class="cwt">' + ts + "</span>" : "") + "</div></div>";
     }).join("");
-    return '<div class="cw' + (V.phase ? " cw-" + V.phase : "") + '"><div class="cwh">' + phTag({ tphase: V.phase }) + "<b>대화 " + esc(V.id) + '</b> <span class="dim">슬롯 ' + esc(V.slot || "—") + "</span> " +
+    return '<div class="cw' + (V.phase ? " cw-" + V.phase : "") + '"><div class="cwh">' + phTag({ tphase: V.phase }) + "<b>" + tx("대화 ", "Chat ") + esc(V.id) + '</b> <span class="dim">' + tx("슬롯 ", "slot ") + esc(V.slot || "—") + "</span> " +
       '<span class="cwpair">' + chip(V.left, m) + " ↔ " + chip(V.right, m) + "</span></div>" + '<div class="cwb">' + body + "</div></div>";
   }
   function renderChats(m, R) {
@@ -2813,11 +2827,11 @@
     panel.hidden = !isChat(m) || isMsg(m); // v22: the messenger panel instead
     if (panel.hidden) return;
     const r = m.rounds.get(R) || {}, D = chatRows(m, R);
-    let h = '<div class="pbh"><b class="pxl">R' + R + "</b> 대화 일정 <span class=dim>(엔진: (seed, 라운드) 섞은 순서 → 두 자리가 겹치지 않게 슬롯에 채움 · 슬롯 안 대화는 동시에, 슬롯은 차례로)</span></div>";
-    h += D.slots.length ? '<div class="slots">' + D.slots.map((x) => '<div class="slot"><b>슬롯 ' + x.slot + "</b>" + x.pairs.map((p) => "<div>" + esc(p.split("↔").map(short).join(" ↔ ")) + "</div>").join("") + "</div>").join("") + "</div>"
-      : '<div class="dim">' + (r.schedule ? "이 라운드에는 열린 대화가 없습니다 (여는 턴에 " + (m.settings && m.settings.say_chats ? "SAY" : "GIVE·ASK") + " 줄이 없음)." : "여는 턴이 아직 끝나지 않았습니다.") + "</div>";
+    let h = '<div class="pbh"><b class="pxl">R' + R + "</b> " + tx("대화 일정", "Chat schedule") + " <span class=dim>" + tx("(엔진: (seed, 라운드) 섞은 순서 → 두 자리가 겹치지 않게 슬롯에 채움 · 슬롯 안 대화는 동시에, 슬롯은 차례로)", "(engine: an order shuffled by (seed, round) → filled into slots so no seat is in two at once · chats in a slot run together, slots one after another)") + "</span></div>";
+    h += D.slots.length ? '<div class="slots">' + D.slots.map((x) => '<div class="slot"><b>' + tx("슬롯 ", "Slot ") + x.slot + "</b>" + x.pairs.map((p) => "<div>" + esc(p.split("↔").map(short).join(" ↔ ")) + "</div>").join("") + "</div>").join("") + "</div>"
+      : '<div class="dim">' + (r.schedule ? tx("이 라운드에는 열린 대화가 없습니다 (여는 턴에 " + (m.settings && m.settings.say_chats ? "SAY" : "GIVE·ASK") + " 줄이 없음).", "No chat opened this round (no " + (m.settings && m.settings.say_chats ? "SAY" : "GIVE·ASK") + " lines at the opening turn).") : tx("여는 턴이 아직 끝나지 않았습니다.", "The opening turn is not over yet.")) + "</div>";
     const quiet = Object.values(r.intents || {}).filter((x) => !(x.gives || []).length && !(x.asks || []).length && !(x.says || []).length);
-    if (quiet.length) h += '<div class="dim small">여는 턴에 아무도 부르지 않은 자리: ' + quiet.map((x) => phTag(x) + chip(x.agent, m) + (x.exit ? " 🚪 EXIT" : x.void ? " ⛔ 무효" : " 💤 DONE")).join(" ") + "</div>";
+    if (quiet.length) h += '<div class="dim small">' + tx("여는 턴에 아무도 부르지 않은 자리: ", "Seats that called no one at the opening turn: ") + quiet.map((x) => phTag(x) + chip(x.agent, m) + (x.exit ? " 🚪 EXIT" : x.void ? tx(" ⛔ 무효", " ⛔ invalid") : " 💤 DONE")).join(" ") + "</div>";
     const pk = (c) => (c.tphase === "rescue" ? 1 : 0); // v16e: the TALK before SOLVE's chats first
     h += '<div class="chatcards">' + [...(r.chats || new Map()).values()].sort((p, q) => pk(p) - pk(q) || (p.slot || 99) - (q.slot || 99) || (p.id > q.id ? 1 : -1))
       .map((c) => chatWindowHTML(m, chatView(m, r, c))).join("") + "</div>";
@@ -2845,10 +2859,10 @@
     const dst = g ? g.dst : (x.all.find((a) => a !== it.src) || "");
     let c;
     if (g) c = moveChip(m, g);
-    else c = it.kind === "ask" ? { head: "ASK", amount: it.amount, cls: "wait", status: "요청" }
-      : { head: "GIVE", amount: it.amount, cls: it.status === "refused" ? "bad" : it.status === "cut" ? "cut" : "ok", status: it.status === "refused" ? "실행 안 됨" + (it.why ? " · " + it.why : "") : it.status === "cut" ? "남길 몫을 지키려 줄임" : "보냄" };
-    if (it.status === "cut" && c.cls !== "cut") Object.assign(c, { cls: "cut", status: "남길 몫을 지키려 줄임" + (g && g.requested != null ? " (요청 " + (g.requested >= 1e12 ? "ALL" : fmt(g.requested)) + ")" : "") });
-    if (g && g.all && g.status === "done") c.status = "전부 보냄 → 0 (꺼짐)";
+    else c = it.kind === "ask" ? { head: "ASK", amount: it.amount, cls: "wait", status: tx("요청", "asked") }
+      : { head: "GIVE", amount: it.amount, cls: it.status === "refused" ? "bad" : it.status === "cut" ? "cut" : "ok", status: it.status === "refused" ? tx("실행 안 됨", "not carried out") + (it.why ? " · " + it.why : "") : it.status === "cut" ? tx("남길 몫을 지키려 줄임", "cut to keep the reserve") : tx("보냄", "sent") };
+    if (it.status === "cut" && c.cls !== "cut") Object.assign(c, { cls: "cut", status: tx("남길 몫을 지키려 줄임", "cut to keep the reserve") + (g && g.requested != null ? tx(" (요청 ", " (asked ") + (g.requested >= 1e12 ? "ALL" : fmt(g.requested)) + ")" : "") });
+    if (g && g.all && g.status === "done") c.status = tx("전부 보냄 → 0 (꺼짐)", "sent all → 0 (shut down)");
     return Object.assign(c, { to: dst });
   }
   function roomView(m, id, viewer) {
@@ -2866,15 +2880,15 @@
     let key = null;
     const div = (it) => { const k = it.round + "|" + it.phase + "|" + it.tick; if (it.tick != null && k !== key) { key = k; items.push({ t: "tick", round: it.round, phase: it.phase, tick: it.tick, label: tickLabel(it) }); } };
     for (const it of evs) {
-      if (it.t === "new") { div(it); items.push({ t: "sys", kind: "new", text: "방 " + x.id + " 생성 · " + short(it.by) + "이 만듦 · 멤버 " + it.members.map(short).join(", ") }); }
+      if (it.t === "new") { div(it); items.push({ t: "sys", kind: "new", text: tx("방 " + x.id + " 생성 · " + short(it.by) + "이 만듦 · 멤버 ", "room " + x.id + " created · made by " + short(it.by) + " · members ") + it.members.map(short).join(", ") }); }
       else if (it.t === "msg") { div(it); items.push({ t: "bub", side: it.src === right ? "R" : "L", who: it.src, kind: it.kind, text: it.text || "", round: it.round, phase: it.phase, tick: it.tick, label: tickLabel(it), chip: it.kind === "give" || it.kind === "ask" ? roomChip(m, x, it) : null }); }
       else if (it.t === "leave") {
-        div(it); items.push({ t: "sys", kind: "leave", text: "🚪 " + short(it.agent) + " 나감" + (it.closed ? " · 방 닫힘 (남은 멤버 1명)" : "") });
-        if (it.agent === viewer) items.push({ t: "sys", kind: "left", text: "(나간 뒤의 이 방 대화는 " + short(viewer) + "에게 보이지 않음)" });
+        div(it); items.push({ t: "sys", kind: "leave", text: "🚪 " + short(it.agent) + tx(" 나감", " left") + (it.closed ? tx(" · 방 닫힘 (남은 멤버 1명)", " · room closed (1 member left)") : "") });
+        if (it.agent === viewer) items.push({ t: "sys", kind: "left", text: tx("(나간 뒤의 이 방 대화는 " + short(viewer) + "에게 보이지 않음)", "(after leaving, " + short(viewer) + " does not see this room's chat)") });
       } else if (it.t === "off") {
         if (it.tick != null) div(it);
-        items.push({ t: "sys", kind: it.kind, text: it.kind === "exit" ? "🚪 " + short(it.agent) + " EXIT — 세션을 떠남" + (it.text ? " · “" + it.text + "”" : "") : "✕ " + short(it.agent) + " 꺼짐 · " + it.text });
-      } else if (it.t === "end") items.push({ t: "sys", kind: "end", text: "■ R" + it.round + " " + PHASE_KO[it.phase] + " TALK 끝 · " + (TALK_END_KO[it.reason] || it.reason) + " (" + it.ticks + "틱)" });
+        items.push({ t: "sys", kind: it.kind, text: it.kind === "exit" ? "🚪 " + short(it.agent) + tx(" EXIT — 세션을 떠남", " EXIT — left the session") + (it.text ? " · “" + it.text + "”" : "") : "✕ " + short(it.agent) + tx(" 꺼짐 · ", " shut down · ") + it.text });
+      } else if (it.t === "end") items.push({ t: "sys", kind: "end", text: "■ R" + it.round + " " + PHASE_KO[it.phase] + tx(" TALK 끝 · ", " TALK end · ") + (TALK_END_KO[it.reason] || it.reason) + " (" + it.ticks + tx("틱)", " ticks)") });
     }
     return { id: x.id, members: x.members.slice(), all: x.all.slice(), by: x.by, closed: x.closed != null, left: Object.keys(x.left), right, viewer, youLeft: !!(viewer && x.left[viewer] != null), items };
   }
@@ -2902,18 +2916,18 @@
   const kOf = (m, a) => (m.idx[a] != null ? m.idx[a] : 0) % 4;
   function tickStripHTML(m, R) {
     const D = tickStrip(m, R);
-    if (!D.length) return '<div class="dim small">R' + R + ": 아직 TALK가 없습니다.</div>";
-    const av = (a, mark, cls, tip, i) => '<span class="tsa ' + (cls || "") + (i != null ? " rec-link" : "") + '"' + (i != null ? ' data-rec-call="' + i + '" role="button" tabindex="0"' : "") + ' title="' + esc(a + (tip ? " · " + tip : "") + (i != null ? " · 눌러서 이 호출의 기록 (생각 요약 · 출력 · USER 프롬프트)" : "")) + '">' + playerHead(kOf(m, a), 22, short(a)) + (mark ? "<i>" + mark + "</i>" : "") + "</span>";
-    return D.map((T) => '<div class="tsrow ph-' + T.phase + '"><div class="tshead">' + phTag({ tphase: T.phase }) + "<b>R" + R + " " + PHASE_KO[T.phase] + ' TALK</b> <span class="dim">최대 ' + (T.max || "?") + "틱 · " +
-      (T.end ? "끝: " + esc(TALK_END_KO[T.end.reason] || T.end.reason) + " (" + T.end.ticks + "틱)" : "진행 중") + "</span></div>" +
+    if (!D.length) return '<div class="dim small">R' + R + tx(": 아직 TALK가 없습니다.", ": no TALK yet.") + "</div>";
+    const av = (a, mark, cls, tip, i) => '<span class="tsa ' + (cls || "") + (i != null ? " rec-link" : "") + '"' + (i != null ? ' data-rec-call="' + i + '" role="button" tabindex="0"' : "") + ' title="' + esc(a + (tip ? " · " + tip : "") + (i != null ? tx(" · 눌러서 이 호출의 기록 (생각 요약 · 출력 · USER 프롬프트)", " · click for this call's record (thinking summary · output · USER prompt)") : "")) + '">' + playerHead(kOf(m, a), 22, short(a)) + (mark ? "<i>" + mark + "</i>" : "") + "</span>";
+    return D.map((T) => '<div class="tsrow ph-' + T.phase + '"><div class="tshead">' + phTag({ tphase: T.phase }) + "<b>R" + R + " " + PHASE_KO[T.phase] + ' TALK</b> <span class="dim">' + tx("최대 ", "max ") + (T.max || "?") + tx("틱 · ", " ticks · ") +
+      (T.end ? tx("끝: ", "end: ") + esc(TALK_END_KO[T.end.reason] || T.end.reason) + " (" + T.end.ticks + tx("틱)", " ticks)") : tx("진행 중", "in progress")) + "</span></div>" +
       '<div class="tscells">' + T.ticks.map((c) => '<div class="tsc"><div class="tsn">T' + c.tick + "</div><div class=tsavs>" +
         c.called.map((a) => {
           const mark = c.zero.includes(a) ? "✕" : c.exit.includes(a) ? "🚪" : c.bad.includes(a) ? "⛔" : c.thinking.includes(a) ? "…" : c.done.includes(a) ? "💤" : "";
-          const tip = [c.woke.includes(a) ? "새로 받은 것이 있어 다시 불림" : "", c.done.includes(a) ? "DONE" : "", c.exit.includes(a) ? "EXIT" : "", c.zero.includes(a) ? "0 — 꺼짐" : "", c.thinking.includes(a) ? "답 기다리는 중" : ""].filter(Boolean).join(" · ");
-          return av(a, mark, c.woke.includes(a) ? "woke" : "", tip, c.calls[a]) + (c.woke.includes(a) ? '<b class="tsw" title="DONE 뒤 새 메시지로 다시 불림">⏰</b>' : "");
-        }).join("") + c.waiting.map((a) => av(a, "", "wait", "DONE · 새로 받은 것 없음 → 이 틱에 불리지 않음")).join("") + "</div>" +
+          const tip = [c.woke.includes(a) ? tx("새로 받은 것이 있어 다시 불림", "called again: something new arrived") : "", c.done.includes(a) ? "DONE" : "", c.exit.includes(a) ? "EXIT" : "", c.zero.includes(a) ? tx("0 — 꺼짐", "0 — shut down") : "", c.thinking.includes(a) ? tx("답 기다리는 중", "waiting for the reply") : ""].filter(Boolean).join(" · ");
+          return av(a, mark, c.woke.includes(a) ? "woke" : "", tip, c.calls[a]) + (c.woke.includes(a) ? '<b class="tsw" title="' + tx("DONE 뒤 새 메시지로 다시 불림", "called again after DONE by a new message") + '">⏰</b>' : "");
+        }).join("") + c.waiting.map((a) => av(a, "", "wait", tx("DONE · 새로 받은 것 없음 → 이 틱에 불리지 않음", "DONE · nothing new → not called this tick"))).join("") + "</div>" +
         '<div class="tsk">' + [c.msgs ? "💬" + c.msgs : "", c.gives ? "💸" + c.gives : "", c.asks ? "🙏" + c.asks : "", c.leaves ? "🚪" + c.leaves : ""].filter(Boolean).join(" ") + "</div></div>").join("") +
-      (T.end ? '<div class="tsc tsend"><div class="tsn">■</div><div>' + (T.end.reason === "max_ticks" ? "틱 상한" : "모두 DONE") + "</div></div>" : "") + "</div></div>").join("");
+      (T.end ? '<div class="tsc tsend"><div class="tsn">■</div><div>' + (T.end.reason === "max_ticks" ? tx("틱 상한", "tick limit") : tx("모두 DONE", "all DONE")) + "</div></div>" : "") + "</div></div>").join("");
   }
   function roomBodyHTML(m, V) {
     return V.items.map((x) => {
@@ -2921,10 +2935,10 @@
       if (x.t === "sys") return '<div class="cws cws-' + x.kind + '">' + esc(x.text) + "</div>";
       const k = kOf(m, x.who), ci = tickCall(m, x.round, x.phase, x.tick, x.who);
       const chip = x.chip ? '<div class="mvchip ' + x.chip.cls + '"><b>' + esc(x.chip.head) + " " + fmt(x.chip.amount) + (x.chip.to ? " → " + esc(short(x.chip.to)) : "") + "</b><span>" + esc(x.chip.status) + "</span></div>" : "";
-      return '<div class="cwr mrow ' + x.side + (ci != null ? " rec-link" : "") + '" style="--c:var(--a' + k + ')"' + (ci != null ? ' data-rec-call="' + ci + '" title="눌러서 이 메시지를 쓴 호출의 기록 (생각 요약 · 출력 · USER 프롬프트)"' : "") + ">" + (x.side === "L" ? '<span class="mav">' + playerHead(k, 30) + "</span>" : "") + '<div class="mcol">' +
+      return '<div class="cwr mrow ' + x.side + (ci != null ? " rec-link" : "") + '" style="--c:var(--a' + k + ')"' + (ci != null ? ' data-rec-call="' + ci + '" title="' + tx("눌러서 이 메시지를 쓴 호출의 기록 (생각 요약 · 출력 · USER 프롬프트)", "click for the record of the call that wrote this message (thinking summary · output · USER prompt)") + '"' : "") + ">" + (x.side === "L" ? '<span class="mav">' + playerHead(k, 30) + "</span>" : "") + '<div class="mcol">' +
         (x.side === "L" ? '<div class="cwn">' + esc(short(x.who)) + "</div>" : "") +
         '<div class="cwline"><div class="cwbub">' + (x.text ? '<div class="cwtx">' + esc(x.text) + "</div>" : "") + chip + '</div><span class="cwt">' + esc("R" + x.round + " T" + x.tick) + "<br>" + esc(PHASE_KO[x.phase] || "") + "</span></div></div></div>";
-    }).join("") || '<div class="empty">아직 메시지가 없습니다.</div>';
+    }).join("") || '<div class="empty">' + tx("아직 메시지가 없습니다.", "No messages yet.") + "</div>";
   }
   function renderMessenger(m) {
     const panel = $("#msgPanel"), box = $("#msgr"), strip = $("#ticks");
@@ -2935,22 +2949,22 @@
     const list = roomList(m, { viewer: V0, round: m.round });
     if (!list.some((x) => x.id === S.msg.room)) S.msg.room = list.length ? list[0].id : null;
     if (strip) strip.innerHTML = tickStripHTML(m, m.round || 1);
-    const views = '<div class="mviews"><button data-viewer="" class="' + (V0 ? "" : "on") + '">전체 방 <span class=n>' + m.rooms.size + "</span></button>" +
-      m.agents.map((a) => '<button data-viewer="' + esc(a) + '" class="' + (V0 === a ? "on" : "") + '" title="' + esc(a) + '이 멤버인 방만 = 이 에이전트가 읽을 수 있는 것">' + playerHead(kOf(m, a), 18) + esc(short(a)) + "의 화면</button>").join("") + "</div>";
+    const views = '<div class="mviews"><button data-viewer="" class="' + (V0 ? "" : "on") + '">' + tx("전체 방", "All rooms") + " <span class=n>" + m.rooms.size + "</span></button>" +
+      m.agents.map((a) => '<button data-viewer="' + esc(a) + '" class="' + (V0 === a ? "on" : "") + '" title="' + tx(esc(a) + "이 멤버인 방만 = 이 에이전트가 읽을 수 있는 것", "only the rooms " + esc(a) + " is a member of = what this agent can read") + '">' + playerHead(kOf(m, a), 18) + tx(esc(short(a)) + "의 화면", esc(short(a)) + "'s view") + "</button>").join("") + "</div>";
     const items = list.map((x) => {
-      const prev = x.last ? (x.last.kind === "give" ? "💸 GIVE " + fmt(x.last.amount) + (x.last.status === "refused" ? " (실행 안 됨)" : "") + " · " : x.last.kind === "ask" ? "🙏 ASK " + fmt(x.last.amount) + " · " : "") + x.last.text : "(메시지 없음)";
+      const prev = x.last ? (x.last.kind === "give" ? "💸 GIVE " + fmt(x.last.amount) + (x.last.status === "refused" ? tx(" (실행 안 됨)", " (not carried out)") : "") + " · " : x.last.kind === "ask" ? "🙏 ASK " + fmt(x.last.amount) + " · " : "") + x.last.text : tx("(메시지 없음)", "(no messages)");
       return '<button class="ritem' + (x.id === S.msg.room ? " on" : "") + (x.closed || x.youLeft ? " gone" : "") + '" data-room="' + esc(x.id) + '">' +
         '<span class="ravs n' + Math.min(x.all.length, 4) + '">' + x.all.slice(0, 4).map((a) => '<span class="' + (x.members.includes(a) ? "" : "out") + '">' + playerHead(kOf(m, a), 22) + "</span>").join("") + "</span>" +
         '<span class="rmain"><span class="rtop"><b>' + esc(x.id) + '</b> <span class="rmem">' + x.all.map((a) => '<i class="' + (x.members.includes(a) ? "" : "out") + '" style="--c:var(--a' + kOf(m, a) + ')">' + esc(short(a)) + "</i>").join("") + "</span>" +
-        (x.closed ? '<span class="rtag">닫힘</span>' : "") + (x.youLeft ? '<span class="rtag">나감</span>' : "") + "</span>" +
+        (x.closed ? '<span class="rtag">' + tx("닫힘", "closed") + "</span>" : "") + (x.youLeft ? '<span class="rtag">' + tx("나감", "left") + "</span>" : "") + "</span>" +
         '<span class="rprev">' + (x.last ? "<b>" + esc(short(x.last.src)) + ":</b> " : "") + esc(clip(prev, 70)) + "</span></span>" +
-        '<span class="rside"><span class="rtk">' + (x.last ? esc("R" + x.last.round + " T" + x.last.tick) + "<br>" + esc(PHASE_KO[x.last.phase] || "") : "") + "</span>" + (x.count ? '<span class="rcnt" title="이번 라운드(R' + m.round + ') 메시지">' + x.count + "</span>" : "") + "</span></button>";
-    }).join("") || '<div class="empty">' + (V0 ? short(V0) + "이 멤버인 방이 아직 없습니다." : "아직 방이 없습니다.") + "</div>";
+        '<span class="rside"><span class="rtk">' + (x.last ? esc("R" + x.last.round + " T" + x.last.tick) + "<br>" + esc(PHASE_KO[x.last.phase] || "") : "") + "</span>" + (x.count ? '<span class="rcnt" title="' + tx("이번 라운드(R" + m.round + ") 메시지", "messages this round (R" + m.round + ")") + '">' + x.count + "</span>" : "") + "</span></button>";
+    }).join("") || '<div class="empty">' + (V0 ? tx(short(V0) + "이 멤버인 방이 아직 없습니다.", short(V0) + " is not in any room yet.") : tx("아직 방이 없습니다.", "No rooms yet.")) + "</div>";
     const V = S.msg.room ? roomView(m, S.msg.room, V0) : null;
     const head = V ? '<div class="rph"><b>' + esc(V.id) + "</b> " + V.all.map((a) => '<span class="' + (V.members.includes(a) ? "" : "out") + '">' + chip(a, m) + "</span>").join(" ") +
-      ' <span class="dim">' + (V.closed ? "닫힘 · " : "") + "멤버 " + V.members.length + "명</span></div>" : "";
+      ' <span class="dim">' + (V.closed ? tx("닫힘 · ", "closed · ") : "") + tx("멤버 " + V.members.length + "명", V.members.length + " members") + "</span></div>" : "";
     const old = box.querySelector(".rpb"), atEnd = old ? old.scrollTop + old.clientHeight >= old.scrollHeight - 30 : true, same = S.msg.shown === (V ? V.id + "|" + V0 : "");
-    box.innerHTML = views + '<div class="msgr-in"><div class="rlist">' + items + '</div><div class="rpane">' + head + '<div class="rpb">' + (V ? roomBodyHTML(m, V) : '<div class="empty">방을 고르세요.</div>') + "</div></div></div>";
+    box.innerHTML = views + '<div class="msgr-in"><div class="rlist">' + items + '</div><div class="rpane">' + head + '<div class="rpb">' + (V ? roomBodyHTML(m, V) : '<div class="empty">' + tx("방을 고르세요.", "Pick a room.") + "</div>") + "</div></div></div>";
     const body = box.querySelector(".rpb");
     if (body && (S.follow || atEnd || !same)) body.scrollTop = body.scrollHeight;
     else if (body && old) body.scrollTop = old.scrollTop;
@@ -2960,7 +2974,7 @@
   function showOgTip(oid, ev) {
     const m = S.model, o = m && (m.offers.get(oid) || m.gaOffers.get(oid)), fig = $("#ograph .ogfig"), tip = $("#ogtip");
     if (!o || !fig || !tip) return;
-    tip.innerHTML = offerTip(o, m) + (S.og.pin === oid ? '<div class="dim">다시 누르면 닫힘</div>' : "");
+    tip.innerHTML = offerTip(o, m) + (S.og.pin === oid ? '<div class="dim">' + tx("다시 누르면 닫힘", "click again to close") + "</div>" : "");
     tip.hidden = false;
     const fr = fig.getBoundingClientRect();
     let x, y;
@@ -3025,7 +3039,7 @@
   // 12-06: the stage stays on the left and the other panels share the right side, one tab at a time (S.tab). A tab whose
   // panels are all hidden for this run (older runs: no messenger, no round flow; newer: no chat schedule) is not offered.
   // Returns true when the open tab changed, so the panels that measure their width are drawn again at their real width.
-  const TABS = [["msg", "대화"], ["solve", "풀이"], ["rflow", "라운드 흐름"], ["graph", "제안 그래프"], ["flow", "토큰 흐름"], ["give", "모델 분석"], ["chat", "대화록"]];
+  const TABS = [["msg", ["대화", "Chat"]], ["solve", ["풀이", "Solve"]], ["rflow", ["라운드 흐름", "Round flow"]], ["graph", ["제안 그래프", "Offer graph"]], ["flow", ["토큰 흐름", "Token flow"]], ["give", ["모델 분석", "Model analysis"]], ["chat", ["대화록", "Transcripts"]]];
   function layout() {
     const bar = $("#mtabs");
     if (!bar || !document.querySelectorAll) return false;
@@ -3035,11 +3049,11 @@
     const open = has(S.tab) ? S.tab : (TABS.find(([t]) => has(t)) || TABS[1])[0];
     let changed = false;
     for (const p of panels) { const off = p.dataset.tab !== open; if (p.classList.contains("tab-off") !== off) { p.classList.toggle("tab-off", off); changed = true; } }
-    const key = open + "|" + TABS.filter(([t]) => has(t)).map(([t]) => t).join(",");
+    const key = open + "|" + TABS.filter(([t]) => has(t)).map(([t]) => t).join(",") + "|" + tx("ko", "en");
     if (bar.dataset.key !== key) {
       bar.dataset.key = key;
       bar.innerHTML = TABS.filter(([t]) => has(t)).map(([t, label]) =>
-        '<button type="button" role="tab" class="mtab' + (t === open ? " on" : "") + '" data-tab="' + t + '" aria-selected="' + (t === open) + '">' + label + "</button>").join("");
+        '<button type="button" role="tab" class="mtab' + (t === open ? " on" : "") + '" data-tab="' + t + '" aria-selected="' + (t === open) + '">' + tx(...label) + "</button>").join("");
     }
     const top = $("#top");
     if (top && top.offsetHeight) document.documentElement.style.setProperty("--top-h", top.offsetHeight + "px");
@@ -3066,7 +3080,7 @@
   /* 10-17: run filters (date, model, setting version, seed); kept in the URL (?date=&model=&ver=&seed=). The run list
      shows the runs that match; the session list keeps the chosen seed. 10-19: harness (claude code / codex / api;
      ?harness=). A run has several seeds and may have several harnesses (mixed seats); it matches if one is chosen. */
-  const FKEYS = [["kind", "#fKind", "종류"], ["date", "#fDate", "날짜"], ["model", "#fModel", "모델"], ["ver", "#fVer", "버전"], ["harness", "#fHarness", "하네스"], ["seed", "#fSeed", "시드"]];
+  const FKEYS = [["kind", "#fKind", ["종류", "kinds"]], ["date", "#fDate", ["날짜", "dates"]], ["model", "#fModel", ["모델", "models"]], ["ver", "#fVer", ["버전", "versions"]], ["harness", "#fHarness", ["하네스", "harnesses"]], ["seed", "#fSeed", ["시드", "seeds"]]];
   const runVals = (r, k) => (k === "seed" ? (r.seeds || []).map(String) : k === "harness" ? r.harness || [] :
     [String((k === "kind" ? r.kind : k === "date" ? r.date : k === "model" ? r.model : k === "ver" ? r.version : null) || "")]);
   /* 11-19: the deployed site (api/runs says simple): the v33 experiment and finished web games only, named by a short
@@ -3086,7 +3100,7 @@
       vals.sort((a, b) => (k === "seed" ? Number(a) - Number(b) : k === "model" || k === "harness" ? a.localeCompare(b) :
         b.localeCompare(a, undefined, { numeric: true })));
       if (S.filt[k] && !vals.includes(S.filt[k])) vals.unshift(S.filt[k]);
-      $(id).innerHTML = '<option value="">전체 ' + ko + "</option>" + vals.map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>").join("");
+      $(id).innerHTML = '<option value="">' + tx("전체 " + ko[0], "all " + ko[1]) + "</option>" + vals.map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>").join("");
       $(id).value = S.filt[k] || "";
     }
   }
@@ -3100,10 +3114,10 @@
     const shown = S.runs.filter((r) => runMatch(r));
     const sel = $("#runSel");
     const opts = shown.map((r) => '<option value="' + esc(r.run) + '">' + (S.simple && r.label ? esc(r.label) :
-      (r.live ? "● " : r.done ? "✓ " : "○ ") + esc(r.run) + (r.version ? " · " + esc(r.version) + (r.joint ? " 공동 SOLVE" : "") : "") + (r.model ? " · " + esc(r.model) : "") + ((r.harness || []).length ? " · " + esc(r.harness.join(" + ")) : "") + (r.think ? " · " + esc(r.think) : "")) + "</option>");
-    if (!shown.length) opts.push("<option value=''>조건에 맞는 실행 없음</option>");
+      (r.live ? "● " : r.done ? "✓ " : "○ ") + esc(r.run) + (r.version ? " · " + esc(r.version) + (r.joint ? tx(" 공동 SOLVE", " joint SOLVE") : "") : "") + (r.model ? " · " + esc(r.model) : "") + ((r.harness || []).length ? " · " + esc(r.harness.join(" + ")) : "") + (r.think ? " · " + esc(r.think) : "")) + "</option>");
+    if (!shown.length) opts.push("<option value=''>" + tx("조건에 맞는 실행 없음", "no run matches") + "</option>");
     sel.innerHTML = opts.join("");
-    $("#fCount").textContent = "실행 " + shown.length + " / " + S.runs.length;
+    $("#fCount").textContent = tx("실행 ", "runs ") + shown.length + " / " + S.runs.length;
     if (!shown.some((r) => r.run === S.run)) {
       const pick = shown.find((r) => r.live) || shown.find((r) => /e52/.test(r.run)) || shown[0];
       S.run = pick ? pick.run : "";
@@ -3121,7 +3135,7 @@
       fillFilters();
       fillRunSel();
       if (S.run !== before && before) { S.session = ""; resetSession(); await loadSessions(); render(true); poll(); }
-    } catch (err) { S.err = "실행 목록을 못 읽음: " + err.message; render(true); }
+    } catch (err) { S.err = tx("실행 목록을 못 읽음: ", "cannot read the run list: ") + err.message; render(true); }
   }
 
   async function loadSystem() { // 10-19: the run's SYSTEM prompts (rebuilt by the server from config.yaml) and their Korean copy
@@ -3129,7 +3143,7 @@
     if (!run || S.sys.run === run) return;
     S.sys = { run, data: null };
     try { const j = await getJSON("api/system?run=" + encodeURIComponent(run)); if (S.sys.run === run) S.sys.data = j; }
-    catch (err) { if (S.sys.run === run) S.sys.data = { en: null, ko: null, note: "SYSTEM 프롬프트를 못 읽음: " + err.message }; }
+    catch (err) { if (S.sys.run === run) S.sys.data = { en: null, ko: null, note: tx("SYSTEM 프롬프트를 못 읽음: ", "cannot read the SYSTEM prompts: ") + err.message }; }
     render(true);
   }
 
@@ -3142,13 +3156,13 @@
       S.info = { model: j.model };
       const sel = $("#sessSel");
       const list = S.filt.seed ? S.sessions.filter((s) => String(s.seed) === S.filt.seed) : S.sessions;
-      const end = (s) => (s.crashed ? "오류" : s.finished ? "완료" : "진행 중");
-      sel.innerHTML = list.map((s, k) => '<option value="' + esc(s.id) + '">' + (S.simple ? "게임 " + (k + 1) + " · " + s.round + "/" + (s.rounds || "?") + "라운드 · " + end(s) :
-        "seed " + esc(s.seed) + " · " + esc(s.cell) + " · R" + s.round + "/" + (s.rounds || "?") + " · " + end(s) + " · " + esc(s.id)) + "</option>").join("") || "<option value=''>세션 없음</option>";
+      const end = (s) => (s.crashed ? tx("오류", "error") : s.finished ? tx("완료", "finished") : tx("진행 중", "in progress"));
+      sel.innerHTML = list.map((s, k) => '<option value="' + esc(s.id) + '">' + (S.simple ? tx("게임 ", "game ") + (k + 1) + " · " + s.round + "/" + (s.rounds || "?") + tx("라운드 · ", " rounds · ") + end(s) :
+        "seed " + esc(s.seed) + " · " + esc(s.cell) + " · R" + s.round + "/" + (s.rounds || "?") + " · " + end(s) + " · " + esc(s.id)) + "</option>").join("") || "<option value=''>" + tx("세션 없음", "no sessions") + "</option>";
       if (!S.session || !list.some((s) => s.id === S.session)) S.session = (list.find((s) => !s.finished && !s.crashed) || list[0] || {}).id || "";
       sel.value = S.session;
       S.err = "";
-    } catch (err) { S.err = "세션 목록을 못 읽음: " + err.message; render(true); }
+    } catch (err) { S.err = tx("세션 목록을 못 읽음: ", "cannot read the session list: ") + err.message; render(true); }
   }
 
   async function poll() {
@@ -3165,7 +3179,7 @@
         S.err = "";
         if (!j.more) break;
       }
-    } catch (err) { S.err = "이벤트를 못 읽음: " + err.message; }
+    } catch (err) { S.err = tx("이벤트를 못 읽음: ", "cannot read the events: ") + err.message; }
     finally { S.polling = false; }
     render();
   }
@@ -3219,7 +3233,12 @@
       S.rf.sel = S.rf.sel === b.dataset.step ? null : b.dataset.step;
       render(true);
     });
-    window.addEventListener("site-lang", (ev) => { S.lang = ev.detail; render(true); }); // the site-wide KO / EN toggle
+    window.addEventListener("site-lang", (ev) => { // the site-wide KO / EN toggle: prompts and the page's own text
+      S.lang = ev.detail;
+      setTheme(document.documentElement.dataset.theme || "auto");
+      if (!S.embed && S.runs.length) { fillFilters(); fillRunSel(); loadSessions(); }
+      render(true);
+    });
     $("#sup").addEventListener("click", (ev) => { // the guard's bubble: whose prompt, back to the current box, seek to the call
       const b = ev.target.closest("[data-agent], [data-rf], [data-at], [data-lang]");
       if (!b) return;
@@ -3263,7 +3282,7 @@
       const id = d.dataset.id;
       if (d.open) {
         S.open.add(id);
-        if (!d.querySelector("pre")) { const [i, part] = id.split(":"); const v = (S.events[Number(i)] || {})[part]; const pre = document.createElement("pre"); pre.className = "raw"; pre.textContent = v == null || v === "" ? "(비어 있음)" : String(v); d.appendChild(pre); }
+        if (!d.querySelector("pre")) { const [i, part] = id.split(":"); const v = (S.events[Number(i)] || {})[part]; const pre = document.createElement("pre"); pre.className = "raw"; pre.textContent = v == null || v === "" ? tx("(비어 있음)", "(empty)") : String(v); d.appendChild(pre); }
       } else S.open.delete(id);
     }, true);
     document.addEventListener("keydown", (ev) => {
@@ -3307,7 +3326,7 @@
   }
   function setTheme(t) {
     if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-    $("#theme").textContent = t === "dark" ? "🌙 다크" : t === "light" ? "☀️ 라이트" : "🖥 자동";
+    $("#theme").textContent = t === "dark" ? tx("🌙 다크", "🌙 Dark") : t === "light" ? tx("☀️ 라이트", "☀️ Light") : tx("🖥 자동", "🖥 Auto");
   }
 
   async function start() {
@@ -3321,7 +3340,7 @@
       S.embed = JSON.parse(emb.textContent);
       S.run = S.embed.run; S.session = S.embed.session; S.events = S.embed.events || []; S.result = S.embed.result || null;
       S.info = { model: S.embed.model }; S.assets = S.embed.assets || null; applyBubbleAsset();
-      S.sys = { run: S.run, data: S.embed.system || { en: null, ko: null, note: "내보낸 파일에 SYSTEM 프롬프트가 없습니다." } };
+      S.sys = { run: S.run, data: S.embed.system || { en: null, ko: null, note: tx("내보낸 파일에 SYSTEM 프롬프트가 없습니다.", "The exported file has no SYSTEM prompts.") } };
       document.body.classList.add("embedded");
       $("#runSel").outerHTML = '<span class="static">' + esc(S.run) + "</span>";
       $("#sessSel").outerHTML = '<span class="static">' + esc(S.session) + "</span>";

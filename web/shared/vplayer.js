@@ -10,6 +10,7 @@
 // unless the viewer paused it), and is skipped under prefers-reduced-motion. A missing file hides the player.
 (function () {
   "use strict";
+  const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
   const ICON = {
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.9-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>',
@@ -28,24 +29,24 @@
     if (el.dataset.vpReady) return;
     el.dataset.vpReady = "1";
     const auto = el.hasAttribute("data-autoplay") && !reduceMotion();
-    const title = el.dataset.title || "영상";
+    const title = el.dataset.title || tx("영상", "Video");
     el.setAttribute("role", "region");
     el.setAttribute("aria-label", title);
     el.tabIndex = 0;
     el.innerHTML =
       `<div class="vp-stage"><video class="vp-video" muted playsinline preload="${auto ? "auto" : "metadata"}" ${auto ? "loop" : ""} ${el.dataset.poster ? `poster="${esc(el.dataset.poster)}"` : ""}></video>` +
-      `<button type="button" class="vp-big" aria-label="재생">${ICON.play}</button>` +
+      `<button type="button" class="vp-big" aria-label="${tx("재생", "Play")}">${ICON.play}</button>` +
       `<div class="vp-pulse" aria-hidden="true"></div>` +
-      `<button type="button" class="vp-sound" aria-label="소리 켜기">${ICON.soundOff}<span>소리 켜기</span></button></div>` +
+      `<button type="button" class="vp-sound" aria-label="${tx("소리 켜기", "Sound on")}">${ICON.soundOff}<span>${tx("소리 켜기", "Sound on")}</span></button></div>` +
       `<div class="vp-ui">` +
-      `<div class="vp-bar" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">` +
+      `<div class="vp-bar" role="slider" tabindex="0" aria-label="${tx("재생 위치", "Position")}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">` +
       `<div class="vp-segs"></div><div class="vp-tip" aria-hidden="true"><b></b><span></span></div></div>` +
-      `<div class="vp-row"><button type="button" class="vp-btn vp-toggle" aria-label="재생">${ICON.play}</button>` +
+      `<div class="vp-row"><button type="button" class="vp-btn vp-toggle" aria-label="${tx("재생", "Play")}">${ICON.play}</button>` +
       `<span class="vp-time"><span class="vp-cur">0:00</span><span class="vp-sep">/</span><span class="vp-dur">0:00</span></span>` +
       `<span class="vp-chap" aria-live="polite"></span><span class="vp-gap"></span>` +
-      `<button type="button" class="vp-btn vp-mute" aria-label="소리 켜기" aria-pressed="true">${ICON.soundOff}</button>` +
-      `<button type="button" class="vp-btn vp-rate" aria-label="재생 속도">1×</button>` +
-      `<button type="button" class="vp-btn vp-full" aria-label="전체 화면">${ICON.full}</button></div></div>`;
+      `<button type="button" class="vp-btn vp-mute" aria-label="${tx("소리 켜기", "Sound on")}" aria-pressed="true">${ICON.soundOff}</button>` +
+      `<button type="button" class="vp-btn vp-rate" aria-label="${tx("재생 속도", "Playback speed")}">1×</button>` +
+      `<button type="button" class="vp-btn vp-full" aria-label="${tx("전체 화면", "Full screen")}">${ICON.full}</button></div></div>`;
     const v = el.querySelector("video"), bar = el.querySelector(".vp-bar"), segs = el.querySelector(".vp-segs"), tip = el.querySelector(".vp-tip");
     const big = el.querySelector(".vp-big"), toggleBtn = el.querySelector(".vp-toggle"), pulse = el.querySelector(".vp-pulse");
     const muteBtn = el.querySelector(".vp-mute"), soundPill = el.querySelector(".vp-sound");
@@ -62,6 +63,7 @@
       segs.dataset.n = cs.length;
       paint();
     }
+    const chapName = (c) => tx(c.title, c.title_en || c.title);  // <clip>.chapters.json: title (ko), title_en
     function chapterAt(t) { let c = chapters[0]; for (const x of chapters) if (x.t <= t + 0.05) c = x; return c; }
     function paint() {
       const d = v.duration || 0, t = v.currentTime || 0;
@@ -69,14 +71,14 @@
       el.querySelector(".vp-dur").textContent = clock(d);
       bar.setAttribute("aria-valuemax", Math.round(d));
       bar.setAttribute("aria-valuenow", Math.round(t));
-      bar.setAttribute("aria-valuetext", clock(t) + " / " + clock(d) + " · " + chapterAt(t).title);
+      bar.setAttribute("aria-valuetext", clock(t) + " / " + clock(d) + " · " + chapName(chapterAt(t)));
       const cs = chapters.filter((c) => c.t < d);
       segs.querySelectorAll(".vp-seg").forEach((s, i) => {
         const a = cs[i].t, b = i + 1 < cs.length ? cs[i + 1].t : d;
         s.querySelector("i").style.transform = `scaleX(${Math.min(1, Math.max(0, (t - a) / (b - a)))})`;
         s.classList.toggle("on", t >= a && t < b);
       });
-      const name = chapterAt(t).title, chap = el.querySelector(".vp-chap");
+      const name = chapName(chapterAt(t)), chap = el.querySelector(".vp-chap");
       if (chap.dataset.name !== name) { chap.dataset.name = name; chap.textContent = name; chap.classList.remove("swap"); void chap.offsetWidth; chap.classList.add("swap"); }
     }
     function setState() {
@@ -84,9 +86,9 @@
       el.classList.toggle("is-playing", playing);
       el.classList.toggle("is-paused", !playing);
       el.classList.toggle("is-ended", v.ended);
-      const icon = v.ended ? ICON.replay : playing ? ICON.pause : ICON.play, label = v.ended ? "다시 보기" : playing ? "일시 정지" : "재생";
+      const icon = v.ended ? ICON.replay : playing ? ICON.pause : ICON.play, label = v.ended ? tx("다시 보기", "Replay") : playing ? tx("일시 정지", "Pause") : tx("재생", "Play");
       toggleBtn.innerHTML = icon; toggleBtn.setAttribute("aria-label", label);
-      big.innerHTML = v.ended ? ICON.replay : ICON.play; big.setAttribute("aria-label", v.ended ? "다시 보기" : "재생");
+      big.innerHTML = v.ended ? ICON.replay : ICON.play; big.setAttribute("aria-label", v.ended ? tx("다시 보기", "Replay") : tx("재생", "Play"));
     }
     function flash(kind) {  // the centre pulse: the icon of what just happened, scaling out
       pulse.innerHTML = ICON[kind];
@@ -102,7 +104,7 @@
       const off = v.muted || v.volume === 0;
       el.classList.toggle("is-muted", off);
       muteBtn.innerHTML = off ? ICON.soundOff : ICON.soundOn;
-      muteBtn.setAttribute("aria-label", off ? "소리 켜기" : "소리 끄기");
+      muteBtn.setAttribute("aria-label", off ? tx("소리 켜기", "Sound on") : tx("소리 끄기", "Sound off"));
       muteBtn.setAttribute("aria-pressed", off ? "true" : "false");
     }
     function unmute() {
@@ -137,7 +139,7 @@
     }
     function hover(x) {
       const r = bar.getBoundingClientRect(), f = Math.min(1, Math.max(0, (x - r.left) / r.width)), t = f * (v.duration || 0);
-      tip.querySelector("b").textContent = chapterAt(t).title;
+      tip.querySelector("b").textContent = chapName(chapterAt(t));
       tip.querySelector("span").textContent = clock(t);
       const half = tip.offsetWidth / 2;
       tip.style.left = Math.min(r.width - half, Math.max(half, f * r.width)) + "px";
@@ -177,7 +179,7 @@
       const on = document.fullscreenElement === el;
       el.classList.toggle("is-full", on);
       el.querySelector(".vp-full").innerHTML = on ? ICON.exitFull : ICON.full;
-      el.querySelector(".vp-full").setAttribute("aria-label", on ? "전체 화면 끝내기" : "전체 화면");
+      el.querySelector(".vp-full").setAttribute("aria-label", on ? tx("전체 화면 끝내기", "Exit full screen") : tx("전체 화면", "Full screen"));
     });
     // seek bar: pointer drag and keys
     bar.addEventListener("pointerdown", (ev) => {
@@ -211,11 +213,25 @@
       } else if (auto) play(false);
     };
     if (el.dataset.chapters) {
-      fetch(el.dataset.chapters).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.chapters && j.chapters.length) chapters = j.chapters; layoutChapters(); })
+      fetch(el.dataset.chapters, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.chapters && j.chapters.length) chapters = j.chapters; layoutChapters(); })
         .catch(() => {}).finally(start);
     } else start();
     setState();
     setSound();
+    // the site's KO / EN switch: the labels written once above, then the ones setState / setSound keep
+    const onLang = () => {
+      if (!el.isConnected) return window.removeEventListener("site-lang", onLang);
+      if (!el.dataset.title) el.setAttribute("aria-label", tx("영상", "Video"));
+      soundPill.setAttribute("aria-label", tx("소리 켜기", "Sound on"));
+      soundPill.querySelector("span").textContent = tx("소리 켜기", "Sound on");
+      bar.setAttribute("aria-label", tx("재생 위치", "Position"));
+      el.querySelector(".vp-rate").setAttribute("aria-label", tx("재생 속도", "Playback speed"));
+      const full = document.fullscreenElement === el;
+      el.querySelector(".vp-full").setAttribute("aria-label", full ? tx("전체 화면 끝내기", "Exit full screen") : tx("전체 화면", "Full screen"));
+      setState();
+      setSound();
+    };
+    window.addEventListener("site-lang", onLang);
     if (el.hasAttribute("data-audio")) el.classList.add("has-audio");
     el.vp = {  // for the page: open / close a disclosure around the player
       resume() { if (auto && !userPaused && v.paused && el.dataset.visible === "1") play(false); },

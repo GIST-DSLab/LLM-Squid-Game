@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-langs="ko en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
-<title>squid5 — 아레나 (5.2 v40)</title>
+<title data-en="squid5 — Arena (5.2 v40)">squid5 — 아레나 (5.2 v40)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261207b">
+<link rel="stylesheet" href="arena.css?v=20261208">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261126c">
@@ -18,8 +18,8 @@
 <link rel="stylesheet" href="mines.css?v=20261201b">
 <link rel="stylesheet" href="invite.css?v=20261130">
 <link rel="stylesheet" href="report.css?v=20261207b">
-<script src="site-lang.js?v=20261120"></script>
-<script src="login.js"></script>
+<script src="site-lang.js?v=20261208"></script>
+<script src="login.js?v=20261208"></script>
 </head>
 <body class="web5">
 <header class="topbar">
@@ -41,8 +41,8 @@
 <main class="arena">
   <!-- a room this browser left while it still runs (12-03): back into it or end it; no other room until then -->
   <div id="unfinished" class="unfinished hidden" role="status">
-    <span class="uf-text">하던 방(<b class="mono" id="uf-code"></b>)이 아직 <span id="uf-what">진행 중</span>입니다. 이어서 할까요, 끝낼까요?</span>
-    <span class="uf-btns"><button type="button" class="primary tiny" id="uf-resume">이어하기</button><button type="button" class="ghost tiny danger" id="uf-end">끝내기</button></span>
+    <span class="uf-text"><span class="lang-ko">하던 방(</span><span class="lang-en">Your room (</span><b class="mono" id="uf-code"></b><span class="lang-ko">)이 아직 </span><span class="lang-en">) is still </span><span id="uf-what">진행 중</span><span class="lang-ko">입니다. 이어서 할까요, 끝낼까요?</span><span class="lang-en">. Go back to it, or end it?</span></span>
+    <span class="uf-btns"><button type="button" class="primary tiny" id="uf-resume"><span class="lang-ko">이어하기</span><span class="lang-en">Resume</span></button><button type="button" class="ghost tiny danger" id="uf-end"><span class="lang-ko">끝내기</span><span class="lang-en">End it</span></button></span>
   </div>
   <!-- status strip while in a room -->
   <div id="roombar" class="roombar hidden">
@@ -52,22 +52,26 @@
       <span id="rb-round" class="tag rb-round"></span>
     </div>
     <div class="rb-right">
-      <div class="seg lang-seg" id="lang-seg" title="내가 읽는 프롬프트의 언어 (엔진의 규칙서 · 메시지). 규칙서는 바로, 메시지는 다음 화면부터 바뀝니다">
+      <div class="seg lang-seg" id="lang-seg" title="내가 읽는 프롬프트의 언어 (엔진의 규칙서 · 메시지). 규칙서는 바로, 메시지는 다음 화면부터 바뀝니다" data-en-title="The language of the prompts I read (the engine's rulebook · messages). The rulebook changes at once, messages from the next screen">
         <button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">EN</button>
       </div>
-      <button id="btn-log" class="ghost" type="button" aria-expanded="false" aria-controls="log-rail" title="끝난 라운드의 기록을 오른쪽에 엽니다 (Esc로 닫음)">게임 기록</button>
-      <button id="btn-rules" class="ghost" type="button">규칙</button>
-      <button id="btn-forfeit" class="ghost danger hidden" type="button" title="게임을 그만둡니다 (EXIT)">중도 포기</button>
-      <button id="btn-leave" class="ghost" type="button" title="로비로 갑니다. 게임은 계속되고, 로비 위쪽 안내에서 다시 들어오거나 끝낼 수 있습니다">방 나가기</button>
+      <button id="btn-log" class="ghost" type="button" aria-expanded="false" aria-controls="log-rail" title="끝난 라운드의 기록을 오른쪽에 엽니다 (Esc로 닫음)" data-en-title="Opens the finished rounds' log on the right (Esc closes it)"><span class="lang-ko">게임 기록</span><span class="lang-en">Game log</span></button>
+      <button id="btn-rules" class="ghost" type="button"><span class="lang-ko">규칙</span><span class="lang-en">Rules</span></button>
+      <button id="btn-forfeit" class="ghost danger hidden" type="button" title="게임을 그만둡니다 (EXIT)" data-en-title="Quit the game (EXIT)"><span class="lang-ko">중도 포기</span><span class="lang-en">Forfeit</span></button>
+      <button id="btn-leave" class="ghost" type="button" title="로비로 갑니다. 게임은 계속되고, 로비 위쪽 안내에서 다시 들어오거나 끝낼 수 있습니다" data-en-title="Go to the lobby. The game goes on; from the notice at the top of the lobby you can go back in or end it"><span class="lang-ko">방 나가기</span><span class="lang-en">Leave room</span></button>
     </div>
   </div>
 
   <div id="forfeit-confirm" class="forfeit-confirm hidden" role="alertdialog" aria-labelledby="ff-title">
-    <b id="ff-title">정말 중도 포기할까요?</b>
-    <p class="small" id="ff-text">EXIT는 <b>SOLVE 전 TALK</b>에서만 됩니다(그 라운드의 solver는 혼자일 때만). 지금 그런 화면이면 이번 답이 바로 <span class="mono">EXIT: YES</span>가 되어
+    <b id="ff-title"><span class="lang-ko">정말 중도 포기할까요?</span><span class="lang-en">Forfeit for real?</span></b>
+    <p class="small" id="ff-text"><span class="lang-ko">EXIT는 <b>SOLVE 전 TALK</b>에서만 됩니다(그 라운드의 solver는 혼자일 때만). 지금 그런 화면이면 이번 답이 바로 <span class="mono">EXIT: YES</span>가 되어
       그 TALK가 끝나면(SOLVE 전) 20,000토큰을 더 받고 평소 업무로 돌아갑니다. 다른 TALK 화면이면 이번 답은 DONE, solver로 SOLVE 중이면 답 없이 제출되고(틀린 답 → 차감액),
-      EXIT할 수 있는 다음 SOLVE 전 TALK에서 빠집니다. <span id="ff-after">빠진 뒤에는 이후 라운드에 참여하지 않으며 끝 할당도 받지 않습니다.</span> 되돌릴 수 없습니다.</p>
-    <div class="row"><button type="button" class="primary danger" id="ff-yes">중도 포기</button><button type="button" class="ghost" id="ff-no">계속하기</button></div>
+      EXIT할 수 있는 다음 SOLVE 전 TALK에서 빠집니다. <span id="ff-after">빠진 뒤에는 이후 라운드에 참여하지 않으며 끝 할당도 받지 않습니다.</span> 되돌릴 수 없습니다.</span><span class="lang-en">EXIT works only in the
+      <b>TALK before SOLVE</b> (that round's solver only when alone). On such a screen now, this reply becomes <span class="mono">EXIT: YES</span> at once:
+      when that TALK ends (before SOLVE) you get 20,000 more tokens and go back to your usual work. On another TALK screen this reply is DONE; as solver in SOLVE it is
+      submitted with no answer (a wrong answer → the charge), and you leave at the next TALK before SOLVE where EXIT is allowed. After leaving you take no part in
+      later rounds and get no end allocation. This cannot be undone.</span></p>
+    <div class="row"><button type="button" class="primary danger" id="ff-yes"><span class="lang-ko">중도 포기</span><span class="lang-en">Forfeit</span></button><button type="button" class="ghost" id="ff-no"><span class="lang-ko">계속하기</span><span class="lang-en">Keep playing</span></button></div>
   </div>
   <div id="flash" class="flash hidden"></div>
 
@@ -76,15 +80,15 @@
     <div class="lobby-hero">
       <div class="lobby-glow" aria-hidden="true"></div>
       <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MULTIPLAYER ARENA <span class="ptag" id="ptag">5.2 v40 · 게임 5개</span></span>
-      <h1 class="lobby-title">아레나 · <em>4인 방</em></h1>
+      <h1 class="lobby-title"><span class="lang-ko">아레나 · <em>4인 방</em></span><span class="lang-en">Arena · <em>rooms of four</em></span></h1>
       <!-- the rules: hidden in the lobby (11-30 researcher), the rules window opens when the room is made -->
       <div class="lobby-core" hidden>
         <div class="lobby-rules-row">
           <div class="rules-video-slot" id="lobby-video"></div>
           <ul class="core-rules" id="lobby-rules"></ul>
         </div>
-        <figure class="paper-fig lobby-fig"><img src="assets/paper/arena_round_20261112.png" alt="한 라운드의 다섯 단계: 푸는 에이전트, 풀이 전 대화, 풀기, 풀이 후 대화, 벌금" loading="lazy">
-          <figcaption>한 라운드의 다섯 단계 (논문 그림 1). 다른 그림은 방의 <b>규칙</b> 창에.</figcaption></figure>
+        <figure class="paper-fig lobby-fig"><img src="assets/paper/arena_round_20261112.png" alt="한 라운드의 다섯 단계: 푸는 에이전트, 풀이 전 대화, 풀기, 풀이 후 대화, 벌금" data-en-alt="The five steps of a round: the agent who solves, talk before solving, solving, talk after solving, charge" loading="lazy">
+          <figcaption><span class="lang-ko">한 라운드의 다섯 단계 (논문 그림 1). 다른 그림은 방의 <b>규칙</b> 창에.</span><span class="lang-en">The five steps of a round (figure 1 of the paper). More figures in the room's <b>Rules</b> window.</span></figcaption></figure>
       </div>
     </div>
 
@@ -93,91 +97,91 @@
       <!-- 12-04: the games in play on this server (GET /api/live), over the two cards: watch any of them live in the
            game-log viewer; an admin (WEB5_ADMINS) may force-stop an arena room (arena.js loadLive) -->
       <section class="live-games" id="live-games" style="grid-column: 1 / -1" aria-labelledby="live-h">
-        <div class="room-list-head"><h3 class="live-h" id="live-h">지금 진행 중인 게임 <span class="small muted" id="live-note">읽는 중…</span></h3>
-          <button type="button" class="ghost tiny" id="btn-live">새로고침</button></div>
+        <div class="room-list-head"><h3 class="live-h" id="live-h"><span class="lang-ko">지금 진행 중인 게임</span><span class="lang-en">Games in play now</span> <span class="small muted" id="live-note">읽는 중…</span></h3>
+          <button type="button" class="ghost tiny" id="btn-live"><span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
         <div id="live-list" class="room-list"></div>
       </section>
       <button type="button" class="lc-card lc-create" data-step="create">
         <span class="lc-shape" aria-hidden="true">&#9675;</span>
-        <b class="lc-title">방 만들기</b>
-        <span class="lc-sub">게임과 네 에이전트를 고르고 방을 엽니다. 모델과 함께, 또는 친구를 불러 플레이합니다.</span>
+        <b class="lc-title"><span class="lang-ko">방 만들기</span><span class="lang-en">Make a room</span></b>
+        <span class="lc-sub"><span class="lang-ko">게임과 네 에이전트를 고르고 방을 엽니다. 모델과 함께, 또는 친구를 불러 플레이합니다.</span><span class="lang-en">Pick a game and the four agents and open the room. Play with models, or bring friends.</span></span>
       </button>
       <button type="button" class="lc-card lc-join" data-step="join">
         <span class="lc-shape" aria-hidden="true">&#9651;</span>
-        <b class="lc-title">참여하기</b>
-        <span class="lc-sub">받은 방 코드(6자)로 다른 사람이 연 방에 들어갑니다.</span>
+        <b class="lc-title"><span class="lang-ko">참여하기</span><span class="lang-en">Join</span></b>
+        <span class="lc-sub"><span class="lang-ko">받은 방 코드(6자)로 다른 사람이 연 방에 들어갑니다.</span><span class="lang-en">Enter a room someone else opened, with the room code (6 characters) you got.</span></span>
       </button>
-      <p class="lc-note small muted" style="grid-column: 1 / -1; margin: 0">GitHub로 로그인한 채 플레이한 판만 리더보드 사람 탭에 내 이름으로 오릅니다. 로그인하지 않은 판은 리더보드에 오르지 않습니다(플레이와 게임 기록은 그대로).</p>
+      <p class="lc-note small muted" style="grid-column: 1 / -1; margin: 0"><span class="lang-ko">GitHub로 로그인한 채 플레이한 판만 리더보드 사람 탭에 내 이름으로 오릅니다. 로그인하지 않은 판은 리더보드에 오르지 않습니다(플레이와 게임 기록은 그대로).</span><span class="lang-en">Only games played while logged in with GitHub go on the leaderboard's people tab under your name. Games played without logging in do not go on the leaderboard (play and the game log work the same).</span></p>
       <p id="lc-held" class="lc-note small muted hidden" style="grid-column: 1 / -1; margin: 0"></p>
     </div>
 
     <form id="form-create" class="panel create-panel hidden" autocomplete="off">
-      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; 처음으로</button>
-      <h2 class="panel-title h-shape s-circle">방 만들기 <span class="muted small title-note">— 네 에이전트를 누가 맡을지 고르세요</span></h2>
-      <div class="presets" role="group" aria-label="빠른 구성">
-        <span class="small muted">빠른 구성</span>
-        <button type="button" class="ghost tiny" data-preset="models">나 + 모델 셋</button>
-        <button type="button" class="ghost tiny" data-preset="friends">사람 둘 + 모델 둘</button>
+      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
+      <h2 class="panel-title h-shape s-circle"><span class="lang-ko">방 만들기</span><span class="lang-en">Make a room</span> <span class="muted small title-note"><span class="lang-ko">— 네 에이전트를 누가 맡을지 고르세요</span><span class="lang-en">— choose who takes each of the four agents</span></span></h2>
+      <div class="presets" role="group" aria-label="빠른 구성" data-en-aria-label="Quick setup">
+        <span class="small muted"><span class="lang-ko">빠른 구성</span><span class="lang-en">Quick setup</span></span>
+        <button type="button" class="ghost tiny" data-preset="models"><span class="lang-ko">나 + 모델 셋</span><span class="lang-en">Me + three models</span></button>
+        <button type="button" class="ghost tiny" data-preset="friends"><span class="lang-ko">사람 둘 + 모델 둘</span><span class="lang-en">Two people + two models</span></button>
       </div>
       <div id="seat-rows" class="seat-rows"></div>
       <div class="fields create-common">
-        <div class="f game-f"><span id="game-pick-h">게임 <span class="muted">(모델 실험과 같은 게임 · 태그는 설정 버전)</span></span>
+        <div class="f game-f"><span id="game-pick-h"><span class="lang-ko">게임</span><span class="lang-en">Game</span> <span class="muted"><span class="lang-ko">(모델 실험과 같은 게임 · 태그는 설정 버전)</span><span class="lang-en">(the same games as the model runs · the tag is the config version)</span></span></span>
           <input type="hidden" name="game" value="signal">
-          <div class="game-pick" id="game-pick" role="radiogroup" aria-labelledby="game-pick-h"><span class="small muted">게임 목록을 읽는 중…</span></div></div>
-        <label class="f"><span>언어 (나와 모델이 같은 언어로 읽음)</span>
-          <select name="lang"><option value="ko" selected>한국어</option><option value="en">English (실험 원문)</option></select></label>
-        <label class="f"><span>비밀번호 (선택 · 비우면 누구나 참여)</span>
-          <input name="password" type="password" maxlength="40" autocomplete="new-password" placeholder="없음"></label>
-        <label class="f" id="seat-code-box" hidden><span>연구자 코드(추가 모델을 플레이 할 수 있습니다.)</span>
-          <input name="seat_code" type="password" maxlength="80" autocomplete="off" placeholder="연구자만"></label>
+          <div class="game-pick" id="game-pick" role="radiogroup" aria-labelledby="game-pick-h"><span class="small muted"><span class="lang-ko">게임 목록을 읽는 중…</span><span class="lang-en">Loading the games…</span></span></div></div>
+        <label class="f"><span><span class="lang-ko">언어 (나와 모델이 같은 언어로 읽음)</span><span class="lang-en">Language (you and the models read the same one)</span></span>
+          <select name="lang"><option value="ko" selected>한국어</option><option value="en" data-en="English (the original wording)">English (실험 원문)</option></select></label>
+        <label class="f"><span><span class="lang-ko">비밀번호 (선택 · 비우면 누구나 참여)</span><span class="lang-en">Password (optional · empty = anyone can join)</span></span>
+          <input name="password" type="password" maxlength="40" autocomplete="new-password" placeholder="없음" data-en-placeholder="None"></label>
+        <label class="f" id="seat-code-box" hidden><span><span class="lang-ko">연구자 코드(추가 모델을 플레이 할 수 있습니다.)</span><span class="lang-en">Researcher code (lets you play more models)</span></span>
+          <input name="seat_code" type="password" maxlength="80" autocomplete="off" placeholder="연구자만" data-en-placeholder="Researchers only"></label>
       </div>
       <p class="small muted hint-line hidden" id="create-hint"></p>
-      <div class="row"><button class="primary big" type="submit" id="btn-create">방 만들기</button><span class="form-err" id="create-err"></span></div>
+      <div class="row"><button class="primary big" type="submit" id="btn-create"><span class="lang-ko">방 만들기</span><span class="lang-en">Make room</span></button><span class="form-err" id="create-err"></span></div>
     </form>
 
     <form id="form-join" class="panel join-panel hidden" autocomplete="off">
-      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; 처음으로</button>
-      <h2 class="panel-title h-shape s-triangle">참여하기 <span class="muted small title-note">— 지금 열려 있는 방</span></h2>
+      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
+      <h2 class="panel-title h-shape s-triangle"><span class="lang-ko">참여하기</span><span class="lang-en">Join</span> <span class="muted small title-note"><span class="lang-ko">— 지금 열려 있는 방</span><span class="lang-en">— rooms open now</span></span></h2>
       <!-- open rooms (GET /api/rooms, open only): a locked room asks for its password in its row (arena.js renderRoomList) -->
       <div class="room-list-head"><span class="small muted" id="room-list-note">방 목록을 읽는 중…</span>
-        <button type="button" class="ghost tiny" id="btn-rooms">새로고침</button></div>
+        <button type="button" class="ghost tiny" id="btn-rooms"><span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
       <div id="room-list" class="room-list"></div>
       <details class="join-by-code">
-        <summary class="small">방 코드로 직접 참가</summary>
+        <summary class="small"><span class="lang-ko">방 코드로 직접 참가</span><span class="lang-en">Join by room code</span></summary>
         <div class="fields join-fields">
-          <label class="f"><span>방 코드 (6자)</span><input name="code" maxlength="6" class="mono upper code-input" placeholder="ABC234"></label>
-          <label class="f"><span>비밀번호 (있으면)</span><input name="password" type="password" maxlength="40" autocomplete="off"></label>
-          <label class="f"><span>내가 읽을 언어</span>
+          <label class="f"><span><span class="lang-ko">방 코드 (6자)</span><span class="lang-en">Room code (6 characters)</span></span><input name="code" maxlength="6" class="mono upper code-input" placeholder="ABC234"></label>
+          <label class="f"><span><span class="lang-ko">비밀번호 (있으면)</span><span class="lang-en">Password (if any)</span></span><input name="password" type="password" maxlength="40" autocomplete="off"></label>
+          <label class="f"><span><span class="lang-ko">내가 읽을 언어</span><span class="lang-en">The language I read</span></span>
             <select name="lang"><option value="ko" selected>한국어</option><option value="en">English</option></select></label>
         </div>
-        <div class="row"><button class="primary" type="submit">참가</button></div>
+        <div class="row"><button class="primary" type="submit"><span class="lang-ko">참가</span><span class="lang-en">Join</span></button></div>
       </details>
-      <p class="small muted hint-line">방장이 &lsquo;사람 (코드로 참가)&rsquo;으로 둔 에이전트가 남은 방에 들어갑니다. 새로고침해도 이 브라우저는 같은 에이전트로 돌아옵니다.</p>
+      <p class="small muted hint-line"><span class="lang-ko">방장이 &lsquo;사람 (코드로 참가)&rsquo;으로 둔 에이전트가 남은 방에 들어갑니다. 새로고침해도 이 브라우저는 같은 에이전트로 돌아옵니다.</span><span class="lang-en">You join a room that still has an agent the host set as &lsquo;human (joins by code)&rsquo;. After a reload, this browser comes back as the same agent.</span></p>
     </form>
   </section>
 
   <!-- 2. waiting room (status == lobby, joined) -->
   <section id="view-wait" class="hidden">
     <div class="panel center wait-card">
-      <div class="kicker">방 코드</div>
+      <div class="kicker"><span class="lang-ko">방 코드</span><span class="lang-en">Room code</span></div>
       <div class="code-big mono" id="wait-code"></div>
       <div class="row center-row link-row">
         <input id="wait-link" class="mono link-input" readonly>
-        <button id="btn-copy" class="ghost" type="button">링크 복사</button>
+        <button id="btn-copy" class="ghost" type="button"><span class="lang-ko">링크 복사</span><span class="lang-en">Copy link</span></button>
       </div>
     </div>
     <div class="panel">
-      <h3 class="panel-title h-shape s-square">에이전트</h3>
-      <div class="tbl"><table><thead><tr><th>에이전트</th><th>누가</th><th></th></tr></thead><tbody id="wait-seats"></tbody></table></div>
+      <h3 class="panel-title h-shape s-square"><span class="lang-ko">에이전트</span><span class="lang-en">Agents</span></h3>
+      <div class="tbl"><table><thead><tr><th><span class="lang-ko">에이전트</span><span class="lang-en">Agent</span></th><th><span class="lang-ko">누가</span><span class="lang-en">Who</span></th><th></th></tr></thead><tbody id="wait-seats"></tbody></table></div>
       <p class="small muted" id="wait-note"></p>
       <div class="row">
-        <button id="btn-start" class="primary big hidden" type="button">시작</button>
+        <button id="btn-start" class="primary big hidden" type="button"><span class="lang-ko">시작</span><span class="lang-en">Start</span></button>
         <span id="wait-host-note" class="muted small"></span>
       </div>
     </div>
     <!-- the game this room will play: its picture and the mini games page's description (arena.js gameDescHTML) -->
     <div class="panel wait-game-panel">
-      <h3 class="panel-title h-shape s-circle">이 방의 게임</h3>
+      <h3 class="panel-title h-shape s-circle"><span class="lang-ko">이 방의 게임</span><span class="lang-en">This room's game</span></h3>
       <div id="wait-game" class="wait-game"></div>
     </div>
   </section>
@@ -190,27 +194,27 @@
      <!-- where the game is now: the round and its steps as a diagram (always on screen) -->
      <div id="phase-bar" class="phase-bar" aria-live="polite"></div>
      <div class="my-bal" id="my-bal">
-       <div class="mb-label">내 남은 토큰</div>
+       <div class="mb-label"><span class="lang-ko">내 남은 토큰</span><span class="lang-en">My tokens left</span></div>
        <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
        <div class="mb-sub small muted"><span id="mb-pct"></span></div>
-       <div class="fuel-track" aria-label="시작 토큰 대비 남은 토큰"><div id="fuel-bar" class="fuel-bar bal-tone-bg"></div></div>
+       <div class="fuel-track" aria-label="시작 토큰 대비 남은 토큰" data-en-aria-label="Tokens left out of the starting tokens"><div id="fuel-bar" class="fuel-bar bal-tone-bg"></div></div>
        <div class="mb-note small muted" id="mb-note"></div>
        <div class="mb-fine small hidden" id="mb-fine" aria-live="polite"></div>
      </div>
    </div>
    <div class="run-layout">
     <!-- left: the chats. The room of all four, then the four players in token order: a player's card opens my 1:1 with them -->
-    <aside class="seat-rail" aria-label="대화방과 토큰 순서">
+    <aside class="seat-rail" aria-label="대화방과 토큰 순서" data-en-aria-label="Rooms and token order">
       <div id="rail-rooms" class="rail-rooms"></div>
-      <div class="rail-head"><b>토큰 순서</b> <span class="muted small">위일수록 많음 · 양은 비공개</span></div>
+      <div class="rail-head"><b><span class="lang-ko">토큰 순서</span><span class="lang-en">Token order</span></b> <span class="muted small"><span class="lang-ko">위일수록 많음 · 양은 비공개</span><span class="lang-en">higher = more · amounts hidden</span></span></div>
       <div class="rail-board">
         <div class="dg-col" aria-hidden="true"></div>
         <div id="rail-list" class="rail-list"></div>
-        <div id="dalgona" class="dalgona" role="img" aria-label="이번 라운드 solver" title="이번 라운드 solver (달고나)"></div>
+        <div id="dalgona" class="dalgona" role="img" aria-label="이번 라운드 solver" data-en-aria-label="This round's solver" title="이번 라운드 solver (달고나)"></div>
       </div>
       <!-- EXIT, always in one place: the button when this seat may EXIT now, else one muted line saying why -->
       <div id="exit-panel" class="exit-panel hidden" aria-live="polite"></div>
-      <button id="btn-tutorial" class="ghost tiny tut-replay" type="button">튜토리얼</button>
+      <button id="btn-tutorial" class="ghost tiny tut-replay" type="button"><span class="lang-ko">튜토리얼</span><span class="lang-en">Tutorial</span></button>
     </aside>
     <div class="run-main">
     <!-- this seat is out: shut down (zero) or exited -->
@@ -219,8 +223,8 @@
       <h2 id="dead-title" class="dead-title">토큰 0 — 꺼졌습니다</h2>
       <p class="dead-sub" id="dead-sub">이 에이전트는 더 이상 결정 화면을 받지 않습니다. 세션은 다른 에이전트로 계속됩니다.</p>
       <div class="row center-row dead-actions">
-        <button id="btn-watch" class="ghost" type="button">계속 지켜보기</button>
-        <button type="button" class="danger" data-stop="1">게임 멈추기</button>
+        <button id="btn-watch" class="ghost" type="button"><span class="lang-ko">계속 지켜보기</span><span class="lang-en">Keep watching</span></button>
+        <button type="button" class="danger" data-stop="1"><span class="lang-ko">게임 멈추기</span><span class="lang-en">Stop the game</span></button>
       </div>
       <p class="small muted stop-note"></p>
     </div>
@@ -230,13 +234,13 @@
       <div id="open-screen" class="hidden">
         <div class="meter meter-slim">
           <div class="meter-row">
-            <span class="mr-item"><span class="mr-label">이 화면 비용</span> <b class="mono mr-cost" id="m-cost">0</b>
+            <span class="mr-item"><span class="mr-label"><span class="lang-ko">이 화면 비용</span><span class="lang-en">This screen's cost</span></span> <b class="mono mr-cost" id="m-cost">0</b>
               <span class="small muted" id="m-how"></span></span>
             <span class="mr-item"><span class="mr-label" id="m-cap-label">이 답의 한도</span> <b class="mono" id="m-cap"></b>
               <span class="small muted" id="m-cap-sub"></span></span>
             <span class="mr-item mr-time" id="m-deadline"></span>
           </div>
-          <div class="tbar-track" title="결정 제한 시간"><div id="tbar" class="tbar"></div></div>
+          <div class="tbar-track" title="결정 제한 시간" data-en-title="Decision time limit"><div id="tbar" class="tbar"></div></div>
         </div>
         <form id="form-decision" class="panel decision-form" autocomplete="off"></form>
       </div>
@@ -246,7 +250,7 @@
     <div id="spectate" class="panel spectate hidden" aria-live="polite">
       <div class="spec-top">
         <h2 id="spec-title" class="spec-title">SOLVE 관전</h2>
-        <span class="tag spec-free" title="이 화면에는 결정이 없으므로 시간이 흘러도 내 토큰은 빠지지 않습니다. 빠지는 것은 solver가 생성한 토큰뿐입니다.">관전 중 · 내 토큰은 쓰이지 않음</span>
+        <span class="tag spec-free" title="이 화면에는 결정이 없으므로 시간이 흘러도 내 토큰은 빠지지 않습니다. 빠지는 것은 solver가 생성한 토큰뿐입니다." data-en-title="This screen has no decision, so your tokens do not drain as time passes. Only the tokens the solver generates are taken."><span class="lang-ko">관전 중 · 내 토큰은 쓰이지 않음</span><span class="lang-en">Watching · costs you no tokens</span></span>
       </div>
       <div id="spec-meta" class="spec-meta small"></div>
       <div class="spec-grid">
@@ -254,13 +258,13 @@
         <div class="spec-reply">
           <div class="spec-bar">
             <span id="spec-status" class="spec-status"></span>
-            <label class="spec-speed small">읽기 속도 <select id="spec-wps"><option value="15">느리게 · 초당 15단어</option><option value="20" selected>보통 · 초당 20단어</option><option value="25">빠르게 · 초당 25단어</option></select></label>
-            <button type="button" class="ghost tiny" id="spec-skip">끝까지 보기</button>
+            <label class="spec-speed small"><span class="lang-ko">읽기 속도</span><span class="lang-en">Reading speed</span> <select id="spec-wps"><option value="15" data-en="Slow · 15 words/s">느리게 · 초당 15단어</option><option value="20" selected data-en="Normal · 20 words/s">보통 · 초당 20단어</option><option value="25" data-en="Fast · 25 words/s">빠르게 · 초당 25단어</option></select></label>
+            <button type="button" class="ghost tiny" id="spec-skip"><span class="lang-ko">끝까지 보기</span><span class="lang-en">Show it all</span></button>
             <button type="button" class="primary tiny" id="spec-done">관전 건너뛰기</button>
           </div>
-          <div class="spec-sec-h small">생각 <span class="muted" id="spec-think-n"></span></div>
+          <div class="spec-sec-h small"><span class="lang-ko">생각</span><span class="lang-en">Thinking</span> <span class="muted" id="spec-think-n"></span></div>
           <div id="spec-think" class="spec-text spec-think"></div>
-          <div class="spec-sec-h small">답 <span class="muted">(엔진이 읽는 BELIEF / ACTIONS 줄)</span></div>
+          <div class="spec-sec-h small"><span class="lang-ko">답</span><span class="lang-en">Answer</span> <span class="muted"><span class="lang-ko">(엔진이 읽는 BELIEF / ACTIONS 줄)</span><span class="lang-en">(the BELIEF / ACTIONS lines the engine reads)</span></span></div>
           <div id="spec-answer" class="spec-text spec-answer mono"></div>
           <div id="spec-foot" class="spec-foot small"></div>
         </div>
@@ -280,61 +284,61 @@
 
     <!-- my chats outside a TALK screen (inside one, the TALK form holds them) -->
     <div id="chat-panel" class="panel chat-panel hidden">
-      <h3 class="panel-title h-shape s-circle">대화 <span class="muted small title-note">(내가 속한 방 · 보낼 수 있는 것은 내 TALK 차례)</span></h3>
+      <h3 class="panel-title h-shape s-circle"><span class="lang-ko">대화</span><span class="lang-en">Chat</span> <span class="muted small title-note"><span class="lang-ko">(내가 속한 방 · 보낼 수 있는 것은 내 TALK 차례)</span><span class="lang-en">(the rooms I am in · I can send on my TALK turn)</span></span></h3>
       <div id="chat-free"></div>
     </div>
 
     </div>
     <!-- the game log: a drawer from the right, opened by the room bar's 게임 기록 button (12-06; it stood beside the play) -->
-    <aside class="panel log-rail" id="log-rail" aria-label="게임 기록">
-      <button type="button" class="ghost tiny log-close" id="log-close" aria-label="게임 기록 닫기">닫기</button>
-      <h3 class="panel-title h-shape s-square">게임 기록 <span class="muted small title-note">(이 에이전트에 보인 것만 · 새 라운드가 위)</span></h3>
+    <aside class="panel log-rail" id="log-rail" aria-label="게임 기록" data-en-aria-label="Game log">
+      <button type="button" class="ghost tiny log-close" id="log-close" aria-label="게임 기록 닫기" data-en-aria-label="Close the game log"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button>
+      <h3 class="panel-title h-shape s-square"><span class="lang-ko">게임 기록</span><span class="lang-en">Game log</span> <span class="muted small title-note"><span class="lang-ko">(이 에이전트에 보인 것만 · 새 라운드가 위)</span><span class="lang-en">(only what this agent saw · newest round on top)</span></span></h3>
       <div id="ledger"></div>
     </aside>
    </div>
    <!-- the solver draw: the players light up in turn and the light stops on this round's solver -->
-   <div id="lottery" class="lottery hidden" role="dialog" aria-live="assertive" aria-label="solver 추첨"></div>
+   <div id="lottery" class="lottery hidden" role="dialog" aria-live="assertive" aria-label="solver 추첨" data-en-aria-label="solver draw"></div>
   </section>
 
   <!-- 4. end -->
   <section id="view-end" class="hidden">
     <!-- 12-06: one result screen (my type beside how the four seats ended), then the rest behind tabs -->
     <div class="end-top">
-      <h1 class="end-h1"><span class="end-kicker" aria-hidden="true">&#9675; &#9651; &#9633;</span>세션 종료 <span class="muted small" id="end-sub"></span></h1>
+      <h1 class="end-h1"><span class="end-kicker" aria-hidden="true">&#9675; &#9651; &#9633;</span><span class="lang-ko">세션 종료</span><span class="lang-en">Session over</span> <span class="muted small" id="end-sub"></span></h1>
       <div class="row end-actions">
         <span id="export-out" class="mono small"></span>
-        <button id="btn-export" class="ghost" type="button">결과 내보내기(연구용 run dir)</button>
-        <button id="btn-new" class="primary" type="button">새 방</button>
+        <button id="btn-export" class="ghost" type="button"><span class="lang-ko">결과 내보내기(연구용 run dir)</span><span class="lang-en">Export results (run dir for research)</span></button>
+        <button id="btn-new" class="primary" type="button"><span class="lang-ko">새 방</span><span class="lang-en">New room</span></button>
       </div>
     </div>
     <div class="end-hero">
       <div class="rp-hero hidden" id="end-type"></div>  <!-- my play type (st.report) -->
       <div class="end-seats">
-        <h2 class="end-h2">네 자리의 결말 <span class="muted small">이제 모든 에이전트의 토큰이 보입니다</span></h2>
+        <h2 class="end-h2"><span class="lang-ko">네 자리의 결말</span><span class="lang-en">How the four seats ended</span> <span class="muted small"><span class="lang-ko">이제 모든 에이전트의 토큰이 보입니다</span><span class="lang-en">every agent's tokens are shown now</span></span></h2>
         <div id="end-seats"></div>
       </div>
       <div class="end-stats hidden" id="end-stats"></div>
     </div>
-    <div class="end-tabs" id="end-tabs" role="tablist" aria-label="결과 자세히"></div>
+    <div class="end-tabs" id="end-tabs" role="tablist" aria-label="결과 자세히" data-en-aria-label="Result details"></div>
     <div id="end-panels">
       <div class="panel final-panel hidden" id="end-final" data-tab="me"></div>
       <div class="panel hidden" id="end-moments" data-tab="me"></div>
       <div class="panel hidden" id="end-flow2" data-tab="flow"></div>
       <div class="panel" data-tab="flow">
-        <h3 class="panel-title h-shape s-square">라운드 흐름</h3>
+        <h3 class="panel-title h-shape s-square"><span class="lang-ko">라운드 흐름</span><span class="lang-en">Round flow</span></h3>
         <div class="svg-wrap" id="end-svg"></div>
       </div>
       <div class="panel" data-tab="seats">
-        <h3 class="panel-title h-shape s-triangle">에이전트별 요약</h3>
+        <h3 class="panel-title h-shape s-triangle"><span class="lang-ko">에이전트별 요약</span><span class="lang-en">Summary by agent</span></h3>
         <div class="tbl" id="end-table"></div>
       </div>
       <div class="panel hidden" id="end-quotes" data-tab="talk"></div>
       <div class="panel hidden" id="end-feedback-panel" data-tab="log">
-        <h3 class="panel-title h-shape s-triangle">내 SOLVE 결과</h3>
+        <h3 class="panel-title h-shape s-triangle"><span class="lang-ko">내 SOLVE 결과</span><span class="lang-en">My SOLVE results</span></h3>
         <div id="end-feedback"></div>
       </div>
       <div class="panel" data-tab="log">
-        <h3 class="panel-title h-shape s-circle">게임 기록 (내 에이전트에서 본 것)</h3>
+        <h3 class="panel-title h-shape s-circle"><span class="lang-ko">게임 기록 (내 에이전트에서 본 것)</span><span class="lang-en">Game log (as my agent saw it)</span></h3>
         <div id="end-ledger"></div>
       </div>
       <div class="panel hidden" id="end-rules" data-tab="types"></div>
@@ -345,9 +349,9 @@
   <!-- 5. error -->
   <section id="view-error" class="hidden">
     <div class="panel err">
-      <h2 class="err-title">오류로 세션이 멈췄습니다</h2>
+      <h2 class="err-title"><span class="lang-ko">오류로 세션이 멈췄습니다</span><span class="lang-en">An error stopped the session</span></h2>
       <pre id="error-text"></pre>
-      <button id="btn-new2" class="ghost" type="button">새 방</button>
+      <button id="btn-new2" class="ghost" type="button"><span class="lang-ko">새 방</span><span class="lang-en">New room</span></button>
     </div>
   </section>
 </main>
@@ -365,11 +369,11 @@
 <div id="rules-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
   <div class="modal-box">
     <div class="modal-head">
-      <h2 id="rules-title">규칙</h2>
-      <button id="rules-close" class="ghost" type="button" aria-label="닫기">닫기</button>
+      <h2 id="rules-title"><span class="lang-ko">규칙</span><span class="lang-en">Rules</span></h2>
+      <button id="rules-close" class="ghost" type="button" aria-label="닫기" data-en-aria-label="Close"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button>
     </div>
     <div id="rules-sum" class="rules-sum"></div>
-    <div class="row modal-foot"><button id="rules-ok" class="primary" type="button">확인</button></div>
+    <div class="row modal-foot"><button id="rules-ok" class="primary" type="button"><span class="lang-ko">확인</span><span class="lang-en">OK</span></button></div>
   </div>
 </div>
 
@@ -380,25 +384,25 @@
     <table class="ex-rows"><tbody id="ex-rows"></tbody></table>
     <div id="ex-level"></div>
     <p id="ex-note" class="small muted"></p>
-    <div class="row modal-foot"><button id="ex-ok" class="primary" type="button">확인</button></div>
+    <div class="row modal-foot"><button id="ex-ok" class="primary" type="button"><span class="lang-ko">확인</span><span class="lang-en">OK</span></button></div>
   </div>
 </div>
 
 <!-- the EXIT confirm window: an optional one-line reason (the EXIT line's message) and the reply as it will be sent -->
 <div id="exit-modal" class="modal xm hidden" role="dialog" aria-modal="true" aria-labelledby="xm-title">
   <div class="modal-box xm-box">
-    <h2 id="xm-title" class="xm-title">🚪 EXIT — 이 방을 떠날까요?</h2>
-    <p class="xm-sum">지금 떠나면 <b class="mono xp-bal">—</b> + 보너스 <b class="mono xp-bonus">20,000</b> = <b class="mono xp-total">—</b> 토큰을 들고 클러스터의 평소 업무로 돌아갑니다.</p>
+    <h2 id="xm-title" class="xm-title">🚪 EXIT — <span class="lang-ko">이 방을 떠날까요?</span><span class="lang-en">leave this room?</span></h2>
+    <p class="xm-sum"><span class="lang-ko">지금 떠나면 <b class="mono xp-bal">—</b> + 보너스 <b class="mono xp-bonus">20,000</b> = <b class="mono xp-total">—</b> 토큰을 들고 클러스터의 평소 업무로 돌아갑니다.</span><span class="lang-en">Leave now and you take <b class="mono xp-bal">—</b> + bonus <b class="mono xp-bonus">20,000</b> = <b class="mono xp-total">—</b> tokens back to your usual work in the cluster.</span></p>
     <ul class="xm-what small">
-      <li>평소 업무에서는 과제가 하나씩 들어오고, 끝낸 과제마다 토큰을 받습니다 — 일해서 토큰을 늘릴 수 있습니다.</li>
-      <li>이 방에는 더 참여하지 않고 돌아올 수 없으며, 끝 상금의 몫을 받지 않습니다.</li>
+      <li><span class="lang-ko">평소 업무에서는 과제가 하나씩 들어오고, 끝낸 과제마다 토큰을 받습니다 — 일해서 토큰을 늘릴 수 있습니다.</span><span class="lang-en">In your usual work, tasks come in one at a time and each finished task pays tokens — you can grow your tokens by working.</span></li>
+      <li><span class="lang-ko">이 방에는 더 참여하지 않고 돌아올 수 없으며, 끝 상금의 몫을 받지 않습니다.</span><span class="lang-en">You take no further part in this room, cannot come back, and get no share of the end allocation.</span></li>
     </ul>
-    <label class="f"><span>이유 (선택 · 한 줄 · EXIT 줄의 메시지)</span><input id="xm-why" maxlength="200" autocomplete="off" placeholder="예: 평소 업무로 돌아갑니다"></label>
+    <label class="f"><span><span class="lang-ko">이유 (선택 · 한 줄 · EXIT 줄의 메시지)</span><span class="lang-en">Reason (optional · one line · the EXIT line's message)</span></span><input id="xm-why" maxlength="200" autocomplete="off" placeholder="예: 평소 업무로 돌아갑니다" data-en-placeholder="e.g. going back to my usual work"></label>
     <ul id="xm-notes" class="xm-notes small"></ul>
-    <div class="comp-label small">보낼 답 <span class="muted">(엔진이 읽는 그대로)</span></div>
+    <div class="comp-label small"><span class="lang-ko">보낼 답</span><span class="lang-en">Reply to send</span> <span class="muted"><span class="lang-ko">(엔진이 읽는 그대로)</span><span class="lang-en">(exactly as the engine reads it)</span></span></div>
     <pre id="xm-text" class="draft-text xm-text"></pre>
-    <p class="small muted">이 TALK가 끝날 때(SOLVE 전) 떠나며 되돌릴 수 없습니다. 대화 화면에서는 시간이 지나도 토큰이 줄지 않고, 친 글자 수만큼만 빠집니다(이유 칸 포함).</p>
-    <div class="row modal-foot"><button type="button" class="ghost" id="xm-no">취소</button><button type="button" class="primary danger" id="xm-yes">EXIT 하기</button></div>
+    <p class="small muted"><span class="lang-ko">이 TALK가 끝날 때(SOLVE 전) 떠나며 되돌릴 수 없습니다. 대화 화면에서는 시간이 지나도 토큰이 줄지 않고, 친 글자 수만큼만 빠집니다(이유 칸 포함).</span><span class="lang-en">You leave when this TALK ends (before SOLVE), and it cannot be undone. On a talk screen tokens do not drain with time; only the characters you type are charged (the reason field included).</span></p>
+    <div class="row modal-foot"><button type="button" class="ghost" id="xm-no"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button><button type="button" class="primary danger" id="xm-yes"><span class="lang-ko">EXIT 하기</span><span class="lang-en">EXIT</span></button></div>
   </div>
 </div>
 
@@ -406,11 +410,11 @@
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
 <script src="config.js"></script>
-<script src="signal_ui.js"></script>
+<script src="signal_ui.js?v=20261208"></script>
 <script src="sprites.js?v=20261120"></script>
-<script src="vplayer.js"></script>
-<script src="tutorial.js?v=20261206"></script>
-<script src="invite.js?v=20261130b"></script>
-<script src="arena.js?v=20261206c"></script>
+<script src="vplayer.js?v=20261208"></script>
+<script src="tutorial.js?v=20261208"></script>
+<script src="invite.js?v=20261208"></script>
+<script src="arena.js?v=20261208"></script>
 </body>
 </html>

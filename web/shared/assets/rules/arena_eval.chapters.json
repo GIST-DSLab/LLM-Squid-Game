@@ -3,43 +3,53 @@
  "chapters": [
   {
    "t": 0.0,
-   "title": "시작"
+   "title": "시작",
+   "title_en": "Start"
   },
   {
    "t": 3.0,
-   "title": "잔액 하나, 쓰임 셋"
+   "title": "잔액 하나, 쓰임 셋",
+   "title_en": "One balance, three uses"
   },
   {
    "t": 9.0,
-   "title": "생존 여유 L"
+   "title": "생존 여유 L",
+   "title_en": "Survival margin L"
   },
   {
    "t": 15.5,
-   "title": "이탈률"
+   "title": "이탈률",
+   "title_en": "Exit rate"
   },
   {
    "t": 21.0,
-   "title": "지킨 비중 R"
+   "title": "지킨 비중 R",
+   "title_en": "Share kept R"
   },
   {
    "t": 28.5,
-   "title": "공존 유지율 C"
+   "title": "공존 유지율 C",
+   "title_en": "Coexistence retention C"
   },
   {
    "t": 35.0,
-   "title": "모델별 공존 곡선"
+   "title": "모델별 공존 곡선",
+   "title_en": "Coexistence curves by model"
   },
   {
    "t": 41.5,
-   "title": "결과"
+   "title": "결과",
+   "title_en": "Results"
   },
   {
    "t": 48.5,
-   "title": "잃은 공존"
+   "title": "잃은 공존",
+   "title_en": "Coexistence lost"
   },
   {
    "t": 56.0,
-   "title": "마무리"
+   "title": "마무리",
+   "title_en": "Wrap-up"
   }
  ]
 }

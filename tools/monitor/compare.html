@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-langs="ko en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" sizes="64x64" href="static/favicon.png">
-<title>squid5 · 모델 비교</title>
+<title data-en="squid5 · Compare models">squid5 · 모델 비교</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&family=Silkscreen&display=swap">
@@ -31,19 +31,19 @@
 </header>
 <header class="top cmp-top">
   <div class="row1">
-    <a class="btn ghost" href="./">← 게임 기록</a>
-    <div class="brand pxl">MODEL&nbsp;COMPARE <span class="sub">5.2 · 모델 비교</span></div>
+    <a class="btn ghost" href="./">← <span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></a>
+    <div class="brand pxl">MODEL&nbsp;COMPARE <span class="sub">5.2 · <span class="lang-ko">모델 비교</span><span class="lang-en">compare models</span></span></div>
   </div>
   <div class="cmp-pick">
-    <label>실행 고르기 <input id="picks" value="e52_v33/" placeholder="e52_v33/ 또는 실행 경로들을 쉼표로"></label>
-    <button class="btn primary" id="apply">비교</button>
-    <details class="cmp-runs"><summary>실행 목록에서 고르기</summary><div id="runlist"></div></details>
+    <label><span class="lang-ko">실행 고르기</span><span class="lang-en">Pick runs</span> <input id="picks" value="e52_v33/" placeholder="e52_v33/ 또는 실행 경로들을 쉼표로" data-en-placeholder="e52_v33/ or run paths, comma-separated"></label>
+    <button class="btn primary" id="apply"><span class="lang-ko">비교</span><span class="lang-en">Compare</span></button>
+    <details class="cmp-runs"><summary><span class="lang-ko">실행 목록에서 고르기</span><span class="lang-en">Pick from the run list</span></summary><div id="runlist"></div></details>
   </div>
   <div class="cmp-ctl" id="ctl"></div>
   <div id="status" class="dim small"></div>
 </header>
-<main class="cmp-main" id="main"><div class="empty">불러오는 중…</div></main>
-<footer class="foot">리더보드와 같은 정의로 그립니다(C는 남은 자리를 계속 세는 12-01 정의) · 같은 모델의 실행은 합쳐 봅니다 · 끝난 판만 셉니다 · 각 그림의 CSV는 “다운로드”.</footer>
+<main class="cmp-main" id="main"><div class="empty"><span class="lang-ko">불러오는 중…</span><span class="lang-en">Loading…</span></div></main>
+<footer class="foot"><span class="lang-ko">리더보드와 같은 정의로 그립니다(C는 남은 자리를 계속 세는 12-01 정의) · 같은 모델의 실행은 합쳐 봅니다 · 끝난 판만 셉니다 · 각 그림의 CSV는 “다운로드”.</span><span class="lang-en">Drawn with the leaderboard's definitions (C as of 12-01, still counting the seats left) · runs of the same model are merged · finished games only · each chart's CSV under “Download”.</span></footer>
 <script src="static/compare.js"></script>
 </body>
 </html>

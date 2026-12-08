@@ -39,7 +39,7 @@ export function buildTimeline(script, media) {
     let duration = t + (last ? frames(tm.endHold) : tm.trans);
     const insert = sc.insert ? media.inserts[sc.insert] : null;
     if (insert) duration = Math.max(duration, frames(insert.seconds) + tm.trans);
-    const scene = { id: sc.id, chapter: sc.chapter, from: at, duration, beats, insert };
+    const scene = { id: sc.id, chapter: sc.chapter, chapter_en: sc.chapter_en, from: at, duration, beats, insert };
     at += duration - tm.trans;
     return scene;
   });
@@ -53,6 +53,7 @@ export function chapters(timeline) {
   const trans = timeline.trans ?? TRANS;
   return {
     duration: r(timeline.total),
-    chapters: timeline.scenes.map((s, i) => ({ t: i === 0 ? 0 : r(s.from + trans), title: s.chapter })),
+    chapters: timeline.scenes.map((s, i) => ({ t: i === 0 ? 0 : r(s.from + trans), title: s.chapter,
+      ...(s.chapter_en ? { title_en: s.chapter_en } : {}) })),  // title_en: the player's English (narration*.json chapter_en)
   };
 }

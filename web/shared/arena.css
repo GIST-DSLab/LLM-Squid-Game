@@ -1085,6 +1085,7 @@ details.legend { margin-top: 12px; }
 .hc-rank { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; counter-reset: rk; }
 .hc-rank li { counter-increment: rk; padding: 1px 7px; border-radius: 6px; background: var(--panel-alt); }
 .hc-rank li::before { content: counter(rk) "위 "; color: var(--text-dim); font-size: 11px; }
+html[data-site-lang="en"] .hc-rank li::before { content: "#" counter(rk) " "; }
 .hc-rank li.me { box-shadow: 0 0 0 1px var(--teal-bright) inset; }
 .hist-raw { margin-top: 12px; }
 .hist-raw summary { cursor: pointer; color: var(--text-dim); }
@@ -1661,3 +1662,13 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .lot-card.jr.shown:has(.jr-mark.ok) { box-shadow: 0 0 14px color-mix(in srgb, #3ddc84 28%, transparent); }
 .dead-skull { filter: drop-shadow(0 0 10px rgba(255, 77, 94, 0.4)); }
 .web5 .log-rail { border-left-color: color-mix(in srgb, var(--accent) 36%, var(--line-2)); }
+
+/* 12-08 researcher: the lobby's held tokens as a usage bar (the top bar's meter from login.js, larger); below entry_min
+   it turns red and the two room cards are shut (arena.js heldGate) */
+#lc-held { display: flex; flex-direction: column; gap: 6px; }
+.lc-held-row { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
+.lc-held-row .held-meter { width: min(320px, 46vw); height: 8px; }
+.lc-held-row b { font-size: 15px; font-weight: 500; }
+#lc-held[data-held="out"] .lc-held-row b { color: var(--danger); }
+.lc-held-out { color: var(--danger); font-size: 13px; }
+.web5 .lc-card:disabled { opacity: .45; cursor: not-allowed; }

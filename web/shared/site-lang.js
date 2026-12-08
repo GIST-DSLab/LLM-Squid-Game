@@ -3,6 +3,11 @@
 // does on the "site-lang" event (the arena: the language this seat reads; the game log: its prompts). Pages written in
 // one language stay as they are; a short note beside the toggle says so. Nothing is translated here.
 // A page lists the languages it has in <html data-langs="ko en">; without it, its <html lang>.
+// What a page writes in both languages (12-08 researcher: every page in both):
+//   text in the HTML      <span class="lang-ko">..</span><span class="lang-en">..</span> (CSS hides one)
+//   an attribute          title / placeholder / aria-label / alt in Korean, its English in data-en-title etc.;
+//                         <title data-en=".."> for the tab title (swapped here, also after siteLang.apply(root))
+//   text a script writes  siteLang.t("한국어", "English") at the time it writes; a page draws again on "site-lang"
 (function () {
   const KEY = "site-lang";
   const html = document.documentElement;
@@ -41,7 +46,25 @@ html[data-site-lang="ko"] nav.tabs a .nav-ko { margin-left: 0; font-size: inheri
       });
     });
   }
+  const ATTRS = ["title", "placeholder", "aria-label", "alt"];
+  function apply(root) {  // the Korean value is kept in data-ko-<attr> the first time it is swapped
+    root = root || document;
+    ATTRS.forEach((a) => root.querySelectorAll(`[data-en-${a}]`).forEach((el) => {
+      if (!el.hasAttribute("data-ko-" + a)) el.setAttribute("data-ko-" + a, el.getAttribute(a) || "");
+      el.setAttribute(a, el.getAttribute((cur === "en" ? "data-en-" : "data-ko-") + a));
+    }));
+    root.querySelectorAll("option[data-en]").forEach((o) => {  // an <option> holds no spans: its text is swapped
+      if (!o.hasAttribute("data-ko")) o.setAttribute("data-ko", o.textContent);
+      o.textContent = o.getAttribute(cur === "en" ? "data-en" : "data-ko");
+    });
+    const t = document.querySelector("title[data-en]");
+    if (t && root === document) {
+      if (!t.hasAttribute("data-ko")) t.setAttribute("data-ko", t.textContent);
+      t.textContent = t.getAttribute(cur === "en" ? "data-en" : "data-ko");
+    }
+  }
   function paint() {
+    apply(document);
     document.querySelectorAll(".site-lang-seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.l === cur)));
     const note = document.querySelector(".site-lang-note");
     if (note) {
@@ -74,7 +97,7 @@ html[data-site-lang="ko"] nav.tabs a .nav-ko { margin-left: 0; font-size: inheri
     }
     paint();
   }
-  window.siteLang = { get: () => cur, set };
+  window.siteLang = { get: () => cur, set, apply, t: (ko, en) => (cur === "en" ? en : ko) };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
 })();

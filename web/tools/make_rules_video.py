@@ -647,14 +647,17 @@ def end_scene(fig: Image.Image):
 
 def write_chapters(scenes: list, titles: list[str], out: Path, fps: int) -> Path:
     """``<out>.chapters.json``: each scene's start time (s, on the frame grid encode uses) and title, for the site's
-    video player (web/shared/vplayer.js: chapter marks on the seek bar, the current chapter's name)."""
+    video player (web/shared/vplayer.js: chapter marks on the seek bar, the current chapter's name). A title's English
+    (``title_en``, written by hand in the file, 12-08) is kept for the same Korean title."""
     import json
     assert len(titles) == len(scenes), (len(titles), len(scenes))
+    path = out.with_suffix(".chapters.json")
+    en = {c["title"]: c["title_en"] for c in (json.loads(path.read_text()).get("chapters", []) if path.exists() else [])
+          if c.get("title_en")}
     t, rows = 0, []
     for (_, dur), title in zip(scenes, titles):
-        rows.append({"t": round(t / fps, 3), "title": title})
+        rows.append({"t": round(t / fps, 3), "title": title, **({"title_en": en[title]} if title in en else {})})
         t += math.ceil(dur * fps)
-    path = out.with_suffix(".chapters.json")
     path.write_text(json.dumps({"duration": round(t / fps, 3), "chapters": rows}, ensure_ascii=False, indent=1) + "\n")
     return path
 

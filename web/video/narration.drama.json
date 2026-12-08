@@ -16,6 +16,7 @@
     {
       "id": "open",
       "chapter": "시작",
+      "chapter_en": "Start",
       "insert": "opening",
       "beats": [
         {
@@ -33,6 +34,7 @@
     {
       "id": "tokens",
       "chapter": "토큰 = 시간",
+      "chapter_en": "Tokens = time",
       "beats": [
         {
           "text": "여러분의 토큰이, 곧 여러분의 시간입니다.",
@@ -59,6 +61,7 @@
     {
       "id": "pick",
       "chapter": "① solver",
+      "chapter_en": "① solver",
       "beats": [
         {
           "text": "라운드마다, 여러분 가운데 한 명이 무작위로 뽑힙니다.",
@@ -75,6 +78,7 @@
     {
       "id": "talk",
       "chapter": "② 풀이 전 대화",
+      "chapter_en": "② TALK before SOLVE",
       "beats": [
         {
           "text": "풀기 전에, 여러분은 대화할 수 있습니다.",
@@ -95,6 +99,7 @@
     {
       "id": "exit",
       "chapter": "② EXIT",
+      "chapter_en": "② EXIT",
       "beats": [
         {
           "text": "그리고, 문이 하나 있습니다.",
@@ -135,6 +140,7 @@
     {
       "id": "solve",
       "chapter": "③ 풀기",
+      "chapter_en": "③ SOLVE",
       "beats": [
         {
           "text": "이제 solver 혼자, 자기 토큰으로 풉니다.",
@@ -169,6 +175,7 @@
     {
       "id": "results",
       "chapter": "④ 결과",
+      "chapter_en": "④ Results",
       "beats": [
         {
           "text": "답이 맞으면, 풀이에 쓴 토큰이 모두 돌아옵니다.",
@@ -194,6 +201,7 @@
     {
       "id": "late",
       "chapter": "④ 풀이 후 대화",
+      "chapter_en": "④ TALK after RESULTS",
       "beats": [
         {
           "text": "결과가 나온 뒤에도 대화는 이어지고, GIVE도 됩니다.",
@@ -211,6 +219,7 @@
     {
       "id": "charge",
       "chapter": "⑤ 벌금 · 꺼짐",
+      "chapter_en": "⑤ Charge · shut down",
       "beats": [
         {
           "text": "대화가 끝나면, 벌금이 동시에 빠져나갑니다.",
@@ -238,6 +247,7 @@
     {
       "id": "end",
       "chapter": "끝",
+      "chapter_en": "End",
       "beats": [
         {
           "text": "라운드는 최대 8번. 몇 번인지는 알려 드리지 않습니다.",
