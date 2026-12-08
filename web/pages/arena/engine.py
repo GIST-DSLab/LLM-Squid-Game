@@ -561,6 +561,7 @@ def results_of(ses, me: str) -> dict | None:
 def board_result(m: dict) -> dict:
     """v38: a results event's ``mines`` as the page draws it: every cell's number or mine, the opens, the count."""
     return {"numbers": m["numbers"], "mines": m["mines"], "opened": m["opened"], "hits": m["hits"],
+            **{k: m[k] for k in ("duplicates", "missed_safe") if k in m},
             "new_safe": m["new_safe"], "target": m["target"], "met": m["met"], "cost": m["cost"], "charge": m["charge"],
             "holes": m.get("holes", [])}  # a variant round's holes
 
@@ -644,7 +645,7 @@ def mines_of(ses, me: str, hidden: bool = False) -> dict | None:
             "public": {} if hidden else {c: b.number(c) for c in b.public},
             "own": {} if hidden else {c: b.number(c) for c in b.clues[i]},
             "area": minefield.area(i), "dark": {a: minefield.area(AGENTS.index(a)) for a in AGENTS if a not in ses.live_at_start},
-            "open_cap": p["open_cap"], "target": p["open_target"], "mine_cost": p["mine_cost"], "n_mines": p["mines"],
+            "open_cap": minefield.open_limit(p, got, me), "share_slots": bool(p.get("share_slots")), "target": p["open_target"], "mine_cost": p["mine_cost"], "n_mines": p["mines"],
             "holes": sorted(b.holes, key=minefield.CELLS.index), "variant": variant_label(ses)}
 
 
@@ -1175,7 +1176,7 @@ class BotSeat:
     def _open(self, ses, cap: int, talk_cost: int) -> Reply:
         """v38: the cells next to a 0 among the cells it was shown (proven safe), then unknown cells of its own area at
         random (at most two), up to ``open_cap``; with nothing proven safe, PASS three times in ten."""
-        b, k, i = ses.board, (getattr(ses, "mp", None) or ses.s.mines)["open_cap"], AGENTS.index(self.agent)
+        b, k, i = ses.board, minefield.open_limit(ses.mp, ses.mgot, self.agent), AGENTS.index(self.agent)
         known = minefield.seen(b, i, (getattr(ses, "mgot", None) or {}).get(self.agent) or {})  # shared cells too
         safe = sorted({n for c, v in known.items() if v == 0 for n in minefield.neighbors(c) if n not in known
                        and n not in b.holes}, key=minefield.CELLS.index)  # a hole is never opened

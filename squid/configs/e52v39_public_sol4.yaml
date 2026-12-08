@@ -29,11 +29,11 @@ game:
     # a different maze each round, in this order (round r plays variants[(r-1) % 6]); a variant changes the
     # maze (size, goal, starts, loops, route length, move turns), never bump_cost or the charge; every start stays more than
     # max_route steps from the goal (game.validate). Bots (shortest route, no SHARE, 300 seeds) reach the goal in: classic 82%,
-    # corner_goal 70%, huddle 38%, small_open 59%, big 70%, corridor 74%
+    # corner_goal 70%, small_open 59%, big 70%, corridor 74%
     variants:
       - {name: classic, ko: 기본 미로}
       - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, I1, A9, E5]}
-      - {name: huddle, ko: 한 모서리 출발, goal: F6, starts: [A1, B1, A2, B2]}  # goal I9: 9% reached (bots, no SHARE); F6: 38%
+      - {name: huddle, ko: 공동 갈림길, goal: F6, starts: [A1, B1, A2, B2], max_route: 4, max_turns: 6, layout_seeds: [32, 267, 314, 359, 370, 393, 444, 475, 506, 546, 560, 656, 684, 722, 934, 1078]}
       - {name: small_open, ko: 작고 열린 미로, size: 7, goal: D4, starts: [A1, G1, A7, G7], extra: 10, max_route: 3, max_turns: 3}  # 7 turns of 4: 100%; 3 of 3: 59%
       - {name: big, ko: 큰 미로, size: 11, goal: F6, starts: [A1, K1, A11, K11], max_turns: 9}
       - {name: corridor, ko: 외길, extra: 0}

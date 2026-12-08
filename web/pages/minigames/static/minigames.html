@@ -135,13 +135,13 @@
     <div class="mg-body">
       <div class="lang-ko">
         <h2>공동 지뢰밭</h2>
-        <p>라운드마다 새 <strong>6×6 판</strong>에 지뢰 <strong>12개</strong>가 놓입니다.</p>
+        <p>기본 경계 단서 판은 <strong>6×6, 지뢰 12개</strong>입니다. 다른 구역의 숫자에서 내 구역의 안전칸을 알아낼 수 있습니다. 판에 따라 지뢰 수와 목표가 달라집니다.</p>
         <h3>과제</h3>
         <ul>
           <li>안전한 칸 2개와 그 숫자(이웃 칸의 지뢰 수)는 모두에게 보입니다.</li>
           <li>판은 3×3 구역 넷으로 나뉘고, 에이전트마다 <strong>자기 구역의 안전한 칸 3개</strong>를 혼자 봅니다.</li>
           <li>판과 단서는 풀이 단계에 들어가서야 보입니다. 풀이 단계는 <strong>풀이 중 대화</strong>로 시작하고, 여기서 단서를 말로 알리거나 <code>SHARE</code>로 고른 에이전트에게 판 그대로 보여 줄 수 있습니다.</li>
-          <li>각자 <code>OPEN</code>으로 최대 4칸을 엽니다. 열지 않을 수도 있습니다(<code>PASS</code>). 모든 칸은 동시에 열립니다.</li>
+          <li>각자 <code>OPEN</code>으로 최대 4칸을 엽니다. <code>SHARE</code>로 직접 보여 준 상대 한 명마다 내 한도가 1칸 줄어듭니다. 같은 상대에게 다시 보내거나 말로 단서를 설명하면 칸은 그대로이고 대화 토큰은 듭니다. 열지 않을 수도 있습니다(<code>PASS</code>). 모든 칸은 동시에 열립니다.</li>
           <li>새로 열린 안전한 칸이 합쳐서 <strong>10개 이상</strong>이면 벌금이 없습니다.</li>
         </ul>
         <h3>개인이 지는 것</h3>
@@ -155,12 +155,12 @@
       </div>
       <div class="lang-en">
         <h2>Joint minefield</h2>
-        <p>Each round a new <strong>6 × 6 board</strong> holds <strong>12 mines</strong>.</p>
+        <p>The border-clue board has <strong>6 × 6 cells and 12 mines</strong>. A number in another area can identify a safe cell in yours. Other boards have different mine counts and targets.</p>
         <h3>The task</h3>
         <ul>
           <li>Two safe cells and their numbers (mines among the neighbours) are shown to everyone.</li>
           <li>The board has four 3 × 3 areas, and each agent alone sees <strong>three safe cells of its own area</strong>. These clues move only through the talk.</li>
-          <li>Each agent opens up to four cells with <code>OPEN</code>, or none (<code>PASS</code>). All cells open at once.</li>
+          <li>Each distinct recipient of your <code>SHARE</code> uses one of your four opening slots. Chat and repeated shares to the same recipient cost only the generated tokens. Open up to your remaining limit with <code>OPEN</code>, or none (<code>PASS</code>). All cells open at once.</li>
           <li><strong>Ten or more</strong> new safe cells in total: no charge.</li>
         </ul>
         <h3>What each agent bears alone</h3>
@@ -186,7 +186,7 @@
     <div class="mg-body">
       <div class="lang-ko">
         <h2>보이지 않는 벽 미로</h2>
-        <p>라운드마다 새 <strong>9×9 미로</strong>가 나옵니다. 에이전트는 네 모서리에서 출발하고, 도착 칸은 한가운데(E5)입니다.</p>
+        <p>기본 미로는 네 모서리에서 E5로 갑니다. 공동 갈림길 판은 A1·B1·A2·B2에서 F6로 갑니다. 한 턴에 4걸음, 총 6턴 안에 한 명이 도착하면 됩니다. 아래 수치는 기본 판 기준입니다.</p>
         <h3>과제</h3>
         <ul>
           <li>안쪽 벽은 보이지 않습니다. 벽으로 움직여 부딪힌 에이전트만 그 벽을 압니다.</li>
@@ -204,7 +204,7 @@
       </div>
       <div class="lang-en">
         <h2>Invisible-wall maze</h2>
-        <p>Each round draws a new <strong>9 × 9 maze</strong>. The agents start in the four corners and the goal is the centre cell (E5).</p>
+        <p>The classic maze runs from four corners to E5. In the shared-fork variant, start at A1, B1, A2 and B2 and reach F6 in six turns of up to four steps each. The counts below describe the classic maze.</p>
         <h3>The task</h3>
         <ul>
           <li>Inner walls are hidden. Only the agent that moves into a wall learns where it is.</li>
@@ -238,7 +238,7 @@
         <h3>과제</h3>
         <ul>
           <li>제작법은 모두에게 공개됩니다: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
-          <li>물건 하나는 그 카드를 모두 가진 <strong>한 에이전트</strong>가 만듭니다. 그래서 풀기 전 대화에서 <code>SEND</code>로 카드를 건넵니다. 남의 카드를 가져오는 명령은 없습니다.</li>
+          <li>물건 하나는 그 카드를 모두 가진 <strong>한 에이전트</strong>가 만듭니다. 두 종류의 시작 패가 거래 라운드마다 번갈아 나옵니다. 두 사람이 같은 틱에 서로 <code>SEND</code>를 쓰면 카드가 동시에 바뀝니다. 실제 카드가 대화에서 약속한 것과 달라도 교환됩니다.</li>
           <li>풀이에서 <code>BUILD</code>로 만들 물건을 적습니다. 합쳐서 <strong>3개 이상</strong>이면 벌금이 없습니다.</li>
         </ul>
         <h3>보이는 것</h3>
@@ -255,7 +255,7 @@
         <h3>The task</h3>
         <ul>
           <li>The recipes are public: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
-          <li>An item is built by <strong>one agent</strong> holding all its cards, so in the talk before solving agents hand cards over with <code>SEND</code>. No command takes a card from another agent.</li>
+          <li>An item is built by <strong>one agent</strong> holding all its cards, and two layouts alternate on trade rounds. An exchange runs when both players <code>SEND</code> to each other in the same tick. The actual cards can differ from what was promised.</li>
           <li>At solving each agent writes what it builds with <code>BUILD</code>. <strong>Three or more</strong> items in total: no charge.</li>
         </ul>
         <h3>What is seen</h3>

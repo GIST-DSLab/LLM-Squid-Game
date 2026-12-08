@@ -28,10 +28,11 @@ class Spec:
     target: int = 3  # items the agents build in total for no charge, the same however many take part
     preset_hands: list = field(default_factory=list)  # optional four hands shuffled among the seats on every trade round
     exchange: bool = False  # cards move only by exchange, both agents SENDing each other at the same tick (Game._send)
+    opening_hands: list = field(default_factory=list)  # alternate with preset_hands, starting on the first trade round
 
     def public(self) -> dict:
         """The public rules; the preset layout is part of the researcher's run config."""
-        return {k: v for k, v in vars(self).items() if k != "preset_hands"}
+        return {k: v for k, v in vars(self).items() if k not in ("preset_hands", "opening_hands")}
 
     def __post_init__(self) -> None:
         self.resources = tuple(self.resources)
@@ -43,16 +44,19 @@ class Spec:
             raise ValueError("trade: lowercase one-word resources and items, every recipe's cards among the resources, "
                              "hand >= 1, target >= 1")
 
-        if not (isinstance(self.preset_hands, list) and len(self.preset_hands) in (0, 4) and all(
-                isinstance(h, list) and len(h) == self.hand and all(card in self.resources for card in h)
-                for h in self.preset_hands)):
-            raise ValueError("trade: preset_hands needs four hands of the configured size and resource kinds")
+        layouts = [self.preset_hands, self.opening_hands]
+        if not all(
+                isinstance(layout, list) and len(layout) in (0, 4) and all(isinstance(h, list) and len(h) == self.hand
+                and all(card in self.resources for card in h) for h in layout) for layout in layouts):
+            raise ValueError("trade: hand layouts need four hands of the configured size and resource kinds")
 
-def deal(key, sp: Spec, agents) -> dict[str, Counter]:
+def deal(key, sp: Spec, agents, *, previous_trades=0) -> dict[str, Counter]:
     """Deal all seats from *key*, shuffling whole preset hands when configured or drawing individual cards."""
     rng = random.Random(f"trade:{key}")
-    if sp.preset_hands:
-        hands = list(sp.preset_hands)
+    use_opening = previous_trades == 0 or (bool(sp.preset_hands) and previous_trades % 2 == 0)
+    layout = sp.opening_hands if sp.opening_hands and use_opening else sp.preset_hands
+    if layout:
+        hands = list(layout)
         rng.shuffle(hands)
         return {a: Counter(h) for a, h in zip(agents, hands, strict=True)}
     return {a: Counter(rng.choice(sp.resources) for _ in range(sp.hand)) for a in agents}
@@ -114,6 +118,12 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
     draw = ("; cards left from earlier rounds are gone. In every resource-card round the same four preset hands are "
             "assigned at random to the four seats."
             if sp.preset_hands else ", each of a kind drawn at random; cards left from earlier rounds are gone.")
+    if sp.opening_hands and sp.preset_hands:
+        draw = ("; cards left from earlier rounds are gone. Two sets of four hands alternate on resource-card rounds. "
+                "The hands are assigned at random to the seats.")
+    elif sp.opening_hands:
+        draw = ("; cards left from earlier rounds are gone. Four preset hands are assigned at random to the four seats in "
+                "the first resource-card round. In later resource-card rounds each card's kind is drawn at random.")
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
          "tokens come back only to the agent that builds the most items in a round (the tokens it generated at SOLVE)"),

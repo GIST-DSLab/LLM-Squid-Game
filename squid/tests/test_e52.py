@@ -1064,3 +1064,29 @@ def test_the_answer_line_wins_and_is_validated_whole():  # Astra rounds 7-8 (A21
         with pytest.raises(FormatError):
             parse_actions(text, n)
 
+
+
+def test_fork_mazes_reward_exchanging_wall_observations_for_the_same_route_policy():
+    settings, _ = mg.round_block(cfg(V39).settings.maze, 3)
+    seeds = settings.pop("layout_seeds")
+    sp = maze.Spec(**settings)
+    goal = maze.cell(sp.goal)
+    def reaches(walls, share):
+        positions = [maze.cell(x) for x in sp.starts]
+        known = [set() for _ in positions]
+        for _ in range(sp.max_turns):
+            for i, pos in enumerate(positions):
+                route = maze.route(sp.size, known[i], pos, goal)[:sp.max_route]
+                path, hit = maze.walk(walls, sp.size, pos, route)
+                positions[i] = path[-1]
+                if hit:
+                    known[i].add(maze.edge(hit[0], maze.step(*hit)))
+            if goal in positions:
+                return True
+            if share:
+                known = [set.union(*known) for _ in positions]
+        return False
+    for seed in seeds:
+        walls = maze.make(str(seed), sp)
+        assert sum(maze.walk(walls, sp.size, maze.cell("B2"), [d])[1] is None for d in maze.DIRS) >= 3
+        assert reaches(walls, True) and not reaches(walls, False)

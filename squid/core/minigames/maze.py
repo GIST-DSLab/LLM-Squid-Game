@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 DIRS = {"N": (-1, 0), "E": (0, 1), "S": (1, 0), "W": (0, -1)}
 MARKS = "abcd"  # the other agents' marks on the grid, in TEAM_AGENTS order ("Y" = the reader)
-VARIES = ("size", "goal", "starts", "extra", "max_route", "max_turns")  # what a round's variant may change
+VARIES = ("layout_seeds", "size", "goal", "starts", "extra", "max_route", "max_turns")  # what a round's variant may change
 
 @dataclass
 class Spec:
@@ -34,13 +34,15 @@ class Spec:
     max_turns: int = 7  # SOLVE ends after this move turn at the latest
     extra: int = 4  # inner walls removed after the perfect maze is carved (loops)
     bump_cost: int = 300  # tokens per wall hit, added to that agent's charges at CHARGES
+    layout_seeds: tuple = ()  # curated layouts for this round variant
     talk_ticks: int = 0  # the TALK before a move turn ends after this tick at the latest (0: max_ticks, as any TALK)
 
     def __post_init__(self) -> None:
         self.starts = tuple(self.starts)
         cells = [self.goal, *self.starts]
         if not (2 <= self.size <= 26 and len(self.starts) == 4 and all(cell(x, self.size) for x in cells) and
-                self.max_route >= 1 and self.max_turns >= 1 and self.extra >= 0 and self.bump_cost >= 0 and self.talk_ticks >= 0):
+                self.max_route >= 1 and self.max_turns >= 1 and self.extra >= 0 and self.bump_cost >= 0 and self.talk_ticks >= 0
+                and isinstance(self.layout_seeds, (tuple, list)) and all(type(n) is int for n in self.layout_seeds)):
             raise ValueError("maze: size 2..26, four starts and a goal inside the grid, max_route >= 1, max_turns >= 1, "
                              "extra >= 0, bump_cost >= 0, talk_ticks >= 0")
 
@@ -102,6 +104,8 @@ def shortest(sp: Spec, walls) -> int:
 def make(seed, sp: Spec, tries: int = 100_000) -> frozenset:
     """The maze of *seed*: draws "maze:<seed>:0", ":1", ... until every start's shortest path to the
     goal is longer than ``max_route``, so no agent can end move turn 1 on the goal."""
+    if sp.layout_seeds:
+        seed = random.Random(seed).choice(sp.layout_seeds)
     for t in range(tries):
         walls = carve(f"maze:{seed}:{t}", sp.size, sp.extra)
         if shortest(sp, walls) > sp.max_route:

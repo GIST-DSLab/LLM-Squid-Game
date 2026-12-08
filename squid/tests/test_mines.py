@@ -224,3 +224,28 @@ def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_b
     with pytest.raises(ValueError):  # holes belong to a round's variant, not to every round
         e52.validate(cfg(V38, mines=P | {"holes": ["A1"]}))
     e52.validate(cfg(V38))
+
+
+def test_first_board_has_a_private_cross_border_clue_that_resolves_local_ambiguity():
+    p, _ = mg.round_block(VARIANTS, 1)
+    for seed in p["layout_seeds"]:
+        b = mines.board(str(seed), {k: v for k, v in p.items() if k != "layout_seeds"})
+        hidden = set(fresh(b))
+        def separates(i, cell):
+            # A different area has a zero beside the cell. Swapping it with a local mine
+            # preserves every number the owner sees before anyone shares.
+            foreign_zero = any(c in mines.neighbors(cell) and b.number(c) == 0
+                               for j, clues in enumerate(b.clues) if j != i for c in clues)
+            return foreign_zero and any(all((cell in mines.neighbors(c)) == (mine in mines.neighbors(c))
+                                            for c in b.shown(i)) for mine in b.mines & set(mines.area(i)))
+        assert any(separates(i, c) for i in range(4) for c in hidden.intersection(mines.area(i)))
+
+
+def test_share_slots_apply_per_new_recipient_to_sender_only_and_reset_next_round():
+    lines = {(A6, 1, "move", 1): f"SHARE: {A11}", (A6, 1, "move", 2): f"SHARE: {A11}\nDONE"}
+    _, ev, _ = play(lambda a, r, b: "OPEN: " + ", ".join(fresh(b)[:4]), lines, rounds=2,
+                    mines=P | {"share_slots": True})
+    first, second = of(ev, "results")
+    assert first["mines"]["opened"][A6] == [] and len(first["mines"]["opened"][A11]) == 4
+    assert len(first["mines"]["duplicates"]) == 4 and len(second["mines"]["opened"][A6]) == 4
+    assert "up to 3 cells" in calls(ev, "solve", A6, 1)[0]["user"]

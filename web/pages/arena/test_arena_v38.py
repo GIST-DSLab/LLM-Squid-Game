@@ -22,7 +22,7 @@ SEED = 5
 
 def test_v38_settings_and_the_open_reply():
     e = RoomSettings(seed=1, version="v38").engine()
-    assert e.task == "mines" and e.joint_solve and mg.base(e.mines) == mines.MINES and not e.schedule
+    assert e.task == "mines" and e.joint_solve and mg.base(e.mines) == (mines.MINES | {"share_slots": True}) and not e.schedule
     assert [v["name"] for v in e.mines["variants"]][:2] == ["classic", "ring"]  # a different board each round
     assert solve_text({"cells": ["c3", "D4"]}, True) == "OPEN: C3, D4" and solve_text({"pass": True}, True) == "OPEN: PASS"
     assert solve_text({}, True) == "OPEN: PASS" and solve_text({"pass": True}) == "ACTIONS: PASS"
@@ -40,11 +40,11 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
             m = v["mines"]
             assert set(m["own"]) <= set(m["area"]) and len(m["own"]) == 3 and len(m["public"]) == 2
             ring = pend["round"] == 2  # round 2 plays the "ring" variant (a 2 x 2 hole in the middle, target 8)
-            assert "OPEN: PASS" in pend["text"] and m["open_cap"] == 4 and m["target"] == (8 if ring else 10)
-            assert m["holes"] == (["C3", "D3", "C4", "D4"] if ring else []) and m["variant"] == ("가운데 구멍" if ring else "기본 판")
+            assert "OPEN: PASS" in pend["text"] and m["open_cap"] == 1 and m["target"] == (8 if ring else 10)
+            assert m["holes"] == (["C3", "D3", "C4", "D4"] if ring else []) and m["variant"] == ("가운데 구멍" if ring else "경계 단서")
             if pend["round"] == 1:
-                shown = set(m["public"]) | set(m["own"])
-                return {"cells": [c for c in mines.CELLS if c not in shown][:2]}
+                shown = set(m["public"]) | set(m["own"]) | {c for g in m["got"].values() for c in g["cells"]}
+                return {"cells": [c for c in mines.CELLS if c not in shown][:1]}
             return {"pass": True}
         if pend["phase"] == "prep":  # no cell before SOLVE
             assert v["mines"]["hidden"] and not v["mines"]["own"] and not v["can_share"]
@@ -57,11 +57,11 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
         return done()
     s = play(ps, policy, max_s=120)
     assert s["status"] == "finished", s["error"]
-    assert s["game"]["version"] == "v38" and s["game"]["joint"] and mg.base(s["game"]["mines"]) == mines.MINES
+    assert s["game"]["version"] == "v38" and s["game"]["joint"] and mg.base(s["game"]["mines"]) == (mines.MINES | {"share_slots": True})
     r1 = seen[1]
     assert r1["joint"] and "mines" in r1 and len(r1["mines"]["numbers"]) + len(r1["mines"]["mines"]) == 36
     me = next(x for x in r1["rows"] if x["agent"] == ps[0].agent)
-    assert len(me["opened"]) == 2 and r1["solved"] == r1["mines"]["met"]
+    assert len(me["opened"]) == 1 and r1["solved"] == r1["mines"]["met"]
     hit = any(seen[2]["mines"]["hits"].values()) if "hits" in seen[2]["mines"] else None
     assert next(x for x in seen[2]["rows"] if x["agent"] == ps[0].agent)["outcome"] == ("solved" if hit else "passed")
     # a PASS gets its SOLVE tokens back when another agent opened a mine

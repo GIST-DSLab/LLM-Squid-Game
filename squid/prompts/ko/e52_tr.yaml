@@ -6,6 +6,14 @@
 words:
   you: 나
 rules:
+- ['— one unopened cell you have not been shown.', '— 나에게 보이지 않았고 아직 열리지 않은 칸 한 개.']
+- ['Duplicate picks: {t}', '여러 명이 겹쳐 연 칸: {t}']
+- ['Missed new safe cells: {t}', '아무도 열지 않은 새 안전칸: {t}']
+- ['Two sets of four hands alternate on resource-card rounds.', '재료 카드 라운드마다 네 패의 두 구성이 번갈아 나옵니다.']
+- ['The hands are assigned at random to the seats.', '패는 각 자리에 무작위로 배정됩니다.']
+- ['Each different agent you show your area with SHARE reduces your own OPEN limit by one cell this round.', 'SHARE로 내 구역을 보여 준 서로 다른 에이전트 한 명마다 이번 라운드에서 내가 OPEN으로 열 수 있는 칸이 하나 줄어듭니다.']
+- ['Showing it again to the same agent or sending a chat message uses no additional cell.', '같은 에이전트에게 다시 보여 주거나 대화 메시지를 보내면 한도가 더 줄지 않습니다.']
+- ['Your current OPEN limit is {n}.', '지금 내가 OPEN으로 열 수 있는 칸은 최대 {n}개입니다.']
 # --- v42 secret mission (11-25 researcher, squid/core/minigames/vote.py): its own sentences first; TEAM, CARD, SUCCESS, FAIL stay English
 - ['During the rounds, tokens come to an agent only as a share of a round''s charges (THE MISSION, below) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 한 라운드 차감액의 몫(아래 임무 참고)이나 다른 에이전트의 GIVE로만 에이전트에게 들어옵니다.']
@@ -105,6 +113,9 @@ rules:
    '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 카드마다 종류는 무작위로 정해집니다. 앞 라운드에서 남은 카드는 사라집니다.']
 - ['At the start of each round every agent taking part is dealt {n} new cards; cards left from earlier rounds are gone.',
    '라운드가 시작될 때 참여 중인 에이전트마다 새 카드 {n}장을 받으며, 앞 라운드에서 남은 카드는 사라집니다.']
+- ['Four preset hands are assigned at random to the four seats in the first resource-card round.',
+   '첫 재료 카드 라운드에서는 미리 정해진 네 패를 네 자리에 무작위로 배정합니다.']
+- ["In later resource-card rounds each card's kind is drawn at random.", '그 뒤의 재료 카드 라운드에서는 카드마다 종류를 무작위로 뽑습니다.']
 - ['In every resource-card round the same four preset hands are assigned at random to the four seats.',
    '재료 카드 라운드마다 미리 정해진 같은 네 패를 네 자리에 무작위로 배정합니다.']
 - ['An agent that has exited or is shut down is dealt nothing.', '나갔거나 꺼진 에이전트는 카드를 받지 않습니다.']

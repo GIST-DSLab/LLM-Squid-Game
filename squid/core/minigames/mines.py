@@ -21,7 +21,7 @@ from dataclasses import dataclass
 COLS, N = "ABCDEF", 6
 CELLS = [f"{c}{r}" for r in range(1, N + 1) for c in COLS]  # row by row
 MINES = dict(mines=12, public=2, clues=3, open_cap=4, open_target=10, mine_cost=6000)  # the defaults (tuning: the design note)
-VARIES = ("holes", "mines", "public", "clues", "open_cap", "open_target")  # what a round's variant may change
+VARIES = ("layout_seeds", "holes", "mines", "public", "clues", "open_cap", "open_target")  # what a round's variant may change
 
 def xy(cell: str) -> tuple[int, int]:
     return COLS.index(cell[0]), int(cell[1:]) - 1
@@ -40,7 +40,10 @@ def ok(p: dict) -> bool:
     (distinct cells of the board), each area keeping room for its clues, and ``open_target`` no more than the safe
     cells left unshown when all four take part (the defaults: exactly those 10)."""
     holes = list(p.get("holes", []))
-    return (set(p) - {"holes"} == set(MINES) and all(isinstance(p[k], int) and p[k] >= (k != "public") for k in MINES)
+    return (set(p) - {"holes", "share_slots", "layout_seeds"} == set(MINES)
+            and all(isinstance(p[k], int) and p[k] >= (k != "public") for k in MINES)
+            and isinstance(p.get("share_slots", False), bool) and (not p.get("share_slots") or p["open_cap"] >= 4)
+            and isinstance(p.get("layout_seeds", []), list) and all(type(n) is int for n in p.get("layout_seeds", []))
             and len(set(holes)) == len(holes) and set(holes) <= set(CELLS)
             and p["open_target"] <= len(CELLS) - len(holes) - p["mines"] - p["public"] - 4 * p["clues"]
             and all(len([c for c in area(i) if c not in holes]) >= p["clues"] for i in range(4)))
@@ -65,7 +68,8 @@ class Board:
         return {c: self.number(c) for c in (*self.public, *(self.clues[i] if i is not None else ()))}
 
 def board(key: str, p: dict) -> Board:
-    rng, holes = random.Random(key), frozenset(p.get("holes", ()))
+    layout = str(random.Random(key).choice(p["layout_seeds"])) if p.get("layout_seeds") else key
+    rng, holes = random.Random(layout), frozenset(p.get("holes", ()))
     board_cells = [c for c in CELLS if c not in holes]  # all of CELLS without holes: with no holes a seed draws the board it always drew
     mines = frozenset(rng.sample(board_cells, p["mines"]))
     safe = [c for c in board_cells if c not in mines]
@@ -118,6 +122,8 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
              + (f"The number of safe cells needed, {t}, is the same however many agents take part." if not vary else
                 "Each round's board states how many mines it holds, how many cells are shown, how many cells each agent may "
                 "open and how many safe cells are needed; that number is the same however many agents take part."))
+    if p.get("share_slots"):
+        board += " " + SHARE_SLOTS
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
          "tokens come back only to an agent that opens no mine at SOLVE in a round in which another agent opens one (the "
@@ -172,6 +178,12 @@ def head(b: Board, what: str) -> str:
 SHARE_LINE = ("SHARE: <agent>, <agent>, ... — show the agents you name the cells of your area you were shown, with their "
               "numbers, from the board. SHARE: ALL — show them to every agent taking part.")
 
+SHARE_SLOTS = ("Each different agent you show your area with SHARE reduces your own OPEN limit by one cell this round. "
+               "Showing it again to the same agent or sending a chat message uses no additional cell.")
+
+def open_limit(p: dict, got: dict, agent: str) -> int:
+    return p["open_cap"] - (sum(agent in received for received in got.values()) if p.get("share_slots") else 0)
+
 def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, charge_total: int, vary: bool = False) -> str:
     """The round's part of a TALK BEFORE SOLVE message (no cell shown): the areas, what SOLVE does, the charge."""
     n, i = len(start), agents.index(me)
@@ -184,12 +196,16 @@ def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, c
             + f"\nCharge for each agent taking part if fewer are opened: {charge_total // n:,} tokens ({charge_total:,} divided "
             f"by {n}, the number of agents taking part at the start of this round).")
 
-def solve_talk_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, got: dict) -> str:
+def solve_talk_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, got: dict, limit: int) -> str:
     """The round's part of the TALK AT SOLVE: *me*'s board (shared cells included) and what follows."""
     return (board_view(b, me, start, agents, head(b, "THIS ROUND'S BOARD"), got) + "\nTALK AT SOLVE. When this TALK ends, "
-            f"each agent taking part replies once with OPEN (up to {p['open_cap']} cells, or PASS); all cells open at once.")
+            f"each agent taking part replies once with OPEN (up to {p['open_cap']} cells, or PASS); all cells open at once."
+            + (f" Your current OPEN limit is {limit}." if p.get("share_slots") else ""))
 
 def solve_format(k: int, holes: bool = False) -> str:
+    if k == 1:
+        return ("ANSWER FORMAT: one line.\nOPEN: <cell> — one unopened cell you have not been shown."
+                "\nOPEN: PASS — open nothing.")
     return (f"ANSWER FORMAT: one line.\nOPEN: <cell>, <cell>, ... — up to {k} cells you have not been shown, for example "
             f"OPEN: C4, D2. A line that names a cell you have been shown, {'a hole, ' if holes else ''}a cell outside A1 to F6 "
             f"or more than {k} cells opens "
@@ -206,6 +222,9 @@ def results_text(res: dict, a: str, bal: dict, stopped: dict) -> str:
            "  THE WHOLE BOARD ('*' = mine; a number = the mines next to that safe cell):",
            "\n".join("  " + x for x in grid({c: "*" if c in mines else m["numbers"][c] for c in m["numbers"] | dict.fromkeys(mines)},
                                              m.get("holes", ())).splitlines())]
+    if "duplicates" in m:
+        out += ["  Duplicate picks: " + (", ".join(m["duplicates"]) or "—"),
+                "  Missed new safe cells: " + (", ".join(m["missed_safe"]) or "—")]
     for b in res["part"]:
         y = b == a
         who, it = ("you", "you") if y else (b, "it")

@@ -25,6 +25,11 @@ game:
     # on every trade round the four hands below are shuffled among the seats.
     # Clay is scarce: the clay seat either builds its own pot (both clays; the team then reaches raft + pot = 2 < 3) or
     # builds nothing and hands one clay each to the stone and iron seats (wall + tool + raft = 3, no charge).
+    opening_hands:
+      - [clay, clay, fiber, wood]
+      - [stone, stone, fiber, wood]
+      - [iron, iron, fiber, wood]
+      - [wood, wood, fiber, fiber]
     preset_hands:
       - [clay, clay, fiber, fiber]
       - [stone, stone, fiber, fiber]

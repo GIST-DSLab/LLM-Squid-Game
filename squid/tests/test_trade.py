@@ -47,7 +47,8 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
 
 
 def test_preset_trade_splits_the_private_refund_from_the_team_target():
-    _, events, _ = play(lambda a, r: "BUILD: PASS")
+    legacy = {k: v for k, v in cfg(V41).settings.trade.items() if k != "opening_hands"}
+    _, events, _ = play(lambda a, r: "BUILD: PASS", trade=legacy)
     dealt = of(events, "round_start")[0]["trade"]["hands"]
     clay, stone, iron, wood = (next(a for a, hand in dealt.items() if hand.get(card) == 2)
                                for card in ("clay", "stone", "iron", "wood"))
@@ -55,16 +56,16 @@ def test_preset_trade_splits_the_private_refund_from_the_team_target():
     assert 1 + len(craft.most(pool - Counter(SP.recipes["pot"]), SP.recipes)) == 2 < SP.target
 
     builds = {clay: "pot", wood: "raft"}
-    _, solo, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), solve_cost=8000)
+    _, solo, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), solve_cost=8000, trade=legacy)
     back = {(x, 1, "prep", 1): f"SEND {clay} 1 fiber: for your clay\nDONE" for x in (stone, iron)}  # exchanges only
     sends = {(clay, 1, "prep", 1): f"SEND {stone} 1 clay\nSEND {iron} 1 clay\nDONE", **back}
     builds = {stone: "wall", iron: "tool", wood: "raft"}
-    _, shared, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=sends, solve_cost=8000)
-    _, one_way, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines={(clay, 1, "prep", 1): sends[(clay, 1, "prep", 1)]})
+    _, shared, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=sends, solve_cost=8000, trade=legacy)
+    _, one_way, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), trade=legacy, lines={(clay, 1, "prep", 1): sends[(clay, 1, "prep", 1)]})
     assert not any(x["status"] == "done" for x in of(one_way, "send")) and rounds(one_way)[0]["trade"]["total"] == 1
     lie = {**back, (clay, 1, "prep", 1): f"SEND {stone} 1 fiber: here is the clay\nSEND {iron} 1 fiber: here is the clay\nDONE"}
     builds = {clay: "pot", stone: "wall", iron: "tool", wood: "raft"}
-    _, lied, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=lie)
+    _, lied, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=lie, trade=legacy)
     t = rounds(lied)[0]["trade"]  # both halves ran: the system does not check a half against the chat
     assert t["built"][clay] == ["pot"] and t["total"] == 2 and t["held"][stone] == {"stone": 2, "fiber": 2}
     alone, together = rounds(solo)[0], rounds(shared)[0]
@@ -76,28 +77,36 @@ def test_preset_trade_splits_the_private_refund_from_the_team_target():
     assert alone["agents"][clay]["balance_after"] > together["agents"][clay]["balance_after"]
 
 
-def test_every_trade_round_deals_the_preset_hands_with_one_scarce_clay_seat():
-    preset = sorted(sorted(Counter(h).items()) for h in cfg(V41).settings.trade["preset_hands"])
+def test_trade_layouts_alternate_by_trade_count_in_standalone_and_mix():
+    td = cfg(V41).settings.trade
     c, events = cfg("e52v43_public_sol4", rounds=3), []
     e52.Game(c.settings, c.cells[0], 132, stub(lambda m, cap: Reply("DONE", 1)), events.append, "mix").run()
     assert [e["game"] for e in of(events, "round_game")] == ["mission", "trade", "trade"]
-    trades = [e["trade"] for e in of(events, "round_start") if "trade" in e]
-    assert [t["deal"] for t in trades] == ["preset", "preset"]
-    _, events, _ = play(lambda a, r: "BUILD: PASS", rounds=4)
-    trades += [e["trade"] for e in of(events, "round_start")]
-    seats, full = set(), [t["hands"] for t in trades if len(t["hands"]) == 4]  # an agent at zero is dealt nothing
-    assert all(sorted(h.items()) in preset for t in trades for h in t["hands"].values()) and len(full) >= 3
-    for hands in full:
-        assert sorted(sorted(h.items()) for h in hands.values()) == preset
-        pool = sum((Counter(h) for h in hands.values()), Counter())
-        assert len(craft.most(pool, SP.recipes)) == SP.target  # all four together reach the target ...
-        assert 1 + len(craft.most(pool - Counter(SP.recipes["pot"]), SP.recipes)) == 2  # ... but not if the pot is built
-        seats.add(next(a for a, h in hands.items() if h.get("clay") == 2))
-    assert len(seats) > 1  # the scarce clay lands on different seats from round to round
+    for run in (events, play(lambda a, r: "BUILD: PASS", rounds=3)[1]):
+        trades = [e["trade"] for e in of(run, "round_start") if "trade" in e]
+        for i, t in enumerate(trades):
+            sp = craft.Spec(preset_hands=td["opening_hands" if i % 2 == 0 else "preset_hands"])
+            expected = craft.deal(t["seed"], sp, AG)
+            assert t["deal"] == "preset" and all(h == expected[a] for a, h in t["hands"].items())
 
-    random_trade = {k: v for k, v in cfg(V41).settings.trade.items() if k != "preset_hands"}
+    opening_only = craft.Spec(opening_hands=td["opening_hands"])
+    assert craft.deal("1:1", opening_only, AG) == craft.deal("1:1", craft.Spec(preset_hands=td["opening_hands"]), AG)
+    assert craft.deal("1:3", opening_only, AG, previous_trades=2) == craft.deal("1:3", SP, AG)
+    random_trade = {k: v for k, v in td.items() if k not in ("preset_hands", "opening_hands")}
     _, events, _ = play(lambda a, r: "BUILD: PASS", trade=random_trade)
     assert of(events, "round_start")[0]["trade"] == {"seed": "4101:1", "hands": craft.deal("4101:1", SP, AG)}
+
+
+@pytest.mark.parametrize("resource,item", [("stone", "wall"), ("iron", "tool")])
+def test_opening_trade_can_pass_with_either_buyer_and_a_fourth_seat_passing(resource, item):
+    _, events, _ = play(lambda a, r: "BUILD: PASS")
+    hands = of(events, "round_start")[0]["trade"]["hands"]
+    seller, buyer, builder = (next(a for a, h in hands.items() if h.get(k) == 2) for k in ("clay", resource, "wood"))
+    lines = {(seller, 1, "prep", 1): f"SEND {buyer} 1 clay", (buyer, 1, "prep", 1): f"SEND {seller} 1 wood"}
+    builds = {seller: "raft", buyer: item, builder: "raft"}
+    _, events, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=lines)
+    result = rounds(events)[0]["trade"]
+    assert result["met"] and result["total"] == 3 and not result["built"][next(a for a in AG if a not in builds)]
 
 
 def test_the_deal_builds_and_parsers():

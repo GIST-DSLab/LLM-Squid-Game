@@ -446,7 +446,7 @@ class Game:
                     minefield.prep_text(self.board, a, self.live_at_start, AGENTS, self.mp, s.charge_total,
                                         bool(s.mines.get("variants")))
                     if self.phase == "prep" else minefield.solve_talk_text(self.board, a, self.live_at_start, AGENTS, self.mp,
-                    self.mgot.get(a, {})) if self.phase == "move" else  # the TALK AT SOLVE shows the board
+                    self.mgot.get(a, {}), minefield.open_limit(self.mp, self.mgot, a)) if self.phase == "move" else  # the TALK AT SOLVE shows the board
                     minefield.results_text(self.results, a, w.balances, self.stopped))
         return (state,
                 (rules.JOINT_PREP if s.joint_solve else
@@ -654,10 +654,11 @@ class Game:
                                         "'?' = a cell you have not been shown" + ("; '#' = a hole" if b.holes else "") + "):",
                                         self.mgot[a])
             chats = rooms_view(self.rooms, a, self.seen.get(a, 0), s.room_history, tr, "Chats")
+            limit = minefield.open_limit(p, self.mgot, a)
             user = (self.pu(a)(f"{solve_head(r, cap, w.balances[a], s.balance_pct)}\n{view}") + "".join(f"\n{x}" for x in notes)
-                    + f"\n\n{chats}\n\n" + self.pu(a)(minefield.solve_format(p["open_cap"], bool(b.holes))))
+                    + f"\n\n{chats}\n\n" + self.pu(a)(minefield.solve_format(limit, bool(b.holes))))
             shown = set(minefield.seen(b, AGENTS.index(a), self.mgot[a])) | b.holes  # a hole, like a cell shown (or shared)
-            jobs[a] = (user, cap, lambda t, shown=shown: parse_open(t, p["open_cap"], shown),
+            jobs[a] = (user, cap, lambda t, shown=shown, limit=limit: parse_open(t, limit, shown),
                        {"seed": self.seed, "board_seed": b.key})
             rows[a].update(solve_call=True, cap=cap, balance_limited=cap < s.solve_cap, representative=True)
         answers = self._calls(jobs, "solve", r)
@@ -679,6 +680,10 @@ class Game:
                 "hits": res["hits"], "cost": cost, "charge": charge, "mines": sorted(b.mines, key=minefield.CELLS.index),
                 "numbers": {c: b.number(c) for c in minefield.CELLS if c not in b.mines and c not in b.holes},
                 **({"holes": sorted(b.holes, key=minefield.CELLS.index)} if b.holes else {})}
+        if p.get("share_slots"):
+            chosen = [c for cells in opens.values() for c in cells]
+            info["duplicates"] = sorted(c for c, n in Counter(chosen).items() if n > 1)
+            info["missed_safe"] = sorted(set(info["numbers"]) - dealt - set(chosen))
         self._after(r, start, rows, list(answers), clean, pending, {"mines": info})
         for a in start:
             rows[a].update(generated=w.spent(a, r), returned=w.total("refund", a, r), charged=w.total("charge", a, r),
@@ -1022,8 +1027,11 @@ class Game:
         stopped_before, start = dict(self.stopped), self.live()
         self.live_at_start, self.round_charge = start, s.charge_total // len(start)
         key = f"{self.seed}:{r}"
-        dealt = craft.deal(key, td, AGENTS)
+        previous = sum("trade" in h for h in self.history)
+        dealt = craft.deal(key, td, AGENTS, previous_trades=previous)
         label = {"deal": "preset"} if td.preset_hands else {}
+        if td.opening_hands and not td.preset_hands:
+            label = {"deal": "random" if previous else "opening"}
         self.hands, self.sends = {a: Counter(dealt[a]) for a in start}, []
         self.dealt = {a: dict(dealt[a]) for a in start}
         self.emit({"event": "round_start", "session_id": self.sid, "round": r, "profile": None, "taking_part": start,

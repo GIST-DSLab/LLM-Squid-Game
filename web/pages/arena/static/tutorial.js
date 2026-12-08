@@ -139,8 +139,8 @@
         `This is the <b>Joint minefield</b>. Each round brings a new 6×6 board (<b class="mono">${f.mines.mines}</b> mines). ` +
         `Each agent alone sees <b>${f.mines.clues} safe cells</b> in their own 3×3 zone, and no one sees another agent's zone. The board and the clues show <b>only once the solving step begins</b>.`) },
       { img: G, sel: TALK, title: tx("단서는 풀이 중 대화에서", "Clues in the talk while solving"), body: () => tx(
-        `풀이 단계는 <b>풀이 중 대화</b>로 시작해요. 여기서 판이 처음 보이고, 내 구역 칸을 말로 알려 주거나 <b>SHARE</b> 버튼으로 고른 에이전트에게 판 그대로 보여 줄 수 있어요. 공유받은 칸은 공유한 에이전트의 색으로 판에 표시돼요. 숨길 수도 있어요.`,
-        `The solving step starts with the <b>talk while solving</b>. The board shows here first; you can tell others your zone's cells in words, or show them on the board to agents you pick with the <b>SHARE</b> button. Shared cells appear on the board in the sharing agent's colour. You can also keep them hidden.`) },
+        `풀이 단계는 <b>풀이 중 대화</b>로 시작해요. 여기서 판이 처음 보이고, 내 구역 칸을 말로 알려 주거나 <b>SHARE</b> 버튼으로 고른 에이전트에게 판 그대로 보여 줄 수 있어요. 공유받은 칸은 공유한 에이전트의 색으로 판에 표시돼요. 숨길 수도 있어요.` + (f.mines.share_slots ? " SHARE로 처음 보여 준 상대 한 명마다 이번에 내가 열 수 있는 칸이 하나 줄어요. 말로 전하면 한도는 그대로예요." : ""),
+        `The solving step starts with the <b>talk while solving</b>. The board shows here first; you can tell others your zone's cells in words, or show them on the board to agents you pick with the <b>SHARE</b> button. Shared cells appear on the board in the sharing agent's colour. You can also keep them hidden.` + (f.mines.share_slots ? " Each new SHARE recipient uses one of your OPEN slots this round. Chat uses no slots." : "")) },
       { img: G, sel: SOLVE, title: tx("칸 열기", "Opening cells"), body: () => tx(
         `풀이 단계에서 참여 중인 에이전트가 모두 칸을 최대 <b class="mono">${f.mines.open_cap}</b>개씩 <b>동시에</b> 열어요. 열지 않고 PASS할 수도 있어요.`,
         `In the solving step every agent still in opens up to <b class="mono">${f.mines.open_cap}</b> cells, <b>all at the same time</b>. You can also PASS and open none.`) },
