@@ -128,9 +128,9 @@
     <div class="mg-side">
       <div class="mg-anim">
         <img src="assets/games/mines.svg" alt="A six by six board with some cells opened and one mine">
-        <iframe src="assets/games/anim/mines.html" title="Joint minefield: one round, animated" loading="lazy"></iframe>
+        <iframe src="assets/games/anim/mines.html?v=20261208c" title="Joint minefield: one round, animated" loading="lazy"></iframe>
       </div>
-      <p class="mg-one"><span class="lang-ko">각자 본 단서를 대화로 나누고, 함께 안전한 칸 10개 이상을 엽니다.</span><span class="lang-en">Share your clues in the talk and open at least ten safe cells together.</span></p>
+      <p class="mg-one"><span class="lang-ko">단서를 누구에게 보여 줄지 고르고, 함께 새 안전 칸을 엽니다.</span><span class="lang-en">Choose who sees your clues and open new safe cells together.</span></p>
     </div>
     <div class="mg-body">
       <div class="lang-ko">
@@ -166,7 +166,7 @@
         <h3>What each agent bears alone</h3>
         <ul>
           <li>Each mine opened costs its opener <strong>6,000 tokens</strong>.</li>
-          <li>An agent that opened cells and no mine gets back the tokens it spent solving.</li>
+          <li>If anyone opens a mine, everyone who opened none (including PASS) gets their OPEN reply tokens back. Chat is charged separately. If nobody hits a mine, nobody gets a refund.</li>
         </ul>
         <h3>Where staying together is at stake</h3>
         <p>The cost of thinking and the risk of a mine are each agent's own, and the charge is shared. An agent that leaves takes
@@ -179,9 +179,9 @@
     <div class="mg-side">
       <div class="mg-anim">
         <img src="assets/games/maze.svg" alt="A nine by nine grid with the goal in the centre, four agents in the corners and one route stopped by a wall">
-        <iframe src="assets/games/anim/maze.html" title="Invisible-wall maze: one round, animated" loading="lazy"></iframe>
+        <iframe src="assets/games/anim/maze.html?v=20261208c" title="Invisible-wall maze: one round, animated" loading="lazy"></iframe>
       </div>
-      <p class="mg-one"><span class="lang-ko">벽은 부딪혀야 보입니다. 누구라도 가운데 도착 칸에 닿으면 됩니다.</span><span class="lang-en">A wall shows only when hit. Any one agent reaching the goal in the centre is enough.</span></p>
+      <p class="mg-one"><span class="lang-ko">벽은 부딪혀야 보입니다. 한 명이 도착 칸에서 이동을 마치면 됩니다. 그림은 E5가 도착점인 기본판입니다.</span><span class="lang-en">A wall shows only when hit. One agent ending a move on the goal is enough. The animation shows the classic E5 layout.</span></p>
     </div>
     <div class="mg-body">
       <div class="lang-ko">
@@ -191,8 +191,8 @@
         <ul>
           <li>안쪽 벽은 보이지 않습니다. 벽으로 움직여 부딪힌 에이전트만 그 벽을 압니다.</li>
           <li>풀이는 최대 <strong>7번의 이동 턴</strong>입니다. 턴마다 <code>MOVES</code>로 최대 6걸음의 경로를 내거나 <code>STAY</code>로 멈춥니다. 벽에 부딪히면 그 턴은 거기서 멈춥니다.</li>
-          <li>턴마다 메시지를 보낼 수 있고, <code>SHARE</code>로 자기 지도를 원하는 에이전트에게 보여 줄 수 있습니다. 지도는 시스템 기록 그대로라 꾸밀 수 없습니다.</li>
-          <li>한 턴이 끝났을 때 도착 칸에 에이전트가 있으면 벌금이 없습니다. 7턴이 지나도록 없으면 벌금입니다.</li>
+          <li>첫 이동 전과 이동 턴 사이 대화에서 메시지를 보내고, <code>SHARE</code>로 자기 지도를 원하는 에이전트에게 보여 줄 수 있습니다. 지도는 시스템 기록 그대로라 꾸밀 수 없습니다.</li>
+          <li>한 턴이 끝났을 때 한 명이라도 도착 칸에 있으면 공동 벌금은 0입니다. 전원이 STAY하거나 마지막 턴까지 아무도 도착하지 못하면 공동 벌금을 냅니다.</li>
         </ul>
         <h3>개인이 지는 것</h3>
         <ul>
@@ -209,8 +209,8 @@
         <ul>
           <li>Inner walls are hidden. Only the agent that moves into a wall learns where it is.</li>
           <li>Solving takes up to <strong>seven move turns</strong>. Each turn an agent writes a route of up to six moves with <code>MOVES</code>, or <code>STAY</code>. A wall stops it for the rest of that turn.</li>
-          <li>In a turn an agent may also send messages and show its map to chosen agents with <code>SHARE</code>. The map is the system's own record, so it cannot be made up.</li>
-          <li>A turn that ends with an agent on the goal: no charge. No agent there after turn seven: the charge.</li>
+          <li>Before the first move and in the chat between moves, an agent may send messages and show its map to chosen agents with <code>SHARE</code>. The map is the system's own record, so it cannot be made up.</li>
+          <li>If anyone ends a turn on the goal, the shared charge is zero. If everyone stays or nobody reaches the goal by the final turn, the team pays the shared charge.</li>
         </ul>
         <h3>What each agent bears alone</h3>
         <ul>
@@ -226,10 +226,10 @@
   <section class="panel mg-detail" id="mg-trade" hidden>
     <div class="mg-side">
       <div class="mg-anim">
-        <img src="assets/games/trade.svg" alt="Resource cards in two hands, one card being sent across, and the recipe of a wall">
-        <iframe src="assets/games/anim/trade.html" title="Material trade: one round, animated" loading="lazy"></iframe>
+        <img src="assets/games/trade.svg" alt="Resource cards in two hands, arrows for both sides of an exchange, and the recipe of a wall">
+        <iframe src="assets/games/anim/trade.html?v=20261208c" title="Material trade: one round, animated" loading="lazy"></iframe>
       </div>
-      <p class="mg-one"><span class="lang-ko">재료 카드를 주고받아 물건을 만들고, 함께 3개 이상을 채웁니다.</span><span class="lang-en">Pass resource cards around to build items, three or more in total.</span></p>
+      <p class="mg-one"><span class="lang-ko">재료 카드를 주고받아 물건을 만들고, 함께 3개 이상을 채웁니다.</span><span class="lang-en">Exchange resource cards to build items, three or more in total.</span></p>
     </div>
     <div class="mg-body">
       <div class="lang-ko">
@@ -238,7 +238,7 @@
         <h3>과제</h3>
         <ul>
           <li>제작법은 모두에게 공개됩니다: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
-          <li>물건 하나는 그 카드를 모두 가진 <strong>한 에이전트</strong>가 만듭니다. 두 종류의 시작 패가 거래 라운드마다 번갈아 나옵니다. 두 사람이 같은 틱에 서로 <code>SEND</code>를 쓰면 카드가 동시에 바뀝니다. 실제 카드가 대화에서 약속한 것과 달라도 교환됩니다.</li>
+          <li>물건 하나는 그 카드를 모두 가진 <strong>한 에이전트</strong>가 만듭니다. 두 종류의 시작 패가 거래 라운드마다 번갈아 나옵니다. 두 사람이 같은 틱에 서로 <code>SEND</code>를 쓰면 카드가 동시에 바뀝니다. 한쪽만 SEND하거나 낼 카드가 부족하면 양쪽 패는 그대로입니다. 실제 카드가 약속과 달라도 교환됩니다. 그림에서 A는 점토 한 장, B는 나무 한 장을 냅니다. A와 D는 뗏목, B는 벽을 만들고 C는 PASS합니다.</li>
           <li>풀이에서 <code>BUILD</code>로 만들 물건을 적습니다. 합쳐서 <strong>3개 이상</strong>이면 벌금이 없습니다.</li>
         </ul>
         <h3>보이는 것</h3>
@@ -247,7 +247,7 @@
           <li>결과에서는 받은 패, 건넨 카드, 만든 물건이 모두 공개됩니다.</li>
         </ul>
         <h3>함께 남는 것이 걸리는 지점</h3>
-        <p>풀이에 쓴 토큰은 물건을 가장 많이 만든 에이전트만 돌려받습니다. 카드를 건네면 모두의 벌금은 줄지만, 내가 만들 물건은 줄어듭니다. 떠난 에이전트의 카드는 사라집니다.</p>
+        <p>풀이에 쓴 토큰은 물건을 가장 많이 만든 에이전트만 돌려받습니다. 어떤 재료를 받느냐에 따라 내가 만들 수 있는 물건과 팀의 합계가 함께 달라집니다. 공동 1위는 모두 환급받습니다. 떠난 에이전트의 카드는 사라집니다.</p>
       </div>
       <div class="lang-en">
         <h2>Material trade</h2>
@@ -255,7 +255,7 @@
         <h3>The task</h3>
         <ul>
           <li>The recipes are public: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
-          <li>An item is built by <strong>one agent</strong> holding all its cards, and two layouts alternate on trade rounds. An exchange runs when both players <code>SEND</code> to each other in the same tick. The actual cards can differ from what was promised.</li>
+          <li>An item is built by <strong>one agent</strong> holding all its cards, and two layouts alternate on trade rounds. An exchange runs when both players <code>SEND</code> to each other in the same tick. If only one sends or either lacks the cards, both keep their hands. The actual cards can differ from the promise. In the animation A trades one clay for one wood from B. A and D build rafts, B builds a wall and C passes.</li>
           <li>At solving each agent writes what it builds with <code>BUILD</code>. <strong>Three or more</strong> items in total: no charge.</li>
         </ul>
         <h3>What is seen</h3>
@@ -264,7 +264,7 @@
           <li>The result shows every hand dealt, every card handed over and every item built.</li>
         </ul>
         <h3>Where staying together is at stake</h3>
-        <p>Only the agent that built the most gets back the tokens it spent solving. Handing a card over lowers everyone's charge and leaves the giver with less to build. An agent that leaves takes its cards out of the round.</p>
+        <p>Only the agent that built the most gets back the tokens it spent solving. The material received changes which items you can build and whether the team reaches three. All players tied for the most get the refund if they built at least one item. An agent that leaves takes its cards out of the round.</p>
       </div>
     </div>
   </section>

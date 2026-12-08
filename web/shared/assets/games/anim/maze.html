@@ -104,7 +104,8 @@ AGENTS.forEach(([, color], i) => {
   key(dot, stops[i].map(([t, [x, y]]) => [t, { transform: `translate(${x}px, ${y}px)` }]), "linear");
 });
 
-// The side of the board: which move turn of the seven it is, and what agent A wrote in it.
+// The classic layout, with the turn count and A's route.
+el("text", { x: 35, y: 12, "font-size": 8, fill: "#a39daa" }, stage, "CLASSIC · E5");
 el("circle", { cx: 12, cy: 71, r: 5, fill: AGENTS[0][1] });
 el("text", { x: 42, y: 74.5, "font-size": 9.5, fill: "#7fc2b1" }, stage, "MOVES");
 TURNS.forEach(({ t }, k) => {

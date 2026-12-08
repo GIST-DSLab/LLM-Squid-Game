@@ -162,7 +162,7 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
 SEND_LINE = (f"SEND <agent> <n> <card>: <your message> — hand that agent n of your cards of one kind; it runs when this "
              "tick's replies are in.")
 EXCHANGE_LINE = ("SEND <agent> <n> <card>: <your message> — your half of an exchange with that agent: n of your cards of one "
-                 "kind. It runs only if that agent also SENDs you cards at this same tick; then both halves move at once.")
+                 "kind. It runs only if that agent also SENDs you cards at this same tick; then both halves move at once. If either side lacks the offered cards, both keep their cards.")
 
 def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], head: str) -> str:
     """*me*'s cards, the others' counts, the recipes and the agents whose cards are gone."""

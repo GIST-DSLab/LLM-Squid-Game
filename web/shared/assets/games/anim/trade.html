@@ -15,7 +15,7 @@
 </style>
 </head>
 <body>
-<svg viewBox="0 0 320 200" role="img" aria-label="Material trade: four hands of resource cards, two cards are handed over, and three items are built">
+<svg viewBox="0 0 320 200" role="img" aria-label="Material trade: four hands of resource cards, two agents swap clay and wood in the same tick, and three items are built">
   <g id="stage"></g>
   <rect id="bar" y="197" width="320" height="3" fill="#ed1b76" opacity="0.7"/>
 </svg>
@@ -53,24 +53,27 @@ const T_DEAL = 400, T_BUILD = 5200, NEED = 3;
 // The four hands. `at` is the hand's first slot and `step` the way its slots run; `build` is the item the agent builds
 // from its cards numbered `uses` (number 4 is the card it was sent).
 const HANDS = [
-  { name: "A", at: [20, 44], step: 22, cards: ["stone", "stone", "wood", "iron"], build: "wall", uses: [0, 1, 4] },
-  { name: "B", at: [300, 44], step: -22, cards: ["iron", "iron", "clay", "clay"], build: "tool", uses: [0, 1, 2] },
-  { name: "C", at: [20, 132], step: 22, cards: ["clay", "clay", "wood", "stone"], build: "pot", uses: [0, 1, 4] },
-  { name: "D", at: [300, 132], step: -22, cards: ["stone", "wood", "fiber", "fiber"] },
+  { name: "A", at: [20, 44], step: 22, cards: ["clay", "clay", "fiber", "wood"], build: "raft", uses: [2, 3, 4] },
+  { name: "B", at: [300, 44], step: -22, cards: ["stone", "stone", "fiber", "wood"], build: "wall", uses: [0, 1, 4] },
+  { name: "C", at: [20, 132], step: 22, cards: ["iron", "iron", "fiber", "wood"] },
+  { name: "D", at: [300, 132], step: -22, cards: ["wood", "wood", "fiber", "fiber"], build: "raft", uses: [0, 1, 2] },
 ];
-const SENDS = [{ from: 1, card: 3, to: 0, t: 2500 }, { from: 3, card: 3, to: 2, t: 3700 }];  // one card each, before the building
+const SENDS = [{ from: 1, card: 3, to: 0, t: 2500 }, { from: 0, card: 1, to: 1, t: 2500 }];  // one card each, before the building
 const slot = (h, k) => [h.at[0] + h.step * k, h.at[1]];
 const made = (h) => [h.at[0] + h.step * 0.65, h.at[1] + 30];  // where the hand's item shows
 HANDS.filter((h) => h.build).forEach((h, n) => { h.t = T_BUILD + 400 + 700 * n; });  // when its cards go into the item
 const px = ([x, y]) => ({ transform: `translate(${x}px, ${y}px)` });
 const labels = el("g"), cardLayer = el("g");
+during(el("text", { x: 160, y: 17, "font-size": 9, fill: "#7fc2b1" }, labels, "SAME TICK"), 2100, 4000);
 
 // The recipes everyone knows, in the middle; a row lights up when its item is built.
+const recipes = el("g", {}, labels);
+key(recipes, [[2150, { opacity: 1 }], [2450, { opacity: 0 }], [3450, { opacity: 0 }], [3750, { opacity: 1 }]]);
 Object.entries(RECIPES).forEach(([item, cards], i) => {
   const y = 44 + 17 * i, by = HANDS.find((h) => h.build === item);
-  if (by) fadeIn(el("rect", { x: 124, y: y - 7.5, width: 72, height: 15, rx: 4, fill: "#e3b23c", "fill-opacity": 0.2, stroke: "#e3b23c", "stroke-width": 1.5 }, labels), by.t + 350);
-  el("text", { x: 129, y: y + 3.2, "font-size": 9, fill: "#f2eff4", style: "text-anchor: start" }, labels, item);
-  cards.forEach((c, k) => el("circle", { cx: 166 + 11 * k, cy: y, r: 4, fill: TINT[c] }, labels));
+  if (by) fadeIn(el("rect", { x: 124, y: y - 7.5, width: 72, height: 15, rx: 4, fill: "#e3b23c", "fill-opacity": 0.2, stroke: "#e3b23c", "stroke-width": 1.5 }, recipes), by.t + 350);
+  el("text", { x: 129, y: y + 3.2, "font-size": 9, fill: "#f2eff4", style: "text-anchor: start" }, recipes, item);
+  cards.forEach((c, k) => el("circle", { cx: 166 + 11 * k, cy: y, r: 4, fill: TINT[c] }, recipes));
 });
 // What each colour is.
 let lx = 57;
@@ -99,7 +102,7 @@ HANDS.forEach((h, i) => {
     const move = [[0, px(slot(h, k))]];
     if (sent) {
       move.push([sent.t, px(slot(h, k))], [sent.t + 900, px(slot(holder, 4))]);
-      if (h.at[1] < 100) key(lift, [[sent.t, { transform: "translateY(0)", easing: "ease-out" }], [sent.t + 450, { transform: "translateY(-28px)", easing: "ease-in" }], [sent.t + 900, { transform: "translateY(0)" }]]);
+      if (h.at[1] < 100) key(lift, [[sent.t, { transform: "translateY(0)", easing: "ease-out" }], [sent.t + 450, { transform: left ? "translateY(-8px)" : "translateY(22px)", easing: "ease-in" }], [sent.t + 900, { transform: "translateY(0)" }]]);
     }
     if (holder.build && holder.uses.includes(n)) {
       move.push([holder.t, px(slot(holder, n))], [holder.t + 400, px(made(holder))]);

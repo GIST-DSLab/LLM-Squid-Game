@@ -6,6 +6,8 @@
 words:
   you: 나
 rules:
+- ['When this TALK ends, each agent replies once with OPEN up to its remaining limit, or PASS; all cells open at once.', '이 TALK가 끝나면 각 에이전트는 남은 한도 안에서 OPEN으로 열 칸이나 PASS를 한 번 냅니다. 모든 칸은 동시에 열립니다.']
+- ['If either side lacks the offered cards, both keep their cards.', '어느 한쪽이라도 내기로 한 카드가 부족하면 양쪽 모두 카드를 그대로 갖습니다.']
 - ['— one unopened cell you have not been shown.', '— 나에게 보이지 않았고 아직 열리지 않은 칸 한 개.']
 - ['Duplicate picks: {t}', '여러 명이 겹쳐 연 칸: {t}']
 - ['Missed new safe cells: {t}', '아무도 열지 않은 새 안전칸: {t}']
@@ -327,8 +329,8 @@ rules:
 - ['^MOVE TURN {n} RESULT:', '이동 턴 {n} 결과:']
 - ['ANSWER FORMAT: MOVES: a route of up to {n} moves in order, each N, E, S or W, separated by commas; you walk it until it ends or a wall stops you. Or MOVES: STAY to stay where you are.',
    '답 형식: MOVES: 최대 {n}번의 이동을 순서대로 쉼표로 나눠 적은 경로(이동마다 N, E, S, W 중 하나). 경로가 끝나거나 벽에 막힐 때까지 걷습니다. 제자리에 있으려면 MOVES: STAY.']
-- ['Only the MOVES line of this reply is read: chats and SHARE are in the TALK before each move turn.',
-   '이 답에서는 MOVES 줄만 읽음. 대화와 SHARE는 이동 턴마다 그 앞의 TALK에서 함.']
+- ['Only the MOVES line of this reply is read. Messages and SHARE are sent in TALK BEFORE SOLVE or in the TALK between move turns.',
+   '이 답에서는 MOVES 줄만 읽습니다. 메시지와 SHARE는 TALK BEFORE SOLVE 또는 이동 턴 사이의 TALK에서 보냅니다.']
 - ['^TALK BEFORE MOVE TURN {n} (move turns: at most {n2}).', 'TALK BEFORE MOVE TURN {n} (이동 턴: 최대 {n2}).']
 - ['When this TALK ends, every agent taking part replies once with its route, and all routes are walked at the same time.',
    '이 TALK가 끝나면 참여 중인 에이전트가 모두 한 번씩 경로로 답하고, 모든 경로를 동시에 걸어갑니다.']

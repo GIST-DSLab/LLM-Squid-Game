@@ -1,0 +1,8 @@
+{
+  "duration": 24,
+  "chapters": [
+    {"t": 0, "title": "재료 거래", "title_en": "Material trade"},
+    {"t": 8, "title": "지뢰밭", "title_en": "Joint minefield"},
+    {"t": 16, "title": "공동 갈림길", "title_en": "Shared-fork maze"}
+  ]
+}

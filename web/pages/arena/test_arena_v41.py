@@ -66,6 +66,10 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     assert "SEND <agent> <n> <card>" in s["system_texts"]["en"] and "재료 카드" in s["system_texts"]["ko"]
     first = seen["prep"][0][2]
     assert sum(first["hand"].values()) == 4 and all(n == 4 for n in first["counts"].values())
+    receipts = seen["solve"][0]["receipts"]
+    assert any(x["src"] == A6 and x["dst"] == A11 and x["status"] == "refused" for x in receipts)
+    assert all(x["src"] == A6 or (x["dst"] == A6 and x["status"] == "done") for x in receipts)
+    assert seen["prep"][0][2]["receipts"] == []
     r1 = seen["rescue"][1]
     assert r1["joint"] and r1["trade"]["dealt"] and set(r1["trade"]["held"]) == set(TEAM_AGENTS)
     assert not any(x["src"] == A6 for x in r1["trade"]["sends"])  # exchange: agent-11 sent the person nothing back

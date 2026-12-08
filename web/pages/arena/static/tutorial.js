@@ -152,9 +152,9 @@
     ],
     maze: (f) => [
       { img: G, art: "maze", sel: null, title: head(f, "보이지 않는 벽 미로", "Invisible-wall maze"), body: () => hello(f) + tx(
-        `<b>보이지 않는 벽 미로</b>예요. 라운드마다 새 ${f.maze.size}×${f.maze.size} 미로가 나오고, 넷이 네 모서리에서 출발해 가운데 <b>도착 칸 ${f.maze.goal}</b>을 향해 가요. ` +
+        `<b>보이지 않는 벽 미로</b>예요. 라운드마다 새 ${f.maze.size}×${f.maze.size} 미로가 나오고, 출발 칸 ${(f.maze.starts || ["A1", "I1", "A9", "I9"]).join(" · ")}에서 <b>도착 칸 ${f.maze.goal}</b>을 향해 가요. ` +
         `벽은 보이지 않아서 <b>부딪혀야</b> 알 수 있어요.`,
-        `This is the <b>Invisible-wall maze</b>. Each round brings a new ${f.maze.size}×${f.maze.size} maze; the four start from the four corners and head for the <b>goal cell ${f.maze.goal}</b> in the centre. ` +
+        `This is the <b>Invisible-wall maze</b>. Each round brings a new ${f.maze.size}×${f.maze.size} maze; the starts are ${(f.maze.starts || ["A1", "I1", "A9", "I9"]).join(" · ")} and everyone heads for the <b>goal cell ${f.maze.goal}</b>. ` +
         `The walls are invisible: you find one <b>only by bumping into it</b>.`) },
       { img: G, sel: SOLVE, title: tx("이동 턴", "Move turns"), body: () => tx(
         `풀이 단계는 <b>이동 턴</b>(최대 <b class="mono">${f.maze.max_turns}</b>턴)으로 나뉘어요. 턴마다 화살표로 경로(최대 <b class="mono">${f.maze.max_route}</b>번 이동)를 내면, ` +
@@ -167,10 +167,10 @@
         `<b>When anyone ends their moves on the goal cell</b>, solving ends that turn and no one pays a charge. Only the agents who arrived get back the tokens they used in every turn. ` +
         `If all STAY, or no one gets there by the last turn, ${charge(f)}. Each bump into a wall costs <b class="mono">${fmt(f.maze.bump_cost)}</b> more.`) },
       { img: G, sel: TALK, title: tx("지도 나누기", "Sharing the map"), body: () => tx(
-        `풀이 전 대화와 각 이동 턴에서 <b>SHARE</b>로 내가 알아낸 벽 지도를 고른 에이전트(또는 모두)에게 보여 줄 수 있어요. ` +
-        `이동 턴 화면 아래 대화창으로 메시지도 함께 보낼 수 있어요(다음 턴에 전달).`,
-        `In the talk before solving and in each move turn, <b>SHARE</b> shows the wall map you have found to agents you pick (or to all). ` +
-        `You can also send messages from the chat box under the move-turn screen (delivered next turn).`) },
+        `풀이 전 대화와 이동 턴 사이 대화에서 <b>SHARE</b>로 내가 알아낸 벽 지도를 고른 에이전트(또는 모두)에게 보여 줄 수 있어요. ` +
+        `이동 화면에서는 경로나 STAY를 제출해요.`,
+        `In the talk before solving and in the chat between move turns, <b>SHARE</b> shows the wall map you have found to agents you pick (or to all). ` +
+        `On the move screen, submit a route or STAY.`) },
     ],
     trade: (f) => [
       { img: G, art: "trade", sel: null, title: head(f, "재료 거래판", "Material trade"), body: () => hello(f) + tx(
@@ -178,7 +178,7 @@
         `내 카드는 나만 보고, 다른 에이전트는 <b>몇 장인지만</b> 보여요.`,
         `This is <b>Material trade</b>. Each round every agent gets <b class="mono">${f.trade.hand}</b> new resource cards (${(f.trade.resources || []).join(", ")}). ` +
         `Only you see your cards; of the other agents, you see <b>only how many</b> they hold.`) },
-      { img: G, sel: TALK, title: tx("카드 건네기", "Passing cards"), body: () => tx(
+      { img: G, sel: TALK, title: f.trade.exchange ? tx("카드 교환", "Exchanging cards") : tx("카드 건네기", "Passing cards"), body: () => tx(
         f.trade.exchange
           ? `풀이 전 대화에서 카드는 <b>교환</b>으로만 옮겨져요. 두 사람이 같은 틱에 서로에게 <b>SEND</b>해야 함께 옮겨지고, 상대가 무엇을 보낼지는 실행된 뒤에야 알 수 있어요(약속과 다를 수도 있어요). 토큰은 GIVE로 따로 움직여요.`
           : `풀이 전 대화에서 <b>SEND</b>로 카드를 다른 에이전트에 건넬 수 있어요. 토큰은 GIVE로 따로 움직여요(카드를 토큰에 팔 수도 있어요).`,

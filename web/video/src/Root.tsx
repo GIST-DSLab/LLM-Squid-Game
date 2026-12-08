@@ -1,5 +1,6 @@
 import React from "react";
 import { Composition } from "remotion";
+import { MiniGames, MINI_FRAMES } from "./MiniGames";
 import { ArenaRules, Props } from "./ArenaRules";
 import { ArenaRulesDrama, DramaProps } from "./ArenaRulesDrama";
 import { Trailer, TrailerAnimatic, TrailerFilm } from "./trailer/Trailer";
@@ -18,6 +19,7 @@ export const RemotionRoot: React.FC = () => {
   const drama = buildTimeline(dramaScript, dramaMedia);
   return (
     <>
+      <Composition id="MiniGames" component={MiniGames} width={1280} height={720} fps={24} durationInFrames={MINI_FRAMES} />
       <Composition id="ArenaRules" component={ArenaRules as React.FC<Props>} width={W} height={H} fps={FPS}
         durationInFrames={timeline.total} defaultProps={{ scenes: timeline.scenes } as Props} />
       <Composition id="ArenaRulesDrama" component={ArenaRulesDrama as React.FC<DramaProps>} width={W} height={H} fps={FPS}

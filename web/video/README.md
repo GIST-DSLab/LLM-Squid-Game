@@ -150,3 +150,5 @@ EXIT 직후의 상태(보라가 떠나고 빈자리)와 이어져야 한다.
 - `public/sfx/` 드라마판의 합성 효과음(`scripts/sfx.mjs`)
 - `public/sprites/` 논문 그림의 트레이닝복 스프라이트(`paper/cogsci2027/ko/figures/tracksuit_20261105/sprites/`를 높이 760으로 줄임),
   `public/fig1.png` 논문 Figure 1(한 라운드), `public/narration/` 음성
+
+미니게임 3종 소개는 `src/MiniGames.tsx`에서 편집한다. `out/trailer_film.mp4`를 만든 뒤 `web/video/`에서 `sh scripts/minigames.sh`를 실행하면 아레나의 24초 한영 자막 영상과 포스터를 만들고, 홈 예고편 끝에도 같은 장면을 붙인다. 장면 시작 시각은 `web/shared/assets/rules/minigames.chapters.json`에 초 단위로 둔다.

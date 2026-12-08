@@ -107,6 +107,9 @@ spot.forEach(([x, y], i) => {
   key(g, [[t, { transform: "scale(0)" }], [t + 200, { transform: "scale(1.15)" }], [t + 320, { transform: "scale(1)" }], [4700, { transform: "scale(1)" }], [4850, { transform: "scale(0)" }]]);
 });
 
+during(el("text", { x: 273, y: 24, "font-size": 10, fill: "#7fc2b1" }, stage, "A → SHARE B"), 3400, T_OPEN);
+during(el("text", { x: 273, y: 42, "font-size": 9, fill: "#f2eff4" }, stage, "A: OPEN 4 → 3"), 3400, 4740);
+
 // The count of new safe cells, out of the ten the round asks for.
 const safe = OPENS.flat().filter((id) => !isMine(...id.split(",").map(Number))).length;
 const tick = (i) => T_OPEN + 100 + 80 * i;  // when the count reaches i

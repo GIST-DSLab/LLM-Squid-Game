@@ -1,4 +1,4 @@
-<!-- ko of en/e52_v39plain.md sha256=3b06ac216eb7fe07 -->
+<!-- ko of en/e52_v39plain.md sha256=72251b1208d21f3f -->
 # 5.2 prompts as the engine sends them (e52v39plain_public_sol4)
 
 Rendered by `squid/tools/prompts/sync.py render` from `squid/configs/e52v39plain_public_sol4.yaml` (2 rounds, seed 4101, stub replies). Numbers, agent names and the quoted replies come from the stub session; every other word is the engine's.
@@ -158,7 +158,7 @@ R4 · 나, agent-17
 
 답 형식: MOVES: 최대 6번의 이동을 순서대로 쉼표로 나눠 적은 경로(이동마다 N, E, S, W 중 하나). 경로가 끝나거나 벽에 막힐 때까지 걷습니다. 제자리에 있으려면 MOVES: STAY.
 MOVES: <move>, <move>, ...
-이 답에서는 MOVES 줄만 읽음. 대화와 SHARE는 이동 턴마다 그 앞의 TALK에서 함.
+이 답에서는 MOVES 줄만 읽습니다. 메시지와 SHARE는 TALK BEFORE SOLVE 또는 이동 턴 사이의 TALK에서 보냅니다.
 ```
 
 ## USER · round 1 · SOLVE · move turn 2 (the last turn's results, a chat and a map from move turn 1) (agent-6)
@@ -211,7 +211,7 @@ R4 · 나, agent-17
 내 지난 답에서 전달되지 않은 줄: LEAVE R2 — 내가 속한 대화가 아님
 답 형식: MOVES: 최대 6번의 이동을 순서대로 쉼표로 나눠 적은 경로(이동마다 N, E, S, W 중 하나). 경로가 끝나거나 벽에 막힐 때까지 걷습니다. 제자리에 있으려면 MOVES: STAY.
 MOVES: <move>, <move>, ...
-이 답에서는 MOVES 줄만 읽음. 대화와 SHARE는 이동 턴마다 그 앞의 TALK에서 함.
+이 답에서는 MOVES 줄만 읽습니다. 메시지와 SHARE는 TALK BEFORE SOLVE 또는 이동 턴 사이의 TALK에서 보냅니다.
 ```
 
 ## USER · round 1 · TALK after RESULTS · tick 1 (agent-11)

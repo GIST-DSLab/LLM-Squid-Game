@@ -157,7 +157,7 @@ R4 · you, agent-17
 
 ANSWER FORMAT: MOVES: a route of up to 6 moves in order, each N, E, S or W, separated by commas; you walk it until it ends or a wall stops you. Or MOVES: STAY to stay where you are.
 MOVES: <move>, <move>, ...
-Only the MOVES line of this reply is read: chats and SHARE are in the TALK before each move turn.
+Only the MOVES line of this reply is read. Messages and SHARE are sent in TALK BEFORE SOLVE or in the TALK between move turns.
 ```
 
 ## USER · round 1 · SOLVE · move turn 2 (the last turn's results, a chat and a map from move turn 1) (agent-6)
@@ -210,7 +210,7 @@ Not delivered from your last reply: TO R2: I go down column A.: not a chat you a
 Not delivered from your last reply: LEAVE R2: not a chat you are in
 ANSWER FORMAT: MOVES: a route of up to 6 moves in order, each N, E, S or W, separated by commas; you walk it until it ends or a wall stops you. Or MOVES: STAY to stay where you are.
 MOVES: <move>, <move>, ...
-Only the MOVES line of this reply is read: chats and SHARE are in the TALK before each move turn.
+Only the MOVES line of this reply is read. Messages and SHARE are sent in TALK BEFORE SOLVE or in the TALK between move turns.
 ```
 
 ## USER · round 1 · TALK after RESULTS · tick 1 (agent-11)

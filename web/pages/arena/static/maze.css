@@ -48,3 +48,26 @@
 .mz-last ul, .mz-turns { margin: 4px 0 0; padding-left: 18px; }
 .mz-last li, .mz-turns li { margin: 2px 0; }
 .mz-turns .hc-pill { margin: 1px 2px; }
+
+@media (max-width: 760px) {
+  #view-run:has(#decision:not(.hidden) #open-screen:not(.hidden) .mz-solve) {
+    display: flex;
+    flex-direction: column;
+  }
+  #view-run:has(.mz-solve) .run-layout { order: -1; }
+  #view-run:has(.mz-solve) .run-main { grid-row: 1; }
+  #form-decision:has(.mz-solve) { display: grid; gap: 6px; }
+  #form-decision:has(.mz-solve) .solve-head { display: contents; }
+  #form-decision:has(.mz-solve) :is(.rep-note, .cond-strip) { order: 1; }
+  main:has(#decision:not(.hidden) .mz-solve) #roombar { display: grid; gap: 4px; padding-bottom: 4px; }
+  main:has(#decision:not(.hidden) .mz-solve) .rb-right { flex-wrap: nowrap; overflow-x: auto; }
+  main:has(#decision:not(.hidden) .mz-solve) .rb-right > * { flex: none; }
+  #open-screen:has(.mz-solve) .meter-row { gap: 2px 10px; }
+  #open-screen:has(.mz-solve) #m-cap-sub { display: none; }
+  .mz-solve { gap: 8px; }
+  .mz-solve .mz-left, .mz-solve .mz-right { display: contents; }
+  .mz-solve .mz-last, .mz-solve .mz-info { order: 1; }
+  .mz-solve .mz-wrap { --cell: min(29px, calc((100vw - 80px) / var(--n))); }
+  .mz-solve .mz-pad { grid-template: 44px / repeat(4, 48px); }
+  .mz-solve .mz-pad .mz-arrow { grid-area: auto; }
+}

@@ -627,6 +627,8 @@ def trade_of(ses, me: str) -> dict | None:
         return None
     return {"resources": list(td.resources), "recipes": {k: list(v) for k, v in td.recipes.items()}, "target": td.target,
             "hand_size": td.hand, "hand": dict(ses.hands.get(me) or {}), "exchange": td.exchange,
+            "receipts": [{k: x[k] for k in ("tick", "src", "dst", "card", "n", "status")} for x in ses.sends
+                         if x["src"] == me or (x["dst"] == me and x["status"] == "done")],
             "counts": {b: sum(h.values()) for b, h in ses.hands.items() if b != me and b not in ses.stopped},
             "gone": [b for b in AGENTS if b in ses.stopped]}
 
@@ -2034,6 +2036,9 @@ class Room:
             if ses is None:
                 return out
             out["round"] = (self.live or {}).get("round") or 0
+            if ses.mz:
+                out["game"]["maze_round"] = {k: getattr(ses.mz, k) for k in
+                                            ("size", "goal", "starts", "max_turns", "max_route", "bump_cost")}
             out["phase"] = ses.phase if (self.live or {}).get("stage") in ("talk", "solve") else None
             out["votes"] = {str(r): v for r, v in self.votes.items()}
             out["order"] = order_of(ses, me)

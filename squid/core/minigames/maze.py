@@ -308,7 +308,7 @@ def turn_line(t: int, sp: Spec) -> str:
 def answer_format(steps: int) -> str:
     return (f"ANSWER FORMAT: MOVES: a route of up to {steps} moves in order, each N, E, S or W, separated by commas; you walk "
             "it until it ends or a wall stops you. Or MOVES: STAY to stay where you are.\nMOVES: <move>, <move>, ...\n"
-            "Only the MOVES line of this reply is read: chats and SHARE are in the TALK before each move turn.")
+            "Only the MOVES line of this reply is read. Messages and SHARE are sent in TALK BEFORE SOLVE or in the TALK between move turns.")
 
 def talk_text(t: int, sp: Spec) -> str:
     """The round's part of the TALK before move turn *t* (its last move turn's result and the view follow)."""

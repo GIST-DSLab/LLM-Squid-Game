@@ -199,8 +199,10 @@ def prep_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, c
 def solve_talk_text(b: Board, me: str, start: list[str], agents: list[str], p: dict, got: dict, limit: int) -> str:
     """The round's part of the TALK AT SOLVE: *me*'s board (shared cells included) and what follows."""
     return (board_view(b, me, start, agents, head(b, "THIS ROUND'S BOARD"), got) + "\nTALK AT SOLVE. When this TALK ends, "
-            f"each agent taking part replies once with OPEN (up to {p['open_cap']} cells, or PASS); all cells open at once."
-            + (f" Your current OPEN limit is {limit}." if p.get("share_slots") else ""))
+            + ("each agent replies once with OPEN up to its remaining limit, or PASS; all cells open at once."
+               if p.get("share_slots") else
+               f"each agent taking part replies once with OPEN (up to {p['open_cap']} cells, or PASS); all cells open at once.")
+            + (f" Your current OPEN limit is {limit}. " + SHARE_SLOTS if p.get("share_slots") else ""))
 
 def solve_format(k: int, holes: bool = False) -> str:
     if k == 1:
