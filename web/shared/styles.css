@@ -347,7 +347,10 @@ footer {
 }
 footer a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-dim); text-underline-offset: 3px; }
 footer a:hover { text-decoration-color: currentColor; }
-footer a.ft-lab { display: block; width: fit-content; margin: 0 auto 12px; text-decoration: none; opacity: .92; }
+footer { position: relative; }
+@media (min-width: 1101px) { footer:has(a.ft-lab) { padding-left: 290px; padding-right: 290px; } }
+footer a.ft-lab { position: absolute; left: 32px; top: 50%; transform: translateY(-50%); text-decoration: none; opacity: .92; }
+@media (max-width: 1100px) { footer a.ft-lab { position: static; transform: none; display: block; width: fit-content; margin: 0 auto 12px; } }
 footer a.ft-lab:hover { opacity: 1; }
 footer a.ft-lab img { display: block; height: 44px; width: auto; }
 footer code { font-family: var(--mono); }
