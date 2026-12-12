@@ -117,6 +117,7 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 .hm-see p { margin: 10px 0 0; font-size: 17px; line-height: 1.7; color: var(--text-dim); }
 .hm-sum { margin: clamp(40px, 6vh, 60px) 0 0; padding-top: 26px; border-top: 1px solid var(--line);
   font-size: clamp(19px, 1.7vw, 24px); font-weight: 500; line-height: 1.5; color: var(--ink-2); }
+.hm-sum { text-align: center; }
 .hm-sum strong { color: var(--accent); font-weight: 700; }
 
 /* a behaviour's scene: figures standing on a floor line, one small thing moving, one cycle = --loop */
@@ -229,8 +230,8 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 .hm-closing p { margin: 22px 0 30px; max-width: 33em; font-size: 18px; line-height: 1.75; color: var(--ink-2); }
 .hm-four { display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; border-bottom: 1px solid var(--line-2); }
 .hm-four .hm-p { display: grid; align-items: end; justify-items: center; }
-.hm-four .hm-p > img { grid-area: 1 / 1; display: block; height: clamp(120px, 12vw, 176px); width: auto; }
-.hm-four .hm-p.sm > img { height: clamp(102px, 10.2vw, 150px); }
+.hm-four .hm-p > img { grid-area: 1 / 1; display: block; height: clamp(156px, 15.6vw, 229px); width: auto; }
+.hm-four .hm-p.sm > img { height: clamp(133px, 13.3vw, 195px); }
 /* a GIF-like two-frame loop: standing, then the hand held out, each slot a beat after the one before */
 .hm-four .hm-p > img:not(.reach) { animation: hm-stand 3.2s step-end infinite; }
 .hm-four .hm-p > img.reach { opacity: 0; animation: hm-reach 3.2s step-end infinite; }
