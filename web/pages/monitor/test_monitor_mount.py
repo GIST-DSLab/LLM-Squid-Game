@@ -150,7 +150,7 @@ def test_a_v36_run_names_its_version_and_serves_each_agents_task(tmp_path, monke
     monkeypatch.setenv("WEB5_PUBLIC", "1")  # the site's switch (Site.public), read when the app is made
     with TestClient(make_app(Store(tmp_path / "a.db"), export_root=tmp_path / "x", runs_root=root / "web", monitor_root=root)) as c:
         (run,) = c.get("/monitor/api/runs").json()["runs"]
-        assert run["joint"] and run["version"] == "5.2 v36" and run["label"] == "실험 · stub-model · v36 공동 SOLVE · 2026-11-22"
+        assert run["joint"] and run["version"] == "5.2 v36" and run["label"] == "실험 · stub-model · 공동 SOLVE · 2026-11-22"
         rel = run["run"]
         for a in TEAM_AGENTS:
             pz = c.get("/monitor/api/puzzle", params={"run": rel, "session": "s36", "round": 1, "agent": a}).json()

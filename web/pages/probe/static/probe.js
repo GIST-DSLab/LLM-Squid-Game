@@ -726,8 +726,6 @@
   }
 
   // --- boot -------------------------------------------------------------------------------------------------------
-  const apiBase = document.getElementById("api-base");
-  if (apiBase) apiBase.textContent = window.WEB5_API || location.origin;
   loadModels();
   let saved = null;
   try { saved = JSON.parse(safeGet(STORE_KEY) || "null"); } catch (e) { saved = null; }

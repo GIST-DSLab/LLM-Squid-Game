@@ -98,6 +98,7 @@ body.embedded .barf { display: none; }
 .brand { font-size: 15px; font-weight: 700; white-space: nowrap; }
 .brand .sub { color: var(--muted); font-size: 11px; }
 .pick { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.pick[hidden] { display: none; }  /* a filter the deployed site leaves out (applySimple) */
 .pick select { max-width: 340px; min-width: 120px; font: 12px var(--mono, monospace); background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 .static { font: 12px var(--mono, monospace); background: var(--surface-2); padding: 3px 6px; border-radius: 4px; }
 .kpi { display: flex; align-items: baseline; gap: 6px; }

@@ -179,7 +179,7 @@
     $("#status").innerHTML = D.models.length ? tx("모델 " + ms.length + "개 · 실행 " + D.models.reduce((a, m) => a + m.runs.length, 0) + "개 · 끝난 판 " + ms.reduce((a, m) => a + m.paper.games, 0) + "개",
       "models " + ms.length + " · runs " + D.models.reduce((a, m) => a + m.runs.length, 0) + " · finished games " + ms.reduce((a, m) => a + m.paper.games, 0)) +
       (skipped ? tx(" · 지표를 낼 수 없는 옛 실행의 모델 " + skipped + "개는 뺐습니다", " · left out " + skipped + " models of older runs with no measures") : "") : tx("고른 실행이 없습니다.", "No run picked.");
-    if (!ms.length) { $("#main").innerHTML = '<div class="empty">' + tx("지표를 낼 수 있는 끝난 판이 없습니다. v33 실행을 고르세요 (예: e52_v33/).", "No finished game to measure. Pick v33 runs (e.g. e52_v33/).") + "</div>"; return; }
+    if (!ms.length) { $("#main").innerHTML = '<div class="empty">' + tx("지표를 낼 수 있는 끝난 판이 없습니다. 실행을 고르세요 (예: e52_v33/).", "No finished game to measure. Pick runs (e.g. e52_v33/).") + "</div>"; return; }
     $("#main").innerHTML = [table1(ms), seatEnds(ms, W), curve(ms, W), ending(ms, W), byMargin(ms, W), afterAsk(ms, W)].join("");
   }
 
@@ -193,7 +193,7 @@
   async function runList() {
     try {
       const j = await getJSON("api/runs");
-      $("#runlist").innerHTML = j.runs.map((r) => '<label class="rl"><input type="checkbox" value="' + esc(r.run) + '">' + (r.live ? "● " : "") + esc(r.run) + ' <span class="dim">' + esc(r.model || "") + (r.joint ? tx(" · v36 공동 SOLVE (v33과 따로 묶음)", " · v36 joint SOLVE (grouped apart from v33)") : "") + "</span></label>").join("");
+      $("#runlist").innerHTML = j.runs.map((r) => '<label class="rl"><input type="checkbox" value="' + esc(r.run) + '">' + (r.live ? "● " : "") + esc(r.run) + ' <span class="dim">' + esc(r.model || "") + (r.joint ? tx(" · 공동 SOLVE (따로 묶음)", " · joint SOLVE (grouped apart)") : "") + "</span></label>").join("");
       $("#runlist").addEventListener("change", () => { const v = [...$("#runlist").querySelectorAll("input:checked")].map((x) => x.value); if (v.length) $("#picks").value = v.join(","); });
     } catch (e) { $("#runlist").textContent = e.message; }
   }

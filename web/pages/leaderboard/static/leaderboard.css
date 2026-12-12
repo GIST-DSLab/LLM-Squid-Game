@@ -202,6 +202,8 @@ body.lb-noscroll { overflow: hidden; }
    going for it; the motion stops when the OS asks for reduced motion */
 .lb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; }
 .lb-top-text { flex: 1 1 520px; min-width: 0; }
+.lb-page .lobby-eyebrow .ptag { white-space: nowrap; }  /* the tag stays on one line beside LEADERBOARD */
+.web5 .lb-page h1.lobby-title { font-size: clamp(32px, 4.6vw, 56px); }
 .lb-prize { flex: 0 1 460px; min-width: 0; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); overflow: hidden; }
 .lb-prize-svg { display: block; width: 100%; height: auto; }
 .lb-prize figcaption { padding: 6px 14px 10px; font-size: 12.5px; color: var(--text-dim); text-align: center; }

@@ -465,7 +465,8 @@
       apiModel = m;
       difficulties = m.difficulties || [];
       const dsel = $("form-create").difficulty, dnow = dsel.value;
-      dsel.innerHTML = difficulties.map((d) => `<option value="${d.difficulty}">${tx("난이도", "Difficulty")} ${d.difficulty}</option>`).join("");
+      // a check preset (an admin's list only) carries its name
+      dsel.innerHTML = difficulties.map((d) => `<option value="${d.difficulty}">${tx("난이도", "Difficulty")} ${d.difficulty}${d.check ? ` · ${tx("점검", "check")}: ${esc(d.check)}` : ""}</option>`).join("");
       if (difficulties.some((d) => String(d.difficulty) === dnow)) dsel.value = dnow;
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);
       const want = new URLSearchParams(location.search).get("game");  // arena.html?game=mines preselects a game
@@ -510,7 +511,7 @@
   function renderGamePicker() {
     const box = $("game-pick"), cur = $("form-create").game.value, games = gameList();
     box.dataset.drawn = "1";
-    $("ptag").textContent = `5.2 ${(apiModel && apiModel.arena) || "v40"} · ${tx(`게임 ${games.length}개`, `${games.length} games`)}`;
+    $("ptag").textContent = tx(`게임 ${games.length}개`, `${games.length} games`);
     const on = games.find((g) => g.key === cur) || games[0];
     if (!on) return;
     const kin = games.filter((g) => artOf(g.key) === artOf(on.key));
@@ -3469,7 +3470,6 @@
   });
 
   // --- boot ------------------------------------------------------------------------------------------------------------
-  $("api-base").textContent = window.WEB5_API || location.origin;
   const roomParam = (new URLSearchParams(location.search).get("room") || "").trim().toUpperCase();
   if (sess && sess.code && sess.token && roomParam === sess.code) enterRoom();
   else { sess = null; initLobby(roomParam); }  // a saved room comes back as the strip over the lobby (checkUnfinished)

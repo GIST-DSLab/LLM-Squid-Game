@@ -80,7 +80,7 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
         """A run as the short list names it: web play or the experiment (its condition: base, a prize condition, stay_on);
         a v36 run (the joint SOLVE) says so, so it is never read as a v33 game."""
         rel, model = x["run"], x.get("model") or ""
-        joint = "v36 공동 SOLVE" if x.get("joint") else ""
+        joint = "공동 SOLVE" if x.get("joint") else ""
         d = re.search(r"/(20\d\d)(\d\d)(\d\d)_", "/" + rel)  # the run folder's date (a snapshot's file times are its unpack's)
         date = "-".join(d.groups()) if d else x["date"]
         if rooms and rel.startswith(rooms) and f"/{EXPERIMENT}/" in "/" + rel:  # a registered model's game (arena)
