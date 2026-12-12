@@ -1361,6 +1361,8 @@ class ModelSeat:
         info = {"kind": kind, "round": r, "tick": k, "phase": live.get("phase"), "cap": cap, "out_tokens": reply.out_tokens,
                 "in_tokens": reply.in_tokens, "seconds": round(secs, 2), "truncated": reply.truncated, "error": error,
                 "format_error": None}
+        if self.room.usage is not None and not error:
+            self.room.usage.record(self.cfg.kind, self.cfg.model, "room", reply.in_tokens, reply.out_tokens)
         with self.room.lock:
             self.busy, self.last_call = None, info
             self.calls += 1
@@ -1515,6 +1517,7 @@ class Room:
         self.held = None  # arena.held.HeldTokens (the page sets it): each logged-in person's seat start, taken at start
         self.admin_stopped = False  # force_stop: the server's end, so the held tokens go back
         self.invites = None  # arena.invites.Invites (the page sets it): a finished game pays the invites waiting on it
+        self.usage = None  # arena.usage.Usage (the page sets it): told each call a model seat answered
         self.error: str | None = None
         self.stopped = False
         self.created_at = time.time()

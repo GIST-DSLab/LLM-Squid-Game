@@ -166,7 +166,7 @@ def mount(app: FastAPI, site: Site) -> None:
         with lock:
             code = new_code(rooms)
             room = Room(code, settings, st.append_event, runs)
-            room.held, room.invites = site.held, site.invites
+            room.held, room.invites, room.usage = site.held, site.invites, site.usage
             room.set_password(str(body.get("password") or ""))  # never stored: not part of the settings
             rooms[code] = room
         st.create_room(code, room.state(None)["settings"] | {"rounds": settings.rounds})

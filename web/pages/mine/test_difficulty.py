@@ -9,7 +9,7 @@ import json
 from collections import Counter
 
 from web.pages.mine.test_evaluation import ask, lineup_rows, owner_with_model, wait
-from web.testing import OPPONENTS
+from web.testing import OPPONENTS, reported
 
 
 def games(runs_root) -> list[tuple[dict, dict]]:
@@ -42,6 +42,12 @@ def test_a_difficulty_request_plays_ten_games_of_the_registered_model_and_the_th
     assert min(Counter(where).values()) >= 2 and len(set(where)) == 4, where  # ... over all four seats
     assert sorted(starts) == [10000, 20000, 40000, 60000], starts  # ... and so over all four starting balances
     assert any(q["url"].startswith(OPPONENTS) for q in endpoint.requests)
+    theirs = [q for q in endpoint.requests if q["url"].startswith(OPPONENTS)]  # the admins' model-use page counts the
+    (day,) = client.app_state.site.usage.view()["days"]  # opponents' calls (the lab's logins), never the Owner's model
+    assert {(x["kind"], x["model"], x["source"]) for x in day["rows"]} == {
+        ("openai", "gpt-6-astra", "evaluation"), ("openai", "claude-fable-5-1", "evaluation")}
+    assert sum(x["calls"] for x in day["rows"]) == len(theirs)
+    assert sum(x["out_tokens"] for x in day["rows"]) == sum(reported(q["json"]["messages"]) for q in theirs)
 
 
 def test_a_done_difficulty_is_a_leaderboard_row_of_the_opponents_logos_and_the_registered_model(client, github, endpoint):

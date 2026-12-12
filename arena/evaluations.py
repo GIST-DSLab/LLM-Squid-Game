@@ -127,10 +127,14 @@ class _Watched:
         if self.request in self.queue.stopped:
             raise Cancelled(self.queue.stopped[self.request])
         try:
-            return self.seat.complete(messages, cap)
+            reply = self.seat.complete(messages, cap)
         except Exception as err:
             err.fault = getattr(err, "fault", self.fault)
             raise
+        cfg = getattr(getattr(self.seat, "provider", None), "cfg", None)  # an opponent's seat; a registered model has none
+        if cfg is not None and self.queue.usage is not None:
+            self.queue.usage.record(cfg.kind, cfg.model, "evaluation", reply.in_tokens, reply.out_tokens)
+        return reply
 
 
 def failure(err: Exception) -> tuple[str, str]:
@@ -147,15 +151,16 @@ class Queue:
     def __init__(self, store, clock: Callable[[], float], registered, runs_dir: Path, game: dict, cell: dict,
                  concurrent_games: int | None = None,
                  describe: Callable[[str], dict] = lambda model: {"model": model},
-                 extra: Callable[[], int] = lambda: 0):
+                 extra: Callable[[], int] = lambda: 0, usage=None):
         """``registered``: arena.registered.RegisteredModels; ``runs_dir``: where the games' run dirs go (the runs root's
         ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares);
         ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon);
-        ``extra``: games played at once on top of ``concurrent_games`` now (the connected workers', arena/workers.py)."""
+        ``extra``: games played at once on top of ``concurrent_games`` now (the connected workers', arena/workers.py);
+        ``usage``: arena.usage.Usage, told each call an opponent's seat answered (the lab's logins pay for those)."""
         self.store, self.clock, self.registered = store, clock, registered
         self.runs_dir, self.game, self.cell = Path(runs_dir), dict(game), dict(cell)
         self.concurrent_games = concurrent_games or settings.CONCURRENT_GAMES
-        self.describe, self.extra = describe, extra
+        self.describe, self.extra, self.usage = describe, extra, usage
         self.stopping, self.threads, self.busy = False, [], 0
         self.stopped: dict[int, str] = {}  # request -> why: its games in play end at their next call
         self.writing = threading.Lock()  # a game's seat views and meta.json, against an Owner's renaming

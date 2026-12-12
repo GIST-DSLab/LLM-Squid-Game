@@ -32,6 +32,7 @@ class Site:
     held: object = field(default=None)  # arena.held.HeldTokens: a logged-in person's held tokens (make_app)
     invites: object = field(default=None)  # arena.invites.Invites: invite codes and their bonuses (make_app)
     trials: object = field(default=None)  # arena.trial.Trials: games started without a login, per address (make_app)
+    usage: object = field(default=None)  # arena.usage.Usage: the model calls' tokens by day and the plans' limits (make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

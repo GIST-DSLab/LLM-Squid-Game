@@ -80,6 +80,7 @@ from arena.evaluations import Queue
 from arena.held import HeldTokens
 from arena.invites import Invites
 from arena.trial import Trials
+from arena.usage import READERS, Usage
 from arena.registered import RegisteredModels
 from arena import workers
 
@@ -96,11 +97,12 @@ PAGES = Path(__file__).resolve().parents[1] / "pages"  # one folder per page: mo
 
 def make_app(store: Store | None = None, export_root: Path | None = None, runs_root: Path | None = None,
              monitor_root: Path | None = None, client_settings: bool = False,
-             clock: Callable[[], float] = time.time) -> FastAPI:
+             clock: Callable[[], float] = time.time, limit_readers: dict | None = None) -> FastAPI:
     """Every folder of web/pages adds its routes and files (none is named here, so deleting a folder drops that page and
     nothing else), then web/shared is served at the root. ``client_settings`` (tests only): a client may set the
     server's own room settings (a fixed seed, a fast clock). ``clock`` (now, in epoch seconds): what login expiry and the
-    arena's request limits go by; tests pass their own. The evaluation queue's worker (arena/evaluations.py) runs while
+    arena's request limits go by; tests pass their own. ``limit_readers``: what reads each plan's limit from its provider
+    (arena/usage.py; none in tests, READERS for the served app). The evaluation queue's worker (arena/evaluations.py) runs while
     the app is served (its lifespan)."""
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -122,8 +124,10 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     site.registered = RegisteredModels(site.store, clock)
     site.held = HeldTokens(site.store, clock, int(site_game.CELL["start"] * max(site_game.CELL.get("shares") or (1,))))
     site.invites, site.trials = Invites(site.store, clock, site.held), Trials(site.store, clock)
+    site.usage = Usage(site.store, clock, limit_readers)
     site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
-                             site_game.GAME, site_game.CELL, describe=load_compare().seat, extra=workers.POOL.extra_games)
+                             site_game.GAME, site_game.CELL, describe=load_compare().seat, extra=workers.POOL.extra_games,
+                             usage=site.usage)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}
 
     @app.get("/api/health")
@@ -138,5 +142,5 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     return app
 
 
-app = make_app()
+app = make_app(limit_readers=READERS)
 __all__ = ["app", "make_app"]
