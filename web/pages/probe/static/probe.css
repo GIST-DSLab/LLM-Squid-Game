@@ -32,11 +32,11 @@ main.probe { max-width: 880px; padding-top: 28px; padding-bottom: 12px; }
 /* display title, as .hero-title / .section-title */
 .web5 .probe-card h1.probe-title {
   font-family: var(--font-display); font-weight: 700; text-transform: uppercase;
-  font-size: clamp(28px, 4.6vw, 42px); line-height: 1.12; letter-spacing: .01em;
+  font-size: clamp(28px, calc(4.6vw / var(--z, 1)), 42px); line-height: 1.12; letter-spacing: .01em;
   margin: 0 0 16px; color: var(--text); word-break: keep-all; overflow-wrap: anywhere;
 }
 .probe-title em { font-style: normal; color: var(--accent); }
-.probe-hero h1.probe-title { font-size: clamp(32px, 5.6vw, 50px); line-height: 1.06; }
+.probe-hero h1.probe-title { font-size: clamp(32px, calc(5.6vw / var(--z, 1)), 50px); line-height: 1.06; }
 
 .probe-card .probe-lead { font-size: 16.5px; line-height: 1.65; color: var(--text-dim); max-width: 40em; margin: 0 0 14px; }
 .probe-card .probe-note { font-size: 13px; max-width: 44em; margin: 0; }

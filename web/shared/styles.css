@@ -2,6 +2,17 @@
    stay as they were (Sora, Chakra Petch, Spline Sans Mono, linked by each page). */
 @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
 
+/* The page scales with the screen: laid out for about 1500 x 830 CSS px, a larger window zooms the whole page so that it
+   fills the screen (the smaller of the width and height ratios, from 1 up to 2.6). A viewport length inside a zoomed
+   page counts the zoom too, so every vw / vh in the site's CSS is divided by --z; script that turns a measured
+   position into a CSS length divides it by the zoom as well (web5Zoom in login.js). A browser that cannot divide
+   lengths keeps zoom 1. */
+:root { --z: 1; }
+@supports (zoom: calc(100vw / 1500px)) {
+  :root { --z: clamp(1, min(100vw / 1500px, 100vh / 830px), 2.6); }
+}
+html { zoom: var(--z); }
+
 :root {
   --bg: #0e0d11;
   --panel: #1a1920;
@@ -659,7 +670,7 @@ footer code { font-family: var(--mono); }
 }
 
 .history-scroll {
-  max-height: 62vh;
+  max-height: calc(62vh / var(--z, 1));
   overflow-y: auto;
   padding: 8px 12px;
 }
@@ -1345,7 +1356,7 @@ header.topbar .brand .shapes { font-size: 12px; letter-spacing: 2px; }
 }
 .arena-title {
   font-family: var(--font-display);
-  font-size: clamp(28px, 4.4vw, 44px);
+  font-size: clamp(28px, calc(4.4vw / var(--z, 1)), 44px);
   line-height: 1.08;
   letter-spacing: 0.01em;
   text-transform: uppercase;
@@ -1972,7 +1983,7 @@ header.topbar .brand .shapes { font-size: 12px; letter-spacing: 2px; }
 
 .pd-panel {
   width: min(720px, 100%);
-  max-height: calc(100vh - 48px);
+  max-height: calc(calc(100vh / var(--z, 1)) - 48px);
   overflow-y: auto;
   padding: 26px 28px 22px;
   border: 1px solid rgba(245, 245, 247, 0.12);
@@ -2154,7 +2165,7 @@ header.topbar .brand .shapes { font-size: 12px; letter-spacing: 2px; }
   white-space: pre-wrap;
   text-align: left;
   min-height: 3.2em;
-  max-height: 34vh;
+  max-height: calc(34vh / var(--z, 1));
   overflow-y: auto;
   padding: 12px 14px;
   border: 1px solid rgba(245, 245, 247, 0.14);

@@ -26,7 +26,7 @@
 /* head: title on the left, when the numbers were read on the right */
 .adm .adm-hero { padding: 10px 0 20px; }
 .adm .adm-hero .lobby-eyebrow { margin-bottom: 12px; }
-.web5 .adm h1.lobby-title { font-size: clamp(28px, 4vw, 38px); margin: 0; }
+.web5 .adm h1.lobby-title { font-size: clamp(28px, calc(4vw / var(--z, 1)), 38px); margin: 0; }
 .adm-fresh { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 12.5px; color: var(--text-dim); font-family: var(--mono); }
 .adm-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--st-ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--st-ok) 60%, transparent); animation: adm-pulse 2.4s ease-out infinite; }
 .adm-pulse.stale { background: var(--st-warn); animation: none; }
@@ -93,7 +93,7 @@
 .adm-empty { margin: 0; padding: 26px 8px; text-align: center; font-size: 13px; color: var(--text-dim); }
 
 /* the pointer's readout: the value first, then what it is */
-.adm-tip { position: fixed; z-index: 2000; pointer-events: none; width: max-content; min-width: 150px; max-width: min(400px, calc(100vw - 16px)); padding: 9px 12px 10px; border-radius: 9px;
+.adm-tip { position: fixed; z-index: 2000; pointer-events: none; width: max-content; min-width: 150px; max-width: min(400px, calc(calc(100vw / var(--z, 1)) - 16px)); padding: 9px 12px 10px; border-radius: 9px;
   border: 1px solid var(--line-2, #45414f); background: #221f29; box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.8); font-size: 12.5px; color: var(--text-dim); }
 .adm-tip .tip-title { margin: 0 0 6px; font: 500 12px/1.3 var(--mono); color: var(--text-dim); }
 .adm-tip .tip-row { display: flex; align-items: baseline; gap: 7px; margin-top: 3px; }

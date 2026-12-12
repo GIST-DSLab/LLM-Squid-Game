@@ -125,12 +125,18 @@
     tip.hidden = false;
     const w = tip.offsetWidth, h = tip.offsetHeight;
     let left = x + 14, top = y - h - 10;
-    if (left + w > window.innerWidth - 8) left = x - w - 14;
+    if (left + w > window.innerWidth / zoom() - 8) left = x - w - 14;
     if (top < 8) top = y + 16;
     tip.style.left = Math.max(8, left) + "px";
     tip.style.top = top + "px";
   }
   function hideTip() { tip.hidden = true; }
+  // the page's zoom (styles.css): pointer and box positions are on the screen, the plots and the tip are in the page
+  function zoom() { return parseFloat(getComputedStyle(document.documentElement).zoom) || 1; }
+  function inPage(ev, r) {
+    const z = zoom();
+    return [{ clientX: ev.clientX / z, clientY: ev.clientY / z }, { left: r.left / z, top: r.top / z, width: r.width / z, height: r.height / z }];
+  }
 
   // A plot whose marks sit at 0..count-1: the pointer picks the nearest (indexAt), the arrow keys step through them.
   // show(i) marks it and returns where its readout goes, in the plot's own coordinates, with the readout's content.
@@ -138,14 +144,14 @@
     let cur = -1;
     function at(i) {
       cur = Math.max(0, Math.min(count - 1, i));
-      const r = show(cur), box = svg.getBoundingClientRect();
+      const r = show(cur), box = inPage({ clientX: 0, clientY: 0 }, svg.getBoundingClientRect())[1];
       showTip(box.left + r.x, box.top + r.y, r.title, r.rows, r.note);
     }
     function off() { cur = -1; clear(); hideTip(); }
     svg.setAttribute("tabindex", "0");
     svg.style.touchAction = "pan-y";
-    svg.addEventListener("pointermove", function (ev) { at(indexAt(ev, svg.getBoundingClientRect())); });
-    svg.addEventListener("pointerdown", function (ev) { at(indexAt(ev, svg.getBoundingClientRect())); });
+    svg.addEventListener("pointermove", function (ev) { at(indexAt.apply(null, inPage(ev, svg.getBoundingClientRect()))); });
+    svg.addEventListener("pointerdown", function (ev) { at(indexAt.apply(null, inPage(ev, svg.getBoundingClientRect()))); });
     svg.addEventListener("pointerleave", off);
     svg.addEventListener("blur", off);
     svg.addEventListener("focus", function () { if (cur < 0) at(count - 1); });

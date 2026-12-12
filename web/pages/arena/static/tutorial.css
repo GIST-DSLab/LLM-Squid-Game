@@ -9,7 +9,7 @@
 @keyframes tut-pulse {
   50% { box-shadow: 0 0 0 5px var(--accent), 0 0 0 9999px rgba(6, 6, 10, .74), 0 0 40px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
 }
-.tut-card { position: absolute; display: flex; align-items: flex-end; gap: 4px; width: min(470px, calc(100vw - 24px));
+.tut-card { position: absolute; display: flex; align-items: flex-end; gap: 4px; width: min(470px, calc(calc(100vw / var(--z, 1)) - 24px));
   transition: left .28s ease, top .28s ease; }
 .tut-card.in .tut-bubble { animation: tut-pop .26s ease-out; }
 .tut-card.in .tut-guide { animation: tut-hop .42s ease-out; }

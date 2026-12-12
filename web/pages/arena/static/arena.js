@@ -3001,7 +3001,7 @@
     railNodes.forEach((el, a) => {  // FLIP: slide from the old place to the new one
       const t0 = before.get(a);
       if (t0 == null) return;
-      const dy = t0 - el.getBoundingClientRect().top;
+      const dy = (t0 - el.getBoundingClientRect().top) / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1);  // measured on the screen, moved in the page
       if (Math.abs(dy) > 2 && el.animate) {
         el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 550, easing: "cubic-bezier(.2,.8,.2,1)" });
         el.classList.add("moved"); setTimeout(() => el.classList.remove("moved"), 1400);
@@ -3259,7 +3259,7 @@
       if (!k.offsetParent || !v) return;
       const top = k.getBoundingClientRect().top - v.getBoundingClientRect().top;  // the same at any scroll
       const below = (k.nextElementSibling || {}).offsetHeight || 0;  // the 보내기 row under the window
-      const h = Math.round(Math.max(340, Math.min(1200, window.innerHeight - top - below - 12)));  // the chat takes the height that is left
+      const h = Math.round(Math.max(340, Math.min(1200, (window.innerHeight - top) / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1) - below - 12)));  // screen px to page px  // the chat takes the height that is left
       if (Math.abs((k._h || 0) - h) > 3) { k.style.height = `${h}px`; k._h = h; }
     });
   }

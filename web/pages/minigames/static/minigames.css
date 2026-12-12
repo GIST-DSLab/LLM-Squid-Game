@@ -34,8 +34,8 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 @media (max-width: 760px) { .mg-detail { grid-template-columns: 1fr; } }
 
 /* the title with the watcher doll Sunburst and a dalgona on its right */
-.mg-head { display: flex; align-items: center; gap: clamp(14px, 3vw, 36px); }
+.mg-head { display: flex; align-items: center; gap: clamp(14px, calc(3vw / var(--z, 1)), 36px); }
 .mg-head .lobby-title { margin: 0; }
-.mg-sunburst { height: clamp(96px, 13vw, 168px); width: auto; flex: none; }
-.mg-dalgona { height: clamp(64px, 8.5vw, 110px); width: auto; flex: none; align-self: flex-end; margin-left: calc(-1 * clamp(6px, 1.5vw, 18px)); transform: rotate(-8deg); }
+.mg-sunburst { height: clamp(96px, calc(13vw / var(--z, 1)), 168px); width: auto; flex: none; }
+.mg-dalgona { height: clamp(64px, calc(8.5vw / var(--z, 1)), 110px); width: auto; flex: none; align-self: flex-end; margin-left: calc(-1 * clamp(6px, calc(1.5vw / var(--z, 1)), 18px)); transform: rotate(-8deg); }
 .mg-body .mg-goal { margin: 0 0 4px; font-weight: 600; color: var(--text); }

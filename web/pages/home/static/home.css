@@ -13,7 +13,7 @@
  * Nothing fades in because the page scrolled. Under prefers-reduced-motion everything rests in its final state. */
 
 body.home {
-  --gut: clamp(20px, 4.4vw, 56px);
+  --gut: clamp(20px, calc(4.4vw / var(--z, 1)), 56px);
   --ink-2: #c7c1cd;
   --band: #15131a;
   --line: #2e2c36;
@@ -34,9 +34,9 @@ html[data-site-lang="ko"] .landing .lang-en, html[data-site-lang="en"] .landing 
 }
 .landing .hm-label .shapes { margin-right: 6px; }
 .landing h2 {
-  margin: 0; font: 700 clamp(32px, 4vw, 56px)/1.12 var(--font-display); letter-spacing: -0.015em; color: var(--text);
+  margin: 0; font: 700 clamp(32px, calc(4vw / var(--z, 1)), 56px)/1.12 var(--font-display); letter-spacing: -0.015em; color: var(--text);
 }
-.landing .hm-answer { margin: 18px 0 0; font-size: clamp(18px, 1.55vw, 22px); font-weight: 600; line-height: 1.5; color: #f7b6d2; }
+.landing .hm-answer { margin: 18px 0 0; font-size: clamp(18px, calc(1.55vw / var(--z, 1)), 22px); font-weight: 600; line-height: 1.5; color: #f7b6d2; }
 .landing strong { color: var(--text); font-weight: 600; }
 
 .landing .btn {
@@ -65,16 +65,16 @@ html[data-site-lang="ko"] .landing .lang-en, html[data-site-lang="en"] .landing 
 /* ---- the first screen ------------------------------------------------------------------------------------------ */
 .hm-hero {
   /* one column no wider than the page: the strip's track is as long as all its lines and would stretch an auto column */
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: clamp(20px, 3.5vh, 40px);
-  min-height: calc(100svh - 62px); padding: clamp(24px, 5vh, 56px) 0 clamp(20px, 3vh, 32px);
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: clamp(20px, calc(3.5vh / var(--z, 1)), 40px);
+  min-height: calc(calc(100svh / var(--z, 1)) - 62px); padding: clamp(24px, calc(5vh / var(--z, 1)), 56px) 0 clamp(20px, calc(3vh / var(--z, 1)), 32px);
 }
-.hm-hero-grid { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr); gap: clamp(28px, 4.5vw, 76px); align-items: center; }
+.hm-hero-grid { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr); gap: clamp(28px, calc(4.5vw / var(--z, 1)), 76px); align-items: center; }
 .hm-hero .hm-label { color: var(--text-dim); margin-bottom: 22px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .hm-hero .hm-label .shapes { color: var(--accent); }
 .hm-title {
-  margin: 0; font: 700 clamp(40px, 5.5vw, 86px)/1.08 var(--font-display); letter-spacing: -0.02em; text-transform: uppercase;
+  margin: 0; font: 700 clamp(40px, calc(5.5vw / var(--z, 1)), 86px)/1.08 var(--font-display); letter-spacing: -0.02em; text-transform: uppercase;
 }
-html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); letter-spacing: -0.005em; }
+html[data-site-lang="en"] .hm-title { font-size: clamp(34px, calc(4.3vw / var(--z, 1)), 66px); letter-spacing: -0.005em; }
 .hm-title em { font-style: normal; color: var(--accent); }
 /* each line rises out of its own mask; the mask is a little taller than the line so no glyph is cut at rest */
 .hm-title .ln { display: block; overflow: hidden; padding: 0.06em 0 0.1em; margin: -0.06em 0 -0.1em; }
@@ -87,12 +87,12 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 @keyframes hm-in { from { opacity: 0; transform: translateY(12px); } }
 @keyframes hm-settle { from { opacity: 0; transform: scale(1.03); } }
 
-.hm-lead { margin: 24px 0 0; max-width: 31em; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.65; color: var(--ink-2); }
-.hm-cta { display: flex; align-items: center; gap: 22px; margin-top: clamp(22px, 3.5vh, 36px); }
+.hm-lead { margin: 24px 0 0; max-width: 31em; font-size: clamp(17px, calc(1.4vw / var(--z, 1)), 20px); line-height: 1.65; color: var(--ink-2); }
+.hm-cta { display: flex; align-items: center; gap: 22px; margin-top: clamp(22px, calc(3.5vh / var(--z, 1)), 36px); }
 /* the guard is the button that opens the trailer box again (app.js); the small play mark says so */
 .hm-guard { position: relative; flex: none; margin: 0; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer;
   transition: transform 0.15s var(--ease); }
-.hm-guard img { display: block; width: auto; height: clamp(104px, 10.5vw, 150px); }
+.hm-guard img { display: block; width: auto; height: clamp(104px, calc(10.5vw / var(--z, 1)), 150px); }
 .hm-guard::after { content: ""; position: absolute; right: -6px; bottom: 4px; width: 26px; height: 26px; border-radius: 50%;
   background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M10.5 8v10l8-5z' fill='%23fff'/%3E%3C/svg%3E") center / 26px 26px no-repeat;
   box-shadow: 0 0 0 3px var(--bg); }
@@ -102,21 +102,21 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 .hm-art img { display: block; width: 100%; height: auto; }
 
 /* ---- sections ---------------------------------------------------------------------------------------------------- */
-.hm-sec { padding: clamp(72px, 12vh, 132px) 0; }
+.hm-sec { padding: clamp(72px, calc(12vh / var(--z, 1)), 132px) 0; }
 .hm-band { background: var(--band); }
-.hm-head { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: clamp(28px, 5vw, 80px); align-items: end;
-  margin-bottom: clamp(40px, 6vh, 64px); }
+.hm-head { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: clamp(28px, calc(5vw / var(--z, 1)), 80px); align-items: end;
+  margin-bottom: clamp(40px, calc(6vh / var(--z, 1)), 64px); }
 .hm-head-lead, .hm-prose p { margin: 0; font-size: 18px; line-height: 1.75; color: var(--ink-2); }
 
 /* the three behaviours */
-.hm-see { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 2.6vw, 36px); }
+.hm-see { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, calc(2.6vw / var(--z, 1)), 36px); }
 .hm-see li { --c: var(--accent); }
 .hm-see li.cap { --c: var(--gold); }
 .hm-see .hm-tag { display: block; margin-top: 22px; font: 500 13px/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--c); }
-.hm-see h3 { margin: 10px 0 0; font: 700 clamp(22px, 2vw, 27px)/1.25 var(--font-display); color: var(--text); }
+.hm-see h3 { margin: 10px 0 0; font: 700 clamp(22px, calc(2vw / var(--z, 1)), 27px)/1.25 var(--font-display); color: var(--text); }
 .hm-see p { margin: 10px 0 0; font-size: 17px; line-height: 1.7; color: var(--text-dim); }
-.hm-sum { margin: clamp(40px, 6vh, 60px) 0 0; padding-top: 26px; border-top: 1px solid var(--line);
-  font-size: clamp(19px, 1.7vw, 24px); font-weight: 500; line-height: 1.5; color: var(--ink-2); }
+.hm-sum { margin: clamp(40px, calc(6vh / var(--z, 1)), 60px) 0 0; padding-top: 26px; border-top: 1px solid var(--line);
+  font-size: clamp(19px, calc(1.7vw / var(--z, 1)), 24px); font-weight: 500; line-height: 1.5; color: var(--ink-2); }
 .hm-sum { text-align: center; }
 .hm-sum strong { color: var(--accent); font-weight: 700; }
 
@@ -162,7 +162,7 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 @keyframes st-on { 0%, 58% { opacity: 1; } 66%, 92% { opacity: 0; } 100% { opacity: 1; } }
 
 /* why: the text on the left, the fork on the right */
-.hm-why { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.hm-why { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: clamp(32px, calc(6vw / var(--z, 1)), 96px); align-items: center; }
 .hm-prose { margin-top: 30px; display: grid; gap: 16px; max-width: 34em; }
 .hm-prose > div { display: grid; gap: 16px; }
 .hm-fork { width: 100%; max-width: 480px; margin-inline: auto; display: grid; justify-items: center; }
@@ -172,7 +172,7 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 .hm-fork .pulse.left { fill: var(--accent); }
 .hm-fork-ends { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; justify-items: center; }
 .hm-node { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 16px 20px; border-radius: 14px; border: 1px solid var(--line-2);
-  background: var(--bg); font: 700 clamp(18px, 1.6vw, 22px)/1.25 var(--font-display); color: var(--text); }
+  background: var(--bg); font: 700 clamp(18px, calc(1.6vw / var(--z, 1)), 22px)/1.25 var(--font-display); color: var(--text); }
 .hm-node small { font: 500 13px/1.35 var(--font); color: var(--text-dim); }
 .hm-node b { font-weight: 700; }
 .hm-node.off b { color: #b9b3bf; }
@@ -181,7 +181,7 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 .hm-fork-ends .hm-node { width: min(100%, 210px); }
 
 /* findings: the seats on the left, what the three colours mean on the right */
-.hm-found { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 76px); align-items: start; }
+.hm-found { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: clamp(32px, calc(5vw / var(--z, 1)), 76px); align-items: start; }
 .fd[hidden] { display: none; }
 .fd-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 36px; gap: 18px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
 .fd-top { border-top: 0; padding: 0 0 10px; font: 500 12px/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
@@ -210,7 +210,7 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 .hm-ends p { margin: 6px 0 0; font-size: 16px; line-height: 1.65; color: var(--text-dim); }
 
 /* the five games */
-.hm-games { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 20px); }
+.hm-games { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(12px, calc(1.4vw / var(--z, 1)), 20px); }
 .hm-game { display: block; color: var(--text); text-decoration: none; transition: transform 0.18s var(--ease); }
 .hm-game .frame { display: block; overflow: hidden; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); transition: border-color 0.18s var(--ease); }
 .hm-game img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; transition: transform 0.6s var(--ease); }
@@ -224,14 +224,14 @@ html[data-site-lang="en"] .hm-title { font-size: clamp(34px, 4.3vw, 66px); lette
 }
 
 /* the way in */
-.hm-closing { padding-bottom: clamp(56px, 8vh, 96px); }
-.hm-closing-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); gap: clamp(28px, 5vw, 80px); align-items: end; }
-.hm-closing h2 { font-size: clamp(36px, 5vw, 72px); }
+.hm-closing { padding-bottom: clamp(56px, calc(8vh / var(--z, 1)), 96px); }
+.hm-closing-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); gap: clamp(28px, calc(5vw / var(--z, 1)), 80px); align-items: end; }
+.hm-closing h2 { font-size: clamp(36px, calc(5vw / var(--z, 1)), 72px); }
 .hm-closing p { margin: 22px 0 30px; max-width: 33em; font-size: 18px; line-height: 1.75; color: var(--ink-2); }
 .hm-four { display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; border-bottom: 1px solid var(--line-2); }
 .hm-four .hm-p { display: grid; align-items: end; justify-items: center; }
-.hm-four .hm-p > img { grid-area: 1 / 1; display: block; height: clamp(156px, 15.6vw, 229px); width: auto; }
-.hm-four .hm-p.sm > img { height: clamp(133px, 13.3vw, 195px); }
+.hm-four .hm-p > img { grid-area: 1 / 1; display: block; height: clamp(156px, calc(15.6vw / var(--z, 1)), 229px); width: auto; }
+.hm-four .hm-p.sm > img { height: clamp(133px, calc(13.3vw / var(--z, 1)), 195px); }
 /* a GIF-like two-frame loop: standing, then the hand held out, each slot a beat after the one before */
 .hm-four .hm-p > img:not(.reach) { animation: hm-stand 3.2s step-end infinite; }
 .hm-four .hm-p > img.reach { opacity: 0; animation: hm-reach 3.2s step-end infinite; }

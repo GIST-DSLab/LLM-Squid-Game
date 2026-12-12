@@ -288,7 +288,8 @@
   function place() {
     if (!root) return;
     const s = steps[idx], el = found(s.sel), spot = root.querySelector(".tut-spot"), card = root.querySelector(".tut-card");
-    const vw = window.innerWidth, vh = window.innerHeight, pad = 8, gap = 14, m = 12;
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;  // the page's zoom (styles.css): the window and the part are measured on the screen
+    const vw = window.innerWidth / z, vh = window.innerHeight / z, pad = 8, gap = 14, m = 12;
     const cw = card.offsetWidth, ch = card.offsetHeight;
     root.classList.toggle("centred", !el);
     if (!el) {
@@ -297,7 +298,7 @@
       card.style.top = `${Math.max(m, (vh - ch) / 2)}px`;
       return;
     }
-    const r = el.getBoundingClientRect();
+    const s0 = el.getBoundingClientRect(), r = { left: s0.left / z, top: s0.top / z, right: s0.right / z, bottom: s0.bottom / z };
     const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad);
     const w = Math.min(vw - 8, r.right + pad) - x, h = Math.min(vh - 8, r.bottom + pad) - y;
     spot.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;

@@ -6,7 +6,7 @@
 .rp-me .rp-sprite { width: 64px; }
 .rp-hero-txt { display: grid; gap: 8px; min-width: 0; }
 .rp-eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--text-dim); }
-.rp-type { font-family: var(--font-display); font-size: clamp(26px, 4vw, 38px); font-weight: 700; line-height: 1.1; }
+.rp-type { font-family: var(--font-display); font-size: clamp(26px, calc(4vw / var(--z, 1)), 38px); font-weight: 700; line-height: 1.1; }
 .rp-code { display: flex; gap: 6px; }
 .rp-code b { font-family: var(--mono); font-size: 17px; width: 34px; height: 38px; display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 4px; color: var(--accent); }
 .rp-code b.up { border-color: var(--teal-bright); color: var(--teal-bright); }
@@ -42,7 +42,7 @@
 @media (max-width: 860px) { .rp-hero-in { grid-template-columns: 1fr; } }
 @media (max-width: 420px) { .rp-types { grid-template-columns: 1fr; } }
 /* the EXP window after a game (arena.js renderExp) */
-.ex .ex-box { max-width: 540px; margin-top: 10vh; }
+.ex .ex-box { max-width: 540px; margin-top: calc(10vh / var(--z, 1)); }
 .ex-title { margin: 0 0 10px; font-size: 18px; }
 .ex-rows { width: 100%; border-collapse: collapse; }
 .ex-rows th { text-align: left; font-weight: 600; padding: 6px 8px 6px 0; white-space: nowrap; }
@@ -65,18 +65,18 @@ main.arena:has(#view-end:not(.hidden)) { max-width: 1320px; }
 .end-top .end-actions { margin: 0; gap: 8px; align-items: center; }
 .end-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
   background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%), var(--panel);
-  min-height: min(620px, calc(100vh - 210px)); grid-template-rows: 1fr auto; }
+  min-height: min(620px, calc(calc(100vh / var(--z, 1)) - 210px)); grid-template-rows: 1fr auto; }
 .end-hero:not(:has(#end-type:not(.hidden))) { grid-template-columns: 1fr; min-height: 0; }
-.end-hero .rp-hero { border: 0; padding: clamp(24px, 4vw, 52px); display: grid; align-content: center; background: none; }
+.end-hero .rp-hero { border: 0; padding: clamp(24px, calc(4vw / var(--z, 1)), 52px); display: grid; align-content: center; background: none; }
 .end-hero .rp-hero-in { grid-template-columns: 1fr; }
-.end-hero .rp-me { grid-template-columns: auto minmax(0, 1fr); gap: clamp(18px, 3vw, 36px); align-items: end; }
-.end-hero .rp-me .rp-sprite { width: clamp(84px, 9vw, 132px); filter: drop-shadow(0 14px 0 color-mix(in srgb, #000 35%, transparent)); animation: end-in .6s cubic-bezier(.2, .8, .2, 1) both; }
+.end-hero .rp-me { grid-template-columns: auto minmax(0, 1fr); gap: clamp(18px, calc(3vw / var(--z, 1)), 36px); align-items: end; }
+.end-hero .rp-me .rp-sprite { width: clamp(84px, calc(9vw / var(--z, 1)), 132px); filter: drop-shadow(0 14px 0 color-mix(in srgb, #000 35%, transparent)); animation: end-in .6s cubic-bezier(.2, .8, .2, 1) both; }
 .end-hero .rp-hero-txt { gap: 14px; }
 .end-hero .rp-eyebrow { color: var(--accent); }
-.end-hero .rp-type { font-size: clamp(38px, 5vw, 72px); line-height: 1.02; letter-spacing: -.02em; text-wrap: balance; animation: end-in .6s .08s cubic-bezier(.2, .8, .2, 1) both; }
+.end-hero .rp-type { font-size: clamp(38px, calc(5vw / var(--z, 1)), 72px); line-height: 1.02; letter-spacing: -.02em; text-wrap: balance; animation: end-in .6s .08s cubic-bezier(.2, .8, .2, 1) both; }
 .end-hero .rp-code b { width: 40px; height: 44px; font-size: 19px; }
-.end-hero .rp-one { font-size: clamp(16px, 1.5vw, 20px); color: var(--text); }
-.end-seats { padding: clamp(20px, 3vw, 40px); border-left: 1px solid var(--border); display: grid; align-content: center; gap: 14px; min-width: 0; }
+.end-hero .rp-one { font-size: clamp(16px, calc(1.5vw / var(--z, 1)), 20px); color: var(--text); }
+.end-seats { padding: clamp(20px, calc(3vw / var(--z, 1)), 40px); border-left: 1px solid var(--border); display: grid; align-content: center; gap: 14px; min-width: 0; }
 .end-hero:not(:has(#end-type:not(.hidden))) .end-seats { border-left: 0; }
 .end-h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .02em; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 #end-seats { display: grid; gap: 4px; }
@@ -96,9 +96,9 @@ main.arena:has(#view-end:not(.hidden)) { max-width: 1320px; }
 .es-num { font-size: 18px; text-align: right; font-weight: 500; }
 .es-row.off .es-num { color: var(--danger-color); }
 .end-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--border); background: color-mix(in srgb, #000 18%, transparent); }
-.end-stats > div { padding: 16px clamp(14px, 2vw, 28px); display: grid; gap: 3px; border-left: 1px solid var(--border); min-width: 0; }
+.end-stats > div { padding: 16px clamp(14px, calc(2vw / var(--z, 1)), 28px); display: grid; gap: 3px; border-left: 1px solid var(--border); min-width: 0; }
 .end-stats > div:first-child { border-left: 0; }
-.end-stats b { font-size: clamp(17px, 1.7vw, 23px); font-weight: 500; overflow-wrap: anywhere; }
+.end-stats b { font-size: clamp(17px, calc(1.7vw / var(--z, 1)), 23px); font-weight: 500; overflow-wrap: anywhere; }
 .end-tabs { display: flex; gap: 2px; margin: 26px 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; position: sticky; top: 0; z-index: 5; background: var(--bg); }
 #end-tabs .end-tab { appearance: none; background: none; border: 0; border-radius: 0; box-shadow: none; min-height: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 12px 16px; font: inherit; font-size: 14px; color: var(--text-dim); cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s; }
 #end-tabs .end-tab:hover { color: var(--text); }

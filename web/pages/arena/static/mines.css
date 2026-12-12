@@ -2,7 +2,7 @@
    tiles, shown cells are sunken with classic number colours; my notes (🚩 / ✓) sit in the middle of an unknown tile and in
    a corner of a revealed one. Tokens only (styles.css), so the board follows the page palette. */
 .mn-panel { display: block; }
-.mn-board { --cell: clamp(40px, 11vw, 54px); display: grid; grid-template-columns: 18px repeat(6, var(--cell));
+.mn-board { --cell: clamp(40px, calc(11vw / var(--z, 1)), 54px); display: grid; grid-template-columns: 18px repeat(6, var(--cell));
   grid-template-rows: 18px; grid-auto-rows: var(--cell); gap: 4px; width: max-content; margin: 8px 0 6px; padding: 8px;
   border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--bg) 60%, var(--panel)); }
 .mn-ax { display: grid; place-items: center; font: 600 11px var(--mono); color: var(--text-dim); }

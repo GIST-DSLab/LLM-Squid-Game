@@ -27,7 +27,7 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .web5 main.mine-me { max-width: 1200px; }
 .mine-me .mine-hero { padding: 10px 0 18px; }
 .mine-me .mine-hero .lobby-eyebrow { margin-bottom: 12px; }
-.web5 .mine-me h1.lobby-title { font-size: clamp(28px, 4vw, 38px); margin: 0; }
+.web5 .mine-me h1.lobby-title { font-size: clamp(28px, calc(4vw / var(--z, 1)), 38px); margin: 0; }
 
 /* buttons of the page: one small size; a link that reads as a button */
 .web5 .mine-me button.ghost, .mine-me .mine-btn {
@@ -63,7 +63,7 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mine-face:hover::after { opacity: 1; }
 .mine-who { min-width: 0; flex: 1; }
 .mine-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.web5 .mine-shown { margin: 0; font-size: clamp(24px, 3.2vw, 32px); line-height: 1.15; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.web5 .mine-shown { margin: 0; font-size: clamp(24px, calc(3.2vw / var(--z, 1)), 32px); line-height: 1.15; letter-spacing: 0.01em; overflow-wrap: anywhere; }
 .mine-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font: 500 11.5px/1.5 var(--mono); letter-spacing: 0.04em;
   color: var(--text-dim); border: 1px solid var(--border); background: var(--panel-alt); white-space: nowrap; }
 .mine-chip.admin { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: rgba(237, 27, 118, 0.1); }

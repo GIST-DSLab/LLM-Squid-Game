@@ -1,7 +1,7 @@
 /* v39: the invisible-wall maze (arena.js mazeBoard / buildMaze). A wall is a thick cell border: red = one I hit, gold =
    one in a map shared with me, the grid's edge in the text colour; an unknown side is a faint dashed line. */
 .mz-panel { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin: 8px 0; }
-.mz-wrap { --cell: clamp(28px, calc((min(92vw, 400px) - 20px) / var(--n)), 52px);  /* 9 x 9 fits a 400px column */
+.mz-wrap { --cell: clamp(28px, calc((min(calc(92vw / var(--z, 1)), 400px) - 20px) / var(--n)), 52px);  /* 9 x 9 fits a 400px column */
    display: grid; grid-template-columns: 18px auto; grid-template-rows: 18px auto; gap: 2px; flex: none; }
 .mz-cols { grid-column: 2; display: grid; grid-template-columns: repeat(var(--n), var(--cell)); }
 .mz-rows { grid-row: 2; display: grid; grid-template-rows: repeat(var(--n), var(--cell)); }
@@ -67,7 +67,7 @@
   .mz-solve { gap: 8px; }
   .mz-solve .mz-left, .mz-solve .mz-right { display: contents; }
   .mz-solve .mz-last, .mz-solve .mz-info { order: 1; }
-  .mz-solve .mz-wrap { --cell: min(29px, calc((100vw - 80px) / var(--n))); }
+  .mz-solve .mz-wrap { --cell: min(29px, calc((calc(100vw / var(--z, 1)) - 80px) / var(--n))); }
   .mz-solve .mz-pad { grid-template: 44px / repeat(4, 48px); }
   .mz-solve .mz-pad .mz-arrow { grid-area: auto; }
 }
