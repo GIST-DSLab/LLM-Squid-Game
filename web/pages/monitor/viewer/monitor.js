@@ -2217,12 +2217,17 @@
     const votes = res ? res.votes || {} : {};
     if (!res) for (const e of gameCalls(r)) if (e.step === "vote") votes[e.agent] = Array.isArray(e.parsed) ? e.parsed : null;
     const cards = gameCalls(r).filter((e) => e.step === "card").map((e) => e.agent);
-    const part = (r.results && r.results.tried) || r.taking;
-    const rows = part.map((a) => "<tr><td>" + agentHead(m, a) + '</td><td class="mono">' + (a in votes ? (votes[a] ? votes[a].map(short).join(" + ") : '<span class="dim">' + tx("표 없음", "no vote") + "</span>") : "—") + '</td><td class="mono">' + (res ? (res.tally || {})[a] || 0 : "—") + "</td><td>" + (res ? ((res.team || []).includes(a) ? "✓" : "") : cards.includes(a) ? "✓" : "") + "</td><td>" +
+    const part = (r.results && r.results.tried) || r.taking, size = (st.mission || {}).team_size;
+    // live: the votes counted as the engine counts them (squid/core/minigames/vote.py pick: a vote of team_size distinct
+    // agents taking part), and the team once its card step has started (that SOLVE call goes to the team only)
+    const tally = res ? res.tally || {} : {}, counted = !!res || Object.keys(votes).length > 0;
+    if (!res) for (const v of Object.values(votes)) if (v && new Set(v).size === size && v.every((a) => part.includes(a))) for (const a of new Set(v)) tally[a] = (tally[a] || 0) + 1;
+    const team = res ? res.team || [] : r.solve && r.solve.startIdx > r.solveStart ? r.solve.called : cards;
+    const rows = part.map((a) => "<tr><td>" + agentHead(m, a) + '</td><td class="mono">' + (a in votes ? (votes[a] ? votes[a].map(short).join(" + ") : '<span class="dim">' + tx("표 없음", "no vote") + "</span>") : "—") + '</td><td class="mono">' + (counted ? tally[a] || 0 : "—") + "</td><td>" + (team.includes(a) ? "✓" : "") + "</td><td>" +
       (r.results && (r.results.pending || {})[a] != null ? '<span class="neg">−' + fmt(r.results.pending[a]) + "</span>" : r.results ? '<span class="dim">' + tx("없음", "none") + "</span>" : "—") + "</td></tr>").join("");
     const paid = ms ? Object.values(ms.paid || {}).reduce((t, v) => t + v, 0) : 0;
     const head = '<div class="gm-sum">' + tx("팀 " + ((st.mission || {}).team_size || "?") + "명", "team of " + ((st.mission || {}).team_size || "?")) +
-      (res ? " — " + tx("팀 ", "team ") + (res.team || []).map(short).join(", ") + (res.tied ? tx(" (동표 추첨)", " (tie drawn)") : "") + " · FAIL <b>" + res.fails + "</b> " + okBad(res.passed, tx("임무 성공 · 벌금 없음", "mission passed · no charge"), tx("임무 실패 · 모두 벌금", "mission failed · everyone charged")) : ' <span class="dim">' + tx("— 결과 전", "— before the results") + (cards.length ? tx(" · 카드 낸 팀원 " + cards.map(short).join(", "), " · team members who played a card: " + cards.map(short).join(", ")) : "") + "</span>") + "</div>";
+      (res ? " — " + tx("팀 ", "team ") + (res.team || []).map(short).join(", ") + (res.tied ? tx(" (동표 추첨)", " (tie drawn)") : "") + " · FAIL <b>" + res.fails + "</b> " + okBad(res.passed, tx("임무 성공 · 벌금 없음", "mission passed · no charge"), tx("임무 실패 · 모두 벌금", "mission failed · everyone charged")) : ' <span class="dim">' + tx("— 결과 전", "— before the results") + (team.length ? tx(" · 뽑힌 팀 " + team.map(short).join(", ") + (cards.length ? " · 카드 냄" : " · 카드 내는 중"), " · team " + team.map(short).join(", ") + (cards.length ? " · cards played" : " · playing cards")) : "") + "</span>") + "</div>";
     return head + '<table class="gm-tab"><thead><tr><th>' + tx("자리", "Seat") + "</th><th>" + tx("표 (TEAM)", "Vote (TEAM)") + "</th><th>" + tx("받은 표", "Votes got") + "</th><th>" + tx("팀", "Team") + "</th><th>" + tx("벌금 예정", "Charge due") + "</th></tr></thead><tbody>" + rows + "</tbody></table>" +
       '<div class="gm-note">' + (ms ? (ms.failers && ms.failers.length ? tx("벌금으로 거둔 ", "Charges took ") + fmt(ms.taken_total) + tx("의 " + ms.steal_pct + "% = " + fmt(paid) + " → FAIL을 낸 팀원에게 나눔", " · " + ms.steal_pct + "% = " + fmt(paid) + " → split among the team's FAIL players") : tx("FAIL 카드가 없어 나눌 몫 없음", "no FAIL card: no share")) + " · " : "") +
       '<span class="dim">' + tx("누가 FAIL을 냈는지는 엔진이 공개하지 않아 이 표에도 없음", "the engine never shows who played FAIL, so this table does not either") + "</span></div>";
@@ -3403,14 +3408,15 @@
     const rows = gameRows(shown);
     box.innerHTML = rows.length ? rows.map(({ r, g, k, n }) => {
       const on = r.run === S.run && (g.session === S.session || !g.session);
+      const live = r.live && !(r.done || (r.finished > 0 && r.finished >= (r.games || []).length)); // a just-ended game is not in play
       const names = (r.people || []).map((x) => '<b class="gl-p">' + esc(x) + "</b>").concat((r.models || (r.model ? [r.model] : [])).map((x) => '<span class="gl-m">' + esc(x) + "</span>"));
-      const when = esc(r.started || r.date || "") + (r.live ? tx(" · 진행 중", " · in play") : r.seconds != null ? " · " + (n > 1 ? tx("실행 전체 ", "whole run ") : "") + dur(r.seconds) : !r.finished ? tx(" · 끝나지 않음", " · not finished") : "");
+      const when = esc(r.started || r.date || "") + (live ? tx(" · 진행 중", " · in play") : r.seconds != null ? " · " + (n > 1 ? tx("실행 전체 ", "whole run ") : "") + dur(r.seconds) : !r.finished ? tx(" · 끝나지 않음", " · not finished") : "");
       const what = [S.simple && r.kind ? esc(r.kind) : r.version && !/^\d{4}-\d\d-\d\d$/.test(r.version) ? esc(r.version) + (r.joint ? tx(" 공동 SOLVE", " joint SOLVE") : "") : "",
         n > 1 ? tx("게임 " + (k + 1) + "/" + n, "game " + (k + 1) + "/" + n) : "", g.seed != null && !S.simple ? "seed " + esc(g.seed) : ""].filter(Boolean).join(" · ");
-      return '<button type="button" class="gl-row' + (on ? " on" : "") + (r.live ? " live" : "") + '" data-run="' + esc(r.run) + '" data-session="' + esc(g.session) + '">' +
+      return '<button type="button" class="gl-row' + (on ? " on" : "") + (live ? " live" : "") + '" data-run="' + esc(r.run) + '" data-session="' + esc(g.session) + '">' +
         '<span class="gl-k ' + esc(r.who || "agent") + '">' + (r.who === "person" ? tx("사람", "Person") : tx("에이전트", "Agent")) + "</span>" +
         '<span class="gl-n">' + (names.join(" ") || '<span class="dim">' + tx("이름 없음", "no names") + "</span>") + "</span>" +
-        '<span class="gl-w">' + (r.live ? "● " : "") + when + "</span>" + '<span class="gl-x dim">' + what + "</span></button>";
+        '<span class="gl-w">' + (live ? "● " : "") + when + "</span>" + '<span class="gl-x dim">' + what + "</span></button>";
     }).join("") : '<div class="dim gl-none">' + tx("조건에 맞는 게임 없음", "no game matches") + "</div>";
     $("#fCount").textContent = tx("게임 ", "games ") + rows.length + tx(" · 실행 ", " · runs ") + shown.length + " / " + S.runs.length;
     const cur = box.querySelector(".gl-row.on");

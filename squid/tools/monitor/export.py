@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -58,7 +59,7 @@ def script_json(obj) -> str:
 
 
 def build_page(payload: dict) -> str:
-    html = serve.PAGE.read_text(encoding="utf-8")
+    html = re.sub(r'(static/monitor\.(?:css|js))\?v=[^"]*"', r'\1"', serve.PAGE.read_text(encoding="utf-8"))  # cache keys
     css = (serve.STATIC / "monitor.css").read_text(encoding="utf-8")
     theme = serve.STATIC / "site-theme.css"  # the site's colours and fonts, inlined like monitor.css
     html = html.replace('<link rel="stylesheet" href="static/site-theme.css">\n',

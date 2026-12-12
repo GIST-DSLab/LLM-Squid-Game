@@ -237,7 +237,7 @@ def test_puzzle_rejects_runs_outside_the_root(server, run):
 
 def test_the_page_and_its_code_are_served(server):
     st, body = get(server, "/")
-    assert st == 200 and b'<script src="static/monitor.js"></script>' in body
+    assert st == 200 and b'<script src="static/monitor.js' in body
     st, body = get(server, "/static/monitor.js")
     assert st == 200 and b"function build(" in body
     st, body = get(server, "/static/signal_ui.js")  # the arena's task drawing, shared (web/shared), not copied
