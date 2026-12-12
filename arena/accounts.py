@@ -6,12 +6,14 @@ the same Owner. A login token is a random opaque string handed to the page once;
 
 An Owner may set the name the site shows instead of the GitHub login (the top bar, my records, the
 leaderboard and the game records), kept in its own table ``account_names`` so an older database needs no new column;
-no row (or an empty name) shows the login.
+no row (or an empty name) shows the login. Likewise a picture (``account_photos``): a small JPEG the page makes, kept as
+its data URL and shown in the status window and on the people ranking; no row shows the player mascot.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from typing import Callable
 
@@ -19,6 +21,8 @@ TOKEN_DAYS = 30
 DELETED = "탈퇴한 등록자"  # the name a deleted account's games and leaderboard rows go by
 STATE_S = 600  # from pressing the button to GitHub's callback
 NAME_MAX = 40  # a shown name's length
+PHOTO_PREFIX = "data:image/jpeg;base64,"  # the only picture taken: the page's 160 px JPEG, as a data URL
+PHOTO_MAX = 60_000  # a picture's data URL length (a 160 px JPEG is about 10,000)
 
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, github_id INTEGER UNIQUE, "
@@ -26,6 +30,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS login_tokens (token_hash TEXT PRIMARY KEY, account_id INTEGER, issued_at REAL)",
     "CREATE TABLE IF NOT EXISTS login_states (state TEXT PRIMARY KEY, created_at REAL)",
     "CREATE TABLE IF NOT EXISTS account_names (account_id INTEGER PRIMARY KEY, name TEXT)",
+    "CREATE TABLE IF NOT EXISTS account_photos (account_id INTEGER PRIMARY KEY, photo TEXT)",
 )
 SHOWN = "COALESCE(NULLIF(n.name, ''), a.github_login)"  # a query's shown name of accounts ``a`` LEFT JOIN account_names ``n``
 NAMED = "LEFT JOIN account_names n ON n.account_id = a.id"
@@ -46,6 +51,16 @@ def clean_name(name) -> str:
     if any(not ch.isprintable() for ch in name):
         raise ValueError("이름에 쓸 수 없는 글자가 있습니다")
     return name
+
+
+def clean_photo(photo) -> str:
+    """A picture an Owner sets: '' (back to the mascot) or a JPEG data URL of at most ``PHOTO_MAX`` characters; raises
+    ValueError otherwise."""
+    photo = str(photo or "")
+    if photo and (not photo.startswith(PHOTO_PREFIX) or len(photo) > PHOTO_MAX
+                  or not re.fullmatch(r"[A-Za-z0-9+/=]+", photo[len(PHOTO_PREFIX):])):
+        raise ValueError("사진은 JPEG로 60KB 아래여야 합니다")
+    return photo
 
 
 def _hash(token: str) -> str:
@@ -107,6 +122,27 @@ class Accounts:
                        "ON CONFLICT (account_id) DO UPDATE SET name = excluded.name", (account_id, name))
         return name
 
+    def set_photo(self, account_id: int, photo) -> str:
+        """Set the account's picture ('' = none); returns it as kept."""
+        photo = clean_photo(photo)
+        with self.store.lock:
+            if photo:
+                self._exec("INSERT INTO account_photos (account_id, photo) VALUES (?, ?) "
+                           "ON CONFLICT (account_id) DO UPDATE SET photo = excluded.photo", (account_id, photo))
+            else:
+                self._exec("DELETE FROM account_photos WHERE account_id = ?", (account_id,))
+        return photo
+
+    def photos(self, ids) -> dict[int, str]:
+        """The picture of each account id that set one (data URLs), for /api/me and the people tab."""
+        ids = [int(i) for i in ids]
+        if not ids:
+            return {}
+        with self.store.lock:
+            rows = self._exec(f"SELECT account_id, photo FROM account_photos WHERE account_id IN "
+                              f"({', '.join('?' * len(ids))})", tuple(ids)).fetchall()
+        return {r[0]: r[1] for r in rows}
+
     def logins(self, ids) -> dict[int, str]:
         """The current GitHub login of each account id (the people tab names a logged-in person's game by it)."""
         ids = [int(i) for i in ids]
@@ -134,6 +170,7 @@ class Accounts:
         with self.store.lock:
             self._exec("DELETE FROM login_tokens WHERE account_id = ?", (account_id,))
             self._exec("DELETE FROM account_names WHERE account_id = ?", (account_id,))
+            self._exec("DELETE FROM account_photos WHERE account_id = ?", (account_id,))
             self._exec("UPDATE accounts SET github_id = NULL, github_login = NULL, github_created_at = NULL, deleted = 1 "
                        "WHERE id = ?", (account_id,))
 

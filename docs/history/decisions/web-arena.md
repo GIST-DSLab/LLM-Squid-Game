@@ -245,3 +245,12 @@
 
 - `test_public_server_offers_its_open_seats_without_the_seat_code` (L279-280): WEB5_OPEN_SEATS (12-04 researcher: public_luna) on the deployed server: an open seat is listed and taken with no code, within the model-room limits; the other researcher seats still need the code.
 - `test_an_admin_logged_in_gets_every_seat_without_the_seat_code` (L328-329): 12-08 researcher: a site admin (WEB5_ADMINS) logged in is listed every experiment seat and may take them with no seat code; anyone else still needs it.
+
+## 2026-12-12 연구자 결정 (사람 플레이와 리더보드)
+
+- 아레나에서 사람이 고르는 게임은 믹스(v43) 하나다. 로비의 게임 고르기는 감추고, 모델 방 페이지(`arena.html?pick=models`)만 게임을 고른다. 시그널은 믹스가 쓰는 v36(모두 각자 풀기)만 목록에 두고, v33 · v37 설정은 옛 방과 기록을 읽으려고 `web/server/game.py`에 `offered: False`로 남긴다.
+- 경험치는 공존 점수 × 10(`arena.settings.EXP_PER_SCORE`)이다. 레벨 n에서 n+1로 가는 데 n × 800 EXP(`LEVEL_EXP`)가 든다. 레벨 2 = 800, 3 = 2,400, 4 = 4,800. 평범한 첫 판(공존 점수 60~80)으로 거의 레벨 2가 되게 한 값이다. 경험치는 판 기록에서 매번 다시 계산하므로 지난 판에도 바로 적용된다.
+- 로그인 전 sundong의 판(`20261123_092023_XSXWJE` agent-6)은 배포 서버의 계정 3(GitHub Seondong)에 합친다(`humans.LEGACY` 값이 계정 id). 같은 사람이다.
+- 사람은 내 기록 페이지에서 이름과 사진을 정한다. 사진은 160 px JPEG data URL로 서버의 `account_photos` 표에 두고, 상태 창과 사람 순위에 보인다.
+- 사람 탭 순위 표 위 오른쪽에 방문자 수와 순위에 오른 사람 수를 보인다. 방문자는 브라우저마다 만든 무작위 id의 개수다(`site_visitors` 표; 주소 · 계정은 함께 보내지 않음).
+- 로그인한 사람의 이름 · 보유 토큰 · 레벨 · 로그아웃은 모든 페이지에 떠 있는 상태 창에 있다(처음 위치는 오른쪽 위, 끌어서 옮김).

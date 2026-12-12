@@ -55,6 +55,7 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/me")
     def me(acct: dict = Depends(require_account)):
         return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"], "name": acct["name"],
+                "photo": site.accounts.photos([acct["id"]]).get(acct["id"], ""),
                 "admin": is_admin(acct), "held": site.held.view(acct["id"])}  # held tokens (arena/held.py)
 
     @app.get("/api/me/invite")

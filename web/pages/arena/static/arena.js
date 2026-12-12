@@ -469,8 +469,9 @@
       dsel.innerHTML = difficulties.map((d) => `<option value="${d.difficulty}">${tx("난이도", "Difficulty")} ${d.difficulty}${d.check ? ` · ${tx("점검", "check")}: ${esc(d.check)}` : ""}</option>`).join("");
       if (difficulties.some((d) => String(d.difficulty) === dnow)) dsel.value = dnow;
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);
-      const want = new URLSearchParams(location.search).get("game");  // arena.html?game=mines preselects a game
-      if (want && gameList().some((x) => x.key === want) && !$("game-pick").dataset.drawn) $("form-create").game.value = want;
+      const want = new URLSearchParams(location.search).get("game");  // arena.html?pick=models&game=mines preselects a game
+      if (!PICK_MODELS) $("form-create").game.value = "mix";  // people play the mix only: each round's game explains itself
+      else if (want && gameList().some((x) => x.key === want) && !$("game-pick").dataset.drawn) $("form-create").game.value = want;
       renderGamePicker();
       $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
       $("seat-code-box").classList.toggle("hidden", !PICK_MODELS || !m.seat_code || !!m.seat_admin);  // the code only opens picked seats
@@ -511,7 +512,8 @@
   function renderGamePicker() {
     const box = $("game-pick"), cur = $("form-create").game.value, games = gameList();
     box.dataset.drawn = "1";
-    $("ptag").textContent = tx(`게임 ${games.length}개`, `${games.length} games`);
+    box.closest(".game-f").classList.toggle("hidden", !PICK_MODELS);  // no choice to make but the models page's
+    $("ptag").textContent = PICK_MODELS ? tx(`게임 ${games.length}개`, `${games.length} games`) : tx("라운드마다 다른 게임", "A different game each round");
     const on = games.find((g) => g.key === cur) || games[0];
     if (!on) return;
     const kin = games.filter((g) => artOf(g.key) === artOf(on.key));
@@ -2628,8 +2630,8 @@
   $("end-tabs").addEventListener("click", (ev) => { const b = ev.target.closest(".end-tab"); if (b) endTab(b.dataset.tab); });
 
   // --- the EXP window after a game (st.report.exp from engine.play_report -> web/server/humans.py exp_view; spec
-  // docs/history/plans/2026-12-05-arena-people-progression.md). EXP = the coexistence score x the difficulty's
-  // coefficient, mix games only; the tokens the game left me are shown apart and never become EXP (ADR 0004) ---------------
+  // docs/history/plans/2026-12-05-arena-people-progression.md). EXP = the coexistence score x per_score x the
+  // difficulty's coefficient, mix games only; the tokens the game left me are shown apart and never become EXP (ADR 0004) ---------------
   function renderExp(rp, res) {
     const x = rp && rp.exp;
     if (!x) return;
@@ -2639,18 +2641,18 @@
     $("ex-title").textContent = x.counted ? tx(`이번 판 경험치 +${fmt(x.exp)}`, `EXP this game +${fmt(x.exp)}`) : tx("이 게임은 경험치에 들어가지 않습니다", "This game does not count toward EXP");
     $("ex-rows").innerHTML = row(tx("공존 점수", "Coexistence score"), fmt(x.score), tx("라운드마다 과제에 함께한 자리 수 ÷ (4 × 라운드 수) × 100", "seats at each round's task ÷ (4 × rounds) × 100")) +
       row(tx("난이도", "Difficulty"), `× ${x.coef.toFixed(1)}`, tx(`난이도 ${x.difficulty}`, `difficulty ${x.difficulty}`)) +
-      row(tx("경험치", "EXP"), (x.counted ? "+" : "") + fmt(x.exp), x.counted ? tx("공존 점수 × 난이도", "coexistence score × difficulty") : tx("믹스 판만 셉니다", "only mix games count"), "ex-sum") +
+      row(tx("경험치", "EXP"), (x.counted ? "+" : "") + fmt(x.exp), x.counted ? tx(`공존 점수 × ${x.per_score} × 난이도`, `coexistence score × ${x.per_score} × difficulty`) : tx("믹스 판만 셉니다", "only mix games count"), "ex-sum") +
       row(tx("판에서 얻은 토큰", "Tokens from the game"), fmt(bal + alloc), tx(`남긴 잔액 ${fmt(bal)} + 끝 할당 ${fmt(alloc)} · 경험치와 따로 기록`, `balance left ${fmt(bal)} + end allocation ${fmt(alloc)} · recorded apart from EXP`)) +
       (x.held_spent != null ? row(tx("쓴 보유 토큰", "Held tokens spent"), `−${fmt(x.held_spent)}`, tx(`입장할 때 자리의 시작 토큰만큼 · 입장 전 ${fmt(x.held_before)}`, `the seat's starting tokens, taken on entry · before entry ${fmt(x.held_before)}`)) : "");
     let lv = "";
     if (x.logged_in) {
-      const lo = (x.level - 1) * x.level_exp, pct = Math.min(100, ((x.after - lo) / x.level_exp) * 100);
+      const pct = Math.min(100, ((x.after - x.level_at) / (x.next_at - x.level_at)) * 100);
       lv = `<div class="ex-lv"><b>${tx("레벨", "Level")} ${x.level}</b>${x.level > x.level_before ? ` <span class="tag ok">${tx("레벨 업", "Level up")}</span>` : ""}` +
         `<span class="small muted"> · ${tx(`누적 ${fmt(x.before)} → ${fmt(x.after)} · 다음 레벨까지 ${fmt(x.next_at - x.after)}`, `total ${fmt(x.before)} → ${fmt(x.after)} · ${fmt(x.next_at - x.after)} to the next level`)}</span></div>` +
         `<div class="ex-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div>`;
     }
     $("ex-level").innerHTML = lv;
-    $("ex-note").textContent = x.logged_in ? tx("경험치에는 토큰이 들어가지 않습니다. 레벨은 누적 경험치 " + fmt(x.level_exp) + "마다 오릅니다.", "Tokens never go into EXP. The level goes up every " + fmt(x.level_exp) + " EXP in total.") :
+    $("ex-note").textContent = x.logged_in ? tx("경험치에는 토큰이 들어가지 않습니다. 레벨 1에서 2까지 " + fmt(x.level_exp) + " EXP이고, 레벨마다 " + fmt(x.level_exp) + "씩 더 필요합니다.", "Tokens never go into EXP. Level 1 to 2 takes " + fmt(x.level_exp) + " EXP, and each level after takes " + fmt(x.level_exp) + " more.") :
       tx("로그인하면 경험치가 계정에 쌓이고 레벨이 오릅니다.", "Log in to keep EXP on your account and level up.");
     show("exp-modal", true);
   }

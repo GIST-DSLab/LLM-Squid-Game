@@ -34,8 +34,9 @@ run at once.
     TRIAL_PER_WINDOW games an address may start without logging in within TRIAL_WINDOW_S (arena/trial.py; the
                  deployed server only)
     TRIAL_WINDOW_S that window
-    LEVEL_EXP    the EXP a person's level takes (spec docs/history/plans/2026-12-05-arena-people-progression.md): level
-                 1 + EXP // LEVEL_EXP
+    LEVEL_EXP    the EXP from level 1 to 2 (spec docs/history/plans/2026-12-05-arena-people-progression.md); level n
+                 to n + 1 takes n x LEVEL_EXP, so level n starts at LEVEL_EXP x (n - 1) x n / 2 total EXP
+    EXP_PER_SCORE  a counted game's EXP per point of its coexistence score (0-100)
 """
 
 from __future__ import annotations
@@ -70,7 +71,8 @@ ROOM_DIFFICULTIES = {
 WINDOW_S = 12 * 3600
 PER_WINDOW = {SELF: 2, DIFFICULTY: 1}
 ACCOUNT_AGE_S = 30 * 24 * 3600
-LEVEL_EXP = 300
+LEVEL_EXP = 800
+EXP_PER_SCORE = 10
 HELD_START = 200_000
 HELD_CAP = 200_000
 HELD_REFILL_PER_H = 10_000

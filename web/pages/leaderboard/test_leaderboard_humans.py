@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import shutil
 
-from web.server.humans import people_board, seats_at_task
+from web.server.humans import level_of, people_board, seats_at_task
 import json
 
 from web.testing import basic, login, make_room, needs_arena, play, start
@@ -59,7 +59,42 @@ def test_a_legacy_seat_counts_under_its_name_without_a_login(client, runs_root, 
     assert row["people"] == ["Jinseo"] and "login" not in next(s for s in row["seats"] if s["agent"] == anon[0].agent)
     (person,) = board["people"]
     assert person["name"] == "Jinseo" and "login" not in person and person["games"] == 1
-    assert person["exp_total"] == 100 * row["presence"] > 0
+    assert person["exp_total"] == 1000 * row["presence"] > 0  # the coexistence score x 10
+
+
+@needs_arena
+def test_a_legacy_seat_given_an_account_joins_that_persons_row_with_their_name_and_picture(client, github, runs_root, monkeypatch):
+    """humans.LEGACY with an account id: the anonymous game counts on that account's row (one person, not two), under
+    the name the account set, with the picture it set (POST /api/me/photo)."""
+    from web.server import humans
+
+    token = login(client, github, "seondong")
+    me = client.get("/api/me", headers=token).json()
+    assert client.post("/api/me/name", json={"name": "Sundong"}, headers=token).status_code == 200
+    pic = "data:image/jpeg;base64,/9j/4AAQ"
+    assert client.post("/api/me/photo", json={"photo": pic}, headers=token).json() == {"photo": pic}
+    assert client.get("/api/me", headers=token).json()["photo"] == pic
+    assert client.post("/api/me/photo", json={"photo": "data:text/html;base64,AAAA"}, headers=token).status_code == 422
+    anon = make_room(client, 1, names=("sundong",), seed=5)
+    start(client, anon)
+    assert play(anon, basic)["status"] == "finished"
+    (d,) = [x for x in runs_root.iterdir() if x.name.endswith(anon[0].code)]
+    humans._CACHE.clear()
+    monkeypatch.setattr(humans, "LEGACY", {(d.name, anon[0].agent): me["id"]})
+    board = client.get("/api/leaderboard/humans").json()
+    (person,) = board["people"]
+    assert (person["login"], person["display"], person["photo"], person["games"]) == ("seondong", "Sundong", pic, 1)
+    assert person["exp_total"] == 1000 * board["rows"][0]["presence"] > 0
+    assert client.get("/api/me/progress", headers=token).json()["exp"] == person["exp_total"]
+
+
+def test_the_visitor_count_counts_each_browser_once(client):
+    """POST /api/visit with a browser's random id (login.js); GET /api/visitors counts the distinct ids."""
+    assert client.get("/api/visitors").json() == {"visitors": 0}
+    for vid in ("a" * 24, "a" * 24, "b" * 24):
+        assert client.post("/api/visit", json={"id": vid}).status_code == 200
+    assert client.post("/api/visit", json={"id": "no!"}).status_code == 422
+    assert client.get("/api/visitors").json() == {"visitors": 2}
 
 
 @needs_arena
@@ -151,7 +186,7 @@ def test_the_board_api(client):
     assert client.get("/api/leaderboard", params={"runs": "nope/", "csv": 1}).text.lstrip("\ufeff").startswith("rank,model")
     people = client.get("/api/leaderboard/humans").json()  # the people ranking over the mix games, none yet
     assert (people["people"], people["rank_by"], people["counted"]) == ([], "total", ["믹스 · 라운드마다 다른 게임"])
-    assert people["level_exp"] == 300  # the page's EXP and level pictures draw a level gate every this many EXP
+    assert (people["level_exp"], people["per_score"]) == (800, 10)  # the page's EXP and level pictures are drawn from these
     board = client.get("/api/leaderboard/v33").json()  # the page: the default setup's lineups + the rule agents
     assert board["rows"] == [] and board["picks"] == ["e52_v33/"] and len(board["rules"]["rows"]) == 7
 
@@ -163,23 +198,24 @@ def _game(version, presence, *people):
 
 
 def test_people_board_sums_each_persons_counted_games():
-    """ADR 0004: one row per logged-in person, each counted game adding its EXP (presence x 100, the
+    """ADR 0004: one row per logged-in person, each counted game adding its EXP (presence x 100 x 10, the
     same for every seat of the game; difficulty 1.0) and, apart, the person's end tokens; games outside the counted ones,
     anonymous seats and bots add nothing. Ranked by the EXP total, ties by tokens, an equal EXP sharing a rank; ``mean``
-    ranks the same records per game. A level every 300 EXP, from level 1."""
+    ranks the same records per game. Level n to n + 1 takes n x 800 EXP: level 2 at 800, 3 at 2,400, 4 at 4,800."""
     games = [_game("v43", 1.0, (1, 100)), _game("v43", 0.5, (1, 50), (2, 300)), _game("v43", 0.75, (2, 10), (None, 999)),
              _game("v43", 0.5, (3, 0)), _game("v33", 1.0, (3, 900))]
     total = people_board(games, "total", ("v43",))
     by = {r["account"]: r for r in total}
-    assert (by[1]["exp_total"], by[1]["games"], by[1]["tokens_total"]) == (150.0, 2, 150)
-    assert (by[2]["exp_total"], by[2]["games"], by[2]["tokens_total"]) == (125.0, 2, 310)
-    assert (by[3]["exp_total"], by[3]["games"], by[3]["tokens_total"]) == (50.0, 1, 0)  # the v33 game does not count
+    assert (by[1]["exp_total"], by[1]["games"], by[1]["tokens_total"]) == (1500.0, 2, 150)
+    assert (by[2]["exp_total"], by[2]["games"], by[2]["tokens_total"]) == (1250.0, 2, 310)
+    assert (by[3]["exp_total"], by[3]["games"], by[3]["tokens_total"]) == (500.0, 1, 0)  # the v33 game does not count
     assert [(r["account"], r["rank"]) for r in total] == [(1, 1), (2, 2), (3, 3)]
     mean = people_board(games, "mean", ("v43",))
-    assert [(r["account"], r["rank"], r["exp_mean"]) for r in mean] == [(1, 1, 75.0), (2, 2, 62.5), (3, 3, 50.0)]
-    assert [by[a]["level"] for a in (1, 2, 3)] == [1, 1, 1]
-    lv = people_board([_game("v43", 1.0, (1, 0))] * 3 + [_game("v43", 0.99, (2, 0))] * 3, "total", ("v43",))
-    assert [(r["account"], r["exp_total"], r["level"]) for r in lv] == [(1, 300.0, 2), (2, 297.0, 1)]
+    assert [(r["account"], r["rank"], r["exp_mean"]) for r in mean] == [(1, 1, 750.0), (2, 2, 625.0), (3, 3, 500.0)]
+    assert [by[a]["level"] for a in (1, 2, 3)] == [2, 2, 1]
+    lv = people_board([_game("v43", 0.8, (1, 0)), _game("v43", 0.79, (2, 0)), _game("v43", 0.8, (3, 0))] * 3, "total", ("v43",))
+    assert [(r["account"], r["exp_total"], r["level"]) for r in lv] == [(1, 2400.0, 3), (3, 2400.0, 3), (2, 2370.0, 2)]
+    assert [level_of(e) for e in (0, 799, 800, 2399, 2400, 4800)] == [1, 1, 2, 2, 3, 4]
     tie = people_board([_game("v43", 0.5, (1, 10)), _game("v43", 0.5, (2, 20))], "total", ("v43",))
     assert [(r["account"], r["rank"]) for r in tie] == [(2, 1), (1, 1)]  # equal score: one rank, more tokens first
 

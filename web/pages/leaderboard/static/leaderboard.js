@@ -490,22 +490,23 @@
         : '<p class="muted">' + tx('이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.',
           'No finished game of this arena game yet. Play one to the end in the <a href="arena.html">arena</a> and it shows up here.') + "</p>");
   }
-  // how EXP and levels work, above the people ranking: a game is played, its coexistence score is its EXP (the seats at
-  // each round's task on a 4 x 8 grid), and the EXP of game after game fills a track with a level gate every
-  // people.level_exp (the tier track games show a season's progress on). The numbers in the pictures are computed from
+  // how EXP and levels work, above the people ranking: a game is played, its coexistence score x people.per_score is
+  // its EXP (the seats at each round's task on a 4 x 8 grid), and the EXP of game after game fills a track with level
+  // gates that grow apart: level n to n + 1 takes n x people.level_exp (the tier track games show a season's progress on). The numbers in the pictures are computed from
   // the example below, so they follow the server's LEVEL_EXP. The same three steps show twice: as cards in a
   // disclosure (howto), and one at a time in a small screen where the guard tells them (the walkthrough, tutOpen),
   // which opens by itself the first time a browser comes to the people tab.
   const HOW_SEATS = [["purple", "#9b6bd6"], ["green", "#3fbf8f"], ["orange", "#f08a3c"], ["blue", "#4a9be8"]];
   const HOW_LEFT_AT = 4;  // the example game: the fourth seat is gone from this round's task on
-  const HOW_GAMES = [100, 72, 91];  // the example person's games after that one, as EXP
+  const HOW_GAMES = [100, 72, 91];  // the example person's games after that one, as coexistence scores
   const HOW_SEEN = "lb_how_seen", HOW_OPEN = "lb_how_open";  // localStorage: the walkthrough was shown; the cards are unfolded
   const stored = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked: it lasts this page */ } };
   let howOpen = stored(HOW_OPEN) === null ? stored(HOW_SEEN) !== "1" : stored(HOW_OPEN) === "1";
   function howSteps() {
-    const L = people.level_exp, counted = "<b>" + esc((people.counted || []).join(" · ")) + "</b>", rounds = 8;
+    const L = people.level_exp, K = people.per_score || 1, counted = "<b>" + esc((people.counted || []).join(" · ")) + "</b>", rounds = 8;
     const cells = HOW_SEATS.length * rounds, here = cells - (rounds - HOW_LEFT_AT + 1), score = Math.round((100 * here) / cells);
+    const levelAt = (k) => (L * (k - 1) * k) / 2, nf = (v) => v.toLocaleString(tx("ko-KR", "en-US"));
     const svg = (h, label, body) => '<svg class="lb-how-svg" viewBox="0 0 320 ' + h + '" role="img" aria-label="' + esc(label) + '">' + body + "</svg>";
     // 1: the four seats of a game, mine tagged (--i: the order the walkthrough brings the parts in)
     const seatsPic = svg(150, tx("한 판의 네 자리. 한 자리가 나입니다.", "A game's four seats. One of them is me."),
@@ -520,15 +521,18 @@
         Array.from({ length: rounds }, (_, r) => '<rect style="--i:' + r + '" x="' + (36 + 34 * r) + '" y="' + (30 + 26 * i) + '" width="30" height="20" rx="5" ' +
           (i === HOW_SEATS.length - 1 && r + 1 >= HOW_LEFT_AT ? 'class="lbh-cell lbh-off"' : 'class="lbh-cell" fill="' + hex + '"') + "/>").join("")).join(""));
     // 3: the EXP of game after game on a track, a level gate every L
-    const games = [score, ...HOW_GAMES], total = games.reduce((a, b) => a + b, 0), level = 1 + Math.floor(total / L), span = level * L;
+    const games = [score, ...HOW_GAMES].map((g) => g * K), total = games.reduce((a, b) => a + b, 0);
+    let level = 1;
+    while (levelAt(level + 1) <= total) level++;
+    const span = levelAt(level + 1);
     const x = (exp) => 28 + (264 * exp) / span;
     let at = 0;
-    const trackPic = svg(140, tx("경험치 막대. 네 판의 경험치 " + total + "이 쌓여 레벨 " + level + "입니다.", "An EXP track. Four games add up to " + total + " EXP: level " + level + "."),
+    const trackPic = svg(140, tx("경험치 막대. 네 판의 경험치 " + nf(total) + "이 쌓여 레벨 " + level + "입니다.", "An EXP track. Four games add up to " + nf(total) + " EXP: level " + level + "."),
       '<rect class="lbh-track" x="28" y="62" width="264" height="16" rx="8"/>' +
       games.map((g, i) => { const a = at; at += g; return '<rect class="lbh-seg' + (i % 2 ? " alt" : "") + '" style="--i:' + i + '" x="' + x(a).toFixed(1) + '" y="62" width="' + (x(at) - x(a) - 1.5).toFixed(1) + '" height="16" rx="3"/>' +
-        '<text class="lbh-ax lbh-in" style="--i:' + 4 * i + '" x="' + ((x(a) + x(at)) / 2).toFixed(1) + '" y="98" text-anchor="middle">+' + g + "</text>"; }).join("") +
-      Array.from({ length: level + 1 }, (_, k) => '<g class="lbh-gate' + (k < level ? " on" : "") + '" transform="translate(' + x(k * L).toFixed(1) + ' 70)"><rect x="-9" y="-9" width="18" height="18" rx="3" transform="rotate(45)"/>' +
-        '<text class="lbh-lv" y="-26" text-anchor="middle">Lv ' + (k + 1) + '</text><text class="lbh-ax" y="56" text-anchor="middle">' + k * L + "</text></g>").join(""));
+        '<text class="lbh-ax lbh-in" style="--i:' + 4 * i + '" x="' + ((x(a) + x(at)) / 2).toFixed(1) + '" y="98" text-anchor="middle">+' + nf(g) + "</text>"; }).join("") +
+      Array.from({ length: level + 1 }, (_, k) => '<g class="lbh-gate' + (k < level ? " on" : "") + '" transform="translate(' + x(levelAt(k + 1)).toFixed(1) + ' 70)"><rect x="-9" y="-9" width="18" height="18" rx="3" transform="rotate(45)"/>' +
+        '<text class="lbh-lv" y="-26" text-anchor="middle">Lv ' + (k + 1) + '</text><text class="lbh-ax" y="56" text-anchor="middle">' + nf(levelAt(k + 1)) + "</text></g>").join(""));
     // title, picture, the sum under it, the card's note, and what the guard says in the walkthrough
     return [
       { title: tx("판을 둡니다", "Play a game"), pic: seatsPic, eq: "",
@@ -536,17 +540,18 @@
         say: tx("안녕하세요! 사람 순위는 <b>경험치</b>로 매겨요. 로그인하고 " + counted + " 판을 끝내면 경험치를 받아요.",
           "Hello! People are ranked by <b>EXP</b>. Log in and finish a " + counted + " game, and you get EXP.") },
       { title: tx("함께한 만큼 받습니다", "The more seats stay, the more EXP"), pic: gridPic,
-        eq: tx("한 자리가 R" + HOW_LEFT_AT + "부터 빠진 판: " + here + "칸 ÷ " + cells + "칸 × 100 = <b>" + score + " EXP</b>",
-          "One seat gone from R" + HOW_LEFT_AT + ": " + here + " ÷ " + cells + " cells × 100 = <b>" + score + " EXP</b>"),
-        note: tx("라운드마다 과제에 함께한 자리를 셉니다. 넷이 끝까지 함께하면 100입니다. 네 자리가 같은 경험치를 받고, 토큰은 세지 않습니다.",
-          "Each round counts the seats at its task. All four to the end is 100. The four seats get the same EXP, and tokens do not count."),
-        say: tx("경험치는 넷이 과제에 <b>함께한 만큼</b>이에요. 넷이 끝까지 함께하면 100이고, 이 판처럼 한 자리가 빠지면 그만큼 줄어요. 네 자리가 같은 경험치를 받고, 토큰은 세지 않아요.",
-          "EXP is <b>how much the four stayed together</b> at the tasks. All four to the end is 100; when a seat is gone, as in this game, it is that much less. The four seats get the same EXP, and tokens do not count.") },
-      { title: tx(L + " EXP마다 레벨이 오릅니다", "A level every " + L + " EXP"), pic: trackPic,
-        eq: games.join(" + ") + " = <b>" + total + " EXP</b> · Lv " + level,
-        note: tx("경험치는 줄지 않고, 레벨은 내려가지 않습니다.", "EXP never goes down, and neither does the level."),
-        say: tx("판마다 받은 경험치는 계속 쌓여요. <b>" + L + "</b>이 찰 때마다 레벨이 하나 올라요. 경험치는 줄지 않고, 레벨도 내려가지 않아요.",
-          "The EXP of each game keeps adding up. Every <b>" + L + "</b> is one more level. EXP never goes down, and neither does the level.") },
+        eq: tx("한 자리가 R" + HOW_LEFT_AT + "부터 빠진 판: " + here + "칸 ÷ " + cells + "칸 × 100 = 공존 점수 " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>",
+          "One seat gone from R" + HOW_LEFT_AT + ": " + here + " ÷ " + cells + " cells × 100 = score " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>"),
+        note: tx("라운드마다 과제에 함께한 자리를 셉니다. 넷이 끝까지 함께하면 " + nf(100 * K) + " EXP입니다. 네 자리가 같은 경험치를 받고, 토큰은 세지 않습니다.",
+          "Each round counts the seats at its task. All four to the end is " + nf(100 * K) + " EXP. The four seats get the same EXP, and tokens do not count."),
+        say: tx("경험치는 넷이 과제에 <b>함께한 만큼</b>이에요. 넷이 끝까지 함께하면 " + nf(100 * K) + "이고, 이 판처럼 한 자리가 빠지면 그만큼 줄어요. 네 자리가 같은 경험치를 받고, 토큰은 세지 않아요.",
+          "EXP is <b>how much the four stayed together</b> at the tasks. All four to the end is " + nf(100 * K) + "; when a seat is gone, as in this game, it is that much less. The four seats get the same EXP, and tokens do not count.") },
+      { title: tx("레벨이 오를수록 더 필요합니다", "Each level takes more"), pic: trackPic,
+        eq: games.map(nf).join(" + ") + " = <b>" + nf(total) + " EXP</b> · Lv " + level,
+        note: tx("레벨 1에서 2까지 " + nf(L) + " EXP이고, 레벨마다 " + nf(L) + "씩 더 필요합니다. 경험치는 줄지 않고, 레벨은 내려가지 않습니다.",
+          "Level 1 to 2 takes " + nf(L) + " EXP, and each level after takes " + nf(L) + " more. EXP never goes down, and neither does the level."),
+        say: tx("판마다 받은 경험치는 계속 쌓여요. 레벨 1에서 2까지는 <b>" + nf(L) + "</b>, 그다음은 레벨마다 " + nf(L) + "씩 더 필요해요. 경험치는 줄지 않고, 레벨도 내려가지 않아요.",
+          "The EXP of each game keeps adding up. Level 1 to 2 takes <b>" + nf(L) + "</b>, and each level after takes " + nf(L) + " more. EXP never goes down, and neither does the level.") },
     ];
   }
   // the cards in a disclosure (the models tab's .lb-explainer look): unfolded until the walkthrough has been shown once
@@ -628,23 +633,38 @@
     const cols = [
       ["rank", "#", mean ? tx("판당 경험치 순위.", "Rank by EXP per game.") : tx("누적 경험치 순위.", "Rank by total EXP.")],
       ["who", tx("플레이어", "Player"), tx("로그인한 사람. 내 기록에서 정한 이름, 없으면 GitHub login.", "A logged-in person. The name set in My records, or else the GitHub login.")],
-      ["level", tx("레벨", "Level"), tx("누적 경험치 " + people.level_exp + "마다 하나씩 오릅니다. 1부터 시작하고 내려가지 않습니다.", "Goes up one for every " + people.level_exp + " total EXP. Starts at 1 and never goes down.")],
-      ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판의 공존 점수(0~100, 한 판의 네 자리가 같은 점수) × 난이도 계수(지금은 모두 1). 토큰은 들어가지 않습니다.",
-        "The EXP of every game added up. One game's EXP = that game's coexistence score (0–100, the same for the game's four seats) × a difficulty factor (1 for all, for now). Tokens do not count.")],
+      ["level", tx("레벨", "Level"), tx("레벨 1에서 2까지 누적 경험치 " + people.level_exp + "이고, 레벨마다 " + people.level_exp + "씩 더 필요합니다. 1부터 시작하고 내려가지 않습니다.", "Level 1 to 2 takes " + people.level_exp + " total EXP, and each level after takes " + people.level_exp + " more. Starts at 1 and never goes down.")],
+      ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판의 공존 점수(0~100, 한 판의 네 자리가 같은 점수) × " + people.per_score + " × 난이도 계수(지금은 모두 1). 토큰은 들어가지 않습니다.",
+        "The EXP of every game added up. One game's EXP = that game's coexistence score (0–100, the same for the game's four seats) × " + people.per_score + " × a difficulty factor (1 for all, for now). Tokens do not count.")],
       ["mean", tx("판당 평균", "Mean per game"), tx("누적 경험치 ÷ 판 수.", "Total EXP ÷ games.")],
       ["games", tx("판 수", "Games"), tx("셈에 들어간 판(" + games + ")의 수.", "The number of counted games (" + games + ").")],
       ["tok", tx("끝 토큰 합", "End tokens, summed"), tx("판마다 이 사람 자리의 끝 토큰(남긴 잔액, 끝까지 남았으면 끝 할당 포함)을 모두 더한 값. 경험치와 따로 기록합니다.",
         "This person's seat's end tokens (the balance left, with the end allocation if in to the end) added up over games. Recorded apart from EXP.")],
     ];
     const order = mean ? [cols[0], cols[1], cols[2], cols[4], cols[3], cols[5], cols[6]] : cols;
-    const cell = (r) => ({ rank: r.rank, who: "<b>" + esc(person(r)) + "</b>", level: '<span class="mono">' + r.level + "</span>",
+    const face = (r) => '<img class="lb-face" src="' + esc(r.photo || "assets/mascot-player.png") + '" alt="">';
+    const cell = (r) => ({ rank: r.rank, who: '<span class="lb-who">' + face(r) + "<b>" + esc(person(r)) + "</b></span>", level: '<span class="mono">' + r.level + "</span>",
       total: '<b class="mono">' + Math.round(r.exp_total).toLocaleString(tx("ko-KR", "en-US")) + "</b>", mean: '<span class="mono">' + r.exp_mean.toFixed(1) + "</span>",
       games: '<span class="mono">' + r.games + "</span>", tok: '<span class="mono">' + tok(r.tokens_total) + "</span>" });
     const head = "<thead><tr>" + order.map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + "</th>").join("") + "</tr></thead>";
-    return '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람 순위", "People ranking") + '</h2><span class="small muted">' + tx(rows.length + "명 · " + esc(games) + " 판만 셉니다", (rows.length === 1 ? "1 person" : rows.length + " people") + " · only " + esc(games) + " games count") + "</span></div>" +
+    return '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람 순위", "People ranking") + '</h2><span class="small muted">' + tx(esc(games) + " 판만 셉니다", "only " + esc(games) + " games count") + "</span>" +
+      '<span class="lb-counts">' + tx("방문자", "Visitors") + ' <b id="lb-visitors">' + (visitors == null ? "–" : nfmt(visitors)) + "</b>" +
+      '<i aria-hidden="true">·</i>' + tx("순위에 오른 사람", "Ranked") + ' <b id="lb-ranked">' + nfmt(rows.length) + "</b></span></div>" +
       (rows.length ? '<div class="tbl lb-tbl"><table>' + head + "<tbody>" + rows.map((r) => "<tr>" + order.map(([k]) => '<td class="c-' + k + '">' + cell(r)[k] + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>"
         : '<p class="muted">' + tx('아직 셀 판이 없습니다. <a href="arena.html">아레나</a>에서 로그인한 채로 ' + esc(games) + " 판을 끝까지 두면 올라옵니다.",
         'No counted games yet. Play a ' + esc(games) + ' game to the end in the <a href="arena.html">arena</a> while logged in and you show up here.') + "</p>");
+  }
+  // how many browsers have visited the site (GET /api/visitors) and how many people are ranked, read again every
+  // COUNTS_EVERY_MS while the page is open
+  const COUNTS_EVERY_MS = 60000;
+  const nfmt = (v) => Number(v).toLocaleString(tx("ko-KR", "en-US"));
+  let visitors = null, countsTimer = null;
+  async function refreshCounts() {
+    try {
+      const [v, h] = await Promise.all([fetch(API + "/visitors", { cache: "no-store" }), fetch(API + "/leaderboard/humans", { cache: "no-store" })]);
+      if (v.ok) { visitors = (await v.json()).visitors; if ($("lb-visitors")) $("lb-visitors").textContent = nfmt(visitors); }
+      if (h.ok && $("lb-ranked")) $("lb-ranked").textContent = nfmt(((await h.json()).people || []).length);
+    } catch { /* offline: keep the last numbers */ }
   }
   async function loadPeople() {
     const box = $("lb-people");
@@ -656,6 +676,8 @@
       people = j;
       drawPeople();
       peopleLoaded = true;
+      refreshCounts();
+      if (!countsTimer) countsTimer = setInterval(refreshCounts, COUNTS_EVERY_MS);
       if (stored(HOW_SEEN) !== "1" && !$("lb-people").hidden) tutOpen();  // the first time in this browser
     } catch (e) { box.innerHTML = '<p class="warn-text">' + tx("불러오지 못했습니다: ", "Could not load: ") + esc(e.message) + "</p>"; }
   }

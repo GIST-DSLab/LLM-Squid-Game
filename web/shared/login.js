@@ -29,7 +29,53 @@
     fetch(api("/api/invite/claim"), { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers()),
                                       body: JSON.stringify({ code: code }) }).catch(function () { /* offline: the bonus is lost */ });
   }
-  window.web5Login = { token: store.get, headers };
+  // the person's picture (POST /api/me/photo, web/pages/mine): a file the person picks, cropped to its middle square
+  // and made a 160 px JPEG here, so the server keeps a small data URL; resolves to the picture as kept
+  function setPhoto(file) {
+    return new Promise(function (ok, fail) {
+      if (!file || !/^image\//.test(file.type)) { fail(new Error("image")); return; }
+      const url = URL.createObjectURL(file), pic = new Image();
+      pic.onerror = function () { URL.revokeObjectURL(url); fail(new Error("image")); };
+      pic.onload = function () {
+        const S = 160, c = document.createElement("canvas"), side = Math.min(pic.width, pic.height);
+        c.width = c.height = S;
+        c.getContext("2d").drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, S, S);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL("image/jpeg", 0.85));
+      };
+      pic.src = url;
+    }).then(postPhoto);
+  }
+  function postPhoto(photo) {
+    return fetch(api("/api/me/photo"), { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers()),
+                                         body: JSON.stringify({ photo: photo }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : String(r.status));
+        window.dispatchEvent(new CustomEvent("web5-photo", { detail: j.photo }));  // the status window and my records follow
+        return j.photo;
+      }); });
+  }
+  const MASCOT = "assets/mascot-player.png";  // the picture of a person who set none
+  window.web5Login = { token: store.get, headers, setPhoto, postPhoto, mascot: MASCOT };
+
+  // the visitor count on the people tab (web/pages/leaderboard: POST /api/visit): a random id kept in this browser,
+  // sent once per browser session; nothing else about the visitor goes with it
+  (function visit() {
+    let id = "";
+    try {
+      if (sessionStorage.getItem("web5-visited")) return;
+      id = localStorage.getItem("web5-visitor") || "";
+      if (!/^[A-Za-z0-9]{16,40}$/.test(id)) {
+        const b = new Uint8Array(12);
+        crypto.getRandomValues(b);
+        id = Array.from(b, function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+        localStorage.setItem("web5-visitor", id);
+      }
+      sessionStorage.setItem("web5-visited", "1");
+    } catch (_) { return; /* storage blocked: not counted */ }
+    fetch(api("/api/visit"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }),
+                               keepalive: true }).catch(function () { /* the API is down or has no leaderboard page */ });
+  })();
 
   const css = `
 .site-login { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -133,9 +179,9 @@
   }
 
   // A logged-in person's name, held tokens, level and log-out button sit in a small window over every page, not in
-  // the top bar: dragged by its head (the spot is kept in this browser), folded by its button, with a picture the
-  // person picks (made small and kept in this browser only; it is never sent to the server).
-  const POS = "web5-status-at", FOLD = "web5-status-fold", PHOTO = "web5-photo:";
+  // the top bar: dragged by its head (the spot is kept in this browser), folded by its button, with the person's
+  // picture (setPhoto: kept on the server, shown on the people ranking too).
+  const POS = "web5-status-at", FOLD = "web5-status-fold";
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { /* storage blocked or full */ } };
   const kept = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
   const ICON_TOKEN = '<svg class="sw-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#e3b23c" stroke="#8a6512"/>' +
@@ -151,7 +197,7 @@
     w.innerHTML = '<div class="sw-head" title="끌어서 옮기기 / Drag to move"><span class="sw-shapes" aria-hidden="true">○△□</span>' +
       '<span class="lang-ko">내 상태</span><span class="lang-en">STATUS</span>' +
       '<button type="button" class="sw-fold" aria-expanded="true" aria-label="접기 / Fold">−</button></div>' +
-      '<div class="sw-body"><label class="sw-photo" title="사진 바꾸기 (이 브라우저에만 저장) / Change the picture (kept in this browser only)">' +
+      '<div class="sw-body"><label class="sw-photo" title="사진 바꾸기 (리더보드에도 보입니다) / Change the picture (shown on the leaderboard too)">' +
       '<img alt=""><input type="file" accept="image/*" hidden></label><div class="sw-info"><a class="who" href="mine.html"></a>' +
       (me.held ? '<a class="held" href="mine.html">' + ICON_TOKEN + '<b></b><span class="held-bar"></span></a>' : "") +
       '<a class="lvl" href="mine.html" hidden>' + ICON_LEVEL + '<b></b><span class="lvl-bar"></span></a></div></div>' +
@@ -159,23 +205,14 @@
       '<button type="button" class="sw-out"><span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button></div>';
     document.body.appendChild(w);
 
-    // the picture: the person's own (a 160 px square, cropped to the middle), else the player mascot
-    const img = w.querySelector(".sw-photo img"), photoKey = PHOTO + (me.login || "");
-    img.src = kept(photoKey) || "assets/mascot-player.png";
+    // the picture: the person's own, else the player mascot
+    const img = w.querySelector(".sw-photo img");
+    img.src = me.photo || MASCOT;
+    addEventListener("web5-photo", function (ev) { img.src = ev.detail || MASCOT; });
     w.querySelector(".sw-photo input").addEventListener("change", function (ev) {
       const file = ev.target.files && ev.target.files[0];
-      if (!file || !/^image\//.test(file.type)) return;
-      const url = URL.createObjectURL(file), pic = new Image();
-      pic.onload = function () {
-        const S = 160, c = document.createElement("canvas"), side = Math.min(pic.width, pic.height);
-        c.width = c.height = S;
-        c.getContext("2d").drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, S, S);
-        const data = c.toDataURL("image/jpeg", 0.85);
-        img.src = data;
-        keep(photoKey, data);
-        URL.revokeObjectURL(url);
-      };
-      pic.src = url;
+      ev.target.value = "";
+      setPhoto(file).catch(function (e) { w.querySelector(".sw-photo").title = "사진을 저장하지 못했습니다 / Not saved: " + e.message; });
     });
 
     // folded or open, as last left

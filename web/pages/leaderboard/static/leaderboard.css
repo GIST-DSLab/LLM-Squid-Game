@@ -312,3 +312,8 @@ body.lb-noscroll { overflow: hidden; }
 }
 html[data-theme="light"] body.lb { --glow-pink: transparent; --glow-teal: transparent; --glow-red: transparent; --neon-pink: none; --neon-teal: none; --neon-red: none; --lit: none; --lit-pink: none; }
 html[data-theme="light"] body.lb .lb-rk-track .bar, html[data-theme="light"] body.lb .lb-rank { box-shadow: none; }
+.lb-sec-head .lb-counts { margin-left: auto; display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text-dim); }
+.lb-sec-head .lb-counts b { font-family: var(--mono, monospace); font-weight: 600; color: var(--text); font-size: 15px; }
+.lb-sec-head .lb-counts i { font-style: normal; margin: 0 4px; opacity: .6; }
+.lb-who { display: inline-flex; align-items: center; gap: 8px; }
+.lb-face { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--panel); border: 1px solid var(--border); flex: none; }

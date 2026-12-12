@@ -69,7 +69,7 @@ def test_a_difficulty_room_seats_its_peers_and_never_names_them(client, peers, g
     assert not any(n in out for n in NAMES)
 
     x = s["report"]["exp"]  # the EXP window and the record carry the difficulty
-    assert x["counted"] and (x["difficulty"], x["coef"]) == (1, 1.0) and x["exp"] == x["score"] > 0
+    assert x["counted"] and (x["difficulty"], x["coef"]) == (1, 1.0) and x["exp"] == 10 * x["score"] > 0
     meta = json.loads((Path(s["run_dir"]) / "meta.json").read_text())["seats"]
     assert meta[me.agent]["progression"]["difficulty"] == 1
     assert all(v["difficulty"] == 1 and v["model"] == "gpt-6-sol" for v in meta.values() if v["kind"] == "model")

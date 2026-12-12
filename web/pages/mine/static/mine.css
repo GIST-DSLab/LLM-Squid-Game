@@ -32,3 +32,8 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .submit-example summary { cursor: pointer; color: var(--text-dim); }
 .submit-example pre { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; overflow-x: auto; white-space: pre; }
 .submit-page #sub-pick button { align-self: flex-end; }
+.mine-photo { display: flex; gap: 18px; align-items: center; margin: 4px 0 14px; }
+.mine-photo img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent, #e6007e); flex: none; }
+.mine-photo .ghost { display: inline-block; cursor: pointer; margin-right: 6px; }
+.mine-photo p { margin: 8px 0 2px; }
+.mine-sub { font-size: 14px; font-weight: 600; margin: 6px 0 4px; }

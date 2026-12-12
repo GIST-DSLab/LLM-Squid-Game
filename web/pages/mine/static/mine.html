@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261208">
-<link rel="stylesheet" href="mine.css">
+<link rel="stylesheet" href="mine.css?v=20261213">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261213"></script>
@@ -60,12 +60,23 @@
       <p><a href="computers.html"><span class="lang-ko">아레나 컴퓨터 → 서버와 워커의 연결 상황</span><span class="lang-en">Arena computers → the server and its workers</span></a></p>
       <p><a href="usage.html"><span class="lang-ko">모델 사용량 → 날짜별 토큰과 plan 한도</span><span class="lang-en">Model use → tokens by day and the plans' limits</span></a></p>
     </section>
-    <!-- the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) -->
+    <!-- the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) and the
+         picture (POST /api/me/photo), both on the status window and the leaderboard -->
     <section class="panel mine-name">
-      <h2 class="panel-title"><span class="lang-ko">보이는 이름</span><span class="lang-en">Shown name</span></h2>
+      <h2 class="panel-title"><span class="lang-ko">프로필</span><span class="lang-en">Profile</span></h2>
+      <div class="mine-photo">
+        <img id="mine-photo-img" src="assets/mascot-player.png" alt="">
+        <div>
+          <label class="ghost mine-photo-pick"><span class="lang-ko">사진 고르기</span><span class="lang-en">Pick a picture</span><input id="mine-photo-file" type="file" accept="image/*" hidden></label>
+          <button type="button" class="ghost" id="mine-photo-clear"><span class="lang-ko">사진 지우기</span><span class="lang-en">Remove</span></button>
+          <p class="muted small"><span class="lang-ko">상태 창과 리더보드의 사람 순위에 보입니다. 가운데를 정사각형으로 잘라 작게 줄여 저장합니다.</span><span class="lang-en">Shown in the status window and on the leaderboard's people ranking. The middle square is cut out and made small.</span></p>
+          <span class="small" id="mine-photo-result" role="status"></span>
+        </div>
+      </div>
+      <h3 class="mine-sub"><span class="lang-ko">보이는 이름</span><span class="lang-en">Shown name</span></h3>
       <p class="muted small">
-        <span class="lang-ko">위쪽 메뉴, 리더보드, 내 모델이 둔 판의 기록에 GitHub login 대신 이 이름이 보입니다. 비우고 저장하면 다시 GitHub login(<span class="mono" id="mine-login-name"></span>)이 보입니다.</span>
-        <span class="lang-en">Shown instead of your GitHub login in the top bar, on the leaderboard and in your models' game records. Save it empty to show your GitHub login (<span class="mono" id="mine-login-name-en"></span>) again.</span>
+        <span class="lang-ko">상태 창, 리더보드, 내 모델이 둔 판의 기록에 GitHub login 대신 이 이름이 보입니다. 비우고 저장하면 다시 GitHub login(<span class="mono" id="mine-login-name"></span>)이 보입니다.</span>
+        <span class="lang-en">Shown instead of your GitHub login in the status window, on the leaderboard and in your models' game records. Save it empty to show your GitHub login (<span class="mono" id="mine-login-name-en"></span>) again.</span>
       </p>
       <form id="mine-name-form" class="row" autocomplete="off">
         <input id="mine-name" name="name" maxlength="40" aria-label="보이는 이름">
@@ -220,6 +231,6 @@
     </section>
   </div>
 </main>
-<script src="mine.js?v=20261208w"></script>
+<script src="mine.js?v=20261213"></script>
 </body>
 </html>

@@ -82,5 +82,5 @@ GAME_LIST["mix"] = {"version": "v43", "ko": "믹스 · 라운드마다 다른 �
                     "rule_en": "Each round plays one of the five games, drawn at random; charge, tokens and end allocation as usual"}
 for _g in GAME_LIST.values():
     _g["config"] = str(CONFIGS_BY_VERSION[_g["version"]].relative_to(CONFIGS.parents[1]))
-GAME_DEFAULT = "signal_joint"  # the lobby's first pick: the signal game it offers
+GAME_DEFAULT = "mix"  # the game people play in the arena (the models page picks any offered game)
 GAME_OF = {g["version"]: k for k, g in GAME_LIST.items()}  # version alias -> game

@@ -212,8 +212,8 @@
     const pct = Math.max(0, Math.min(100, (100 * (p.exp - p.level_at)) / (p.next_at - p.level_at))).toFixed(1);
     $("mine-level-bar").innerHTML = '<span class="held-meter" style="width:100%;--held-c:var(--accent,#e6007e)"><i style="width:' + pct + '%"></i></span>';
     $("mine-level-note").textContent = ko()
-      ? "다음 레벨까지 " + n(Math.ceil(p.next_at - p.exp)) + " EXP. 판의 EXP는 공존 점수 × 난이도 계수(지금은 모두 1.0)이고, " + p.level_exp + " EXP마다 레벨이 하나 오릅니다. 믹스 판만 셉니다."
-      : n(Math.ceil(p.next_at - p.exp)) + " EXP to the next level. A game's EXP is its coexistence score × the difficulty's coefficient (1.0 for now); a level every " + p.level_exp + " EXP. Only mix games count.";
+      ? "다음 레벨까지 " + n(Math.ceil(p.next_at - p.exp)) + " EXP. 판의 EXP는 공존 점수 × 10 × 난이도 계수(지금은 모두 1.0)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다. 믹스 판만 셉니다."
+      : n(Math.ceil(p.next_at - p.exp)) + " EXP to the next level. A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1.0 for now). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more. Only mix games count.";
     $("mine-level-panel").hidden = false;
   }
 
@@ -257,7 +257,7 @@
         paint(data);
         lineups(data.models);
         fetch(api("/api/me"), { headers: window.web5Login.headers() })
-          .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); $("mine-admin").hidden = !j.admin; }) : null; })
+          .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); paintPhoto(j.photo); $("mine-admin").hidden = !j.admin; }) : null; })
           .catch(function () { /* the panel stays hidden */ });
         fetch(api("/api/me/progress"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintLevel) : null; })
@@ -271,6 +271,16 @@
     });
   }
 
+  // my picture (POST /api/me/photo through login.js, which makes it a 160 px JPEG)
+  function paintPhoto(photo) { $("mine-photo-img").src = photo || window.web5Login.mascot; }
+  function savePhoto(pending) {
+    const out = $("mine-photo-result");
+    out.textContent = "";
+    pending.then(function () { out.textContent = ko() ? "저장했습니다." : "Saved."; })
+      .catch(function (e) { out.textContent = (ko() ? "저장하지 못했습니다: " : "Not saved: ") + e.message; });
+  }
+  window.addEventListener("web5-photo", function (ev) { paintPhoto(ev.detail); });
+
   function saveName(ev) {
     ev.preventDefault();
     const out = $("mine-name-result");
@@ -281,7 +291,7 @@
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : String(r.status));
           $("mine-name").value = j.name;
-          out.textContent = ko() ? "저장했습니다. 페이지를 새로 열면 위쪽 메뉴에도 보입니다." : "Saved. The top bar shows it on the next page load.";
+          out.textContent = ko() ? "저장했습니다. 페이지를 새로 열면 상태 창에도 보입니다." : "Saved. The status window shows it on the next page load.";
           $("mine-who").textContent = j.name || $("mine-login-name").textContent;
         });
       })
@@ -316,5 +326,11 @@
     load().catch(function () { $("mine-login").hidden = false; });
     $("mine-delete").addEventListener("click", deleteAccount);
     $("mine-name-form").addEventListener("submit", saveName);
+    $("mine-photo-file").addEventListener("change", function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = "";
+      if (file) savePhoto(window.web5Login.setPhoto(file));
+    });
+    $("mine-photo-clear").addEventListener("click", function () { savePhoto(window.web5Login.postPhoto("")); });
   });
 })();

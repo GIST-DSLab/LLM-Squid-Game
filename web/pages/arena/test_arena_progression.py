@@ -23,12 +23,13 @@ def test_a_logged_in_mix_game_records_its_start_and_adds_its_exp(client, github,
     token = login(client, github, "ann")
     me, s = _play(client, game="mix", logins=(token,))
     seat = json.loads((Path(s["run_dir"]) / "meta.json").read_text())["seats"][me.agent]
-    assert seat["progression"] == {"exp": 0.0, "level": 1, "difficulty": 1, "level_exp": 300, "held": 200_000}
+    assert seat["progression"] == {"exp": 0.0, "level": 1, "difficulty": 1, "level_exp": 800, "held": 200_000}
     x = s["report"]["exp"]
     (row,) = client.get("/api/leaderboard/humans").json()["people"]  # the board counts the game as the window does
     assert x["counted"] and x["logged_in"] and (x["difficulty"], x["coef"]) == (1, 1.0)
-    assert x["exp"] == x["score"] == row["exp_total"] > 0 and (x["before"], x["after"]) == (0.0, x["exp"])
-    assert (x["level_before"], x["level"], x["next_at"]) == (1, 1, 300)
+    assert x["exp"] == 10 * x["score"] == row["exp_total"] > 0 and (x["before"], x["after"]) == (0.0, x["exp"])
+    lv = 1 + (x["exp"] >= 800) + (x["exp"] >= 2400)  # level 2 at 800 EXP, 3 at 2,400
+    assert (x["level_before"], x["level"], x["level_at"], x["next_at"]) == (1, lv, 800 * (lv - 1) * lv // 2, 800 * lv * (lv + 1) // 2)
 
     me2, s2 = _play(client, game="mix", logins=(token,))  # the next game starts from the EXP so far
     seat2 = json.loads((Path(s2["run_dir"]) / "meta.json").read_text())["seats"][me2.agent]
