@@ -140,6 +140,64 @@ body.lb-noscroll { overflow: hidden; }
 .lb-gchip:hover { border-color: var(--teal-bright, var(--accent)); color: var(--text); }
 .lb-gchip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
 .lb-gchip .mono { opacity: .75; font-weight: 500; }
+/* how EXP and levels work, above the people ranking (leaderboard.js howto): three numbered pictures in a disclosure
+   with the models tab's .lb-explainer look */
+.lb-how.lb-explainer { max-width: none; margin: 0 0 24px; background: none; box-shadow: none; }
+.lb-how-badge { color: #fff; font: 700 13px var(--font-display); }
+.lb-how-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+.lb-how-steps li { padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel-alt); }
+.lb-how-steps h3, .lb-tut-stage h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font: 600 15px var(--font-display); }
+.lb-how-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; }
+.lb-how-svg { display: block; width: 100%; height: auto; max-width: 400px; margin: 0 auto; }
+.lb-how-steps p { margin: 8px 0 0; font-size: 12.5px; color: var(--text-dim); }
+.lb-how-steps p b { color: var(--text); }
+.lb-how .lb-how-eq, .lb-tut .lb-how-eq { margin: 8px 0 0; font: 12.5px var(--mono); color: var(--text); }
+.lb-how .lb-how-eq b, .lb-tut .lb-how-eq b { color: var(--accent); }
+.web5 .lb-how-replay { display: flex; align-items: center; gap: 8px; margin: 12px 0 0 auto; padding: 5px 14px 5px 8px; font-size: 13px; }
+.lb-how-replay img { height: 30px; width: auto; }
+/* the walkthrough (leaderboard.js tutOpen): the arena's solver-draw box (web/shared/arena.css .lottery), one step's
+   picture coming in part by part, and under it the guard with a speech bubble */
+.lb-tut { cursor: default; padding: 12px; overflow-y: auto; }
+.lb-tut-inner { width: min(520px, 100%); min-width: 0; padding: 18px 20px 16px; background: var(--panel); cursor: default; }
+.lb-tut-stage { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-alt); text-align: left; }
+.lb-tut-stage .lb-how-svg { max-width: 360px; }
+.lb-tut-talk { display: flex; align-items: flex-end; gap: 4px; margin-top: 12px; text-align: left; }
+.lb-tut-guard { flex: none; height: 124px; width: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); animation: lbt-hop .42s ease-out; }
+.lb-tut-bubble { position: relative; flex: 1; min-width: 0; margin: 0 0 30px; padding: 11px 14px; border-radius: 14px; background: #fffdf8; color: #1b1a20;
+  border: 2px solid #1b1a20; font-size: 14px; line-height: 1.6; animation: lbt-pop .26s ease-out; }
+.lb-tut-bubble b { color: #111; }
+.lb-tut-bubble::before { content: ""; position: absolute; left: -13px; bottom: 20px; border: 8px solid transparent; border-right: 12px solid #1b1a20; border-left: 0; }
+.lb-tut-bubble::after { content: ""; position: absolute; left: -9px; bottom: 22px; border: 6px solid transparent; border-right: 10px solid #fffdf8; border-left: 0; }
+.lb-tut-nav { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.web5 .lb-tut-nav button { padding: 6px 14px; font-size: 13px; }
+.web5 .lb-tut-nav .lb-tut-skip { border: 0; padding: 6px 4px; color: var(--text-dim); }
+.lb-tut-dots { display: inline-flex; gap: 4px; margin: 0 auto; }
+.lb-tut-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.lb-tut-dots i.on { width: 14px; border-radius: 3px; background: var(--accent); }
+.lb-tut-stage .lbh-in { animation: lbt-in .34s calc(var(--i) * 90ms) ease-out both; }
+.lb-tut-stage .lbh-cell { transform-box: fill-box; transform-origin: center; animation: lbt-cell .3s calc(var(--i) * 110ms) ease-out both; }
+.lb-tut-stage .lbh-seg { transform-box: fill-box; transform-origin: left; animation: lbt-grow .36s calc(var(--i) * 360ms) ease-out both; }
+@keyframes lbt-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes lbt-cell { from { opacity: 0; transform: scale(.4); } }
+@keyframes lbt-grow { from { transform: scaleX(0); } }
+@keyframes lbt-pop { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes lbt-hop { 0% { transform: translateY(8px); } 55% { transform: translateY(-6px); } }
+@media (max-width: 560px) { .lb-tut-guard { height: 96px; } .lb-tut-bubble { margin-bottom: 18px; font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { .lb-tut-guard, .lb-tut-bubble, .lb-tut-stage .lbh-in, .lb-tut-stage .lbh-cell, .lb-tut-stage .lbh-seg { animation: none; } }
+.lbh-floor { stroke: var(--border); }
+.lbh-ring { fill: color-mix(in srgb, var(--accent) 30%, transparent); }
+.lbh-tag rect { fill: var(--accent); }
+.lbh-tag text { fill: #fff; font: 700 11px var(--font-display); }
+.lbh-ax { fill: var(--text-dim); font: 10px var(--mono); }
+.lbh-me { stroke: var(--accent); stroke-width: 3; paint-order: stroke; }
+.lbh-off { fill: none; stroke: color-mix(in srgb, var(--text-dim) 55%, transparent); stroke-dasharray: 3 3; }
+.lbh-track { fill: var(--panel); stroke: var(--border); }
+.lbh-seg { fill: var(--accent); }
+.lbh-seg.alt { opacity: .68; }
+.lbh-gate rect { fill: var(--panel); stroke: var(--text-dim); stroke-width: 2; }
+.lbh-gate.on rect { fill: var(--accent); stroke: var(--panel); }
+.lbh-lv { fill: var(--text-dim); font: 700 13px var(--font-display); }
+.lbh-gate.on .lbh-lv { fill: var(--text); }
 /* the prize picture beside the title (leaderboard.html .lb-prize): a piggy bank on a cord, the four agents
    going for it; the motion stops when the OS asks for reduced motion */
 .lb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; }

@@ -130,6 +130,7 @@ def test_the_board_api(client):
     assert client.get("/api/leaderboard", params={"runs": "nope/", "csv": 1}).text.lstrip("\ufeff").startswith("rank,model")
     people = client.get("/api/leaderboard/humans").json()  # the people ranking over the mix games, none yet
     assert (people["people"], people["rank_by"], people["counted"]) == ([], "total", ["믹스 · 라운드마다 다른 게임"])
+    assert people["level_exp"] == 300  # the page's EXP and level pictures draw a level gate every this many EXP
     board = client.get("/api/leaderboard/v33").json()  # the page: the default setup's lineups + the rule agents
     assert board["rows"] == [] and board["picks"] == ["e52_v33/"] and len(board["rules"]["rows"]) == 7
 

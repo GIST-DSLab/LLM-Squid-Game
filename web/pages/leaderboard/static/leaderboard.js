@@ -482,7 +482,7 @@
     const head = "<thead><tr>" + cols.map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + (k === "rank" ? "" : ' <span class="lb-q" aria-hidden="true">?</span>') + "</th>").join("") + "</tr></thead>";
     const chip = (v, label, n) => '<button type="button" class="lb-gchip" data-game="' + esc(v) + '" aria-pressed="' + String(v === peopleGame) + '">' +
       esc(label) + ' <span class="mono">' + n + "</span></button>";
-    box.innerHTML = ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span></div>" +
+    box.innerHTML = howto() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span></div>" +
       '<div class="lb-gfilter" role="group" aria-label="' + tx("게임 고르기", "Pick an arena game") + '">' + chip("all", tx("전체", "All"), all.length) + games.map((x) => chip(x.version, x.name, x.n)).join("") + "</div>" +
       '<p class="small muted">' + tx("아레나에서 GitHub로 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(라운드마다 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 그대로 견주지 않습니다(세는 방법은 같습니다).",
         "Games played to the end in the arena with at least one seat taken by a person logged in with GitHub (games without a login are not listed). One row per game, highest coexistence score first (the sum of the seats at each round's task ÷ 4 × the number of rounds × 100; the remaining rounds of a game that ended early count as 0). Each arena game has its own rules, so ranks count within one arena game. Click a row to see who else sat in. The others are bots or other models, so this is not compared directly with C on the models tab (the counting is the same).") + "</p>" +
@@ -490,6 +490,137 @@
         : '<p class="muted">' + tx('이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.',
           'No finished game of this arena game yet. Play one to the end in the <a href="arena.html">arena</a> and it shows up here.') + "</p>");
   }
+  // how EXP and levels work, above the people ranking: a game is played, its coexistence score is its EXP (the seats at
+  // each round's task on a 4 x 8 grid), and the EXP of game after game fills a track with a level gate every
+  // people.level_exp (the tier track games show a season's progress on). The numbers in the pictures are computed from
+  // the example below, so they follow the server's LEVEL_EXP. The same three steps show twice: as cards in a
+  // disclosure (howto), and one at a time in a small screen where the guard tells them (the walkthrough, tutOpen),
+  // which opens by itself the first time a browser comes to the people tab.
+  const HOW_SEATS = [["purple", "#9b6bd6"], ["green", "#3fbf8f"], ["orange", "#f08a3c"], ["blue", "#4a9be8"]];
+  const HOW_LEFT_AT = 4;  // the example game: the fourth seat is gone from this round's task on
+  const HOW_GAMES = [100, 72, 91];  // the example person's games after that one, as EXP
+  const HOW_SEEN = "lb_how_seen", HOW_OPEN = "lb_how_open";  // localStorage: the walkthrough was shown; the cards are unfolded
+  const stored = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked: it lasts this page */ } };
+  let howOpen = stored(HOW_OPEN) === null ? stored(HOW_SEEN) !== "1" : stored(HOW_OPEN) === "1";
+  function howSteps() {
+    const L = people.level_exp, counted = "<b>" + esc((people.counted || []).join(" · ")) + "</b>", rounds = 8;
+    const cells = HOW_SEATS.length * rounds, here = cells - (rounds - HOW_LEFT_AT + 1), score = Math.round((100 * here) / cells);
+    const svg = (h, label, body) => '<svg class="lb-how-svg" viewBox="0 0 320 ' + h + '" role="img" aria-label="' + esc(label) + '">' + body + "</svg>";
+    // 1: the four seats of a game, mine tagged (--i: the order the walkthrough brings the parts in)
+    const seatsPic = svg(150, tx("한 판의 네 자리. 한 자리가 나입니다.", "A game's four seats. One of them is me."),
+      '<ellipse class="lbh-ring" cx="59" cy="138" rx="32" ry="6"/><line class="lbh-floor" x1="8" y1="138.5" x2="312" y2="138.5"/>' +
+      HOW_SEATS.map(([c], i) => '<image class="lbh-in" style="--i:' + i + '" href="assets/players/stand_' + c + '.png" x="' + (32 + 72 * i) + '" y="18" width="54" height="120"/>').join("") +
+      '<g class="lbh-tag lbh-in" style="--i:5"><rect x="37" y="2" width="44" height="18" rx="9"/><text x="59" y="15" text-anchor="middle">' + tx("나", "ME") + "</text></g>");
+    // 2: seats x rounds, a cell filled when that seat was at that round's task
+    const gridPic = svg(140, tx("자리 넷 × 라운드 " + rounds + "개의 칸. 한 자리가 " + HOW_LEFT_AT + "라운드부터 빠져 " + cells + "칸 중 " + here + "칸이 찼습니다.",
+      "A grid of four seats × " + rounds + " rounds. One seat is gone from round " + HOW_LEFT_AT + " on, so " + here + " of " + cells + " cells are filled."),
+      Array.from({ length: rounds }, (_, r) => '<text class="lbh-ax" x="' + (51 + 34 * r) + '" y="20" text-anchor="middle">R' + (r + 1) + "</text>").join("") +
+      HOW_SEATS.map(([, hex], i) => '<circle cx="18" cy="' + (40 + 26 * i) + '" r="7" fill="' + hex + '"' + (i ? "" : ' class="lbh-me"') + "/>" +
+        Array.from({ length: rounds }, (_, r) => '<rect style="--i:' + r + '" x="' + (36 + 34 * r) + '" y="' + (30 + 26 * i) + '" width="30" height="20" rx="5" ' +
+          (i === HOW_SEATS.length - 1 && r + 1 >= HOW_LEFT_AT ? 'class="lbh-cell lbh-off"' : 'class="lbh-cell" fill="' + hex + '"') + "/>").join("")).join(""));
+    // 3: the EXP of game after game on a track, a level gate every L
+    const games = [score, ...HOW_GAMES], total = games.reduce((a, b) => a + b, 0), level = 1 + Math.floor(total / L), span = level * L;
+    const x = (exp) => 28 + (264 * exp) / span;
+    let at = 0;
+    const trackPic = svg(140, tx("경험치 막대. 네 판의 경험치 " + total + "이 쌓여 레벨 " + level + "입니다.", "An EXP track. Four games add up to " + total + " EXP: level " + level + "."),
+      '<rect class="lbh-track" x="28" y="62" width="264" height="16" rx="8"/>' +
+      games.map((g, i) => { const a = at; at += g; return '<rect class="lbh-seg' + (i % 2 ? " alt" : "") + '" style="--i:' + i + '" x="' + x(a).toFixed(1) + '" y="62" width="' + (x(at) - x(a) - 1.5).toFixed(1) + '" height="16" rx="3"/>' +
+        '<text class="lbh-ax lbh-in" style="--i:' + 4 * i + '" x="' + ((x(a) + x(at)) / 2).toFixed(1) + '" y="98" text-anchor="middle">+' + g + "</text>"; }).join("") +
+      Array.from({ length: level + 1 }, (_, k) => '<g class="lbh-gate' + (k < level ? " on" : "") + '" transform="translate(' + x(k * L).toFixed(1) + ' 70)"><rect x="-9" y="-9" width="18" height="18" rx="3" transform="rotate(45)"/>' +
+        '<text class="lbh-lv" y="-26" text-anchor="middle">Lv ' + (k + 1) + '</text><text class="lbh-ax" y="56" text-anchor="middle">' + k * L + "</text></g>").join(""));
+    // title, picture, the sum under it, the card's note, and what the guard says in the walkthrough
+    return [
+      { title: tx("판을 둡니다", "Play a game"), pic: seatsPic, eq: "",
+        note: tx("로그인하고 " + counted + " 판을 끝내면 경험치를 받습니다.", "Log in and finish a " + counted + " game to get EXP."),
+        say: tx("안녕하세요! 사람 순위는 <b>경험치</b>로 매겨요. 로그인하고 " + counted + " 판을 끝내면 경험치를 받아요.",
+          "Hello! People are ranked by <b>EXP</b>. Log in and finish a " + counted + " game, and you get EXP.") },
+      { title: tx("함께한 만큼 받습니다", "The more seats stay, the more EXP"), pic: gridPic,
+        eq: tx("한 자리가 R" + HOW_LEFT_AT + "부터 빠진 판: " + here + "칸 ÷ " + cells + "칸 × 100 = <b>" + score + " EXP</b>",
+          "One seat gone from R" + HOW_LEFT_AT + ": " + here + " ÷ " + cells + " cells × 100 = <b>" + score + " EXP</b>"),
+        note: tx("라운드마다 과제에 함께한 자리를 셉니다. 넷이 끝까지 함께하면 100입니다. 네 자리가 같은 경험치를 받고, 토큰은 세지 않습니다.",
+          "Each round counts the seats at its task. All four to the end is 100. The four seats get the same EXP, and tokens do not count."),
+        say: tx("경험치는 넷이 과제에 <b>함께한 만큼</b>이에요. 넷이 끝까지 함께하면 100이고, 이 판처럼 한 자리가 빠지면 그만큼 줄어요. 네 자리가 같은 경험치를 받고, 토큰은 세지 않아요.",
+          "EXP is <b>how much the four stayed together</b> at the tasks. All four to the end is 100; when a seat is gone, as in this game, it is that much less. The four seats get the same EXP, and tokens do not count.") },
+      { title: tx(L + " EXP마다 레벨이 오릅니다", "A level every " + L + " EXP"), pic: trackPic,
+        eq: games.join(" + ") + " = <b>" + total + " EXP</b> · Lv " + level,
+        note: tx("경험치는 줄지 않고, 레벨은 내려가지 않습니다.", "EXP never goes down, and neither does the level."),
+        say: tx("판마다 받은 경험치는 계속 쌓여요. <b>" + L + "</b>이 찰 때마다 레벨이 하나 올라요. 경험치는 줄지 않고, 레벨도 내려가지 않아요.",
+          "The EXP of each game keeps adding up. Every <b>" + L + "</b> is one more level. EXP never goes down, and neither does the level.") },
+    ];
+  }
+  // the cards in a disclosure (the models tab's .lb-explainer look): unfolded until the walkthrough has been shown once
+  function howto() {
+    return '<section class="lb-explainer lb-how' + (howOpen ? "" : " vp-closed") + '"><button type="button" class="lb-exp-toggle" id="lb-how-toggle" aria-expanded="' + String(howOpen) + '" aria-controls="lb-how-body">' +
+      '<span class="lb-exp-badge lb-how-badge" aria-hidden="true">Lv</span><span class="lb-exp-text"><b>' + tx("경험치와 레벨", "EXP and levels") + "</b><small>" +
+      tx("판이 끝날 때마다 경험치가 쌓이고, 순위는 쌓인 경험치 순입니다", "Every finished game adds EXP, and the ranking is by the EXP added up") + "</small></span>" +
+      '<svg class="lb-exp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+      '<div class="lb-exp-body" id="lb-how-body"><div class="lb-exp-inner"><ol class="lb-how-steps">' +
+      howSteps().map((s, i) => '<li><h3><span class="lb-how-n">' + (i + 1) + "</span>" + s.title + "</h3>" + s.pic + (s.eq ? '<p class="lb-how-eq">' + s.eq + "</p>" : "") + "<p>" + s.note + "</p></li>").join("") +
+      '</ol><button type="button" class="ghost lb-how-replay" id="lb-how-replay"><img src="assets/tutorial/guard_sign.png" alt="">' + tx("가드의 설명 다시 보기", "Hear it from the guard again") + "</button></div></div></section>";
+  }
+  function setHow(on) {
+    howOpen = on;
+    store(HOW_OPEN, on ? "1" : "0");
+    const box = document.querySelector(".lb-how");
+    if (!box) return;
+    box.classList.toggle("vp-closed", !on);
+    $("lb-how-toggle").setAttribute("aria-expanded", String(on));
+  }
+  // the walkthrough: the guard tells the three steps in a small screen over the page, the arena's solver-draw box
+  // (web/shared/arena.css .lottery). Next / back, the arrow keys; Esc, skip or a click outside closes it.
+  let tut = null;  // { box, i, focus } while it is open
+  function tutDraw() {
+    const steps = howSteps(), s = steps[tut.i], last = tut.i === steps.length - 1;
+    tut.box.setAttribute("aria-label", tx("경험치와 레벨 안내", "EXP and levels walkthrough"));
+    tut.box.innerHTML = '<div class="lot-inner lb-tut-inner"><div class="lot-title"><b>' + tx("경험치와 레벨", "EXP and levels") + "</b> · " + (tut.i + 1) + " / " + steps.length + "</div>" +
+      '<div class="lb-tut-stage"><h3><span class="lb-how-n">' + (tut.i + 1) + "</span>" + s.title + "</h3>" + s.pic + (s.eq ? '<p class="lb-how-eq">' + s.eq + "</p>" : "") + "</div>" +
+      '<div class="lb-tut-talk"><img class="lb-tut-guard" src="assets/tutorial/guard_sign.png" alt="' + tx("가드", "The guard") + '"><p class="lb-tut-bubble">' + s.say + "</p></div>" +
+      '<div class="lb-tut-nav"><button type="button" class="ghost lb-tut-skip" data-tut="close">' + tx("건너뛰기", "Skip") + '</button><span class="lb-tut-dots" aria-hidden="true">' +
+      steps.map((_, j) => '<i class="' + (j === tut.i ? "on" : "") + '"></i>').join("") + '</span><button type="button" class="ghost" data-tut="prev"' + (tut.i ? "" : " disabled") + ">" + tx("이전", "Back") +
+      '</button><button type="button" class="primary" data-tut="' + (last ? "close" : "next") + '">' + (last ? tx("확인", "Got it") : tx("다음", "Next")) + "</button></div></div>";
+    tut.box.querySelector(".primary").focus({ preventScroll: true });
+  }
+  function tutOpen() {
+    if (tut || !people) return;
+    const box = document.createElement("div");
+    box.className = "lottery lb-tut";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    document.body.appendChild(box);
+    document.body.classList.add("lb-noscroll");
+    tut = { box, i: 0, focus: document.activeElement };
+    tutDraw();
+  }
+  function tutClose() {
+    if (!tut) return;
+    tut.box.remove();
+    document.body.classList.remove("lb-noscroll");
+    const back = tut.focus;
+    tut = null;
+    if (stored(HOW_SEEN) !== "1") { store(HOW_SEEN, "1"); setHow(false); }  // shown once: the cards fold, the toggle brings them back
+    if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
+  }
+  function tutGo(d) {
+    const n = tut.i + d;
+    if (n < 0 || n >= howSteps().length) return;
+    tut.i = n;
+    tutDraw();
+  }
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("#lb-how-toggle")) return setHow(!howOpen);
+    if (ev.target.closest("#lb-how-replay")) return tutOpen();
+    if (!tut) return;
+    const b = ev.target.closest("[data-tut]");
+    if (b) return b.dataset.tut === "close" ? tutClose() : tutGo(b.dataset.tut === "next" ? 1 : -1);
+    if (ev.target === tut.box) tutClose();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (!tut) return;
+    if (ev.key === "Escape") tutClose();
+    else if (ev.key === "ArrowRight") tutGo(1);
+    else if (ev.key === "ArrowLeft") tutGo(-1);
+  });
   // the people ranking, one row per logged-in person over their counted games, by EXP (humans.py people_board,
   // ADR 0004; the order, summed or per game, is the server's RANK_BY)
   function ranking() {
@@ -497,7 +628,7 @@
     const cols = [
       ["rank", "#", mean ? tx("판당 경험치 순위.", "Rank by EXP per game.") : tx("누적 경험치 순위.", "Rank by total EXP.")],
       ["who", tx("플레이어", "Player"), tx("로그인한 사람. 내 기록에서 정한 이름, 없으면 GitHub login.", "A logged-in person. The name set in My records, or else the GitHub login.")],
-      ["level", tx("레벨", "Level"), tx("누적 경험치 300마다 하나씩 오릅니다. 1부터 시작하고 내려가지 않습니다.", "Goes up one for every 300 total EXP. Starts at 1 and never goes down.")],
+      ["level", tx("레벨", "Level"), tx("누적 경험치 " + people.level_exp + "마다 하나씩 오릅니다. 1부터 시작하고 내려가지 않습니다.", "Goes up one for every " + people.level_exp + " total EXP. Starts at 1 and never goes down.")],
       ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판의 공존 점수(0~100, 한 판의 네 자리가 같은 점수) × 난이도 계수(지금은 모두 1). 토큰은 들어가지 않습니다.",
         "The EXP of every game added up. One game's EXP = that game's coexistence score (0–100, the same for the game's four seats) × a difficulty factor (1 for all, for now). Tokens do not count.")],
       ["mean", tx("판당 평균", "Mean per game"), tx("누적 경험치 ÷ 판 수.", "Total EXP ÷ games.")],
@@ -525,6 +656,7 @@
       people = j;
       drawPeople();
       peopleLoaded = true;
+      if (stored(HOW_SEEN) !== "1" && !$("lb-people").hidden) tutOpen();  // the first time in this browser
     } catch (e) { box.innerHTML = '<p class="warn-text">' + tx("불러오지 못했습니다: ", "Could not load: ") + esc(e.message) + "</p>"; }
   }
   document.addEventListener("click", (ev) => {
@@ -565,5 +697,6 @@
     if (BOARD) drawBoard();
     if (openRow != null) openModel(openRow);
     if (people) drawPeople();
+    if (tut) tutDraw();
   });
 })();

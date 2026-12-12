@@ -247,4 +247,5 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
     people = [{k: v for k, v in r.items() if k != "account"} | _person(r["account"], known, display) for r in ranked]
     return {"rows": games, "games": [{"version": v, "name": (names or {}).get(v, v),
                                       "n": sum(g["version"] == v for g in games)} for v in versions],
-            "people": people, "rank_by": RANK_BY, "counted": [(names or {}).get(v, v) for v in COUNTED]}
+            "people": people, "rank_by": RANK_BY, "counted": [(names or {}).get(v, v) for v in COUNTED],
+            "level_exp": settings.LEVEL_EXP}
