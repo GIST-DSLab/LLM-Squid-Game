@@ -504,7 +504,7 @@
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked: it lasts this page */ } };
   let howOpen = stored(HOW_OPEN) === null ? stored(HOW_SEEN) !== "1" : stored(HOW_OPEN) === "1";
   function howSteps() {
-    const L = people.level_exp, K = people.per_score || 1, counted = "<b>" + esc((people.counted || []).join(" · ")) + "</b>", rounds = 8;
+    const L = people.level_exp, K = people.per_score || 1, counted = "<b>" + tx("아레나", "arena") + "</b>", rounds = 8;
     const cells = HOW_SEATS.length * rounds, here = cells - (rounds - HOW_LEFT_AT + 1), score = Math.round((100 * here) / cells);
     const levelAt = (k) => (L * (k - 1) * k) / 2, nf = (v) => v.toLocaleString(tx("ko-KR", "en-US"));
     const svg = (h, label, body) => '<svg class="lb-how-svg" viewBox="0 0 320 ' + h + '" role="img" aria-label="' + esc(label) + '">' + body + "</svg>";
@@ -626,10 +626,10 @@
     else if (ev.key === "ArrowRight") tutGo(1);
     else if (ev.key === "ArrowLeft") tutGo(-1);
   });
-  // the people ranking, one row per logged-in person over their counted games, by EXP (humans.py people_board,
-  // ADR 0004; the order, summed or per game, is the server's RANK_BY)
+  // the people ranking, one row per logged-in person over their arena games, by EXP (humans.py people_board,
+  // ADR 0004; the order, summed or per game, is the server's RANK_BY), with their registered models' EXP beside it
   function ranking() {
-    const rows = people.people || [], mean = people.rank_by === "mean", games = (people.counted || []).join(" · ");
+    const rows = people.people || [], mean = people.rank_by === "mean";
     const cols = [
       ["rank", "#", mean ? tx("판당 경험치 순위.", "Rank by EXP per game.") : tx("누적 경험치 순위.", "Rank by total EXP.")],
       ["who", tx("플레이어", "Player"), tx("로그인한 사람. 내 기록에서 정한 이름, 없으면 GitHub login.", "A logged-in person. The name set in My records, or else the GitHub login.")],
@@ -637,22 +637,25 @@
       ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판의 공존 점수(0~100, 한 판의 네 자리가 같은 점수) × " + people.per_score + " × 난이도 계수(지금은 모두 1). 토큰은 들어가지 않습니다.",
         "The EXP of every game added up. One game's EXP = that game's coexistence score (0–100, the same for the game's four seats) × " + people.per_score + " × a difficulty factor (1 for all, for now). Tokens do not count.")],
       ["mean", tx("판당 평균", "Mean per game"), tx("누적 경험치 ÷ 판 수.", "Total EXP ÷ games.")],
-      ["games", tx("판 수", "Games"), tx("셈에 들어간 판(" + games + ")의 수.", "The number of counted games (" + games + ").")],
+      ["games", tx("판 수", "Games"), tx("로그인한 채 끝까지 둔 아레나 판의 수(어느 게임이든).", "The arena games played to the end logged in (any game).")],
       ["tok", tx("끝 토큰 합", "End tokens, summed"), tx("판마다 이 사람 자리의 끝 토큰(남긴 잔액, 끝까지 남았으면 끝 할당 포함)을 모두 더한 값. 경험치와 따로 기록합니다.",
         "This person's seat's end tokens (the balance left, with the end allocation if in to the end) added up over games. Recorded apart from EXP.")],
+      ["agent", tx("에이전트 경험치", "Agent EXP"), tx("이 사람이 등록한 모델이 평가 판에서 얻은 경험치(판마다 공존 점수 × " + people.per_score + ", 사람 판과 같은 셈). 레벨과 순위에는 들어가지 않습니다.",
+        "The EXP this person's registered models earned in their evaluation games (each game's coexistence score × " + people.per_score + ", as for a person's game). Not in the level or the rank.")],
     ];
-    const order = mean ? [cols[0], cols[1], cols[2], cols[4], cols[3], cols[5], cols[6]] : cols;
+    const order = mean ? [cols[0], cols[1], cols[2], cols[4], cols[3], cols[7], cols[5], cols[6]] : [...cols.slice(0, 4), cols[7], ...cols.slice(4, 7)];
     const face = (r) => '<img class="lb-face" src="' + esc(r.photo || "assets/mascot-player.png") + '" alt="">';
     const cell = (r) => ({ rank: r.rank, who: '<span class="lb-who">' + face(r) + "<b>" + esc(person(r)) + "</b></span>", level: '<span class="mono">' + r.level + "</span>",
       total: '<b class="mono">' + Math.round(r.exp_total).toLocaleString(tx("ko-KR", "en-US")) + "</b>", mean: '<span class="mono">' + r.exp_mean.toFixed(1) + "</span>",
-      games: '<span class="mono">' + r.games + "</span>", tok: '<span class="mono">' + tok(r.tokens_total) + "</span>" });
+      games: '<span class="mono">' + r.games + "</span>", tok: '<span class="mono">' + tok(r.tokens_total) + "</span>",
+      agent: r.agent_exp ? '<span class="mono lb-agent-exp">' + Math.round(r.agent_exp).toLocaleString(tx("ko-KR", "en-US")) + "</span>" : '<span class="muted">–</span>' });
     const head = "<thead><tr>" + order.map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + "</th>").join("") + "</tr></thead>";
-    return '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람 순위", "People ranking") + '</h2><span class="small muted">' + tx(esc(games) + " 판만 셉니다", "only " + esc(games) + " games count") + "</span>" +
+    return '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람 순위", "People ranking") + '</h2><span class="small muted">' + tx("아레나의 모든 판을 셉니다", "every arena game counts") + "</span>" +
       '<span class="lb-counts">' + tx("방문자", "Visitors") + ' <b id="lb-visitors">' + (visitors == null ? "–" : nfmt(visitors)) + "</b>" +
       '<i aria-hidden="true">·</i>' + tx("순위에 오른 사람", "Ranked") + ' <b id="lb-ranked">' + nfmt(rows.length) + "</b></span></div>" +
       (rows.length ? '<div class="tbl lb-tbl"><table>' + head + "<tbody>" + rows.map((r) => "<tr>" + order.map(([k]) => '<td class="c-' + k + '">' + cell(r)[k] + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>"
-        : '<p class="muted">' + tx('아직 셀 판이 없습니다. <a href="arena.html">아레나</a>에서 로그인한 채로 ' + esc(games) + " 판을 끝까지 두면 올라옵니다.",
-        'No counted games yet. Play a ' + esc(games) + ' game to the end in the <a href="arena.html">arena</a> while logged in and you show up here.') + "</p>");
+        : '<p class="muted">' + tx('아직 셀 판이 없습니다. <a href="arena.html">아레나</a>에서 로그인한 채로 판을 끝까지 두면 올라옵니다.',
+        'No counted games yet. Play a game to the end in the <a href="arena.html">arena</a> while logged in and you show up here.') + "</p>");
   }
   // how many browsers have visited the site (GET /api/visitors) and how many people are ranked, read again every
   // COUNTS_EVERY_MS while the page is open

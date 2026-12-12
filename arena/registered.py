@@ -99,6 +99,12 @@ class RegisteredModels:
                               (owner_id,)).fetchall()
         return [_owner_view(r) for r in rows]
 
+    def owners(self) -> dict[int, int]:
+        """Every registered model's owner: {model id: owner account id}."""
+        with self.store.lock:
+            rows = self._exec("SELECT id, owner_id FROM registered_models").fetchall()
+        return {r[0]: r[1] for r in rows}
+
     def public(self, model_id: int) -> dict | None:
         with self.store.lock:
             row = self._exec(f"SELECT m.id, m.name, m.model, m.reasoning_effort, {accounts.SHOWN}, m.registered_at "

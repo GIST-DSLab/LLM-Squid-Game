@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import shutil
 
+from web.server.game import VERSIONS
 from web.server.humans import level_of, people_board, seats_at_task
 import json
 
@@ -185,7 +186,8 @@ def test_the_board_api(client):
     assert lb.status_code == 200 and lb.json()["rows"] == [] and "자가 대국" in lb.json()["note"]
     assert client.get("/api/leaderboard", params={"runs": "nope/", "csv": 1}).text.lstrip("\ufeff").startswith("rank,model")
     people = client.get("/api/leaderboard/humans").json()  # the people ranking over the mix games, none yet
-    assert (people["people"], people["rank_by"], people["counted"]) == ([], "total", ["믹스 · 라운드마다 다른 게임"])
+    assert (people["people"], people["rank_by"]) == ([], "total")
+    assert {"믹스 · 라운드마다 다른 게임", "공동 지뢰밭", "시그널"} <= set(people["counted"])  # every arena game counts
     assert (people["level_exp"], people["per_score"]) == (800, 10)  # the page's EXP and level pictures are drawn from these
     board = client.get("/api/leaderboard/v33").json()  # the page: the default setup's lineups + the rule agents
     assert board["rows"] == [] and board["picks"] == ["e52_v33/"] and len(board["rules"]["rows"]) == 7
@@ -218,6 +220,11 @@ def test_people_board_sums_each_persons_counted_games():
     assert [level_of(e) for e in (0, 799, 800, 2399, 2400, 4800)] == [1, 1, 2, 2, 3, 4]
     tie = people_board([_game("v43", 0.5, (1, 10)), _game("v43", 0.5, (2, 20))], "total", ("v43",))
     assert [(r["account"], r["rank"]) for r in tie] == [(2, 1), (1, 1)]  # equal score: one rank, more tokens first
+    # a registered model's EXP sits beside its Owner's own, apart from their EXP, level and rank; an Owner with only
+    # agent EXP gets a row of their own
+    agent = people_board([_game("v43", 0.5, (1, 0))], "total", ("v43",), agent_exp={1: 3000.0, 9: 1200.0})
+    assert [(r["account"], r["exp_total"], r["agent_exp"], r["level"], r["rank"]) for r in agent] == [
+        (1, 500.0, 3000.0, 1, 1), (9, 0.0, 1200.0, 1, 2)]
 
 
 @needs_arena
@@ -227,12 +234,13 @@ def test_my_progress_and_my_own_measures_per_game(client, github):
     me = login(client, github, "ann")
     assert client.get("/api/me/progress").status_code == 401
     p = client.get("/api/me/progress", headers=me).json()
-    assert p == {"exp": 0.0, "level": 1, "level_exp": p["level_exp"], "level_at": 0, "next_at": p["level_exp"], "counted": ["v43"]}
+    assert p == {"exp": 0.0, "level": 1, "level_exp": p["level_exp"], "level_at": 0, "next_at": p["level_exp"], "counted": list(VERSIONS)}
     room = make_room(client, 1, names=("ann",), seed=5, rounds=2, logins=(me,))
     start(client, room)
     assert play(room, basic)["status"] == "finished"
     row = client.get("/api/me/human-games", headers=me).json()["rows"][0]
     mine = next(s for s in row["seats"] if s.get("login") == "ann")
-    assert row["exp"] == 0.0  # not a mix game: no EXP
+    assert row["exp"] == 1000 * row["presence"] > 0  # every arena game counts, the mix or not
+    assert client.get("/api/me/progress", headers=me).json()["exp"] == row["exp"]
     assert set(mine["own"]) == {"rounds", "solved", "A", "A_n", "given", "talk"} and mine["own"]["rounds"] == 2
     assert mine["own"]["solved"][1] <= 2 and mine["own"]["talk"] >= 0
