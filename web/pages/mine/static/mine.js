@@ -1,18 +1,33 @@
-// My records (mine.html): GET /api/mine for the logged-in Owner's models and evaluation requests, POST /api/evaluations to
-// ask again for a stopped request's lineup (a refusal says why and from when: next_at; registering a model and asking for a
-// new lineup are on submit.html, submit.js), GET /api/mine/lineups for each lineup's results (C, Sen, games, its game logs) and DELETE /api/account to
-// delete the account (web/pages/mine), POST /api/me/name for the name shown instead of the GitHub login, GET /api/me/human-games for the games they sat in logged in (web/pages/leaderboard). The login token comes from web/shared/login.js (window.web5Login.headers()).
+// My page (mine.html): the profile box — picture (POST /api/me/photo through login.js), shown name (POST /api/me/name),
+// level and EXP (GET /api/me/progress), held tokens (GET /api/me "held"), the invite link and the friends it brought
+// (GET /api/me/invite) — the admin tiles (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
+// web/pages/leaderboard), the Owner's models and evaluation requests (GET /api/mine; POST /api/evaluations asks again for a
+// stopped request's lineup, a refusal says why and from when: next_at; registering a model and asking for a new lineup
+// are on submit.html, submit.js), each lineup's results (GET /api/mine/lineups: C, Sen, games, its game logs) and
+// DELETE /api/account (web/pages/mine). An account made with Google login (GET /api/me "provider") sees one line in
+// place of the model sections. The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
   const api = (path) => (window.WEB5_API || "") + path;
   const $ = (id) => document.getElementById(id);
   const ko = () => document.documentElement.getAttribute("data-site-lang") !== "en";
-  const when = (t) => new Date(t * 1000).toLocaleString(ko() ? "ko-KR" : "en-US");
+  const t = (k, e) => (ko() ? k : e);
+  const locale = () => (ko() ? "ko-KR" : "en-US");
+  const when = (s) => new Date(s * 1000).toLocaleString(locale());
+  const day = (s) => new Date(s * 1000).toLocaleDateString(locale());
+  const minute = (s) => new Date(s * 1000).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
+  const num = (v) => Math.round(v).toLocaleString("ko-KR");
+  const link = (path) => (window.WEB5_LINK || ((x) => x))(path);
+  const GAMES_SHOWN = 8;  // my games: the rows shown before "show all"
 
-  function cell(text, cls) {
-    const td = document.createElement("td");
-    td.textContent = text;
-    if (cls) td.className = cls;
-    return td;
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function cell(text, cls) { return el("td", cls, text); }
+  function meter(pct) {
+    return '<span class="held-meter" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct)).toFixed(1) + '%"></i></span>';
   }
 
   const STATES = {
@@ -25,27 +40,55 @@
   };
   const word = (pair, key) => (pair ? pair[ko() ? 0 : 1] : key);
   let polling = null;
+  let allGames = false;
 
-  // new requests are asked for on the submit page, with this model picked
-  function evalLink(m) {
-    const td = document.createElement("td");
-    const a = document.createElement("a");
-    a.href = "submit.html?model=" + m.id;
-    a.textContent = ko() ? "평가 신청 →" : "Ask →";
-    td.appendChild(a);
+  // one registered model: its name, the model and base_url it calls (base_url only its Owner sees), its settings, and
+  // the link to ask for an evaluation on the submit page with this model picked
+  function modelCard(m) {
+    const card = el("article", "mine-model");
+    const head = el("div", "mine-model-head");
+    const ask = el("a", "mine-btn", t("평가 신청", "Evaluate"));
+    ask.href = "submit.html?model=" + m.id;
+    head.append(el("b", "", m.name), ask);
+    const url = el("p", "mine-model-url mono", m.base_url);
+    url.title = t("base_url · 나에게만 보입니다", "base_url · only you see it");
+    const facts = el("p", "mine-model-facts");
+    facts.append(el("span", "", "reasoning_effort " + (m.reasoning_effort || "—")),
+                 el("span", "", t("API 키 ", "API key ") + (m.has_key ? t("있음", "set") : t("없음", "none"))),
+                 el("span", "", t("등록 ", "registered ") + day(m.registered_at)));
+    facts.lastChild.title = when(m.registered_at);
+    card.append(head, el("p", "mine-model-id mono", m.model), url, facts);
+    return card;
+  }
+
+  // a request's state as a chip (queued: its place in the queue), and under it why a stopped one stopped (e.reason says
+  // whose side and why)
+  function stateCell(e) {
+    const td = el("td");
+    let state = word(STATES[e.state], e.state);
+    if (e.state === "queued" && e.position) state += ko() ? " · " + e.position + "번째" : " · #" + e.position;
+    const chip = el("span", "mine-state", state);
+    chip.dataset.state = e.state;
+    td.appendChild(chip);
+    if (e.reason) td.appendChild(el("span", "mine-reason", e.reason));
     return td;
   }
 
-  // a stopped request (state failed: e.reason says whose side and why) can be asked for again; the lineup's games
-  // already done are kept and the new request plays the rest
+  function doneCell(e) {
+    const td = el("td", "mine-done mono");
+    td.innerHTML = meter(e.games ? (100 * e.games_done) / e.games : 0);
+    td.appendChild(document.createTextNode(e.games_done + " / " + e.games));
+    return td;
+  }
+
+  // a stopped request (state failed) can be asked for again; the lineup's games already done are kept and the new
+  // request plays the rest
   function againButton(e, evals) {
-    const td = document.createElement("td");
+    const td = el("td");
     const later = evals.some(function (x) { return x.id > e.id && x.model_id === e.model_id && x.lineup === e.lineup; });
     if (e.state === "failed" && !later) {
-      const b = document.createElement("button");
+      const b = el("button", "small", ko() ? "다시 신청" : "Ask again");
       b.type = "button";
-      b.className = "small";
-      b.textContent = ko() ? "다시 신청" : "Ask again";
       b.addEventListener("click", function () { ask(e.model_id, e.lineup, b); });
       td.appendChild(b);
     }
@@ -55,24 +98,20 @@
   // a request's games in the game-log viewer (e.runs: its games in play and finished, each with its link): the game in
   // play first ("지금 진행 중인 판 보기", followed live there), then each finished game by its number
   function gamesCell(e) {
-    const td = document.createElement("td");
-    const link = window.WEB5_LINK || ((p) => p);
+    const td = el("td"), box = el("div", "mine-runs");
+    td.appendChild(box);
     const runs = (e.runs || []).filter(function (g) { return g.link; });
     const playing = runs.filter(function (g) { return g.state === "running"; });
     playing.forEach(function (g) {
-      const a = document.createElement("a");
+      const a = el("a", "mine-live", (ko() ? "지금 진행 중인 판 보기" : "Watch the game in play") + (playing.length > 1 ? " (" + g.game + ")" : ""));
       a.href = link(g.link);
-      a.className = "mine-live";
-      a.textContent = (ko() ? "지금 진행 중인 판 보기" : "Watch the game in play") + (playing.length > 1 ? " (" + g.game + ")" : "") + " ↗";
-      td.appendChild(a);
+      box.appendChild(a);
     });
     runs.filter(function (g) { return g.state === "done"; }).forEach(function (g) {
-      const a = document.createElement("a");
+      const a = el("a", "mine-game", g.game);
       a.href = link(g.link);
-      a.className = "mine-game";
       a.title = ko() ? g.game + "번째 판" : "game " + g.game;
-      a.textContent = g.game;
-      td.appendChild(a);
+      box.appendChild(a);
     });
     return td;
   }
@@ -83,13 +122,9 @@
     const body = $("mine-evals").querySelector("tbody");
     body.innerHTML = "";
     data.evaluations.slice().reverse().forEach(function (e) {
-      let state = word(STATES[e.state], e.state);
-      if (e.state === "queued" && e.position) state += ko() ? " · " + e.position + "번째" : " · #" + e.position;
-      if (e.reason) state += " · " + e.reason;
-      const tr = document.createElement("tr");
-      tr.append(cell(names[e.model_id] || "#" + e.model_id), cell(word(LINEUPS[e.lineup], e.lineup)), cell(state),
-                cell(e.games_done + " / " + e.games, "mono"), cell(when(e.requested_at), "small"), gamesCell(e),
-                againButton(e, data.evaluations));
+      const tr = el("tr");
+      tr.append(cell(names[e.model_id] || "#" + e.model_id, "mine-strong"), cell(word(LINEUPS[e.lineup], e.lineup)), stateCell(e),
+                doneCell(e), cell(minute(e.requested_at), "small muted"), gamesCell(e), againButton(e, data.evaluations));
       body.appendChild(tr);
     });
     $("mine-evals").hidden = !data.evaluations.length;
@@ -100,21 +135,14 @@
   }
 
   function paint(data) {
-    $("mine-who").textContent = data.account.name || "@" + data.account.login;
-    $("mine-login-name").textContent = $("mine-login-name-en").textContent = "@" + data.account.login;
+    $("mine-shown").textContent = data.account.name || "@" + data.account.login;
+    $("mine-login-name").textContent = "@" + data.account.login;
     if (document.activeElement !== $("mine-name")) $("mine-name").value = data.account.name || "";
-    const evals = data.evaluations || [];
-    const body = $("mine-models").querySelector("tbody");
-    body.innerHTML = "";
-    data.models.forEach(function (m) {
-      const tr = document.createElement("tr");
-      tr.append(cell(m.name), cell(m.model, "mono"), cell(m.base_url, "mono small"), cell(m.reasoning_effort || "—"),
-                cell(m.has_key ? (ko() ? "있음" : "set") : "—"), cell(when(m.registered_at)), evalLink(m));
-      body.appendChild(tr);
-    });
-    $("mine-models").hidden = !data.models.length;
+    const box = $("mine-models");
+    box.innerHTML = "";
+    data.models.forEach(function (m) { box.appendChild(modelCard(m)); });
     $("mine-none").hidden = !!data.models.length;
-    paintEvals({ models: data.models, evaluations: evals });
+    paintEvals({ models: data.models, evaluations: data.evaluations || [] });
   }
 
   function refresh() {
@@ -157,15 +185,14 @@
     const body = $("mine-lineups").querySelector("tbody");
     body.innerHTML = "";
     data.rows.forEach(function (r) {
-      const a = document.createElement("a");
-      a.href = (window.WEB5_LINK || ((p) => p))(r.link);
-      a.textContent = ko() ? "보기 ↗" : "open ↗";
-      const link = document.createElement("td");
-      link.appendChild(a);
-      const tr = document.createElement("tr");
-      tr.append(cell(names[r.model_id] || "#" + r.model_id), cell(word(LINEUPS[r.lineup], r.lineup)),
-                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3), "mono"),
-                cell(r.sen == null ? "—" : Math.round(r.sen).toLocaleString("ko-KR"), "mono"), link);
+      const a = el("a", "", ko() ? "보기 ↗" : "open ↗");
+      a.href = link(r.link);
+      const logs = el("td");
+      logs.appendChild(a);
+      const tr = el("tr");
+      tr.append(cell(names[r.model_id] || "#" + r.model_id, "mine-strong"), cell(word(LINEUPS[r.lineup], r.lineup)),
+                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3), "mine-score"),
+                cell(r.sen == null ? "—" : num(r.sen), "mono"), logs);
       body.appendChild(tr);
     });
     $("mine-lineups").hidden = !data.rows.length;
@@ -178,74 +205,114 @@
       .catch(function () { /* the table stays as it was */ });
   }
 
+  // my games as a person, one row each; the first GAMES_SHOWN rows show until "show all"
   function paintGames(data, login) {
     const names = {};
     data.games.forEach(function (g) { names[g.version] = g.name; });
     const body = $("mine-games").querySelector("tbody");
     body.innerHTML = "";
-    data.rows.forEach(function (g) {
+    data.rows.forEach(function (g, i) {
       const me = g.seats.find(function (s) { return s.kind === "human" && s.login === login; }) || {};
-      const tr = document.createElement("tr");
-      const own = me.own || {}, n = (v) => Math.round(v).toLocaleString("ko-KR");
+      const tr = el("tr");
+      tr.hidden = !allGames && i >= GAMES_SHOWN;
+      const own = me.own || {};
       const ending = me.status === "exited" ? (ko() ? "R" + me.out_round + " 이탈" : "left in R" + me.out_round)
         : me.status === "dead" ? (ko() ? "R" + me.out_round + " 꺼짐" : "shut down in R" + me.out_round) : (ko() ? "끝까지" : "to the end");
       const result = (ko() ? g.played + "/" + g.rounds + "라운드 · 꺼짐 " + g.dead + " · 이탈 " + g.exited
                            : g.played + "/" + g.rounds + " rounds · shut down " + g.dead + " · left " + g.exited);
-      tr.append(cell(g.date || "—", "mono small"), cell(names[g.version] || g.version), cell(g.rank, "mono"),
-                cell(String(Math.round(g.C * 100)), "mono"), cell(result, "small"), cell(g.people.join(", ")),  // 0-100 on the page
-                cell(me.status ? ending : "—", "small"),
-                cell(me.end_tokens == null ? "—" : n(me.end_tokens), "mono"),
+      const game = el("td", "mine-strong", names[g.version] || g.version);
+      game.appendChild(el("span", "mine-date mono", g.date || "—"));
+      const end = cell(me.status ? ending : "—", "small");
+      if (me.status) end.dataset.end = me.status;
+      tr.append(game, cell(g.rank, "mono"),
+                cell(String(Math.round(g.C * 100)), "mine-score"), cell(result, "small muted"), cell(g.people.join(", ")),  // 0-100 on the page
+                end,
+                cell(me.end_tokens == null ? "—" : num(me.end_tokens), "mono"),
                 cell(g.exp == null ? "—" : String(Math.round(g.exp)), "mono"),  // the person's own measures per game
                 cell(own.solved ? own.solved[0] + " / " + own.solved[1] : "—", "mono"),
                 cell(own.A == null ? "—" : Math.round(own.A * 100) + " (" + own.A_n + ")", "mono"),
-                cell(own.given == null ? "—" : n(own.given), "mono"), cell(own.talk == null ? "—" : n(own.talk), "mono"));
+                cell(own.given == null ? "—" : num(own.given), "mono"), cell(own.talk == null ? "—" : num(own.talk), "mono"));
       body.appendChild(tr);
     });
-    $("mine-games").hidden = $("mine-games-note").hidden = !data.rows.length;
-    $("mine-games-none").hidden = !!data.rows.length;
+    const n = data.rows.length;
+    $("mine-games").hidden = $("mine-games-note").hidden = !n;
+    $("mine-games-none").hidden = !!n;
+    const more = $("mine-games-more");
+    more.hidden = n <= GAMES_SHOWN;
+    more.textContent = allGames ? t("접기", "Show fewer") : t("모두 보기 (" + n + ")", "Show all (" + n + ")");
+    more.onclick = function () { allGames = !allGames; paintGames(data, login); };
   }
 
-  // my level and EXP (GET /api/me/progress, web/server/humans.py progress)
+  // my level and EXP (GET /api/me/progress, web/server/humans.py progress); the bar is the way from this level's EXP to
+  // the next one's
   function paintLevel(p) {
     const n = (v) => Math.floor(v).toLocaleString("ko-KR");
-    $("mine-level").textContent = "Lv " + p.level + " · " + n(p.exp) + " EXP";
-    const pct = Math.max(0, Math.min(100, (100 * (p.exp - p.level_at)) / (p.next_at - p.level_at))).toFixed(1);
-    $("mine-level-bar").innerHTML = '<span class="held-meter" style="width:100%;--held-c:var(--accent,#e6007e)"><i style="width:' + pct + '%"></i></span>';
-    $("mine-level-note").textContent = ko()
-      ? "다음 레벨까지 " + n(Math.ceil(p.next_at - p.exp)) + " EXP. 판의 EXP는 공존 점수 × 10 × 난이도 계수(지금은 모두 1.0)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다. 믹스 판만 셉니다."
-      : n(Math.ceil(p.next_at - p.exp)) + " EXP to the next level. A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1.0 for now). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more. Only mix games count.";
+    const left = n(Math.ceil(p.next_at - p.exp));
+    $("mine-level").textContent = "Lv " + p.level;
+    $("mine-exp").textContent = n(p.exp) + " EXP";
+    $("mine-level-bar").innerHTML = meter((100 * (p.exp - p.level_at)) / (p.next_at - p.level_at));
+    $("mine-level-note").textContent = t("Lv " + (p.level + 1) + "까지 " + left + " EXP · 믹스 판만 셉니다", left + " EXP to Lv " + (p.level + 1) + " · only mix games count");
+    $("mine-level-panel").title = t(
+      "판의 EXP는 공존 점수 × 10 × 난이도 계수(지금은 모두 1.0)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다.",
+      "A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1.0 for now). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more.");
     $("mine-level-panel").hidden = false;
   }
 
-  // arena/held.py: the held tokens a game is started with (GET /api/me "held")
+  // arena/held.py: the held tokens a game is started with (GET /api/me "held"); the bar and its colour are the status
+  // window's (login.js web5Held: the fill is balance / cap, the tick is what sitting down takes)
   function paintHeld(h) {
     if (!h) return;
-    const n = (v) => Math.round(v).toLocaleString("ko-KR");
-    $("mine-held").textContent = n(h.balance);
-    $("mine-held-note").textContent = ko()
-      ? "판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 " + n(h.entry_min) + ")만큼 빠지고, 시간당 " +
-        n(h.per_hour) + "씩 " + n(h.cap) + "까지 찹니다. 판에서 얻은 토큰은 보유 토큰이 되지 않고 판 기록에 따로 남습니다."
-      : "A game takes the drawn seat's start (at most " + n(h.entry_min) + "); " +
-        n(h.per_hour) + " an hour refills up to " + n(h.cap) + ". Tokens a game leaves you stay in its record and never come back here.";
-    $("mine-held-panel").hidden = false;
+    const box = $("mine-held-panel");
+    $("mine-held").textContent = num(h.balance);
+    $("mine-held-cap").textContent = "/ " + num(h.cap);
+    if (window.web5Held) {
+      box.dataset.held = window.web5Held.level(h);
+      $("mine-held-bar").innerHTML = window.web5Held.meter(h);
+    }
+    $("mine-held-note").textContent = t("시간당 +" + num(h.per_hour) + " · 판 입장은 " + num(h.entry_min) + "부터",
+                                        "+" + num(h.per_hour) + " an hour · a game needs " + num(h.entry_min));
+    box.title = t(
+      "판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 " + num(h.entry_min) + ")만큼 빠지고, 시간당 " + num(h.per_hour) + "씩 " + num(h.cap) + "까지 찹니다. 판에서 얻은 토큰은 보유 토큰이 되지 않고 판 기록에 따로 남습니다.",
+      "A game takes the drawn seat's start (at most " + num(h.entry_min) + "); " + num(h.per_hour) + " an hour refills up to " + num(h.cap) + ". Tokens a game leaves you stay in its record and never come back here.");
+    box.hidden = false;
   }
 
-  // arena/invites.py: my invite link and what it paid (GET /api/me/invite)
+  // arena/invites.py: my invite link and the friends it brought (GET /api/me/invite). One slot per invite that can pay
+  // (limit): filled = paid, ringed = waiting for the friend's first game
   function paintInvite(v) {
-    const n = (x) => Math.round(x).toLocaleString("ko-KR");
     $("mine-invite-link").value = new URL("./?invite=" + v.code, location.href).href;
-    $("mine-invite-note").textContent = ko()
-      ? "이 링크로 온 사람이 GitHub로 가입해 로그인한 채 판 하나를 끝내면 두 사람 모두 보유 토큰 " + n(v.bonus) + "을 받습니다(가입한 지 하루 안, GitHub 계정 30일 이상). " +
-        "보상 받은 초대 " + v.paid + " / " + v.limit + " · 첫 판을 기다리는 초대 " + v.waiting + "."
-      : "When someone who came by this link joins with GitHub and finishes a game logged in, you both get " + n(v.bonus) + " held tokens (within a day of joining; a GitHub account 30 days old). " +
-        "Paid " + v.paid + " / " + v.limit + " · waiting for a first game " + v.waiting + ".";
+    $("mine-invite-count").textContent = v.paid + v.waiting;
+    const slots = $("mine-invite-slots");
+    slots.innerHTML = "";
+    for (let i = 0; i < v.limit; i++) slots.appendChild(el("i", i < v.paid ? "paid" : i < v.paid + v.waiting ? "waiting" : ""));
+    $("mine-invite-paid").textContent = t("명 · 보상 ", " invited · paid ") + v.paid + " / " + v.limit
+      + (v.waiting ? t(" · 첫 판 대기 ", " · waiting ") + v.waiting : "");
+    $("mine-invite-note").textContent = t("친구가 첫 판을 끝내면 둘 다 +" + num(v.bonus), "You both get +" + num(v.bonus) + " when a friend finishes a first game");
+    $("mine-invite-panel").title = t(
+      "이 링크로 온 사람이 GitHub로 가입해 로그인한 채 판 하나를 끝내면 두 사람 모두 보유 토큰 " + num(v.bonus) + "을 받습니다(가입한 지 하루 안, GitHub 계정 30일 이상).",
+      "When someone who came by this link joins with GitHub and finishes a game logged in, you both get " + num(v.bonus) + " held tokens (within a day of joining; a GitHub account 30 days old).");
     $("mine-invite-panel").hidden = false;
   }
-  $("mine-invite-copy").addEventListener("click", function () {
-    const box = $("mine-invite-link");
+  function copyInvite() {
+    const box = $("mine-invite-link"), button = $("mine-invite-copy"), label = button.innerHTML;
     box.select();
     (navigator.clipboard ? navigator.clipboard.writeText(box.value) : Promise.reject()).catch(function () { document.execCommand("copy"); });
-  });
+    button.textContent = t("복사됨", "Copied");
+    setTimeout(function () { button.innerHTML = label; }, 1500);
+  }
+
+  // GET /api/me: held tokens, the picture, the admin tiles, and which login made the account. An account made with
+  // Google login registers no model, so the model sections give way to one line
+  function paintMe(j) {
+    paintHeld(j.held);
+    paintPhoto(j.photo);
+    $("mine-admin").hidden = $("mine-admin-chip").hidden = !j.admin;
+    const google = j.provider === "google";
+    $("mine-provider").textContent = google ? "Google" : "GitHub";
+    $("mine-provider").hidden = !j.provider;
+    $("mine-model-group").hidden = google;
+    $("mine-github-only").hidden = !google;
+  }
 
   function load() {
     return fetch(api("/api/mine"), { headers: window.web5Login.headers() }).then(function (r) {
@@ -257,14 +324,15 @@
         paint(data);
         lineups(data.models);
         fetch(api("/api/me"), { headers: window.web5Login.headers() })
-          .then(function (m) { return m.ok ? m.json().then(function (j) { paintHeld(j.held); paintPhoto(j.photo); $("mine-admin").hidden = !j.admin; }) : null; })
-          .catch(function () { /* the panel stays hidden */ });
+          .then(function (m) { return m.ok ? m.json() : {}; })
+          .catch(function () { return {}; })
+          .then(paintMe);
         fetch(api("/api/me/progress"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintLevel) : null; })
-          .catch(function () { /* the panel stays hidden */ });
+          .catch(function () { /* the cell stays hidden */ });
         fetch(api("/api/me/invite"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintInvite) : null; })
-          .catch(function () { /* the panel stays hidden */ });
+          .catch(function () { /* the cell stays hidden */ });
         return fetch(api("/api/me/human-games"), { headers: window.web5Login.headers() })
           .then(function (g) { return g.ok ? g.json().then(function (j) { paintGames(j, data.account.login); }) : null; });
       });
@@ -274,16 +342,22 @@
   // my picture (POST /api/me/photo through login.js, which makes it a 160 px JPEG)
   function paintPhoto(photo) { $("mine-photo-img").src = photo || window.web5Login.mascot; }
   function savePhoto(pending) {
-    const out = $("mine-photo-result");
+    const out = $("mine-id-result");
     out.textContent = "";
     pending.then(function () { out.textContent = ko() ? "저장했습니다." : "Saved."; })
       .catch(function (e) { out.textContent = (ko() ? "저장하지 못했습니다: " : "Not saved: ") + e.message; });
   }
   window.addEventListener("web5-photo", function (ev) { paintPhoto(ev.detail); });
 
+  // the shown name's form opens under the name and closes once saved
+  function nameForm(open) {
+    $("mine-name-form").hidden = !open;
+    $("mine-name-edit").setAttribute("aria-expanded", String(open));
+    if (open) $("mine-name").focus();
+  }
   function saveName(ev) {
     ev.preventDefault();
-    const out = $("mine-name-result");
+    const out = $("mine-id-result");
     out.textContent = "";
     fetch(api("/api/me/name"), { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, window.web5Login.headers()),
                                  body: JSON.stringify({ name: $("mine-name").value }) })
@@ -291,8 +365,9 @@
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : String(r.status));
           $("mine-name").value = j.name;
-          out.textContent = ko() ? "저장했습니다. 페이지를 새로 열면 상태 창에도 보입니다." : "Saved. The status window shows it on the next page load.";
-          $("mine-who").textContent = j.name || $("mine-login-name").textContent;
+          out.textContent = ko() ? "저장했습니다. 상태 창에는 페이지를 새로 열면 보입니다." : "Saved. The status window shows it on the next page load.";
+          $("mine-shown").textContent = j.name || $("mine-login-name").textContent;
+          nameForm(false);
         });
       })
       .catch(function (e) { out.textContent = (ko() ? "저장하지 못했습니다: " : "Not saved: ") + e.message; });
@@ -300,8 +375,8 @@
 
   function deleteAccount() {
     const sure = ko()
-      ? "계정을 삭제할까요? 로그인 · 저장된 API 키 · GitHub id와 login이 지워지고, 판 기록과 리더보드 행은 \"탈퇴한 등록자\"로 남습니다. 되돌릴 수 없습니다."
-      : "Delete your account? Your logins, stored API keys and GitHub id and login go; your games and leaderboard rows stay, named \"탈퇴한 등록자\". This cannot be undone.";
+      ? "계정을 삭제할까요? 로그인 · 저장된 API 키 · 계정의 id와 login이 지워지고, 판 기록과 순위표의 행은 \"탈퇴한 등록자\"로 남습니다. 되돌릴 수 없습니다."
+      : "Delete your account? Your logins, stored API keys and your account's id and login go; your games and leaderboard rows stay, named \"탈퇴한 등록자\". This cannot be undone.";
     if (!window.confirm(sure)) return;
     const box = $("mine-delete-result");
     $("mine-delete").disabled = true;
@@ -322,15 +397,21 @@
       });
   }
 
+  function start() { load().catch(function () { $("mine-login").hidden = false; }); }
   document.addEventListener("DOMContentLoaded", function () {
-    load().catch(function () { $("mine-login").hidden = false; });
+    start();
+    window.addEventListener("site-lang", start);  // what this script wrote is written again in the other language
     $("mine-delete").addEventListener("click", deleteAccount);
     $("mine-name-form").addEventListener("submit", saveName);
+    $("mine-name-edit").addEventListener("click", function () { nameForm($("mine-name-form").hidden); });
+    $("mine-name-cancel").addEventListener("click", function () { nameForm(false); });
+    $("mine-invite-copy").addEventListener("click", copyInvite);
     $("mine-photo-file").addEventListener("change", function (ev) {
       const file = ev.target.files && ev.target.files[0];
       ev.target.value = "";
       if (file) savePhoto(window.web5Login.setPhoto(file));
     });
+    $("mine-photo-pick").addEventListener("click", function () { $("mine-photo-file").click(); });
     $("mine-photo-clear").addEventListener("click", function () { savePhoto(window.web5Login.postPhoto("")); });
   });
 })();

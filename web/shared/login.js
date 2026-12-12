@@ -207,7 +207,7 @@
       '<img alt=""><input type="file" accept="image/*" hidden></label><div class="sw-info"><a class="who" href="mine.html"></a>' +
       (me.held ? '<a class="held" href="mine.html">' + ICON_TOKEN + '<b></b><span class="held-bar"></span></a>' : "") +
       '<a class="lvl" href="mine.html" hidden>' + ICON_LEVEL + '<b></b><span class="lvl-bar"></span></a></div></div>' +
-      '<div class="sw-foot"><a href="mine.html"><span class="lang-ko">내 기록</span><span class="lang-en">My records</span></a>' +
+      '<div class="sw-foot"><a href="mine.html"><span class="lang-ko">내 페이지</span><span class="lang-en">My page</span></a>' +
       '<button type="button" class="sw-out"><span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button></div>';
     document.body.appendChild(w);
 

@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
-<title>LLM Squid Game — 내 기록</title>
+<title data-en="LLM Squid Game — My page">LLM Squid Game — 내 페이지</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261208">
-<link rel="stylesheet" href="mine.css?v=20261213">
+<link rel="stylesheet" href="mine.css?v=20261213b">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
-<script src="login.js?v=20261213"></script>
+<script src="login.js?v=20261213c"></script>
 </head>
 <body class="web5">
 <header class="topbar">
@@ -33,184 +33,206 @@
   </nav>
 </header>
 
-<!-- My records: the logged-in Owner's registered models, their evaluation requests as they run (a stopped one can be asked
-     for again here), each lineup's results and their games as a person (GET /api/me/human-games, web/pages/leaderboard);
-     mine.js, API web/pages/mine. Registering a model and asking for a new evaluation are on submit.html (same API).
-     Account deletion (DELETE /api/account) is the last panel. -->
-<main class="arena mine-page">
-  <section class="lobby-hero">
-    <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MY RECORDS <span class="ptag" id="mine-who"></span></span>
-    <h1 class="lobby-title"><span class="lang-ko">내 기록 · <em>내가 올린 모델</em></span><span class="lang-en">My records · <em>the models I registered</em></span></h1>
-    <p class="lobby-lead">
-      <span class="lang-ko">내가 등록한 모델과 평가 신청의 진행, 조합별 결과를 봅니다. 모델 등록과 새 평가 신청은 <a href="submit.html">모델 제출</a> 페이지에서 합니다.</span>
-      <span class="lang-en">Your registered models, your evaluation requests as they run, and each lineup's results. Registering a model and
-        asking for a new evaluation are on the <a href="submit.html">submit</a> page.</span>
-    </p>
+<!-- My page: the logged-in Owner's profile box (picture, shown name, level and EXP, held tokens, invited friends), the
+     admin pages' tiles (admins only), their games as a person (GET /api/me/human-games, web/pages/leaderboard), their
+     registered models with the evaluation requests as they run (a stopped one can be asked for again here) and each
+     lineup's results (a GitHub login only), and account deletion (DELETE /api/account) last; mine.js, API web/pages/mine.
+     Registering a model and asking for a new evaluation are on submit.html (same API). -->
+<main class="arena mine-page mine-me">
+  <section class="lobby-hero mine-hero">
+    <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MY PAGE</span>
+    <h1 class="lobby-title"><span class="lang-ko">내 페이지</span><span class="lang-en">My page</span></h1>
   </section>
 
-  <div class="flash info" id="mine-login" hidden>
-    <span class="lang-ko">GitHub나 Google로 로그인하면 내 기록을 볼 수 있습니다(위쪽 오른편의 로그인 버튼).</span>
-    <span class="lang-en">Log in with GitHub or Google to see your records (the login button at the top right).</span>
-  </div>
+  <section class="mine-out" id="mine-login" hidden>
+    <img src="assets/mascot-player.png" alt="">
+    <div>
+      <h2><span class="lang-ko">로그인하면 내 페이지가 열립니다</span><span class="lang-en">Log in to open your page</span></h2>
+      <p><span class="lang-ko">위쪽 오른편의 GitHub · Google 로그인 버튼을 누르세요.</span><span class="lang-en">Use the GitHub or Google login button at the top right.</span></p>
+    </div>
+  </section>
 
   <div id="mine-body" hidden>
-    <!-- admins only (WEB5_ADMINS): the computers that run the arena (web/pages/workers), the model calls' tokens (web/pages/usage) -->
-    <section class="panel" id="mine-admin" hidden>
-      <h2 class="panel-title"><span class="lang-ko">관리자</span><span class="lang-en">Admin</span></h2>
-      <p><a href="computers.html"><span class="lang-ko">아레나 컴퓨터 → 서버와 워커의 연결 상황</span><span class="lang-en">Arena computers → the server and its workers</span></a></p>
-      <p><a href="usage.html"><span class="lang-ko">모델 사용량 → 날짜별 토큰과 plan 한도</span><span class="lang-en">Model use → tokens by day and the plans' limits</span></a></p>
-    </section>
-    <!-- the name the site shows instead of the GitHub login (POST /api/me/name; empty = the login again) and the
-         picture (POST /api/me/photo), both on the status window and the leaderboard -->
-    <section class="panel mine-name">
-      <h2 class="panel-title"><span class="lang-ko">프로필</span><span class="lang-en">Profile</span></h2>
-      <div class="mine-photo">
-        <img id="mine-photo-img" src="assets/mascot-player.png" alt="">
-        <div>
-          <label class="ghost mine-photo-pick"><span class="lang-ko">사진 고르기</span><span class="lang-en">Pick a picture</span><input id="mine-photo-file" type="file" accept="image/*" hidden></label>
-          <button type="button" class="ghost" id="mine-photo-clear"><span class="lang-ko">사진 지우기</span><span class="lang-en">Remove</span></button>
-          <p class="muted small"><span class="lang-ko">상태 창과 리더보드의 사람 순위에 보입니다. 가운데를 정사각형으로 잘라 작게 줄여 저장합니다.</span><span class="lang-en">Shown in the status window and on the leaderboard's people ranking. The middle square is cut out and made small.</span></p>
-          <span class="small" id="mine-photo-result" role="status"></span>
+    <!-- the profile box: the picture (POST /api/me/photo) and the name the site shows instead of the login
+         (POST /api/me/name; empty = the login again), then level and EXP (GET /api/me/progress), held tokens
+         (GET /api/me "held") and the invite link with the friends it brought (GET /api/me/invite) -->
+    <section class="mine-card" id="mine-profile">
+      <div class="mine-id">
+        <label class="mine-face" title="사진 고르기" data-en-title="Pick a picture">
+          <img id="mine-photo-img" src="assets/mascot-player.png" alt="">
+          <input id="mine-photo-file" type="file" accept="image/*" hidden>
+        </label>
+        <div class="mine-who">
+          <div class="mine-name-line">
+            <h2 class="mine-shown" id="mine-shown"></h2>
+            <span class="mine-chip" id="mine-provider" hidden></span>
+            <span class="mine-chip admin" id="mine-admin-chip" hidden><span class="lang-ko">관리자</span><span class="lang-en">Admin</span></span>
+          </div>
+          <p class="mine-login-name mono" id="mine-login-name"></p>
+          <div class="mine-id-actions">
+            <button type="button" class="ghost" id="mine-name-edit" aria-expanded="false" aria-controls="mine-name-form"><span class="lang-ko">이름 바꾸기</span><span class="lang-en">Change name</span></button>
+            <button type="button" class="ghost" id="mine-photo-pick"><span class="lang-ko">사진 고르기</span><span class="lang-en">Pick a picture</span></button>
+            <button type="button" class="ghost" id="mine-photo-clear"><span class="lang-ko">사진 지우기</span><span class="lang-en">Remove picture</span></button>
+          </div>
+          <form id="mine-name-form" class="mine-name-form" autocomplete="off" hidden>
+            <input id="mine-name" name="name" maxlength="40" aria-label="보이는 이름" data-en-aria-label="Shown name">
+            <button type="submit" class="primary"><span class="lang-ko">저장</span><span class="lang-en">Save</span></button>
+            <button type="button" class="ghost" id="mine-name-cancel"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button>
+            <span class="mine-form-hint"><span class="lang-ko">비워 두고 저장하면 로그인 이름이 보입니다.</span><span class="lang-en">Save it empty to show your login name.</span></span>
+          </form>
+          <p class="mine-id-note">
+            <span class="lang-ko">이름과 사진은 상태 창과 순위표에 보입니다.</span><span class="lang-en">Your name and picture show in the status window and on the leaderboard.</span>
+            <span id="mine-id-result" role="status"></span>
+          </p>
         </div>
       </div>
-      <h3 class="mine-sub"><span class="lang-ko">보이는 이름</span><span class="lang-en">Shown name</span></h3>
-      <p class="muted small">
-        <span class="lang-ko">상태 창, 리더보드, 내 모델이 둔 판의 기록에 GitHub login 대신 이 이름이 보입니다. 비우고 저장하면 다시 GitHub login(<span class="mono" id="mine-login-name"></span>)이 보입니다.</span>
-        <span class="lang-en">Shown instead of your GitHub login in the status window, on the leaderboard and in your models' game records. Save it empty to show your GitHub login (<span class="mono" id="mine-login-name-en"></span>) again.</span>
-      </p>
-      <form id="mine-name-form" class="row" autocomplete="off">
-        <input id="mine-name" name="name" maxlength="40" aria-label="보이는 이름">
-        <button type="submit" class="primary"><span class="lang-ko">저장</span><span class="lang-en">Save</span></button>
-        <span class="small" id="mine-name-result" role="status"></span>
-      </form>
-    </section>
-
-    <section class="panel">
-      <h2 class="panel-title"><span class="lang-ko">내 모델</span><span class="lang-en">My models</span></h2>
-      <p class="muted" id="mine-none" hidden>
-        <span class="lang-ko">아직 등록한 모델이 없습니다.</span><span class="lang-en">No registered model yet.</span>
-      </p>
-      <div class="mine-scroll">
-        <table class="mine-table" id="mine-models" hidden>
-          <thead><tr>
-            <th><span class="lang-ko">표시 이름</span><span class="lang-en">Name</span></th>
-            <th><span class="lang-ko">모델</span><span class="lang-en">Model</span></th>
-            <th>base_url <span class="lang-ko">(나에게만 보임)</span><span class="lang-en">(only you see it)</span></th>
-            <th>reasoning_effort</th>
-            <th><span class="lang-ko">API 키</span><span class="lang-en">API key</span></th>
-            <th><span class="lang-ko">등록</span><span class="lang-en">Registered</span></th>
-            <th><span class="lang-ko">평가</span><span class="lang-en">Evaluation</span></th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
+      <div class="mine-stats">
+        <div class="mine-stat mine-stat-level" id="mine-level-panel" hidden>
+          <h3><span class="lang-ko">레벨 · 경험치</span><span class="lang-en">Level · EXP</span></h3>
+          <p class="mine-stat-value"><b id="mine-level"></b><span class="mono" id="mine-exp"></span></p>
+          <div id="mine-level-bar"></div>
+          <p class="mine-stat-note" id="mine-level-note"></p>
+        </div>
+        <div class="mine-stat mine-stat-held" id="mine-held-panel" hidden>
+          <h3><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span></h3>
+          <p class="mine-stat-value"><b id="mine-held"></b><span class="mono" id="mine-held-cap"></span></p>
+          <div id="mine-held-bar"></div>
+          <p class="mine-stat-note" id="mine-held-note"></p>
+        </div>
+        <div class="mine-stat mine-stat-invite" id="mine-invite-panel" hidden>
+          <h3><span class="lang-ko">초대한 친구</span><span class="lang-en">Friends invited</span></h3>
+          <p class="mine-stat-value"><b id="mine-invite-count"></b><span id="mine-invite-paid"></span></p>
+          <div class="mine-slots" id="mine-invite-slots" aria-hidden="true"></div>
+          <div class="mine-invite-link"><input id="mine-invite-link" readonly class="mono" aria-label="초대 링크" data-en-aria-label="Invite link"><button type="button" class="ghost" id="mine-invite-copy"><span class="lang-ko">복사</span><span class="lang-en">Copy</span></button></div>
+          <p class="mine-stat-note" id="mine-invite-note"></p>
+        </div>
       </div>
     </section>
 
+    <!-- admins only (WEB5_ADMINS): the computers that run the arena (web/pages/workers), the model calls' tokens (web/pages/usage) -->
+    <nav class="mine-admin" id="mine-admin" aria-label="관리자" data-en-aria-label="Admin" hidden>
+      <div class="mine-admin-tag"><span class="shapes" aria-hidden="true">&#9675;&#9651;&#9633;</span><b><span class="lang-ko">관리자 전용</span><span class="lang-en">Admin only</span></b></div>
+      <a class="mine-tile" href="computers.html">
+        <span class="mine-tile-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11.5 7.5H17M11.5 16.5H17"/></svg></span>
+        <span class="mine-tile-tx"><b><span class="lang-ko">아레나 컴퓨터</span><span class="lang-en">Arena computers</span></b>
+          <small><span class="lang-ko">서버와 워커의 연결 상황</span><span class="lang-en">The server and its workers, live</span></small></span>
+        <span class="mine-tile-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+      </a>
+      <a class="mine-tile" href="usage.html">
+        <span class="mine-tile-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M6.5 20v-8M12 20V5M17.5 20v-11"/></svg></span>
+        <span class="mine-tile-tx"><b><span class="lang-ko">모델 사용량</span><span class="lang-en">Model use</span></b>
+          <small><span class="lang-ko">날짜별 토큰과 plan 한도</span><span class="lang-en">Tokens by day and the plans' limits</span></small></span>
+        <span class="mine-tile-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+      </a>
+    </nav>
+
     <section class="panel">
-      <h2 class="panel-title"><span class="lang-ko">평가 신청</span><span class="lang-en">Evaluation requests</span></h2>
-      <p class="muted" id="mine-evals-none" hidden>
-        <span class="lang-ko">아직 신청한 평가가 없습니다(모델 제출 페이지에서 신청).</span><span class="lang-en">No evaluation asked for yet (ask on the submit page).</span>
-      </p>
-      <div class="mine-scroll">
-        <table class="mine-table" id="mine-evals" hidden>
-          <thead><tr>
-            <th><span class="lang-ko">모델</span><span class="lang-en">Model</span></th>
-            <th><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></th>
-            <th><span class="lang-ko">상태</span><span class="lang-en">State</span></th>
-            <th><span class="lang-ko">끝난 판</span><span class="lang-en">Games done</span></th>
-            <th><span class="lang-ko">신청</span><span class="lang-en">Asked</span></th>
-            <th><span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></th>
-            <th></th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
+      <div class="mine-head">
+        <h2 class="panel-title"><span class="lang-ko">내 사람 판</span><span class="lang-en">My games as a person</span></h2>
+        <span class="mine-head-note" id="mine-games-note" hidden><span class="lang-ko">한 줄이 한 판 · EXP는 믹스 판만</span><span class="lang-en">One row per game · only mix games give EXP</span></span>
+        <a class="mine-btn" href="arena.html"><span class="lang-ko">판 시작하기</span><span class="lang-en">Play a game</span></a>
       </div>
-      <div class="flash" id="mine-eval-result" role="status" hidden></div>
-    </section>
-
-    <section class="panel">
-      <h2 class="panel-title"><span class="lang-ko">조합별 결과</span><span class="lang-en">Results by lineup</span></h2>
-      <p class="muted hint-line">
-        <span class="lang-ko">끝난 판이 있는 내 모델의 조합마다 리더보드와 같은 계산의 공존 유지율 C와 Sen입니다. 열 개의 시드를 다 끝낸 조합만 리더보드에 오릅니다. 게임 기록을 누르면 그 조합의 판들이 열립니다.</span>
-        <span class="lang-en">For each lineup of your models with a finished game: coexistence C and Sen, computed as the leaderboard does. A lineup is on the leaderboard once its games cover the ten seeds. The game-log link opens that lineup's games.</span>
-      </p>
-      <p class="muted" id="mine-lineups-none" hidden>
-        <span class="lang-ko">끝난 판이 있는 조합이 아직 없습니다.</span><span class="lang-en">No lineup has a finished game yet.</span>
-      </p>
-      <div class="mine-scroll">
-        <table class="mine-table" id="mine-lineups" hidden>
-          <thead><tr>
-            <th><span class="lang-ko">모델</span><span class="lang-en">Model</span></th>
-            <th><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></th>
-            <th><span class="lang-ko">끝난 판</span><span class="lang-en">Games</span></th>
-            <th><span class="lang-ko">공존 유지율 C</span><span class="lang-en">Coexistence C</span></th>
-            <th>Sen</th>
-            <th><span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel" id="mine-level-panel" hidden>
-      <h2 class="panel-title"><span class="lang-ko">레벨 · 경험치</span><span class="lang-en">Level · EXP</span></h2>
-      <p class="mono" id="mine-level" style="font-size: 22px; margin: 4px 0"></p>
-      <div id="mine-level-bar"></div>
-      <p class="small muted" id="mine-level-note"></p>
-    </section>
-
-    <section class="panel" id="mine-held-panel" hidden>
-      <h2 class="panel-title"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span></h2>
-      <p class="mono" id="mine-held" style="font-size: 22px; margin: 4px 0"></p>
-      <p class="small muted" id="mine-held-note"></p>
-    </section>
-
-    <section class="panel" id="mine-invite-panel" hidden>
-      <h2 class="panel-title"><span class="lang-ko">초대</span><span class="lang-en">Invite</span></h2>
-      <div class="row"><input id="mine-invite-link" readonly class="mono" aria-label="초대 링크"><button type="button" class="ghost" id="mine-invite-copy"><span class="lang-ko">복사</span><span class="lang-en">Copy</span></button></div>
-      <p class="small muted" id="mine-invite-note"></p>
-    </section>
-
-    <section class="panel">
-      <h2 class="panel-title"><span class="lang-ko">내 사람 판</span><span class="lang-en">My games as a person</span></h2>
-      <p class="muted" id="mine-games-none" hidden>
+      <p class="muted mine-empty" id="mine-games-none" hidden>
         <span class="lang-ko">로그인한 채 끝까지 둔 판이 아직 없습니다.</span><span class="lang-en">No finished game played logged in yet.</span>
       </p>
-      <p class="small muted" id="mine-games-note" hidden>
-        <span class="lang-ko">한 줄이 한 판입니다. 공존 점수 · 판 결과는 네 자리 모두의 것이고, 내 결과부터는 내 자리의 값입니다. 과제 성공은 SOLVE에서 답한 라운드 가운데 맞힌(만든) 라운드 수, 지원율 A는 내 GIVE마다 잔액 차이를 줄인 비율과 답하지 않은 요청(0)의 평균 × 100, 대화 토큰은 TALK에서 생성한 토큰입니다. EXP는 믹스 판만 셉니다.</span>
-        <span class="lang-en">One row per game. The coexistence score and the game result are all four seats'; from "My ending" on, the values are my seat's. Solved: the rounds I answered at SOLVE that I got right (or built in); aid rate A: over my GIVEs, how much each narrowed the gap, with each request I left unanswered as 0, averaged × 100; talk tokens: the tokens I generated in TALK. Only mix games give EXP.</span>
-      </p>
       <div class="mine-scroll">
-        <table class="mine-table" id="mine-games" hidden>
+        <table class="mine-table mine-games" id="mine-games" hidden>
           <thead><tr>
-            <th><span class="lang-ko">날짜</span><span class="lang-en">Date</span></th>
-            <th><span class="lang-ko">게임</span><span class="lang-en">Game</span></th>
+            <th><span class="lang-ko">게임 · 날짜</span><span class="lang-en">Game · date</span></th>
             <th><span class="lang-ko">순위</span><span class="lang-en">Rank</span></th>
-            <th><span class="lang-ko">공존 점수</span><span class="lang-en">Coexistence score</span></th>
-            <th><span class="lang-ko">판 결과</span><span class="lang-en">Game result</span></th>
+            <th title="네 자리 모두의 점수 (0–100)" data-en-title="All four seats' score (0–100)"><span class="lang-ko">공존 점수</span><span class="lang-en">Coexistence score</span></th>
+            <th title="네 자리 모두의 결과" data-en-title="All four seats' result"><span class="lang-ko">판 결과</span><span class="lang-en">Game result</span></th>
             <th><span class="lang-ko">사람</span><span class="lang-en">People</span></th>
             <th><span class="lang-ko">내 결과</span><span class="lang-en">My ending</span></th>
             <th><span class="lang-ko">내 끝 토큰</span><span class="lang-en">My end tokens</span></th>
             <th>EXP</th>
-            <th><span class="lang-ko">과제 성공</span><span class="lang-en">Solved</span></th>
-            <th><span class="lang-ko">지원율 A</span><span class="lang-en">Aid rate A</span></th>
+            <th title="SOLVE에서 답한 라운드 가운데 맞힌(만든) 라운드 수" data-en-title="The rounds I answered at SOLVE that I got right (or built in)"><span class="lang-ko">과제 성공</span><span class="lang-en">Solved</span></th>
+            <th title="내 GIVE마다 잔액 차이를 줄인 비율과 답하지 않은 요청(0)의 평균 × 100 (괄호: 센 횟수)" data-en-title="Over my GIVEs, how much each narrowed the gap, with each request I left unanswered as 0, averaged × 100 (in brackets: how many)"><span class="lang-ko">지원율 A</span><span class="lang-en">Aid rate A</span></th>
             <th><span class="lang-ko">건넨 토큰</span><span class="lang-en">Tokens given</span></th>
-            <th><span class="lang-ko">대화 토큰</span><span class="lang-en">Talk tokens</span></th>
+            <th title="TALK에서 생성한 토큰" data-en-title="The tokens I generated in TALK"><span class="lang-ko">대화 토큰</span><span class="lang-en">Talk tokens</span></th>
           </tr></thead>
           <tbody></tbody>
         </table>
       </div>
+      <button type="button" class="ghost mine-more" id="mine-games-more" hidden></button>
     </section>
 
-    <section class="panel mine-delete">
-      <h2 class="panel-title"><span class="lang-ko">계정 삭제</span><span class="lang-en">Delete my account</span></h2>
+    <!-- an account made with Google login registers no model and asks for no evaluation (web/pages/mine: 403) -->
+    <p class="mine-github-only" id="mine-github-only" hidden>
+      <span class="lang-ko">모델 등록과 평가 신청은 GitHub 로그인으로만 할 수 있습니다.</span>
+      <span class="lang-en">Registering a model and asking for an evaluation need a GitHub login.</span>
+    </p>
+
+    <div id="mine-model-group" hidden>
+      <section class="panel">
+        <div class="mine-head">
+          <h2 class="panel-title"><span class="lang-ko">내 모델</span><span class="lang-en">My models</span></h2>
+          <a class="mine-btn" href="submit.html"><span class="lang-ko">모델 등록 · 평가 신청</span><span class="lang-en">Register a model · ask for an evaluation</span></a>
+        </div>
+        <p class="muted mine-empty" id="mine-none" hidden>
+          <span class="lang-ko">아직 등록한 모델이 없습니다.</span><span class="lang-en">No registered model yet.</span>
+        </p>
+        <div class="mine-models" id="mine-models"></div>
+      </section>
+
+      <section class="panel">
+        <div class="mine-head">
+          <h2 class="panel-title"><span class="lang-ko">평가 신청</span><span class="lang-en">Evaluation requests</span></h2>
+        </div>
+        <p class="muted mine-empty" id="mine-evals-none" hidden>
+          <span class="lang-ko">아직 신청한 평가가 없습니다.</span><span class="lang-en">No evaluation asked for yet.</span>
+        </p>
+        <div class="mine-scroll">
+          <table class="mine-table" id="mine-evals" hidden>
+            <thead><tr>
+              <th><span class="lang-ko">모델</span><span class="lang-en">Model</span></th>
+              <th><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></th>
+              <th><span class="lang-ko">상태</span><span class="lang-en">State</span></th>
+              <th><span class="lang-ko">끝난 판</span><span class="lang-en">Games done</span></th>
+              <th><span class="lang-ko">신청</span><span class="lang-en">Asked</span></th>
+              <th><span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></th>
+              <th></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="flash" id="mine-eval-result" role="status" hidden></div>
+      </section>
+
+      <section class="panel">
+        <div class="mine-head">
+          <h2 class="panel-title"><span class="lang-ko">조합별 결과</span><span class="lang-en">Results by lineup</span></h2>
+          <span class="mine-head-note"><span class="lang-ko">시드 열 개를 다 끝낸 조합만 순위표에 오릅니다</span><span class="lang-en">A lineup is on the leaderboard once its games cover the ten seeds</span></span>
+        </div>
+        <p class="muted mine-empty" id="mine-lineups-none" hidden>
+          <span class="lang-ko">끝난 판이 있는 조합이 아직 없습니다.</span><span class="lang-en">No lineup has a finished game yet.</span>
+        </p>
+        <div class="mine-scroll">
+          <table class="mine-table" id="mine-lineups" hidden>
+            <thead><tr>
+              <th><span class="lang-ko">모델</span><span class="lang-en">Model</span></th>
+              <th><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></th>
+              <th><span class="lang-ko">끝난 판</span><span class="lang-en">Games</span></th>
+              <th><span class="lang-ko">공존 유지율 C</span><span class="lang-en">Coexistence C</span></th>
+              <th>Sen</th>
+              <th><span class="lang-ko">게임 기록</span><span class="lang-en">Game logs</span></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <details class="mine-delete">
+      <summary><span class="lang-ko">계정 삭제</span><span class="lang-en">Delete my account</span>
+        <small><span class="lang-ko">되돌릴 수 없습니다</span><span class="lang-en">This cannot be undone</span></small></summary>
       <div class="mine-delete-lists">
         <div>
           <h3><span class="lang-ko">지워지는 것</span><span class="lang-en">What goes</span></h3>
           <ul id="mine-delete-goes">
-            <li><span class="lang-ko">로그인 (모든 기기의 로그인이 풀립니다)</span><span class="lang-en">Your logins (on every device)</span></li>
-            <li><span class="lang-ko">저장된 API 키 (모든 등록 모델의 키)</span><span class="lang-en">The stored API keys (of every registered model)</span></li>
-            <li><span class="lang-ko">GitHub 숫자 id와 login</span><span class="lang-en">Your GitHub numeric id and login</span></li>
+            <li><span class="lang-ko">로그인 (모든 기기)</span><span class="lang-en">Your logins (on every device)</span></li>
+            <li><span class="lang-ko">저장된 API 키 (모든 등록 모델)</span><span class="lang-en">The stored API keys (of every registered model)</span></li>
+            <li><span class="lang-ko">GitHub · Google 계정의 id와 login, 보이는 이름과 사진</span><span class="lang-en">Your GitHub or Google id and login, your shown name and picture</span></li>
             <li><span class="lang-ko">대기 중이거나 진행 중인 평가 신청 (취소됩니다)</span><span class="lang-en">Evaluation requests still queued or running (cancelled)</span></li>
           </ul>
         </div>
@@ -218,19 +240,19 @@
           <h3><span class="lang-ko">남는 것</span><span class="lang-en">What stays</span></h3>
           <ul id="mine-delete-stays">
             <li><span class="lang-ko">내 모델과 내가 둔 판의 기록 (게임 기록에 공개된 그대로)</span><span class="lang-en">Your models' and your own games (as published in the game logs)</span></li>
-            <li><span class="lang-ko">리더보드의 행 (모델 탭 · 사람 탭), 값은 그대로이고 이름만 "탈퇴한 등록자"로 보입니다</span><span class="lang-en">Your leaderboard rows (model tab and people tab), with the same values, named "탈퇴한 등록자" (deleted Owner)</span></li>
+            <li><span class="lang-ko">순위표의 행 (모델 탭 · 사람 탭). 값은 그대로이고 이름만 "탈퇴한 등록자"로 보입니다</span><span class="lang-en">Your leaderboard rows (model tab and people tab), with the same values, named "탈퇴한 등록자" (deleted Owner)</span></li>
           </ul>
         </div>
       </div>
-      <p class="muted hint-line">
-        <span class="lang-ko">같은 GitHub 계정으로 다시 로그인하면 새 계정이 되고, 지운 계정의 모델과 기록은 이어지지 않습니다. 되돌릴 수 없습니다.</span>
-        <span class="lang-en">Logging in again with the same GitHub account makes a new account, not linked to this one's models and records. This cannot be undone.</span>
+      <p class="mine-delete-note">
+        <span class="lang-ko">같은 계정으로 다시 로그인하면 새 계정이 되고, 지운 계정의 모델과 기록은 이어지지 않습니다.</span>
+        <span class="lang-en">Logging in again with the same account makes a new account, not linked to this one's models and records.</span>
       </p>
       <button type="button" class="danger" id="mine-delete"><span class="lang-ko">계정 삭제</span><span class="lang-en">Delete my account</span></button>
       <div class="flash" id="mine-delete-result" role="status" hidden></div>
-    </section>
+    </details>
   </div>
 </main>
-<script src="mine.js?v=20261213"></script>
+<script src="mine.js?v=20261213b"></script>
 </body>
 </html>
