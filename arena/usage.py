@@ -11,8 +11,8 @@ page web/pages/admin). Tables made on first use in the web store's database.
         the last ``days`` days (KST dates, newest first): per kind, model and source the calls and tokens in / out;
         per kind the plan's limit readings of that day (first, last and how much it rose); and each plan's limit now.
 
-A plan's limit is read from its provider by ``readers[kind]`` (``READERS``: Codex only; Claude Code and Ollama offer no
-such reading here), at most every READ_EVERY_S while that kind's calls are being recorded and every FRESH_S when an
+A plan's limit is read from its provider by ``readers[kind]`` (``READERS``: Codex and Claude; Ollama offers no such
+reading), at most every READ_EVERY_S while that kind's calls are being recorded and every FRESH_S when an
 admin looks. A reading is the whole account's: calls made elsewhere on the same login are in it too.
 """
 
@@ -112,7 +112,34 @@ def _plan_claim(auth: str) -> str | None:
         return None
 
 
-READERS = {"codex_cli": codex_limits}
+CLAUDE_PROBE_MODEL = "claude-haiku-5-5"  # the one-token call whose answer carries the Claude plan's limit
+CLAUDE_WINDOWS = (("5h", 300), ("7d", 7 * 24 * 60))  # the plan's windows as its headers name them, and their minutes
+
+
+def claude_limits() -> dict:
+    """The Claude login's (SQUID5_CLAUDE_OAUTH_TOKEN, ``claude setup-token``) rate-limit windows. That token may not
+    read the account's usage page (it lacks the profile scope), so this makes the smallest call there is, one output
+    token, and reads the limit headers every answer carries (``anthropic-ratelimit-unified-<window>-utilization`` and
+    ``-reset``). The call itself counts against the plan, by a few tokens."""
+    import httpx
+
+    token = os.environ.get("SQUID5_CLAUDE_OAUTH_TOKEN")
+    if not token:
+        raise RuntimeError("no claude login on this server")
+    r = httpx.post("https://api.anthropic.com/v1/messages", timeout=READ_TIMEOUT_S, headers={
+        "Authorization": "Bearer " + token, "anthropic-beta": "oauth-2025-04-20", "anthropic-version": "2023-06-01"},
+        json={"model": CLAUDE_PROBE_MODEL, "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}],
+              "system": "You are Claude Code, Anthropic's official CLI for Claude."})
+    h = r.headers
+    windows = [{"window_mins": mins, "used_percent": round(float(h[f"anthropic-ratelimit-unified-{name}-utilization"]) * 100),
+                "resets_at": int(h[f"anthropic-ratelimit-unified-{name}-reset"])}
+               for name, mins in CLAUDE_WINDOWS if f"anthropic-ratelimit-unified-{name}-utilization" in h]
+    if not windows:
+        raise RuntimeError(f"claude: HTTP {r.status_code}, no limit headers: {r.text[:200]}")
+    return {"plan": None, "windows": windows}
+
+
+READERS = {"codex_cli": codex_limits, "claude_cli": claude_limits}
 
 
 class Usage:

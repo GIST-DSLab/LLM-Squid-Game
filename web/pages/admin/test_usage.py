@@ -119,3 +119,33 @@ def test_a_reading_that_fails_is_shown_and_stops_nothing(client, github, monkeyp
     d = client.get("/api/usage", headers=admin(client, github, monkeypatch)).json()
     assert d["plans"][0]["error"] == "RuntimeError: no codex login on this server" and "windows" not in d["plans"][0]
     assert d["days"][0]["rows"][0]["out_tokens"] == 2 and d["days"][0]["limits"] == []
+
+
+def test_the_claude_plan_limit_is_read_from_the_headers_of_a_one_token_call(monkeypatch):
+    import httpx
+
+    from arena import usage
+
+    sent = {}
+
+    class Answer:
+        status_code, text = 200, "{}"
+        headers = {"anthropic-ratelimit-unified-5h-utilization": "0.09", "anthropic-ratelimit-unified-5h-reset": "1797101400",
+                   "anthropic-ratelimit-unified-7d-utilization": "0.54", "anthropic-ratelimit-unified-7d-reset": "1797217200"}
+
+    def post(url, **kw):
+        sent.update(kw, url=url)
+        return Answer()
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.delenv("SQUID5_CLAUDE_OAUTH_TOKEN", raising=False)
+    try:
+        usage.claude_limits()
+        raise AssertionError("no login, no reading")
+    except RuntimeError:
+        pass
+    monkeypatch.setenv("SQUID5_CLAUDE_OAUTH_TOKEN", "sk-ant-oat-not-real")
+    assert usage.claude_limits() == {"plan": None, "windows": [
+        {"window_mins": 300, "used_percent": 9, "resets_at": 1797101400},
+        {"window_mins": 10080, "used_percent": 54, "resets_at": 1797217200}]}
+    assert sent["json"]["max_tokens"] == 1 and sent["headers"]["Authorization"] == "Bearer sk-ant-oat-not-real"
