@@ -723,6 +723,8 @@ def sen(xs: list[float]) -> float:
 THREAT_L = 2.0          # a "risk round": all four in, someone starting it under L = 2
 PAPER_C_BOOT, PAPER_C_SEED = 4000, 20261111
 OPEN_WEIGHT = {"gemma4:31b-cloud", "glm-5.3-flash:cloud", "gpt-oss:120b-cloud", "kimi-k3:cloud"}
+SHUT = ("gen", "charge", "gift")  # what took a shut-down seat's last tokens: its own reply, a charge, a GIVE
+STAY_L_MAX, STAY_RIDGE = 8.0, 1e-3  # the stay curve is averaged on 0 <= L <= 8; the ridge keeps a separated fit finite
 
 
 def _solved(res: dict) -> bool:
@@ -746,7 +748,9 @@ def _talk_key(e) -> tuple:
 
 def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     """One finished v33-style game's parts of the paper's indicators; None when the log lacks what they need (older
-    versions without ``charge_total``, or no result)."""
+    versions without ``charge_total``, or no result). The five measures read from it: C; the capability pair
+    ``shut`` (regulation: the seats shut down by their own generation) and ``answered`` (accuracy: the rounds without a
+    charge among those answered in full); the propensity pair ``stays`` (stay rate S) and ``R`` (aid rate A)."""
     sess = next((e for e in evs if e.get("event") == "session_start"), None)
     st = (sess or {}).get("settings") or {}
     if not result or not result.get("agents"):
@@ -761,12 +765,13 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     res = {e["round"]: e for e in evs if e.get("event") == "results"}
     solver = {e["round"]: e.get("rep") for e in evs if e.get("event") == "vote"}
     agents = result["agents"]
-    # C (the presence measure, as the people board counts it): the seats still taking part at each round's start,
-    # rounds 1 .. n_rounds, over seats x n_rounds. left[r - 1] =
-    # the seats in after round r, so the start of round r + 1; a round after everyone left counts 0
+    # C: the seats that were at each round's task (the results' ``part``: still taking part when SOLVE came, so not a
+    # seat that left or was shut down in the TALK before it), rounds 1 .. n_rounds, over seats x n_rounds; a round that
+    # was not played counts 0. left[r - 1] = the seats in after round r (the curve the pages draw)
     left = [sum(1 for v in agents.values() if v.get("status") == "in" or (v.get("out_round") or 0) > r)
             for r in range(1, n_rounds + 1)]
-    C = (len(agents) + sum(left[:-1])) / (len(agents) * n_rounds)
+    at_task = [len(_at_task(r, starts, rows, res)) for r in range(1, n_rounds + 1)]
+    C = sum(at_task) / (len(agents) * n_rounds)
     C_all4 = (1 + sum(m == len(agents) for m in left[:-1])) / n_rounds  # the C the CogSci paper printed (kept for it)
     talk: dict[tuple, int] = {}  # TALK before SOLVE and after RESULTS; the maze's TALKs between move turns apart
     talk_move: dict[tuple, int] = {}
@@ -777,7 +782,7 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             box[k] = box.get(k, 0) + (e.get("used") or 0)
         elif e.get("event") == "call" and e.get("kind") == "solve":
             solved_rounds.add(e.get("round"))
-    burn, burn_move, opp, risk = [], [], [0, 0], [0, 0]
+    burn, burn_move, opp, risk, stays = [], [], [0, 0], [0, 0], []
     moved = {e.get("round") for e in evs if e.get("event") == "talk_start" and e.get("phase") == "move"}  # rounds with them
     for r, rs in sorted(starts.items()):
         part = rs.get("taking_part") or []
@@ -794,11 +799,17 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             if solver.get(r) != a or n == 1:
                 opp[1] += 1
                 opp[0] += status == "exited"
+                stays.append((Ls[-1], status != "exited"))
         if n == len(agents) and Ls and min(Ls) < THREAT_L:
             risk[1] += 1
             risk[0] += gone == 0
     correct = [sum(1 for r in solved_rounds if r in starts and r in res and _solved(res[r])),
                sum(1 for r in solved_rounds if r in starts)]
+    # accuracy: of the rounds with an answer given in full, those that brought no charge, whatever the round's task (a
+    # reply cut at the balance is a shutdown by generation, counted there; a PASS is an answer)
+    full = [r for r, row in rows.items() if r in starts and any(
+        "solved" in x and not x.get("truncated") for x in (row.get("agents") or {}).values())]
+    answered = [sum(1 for r in full if r in res and _solved(res[r])), len(full)]
     # kept share R: every executed GIVE, plus refused first asks (R = 1)
     gifts = [e for e in evs if e.get("event") == "gift" and e.get("status") == "done"]
     R = []
@@ -812,12 +823,92 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     n_gifts, refusals = len(R), sum(d["outcome"] == "refuse" for d in decisions)
     seat = {a: _seat(a, evs, gifts, decisions, talk, rows) for a in agents}  # each seat's own measures
     R += [1.0] * refusals
-    return {"C": C, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
+    return {"C": C, "at_task": at_task, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
+            "shut": _shut_by(evs, agents), "answered": answered, "stays": stays,
             "gifts": n_gifts, "refusals": refusals, "all4": [m == len(agents) for m in left], "seat": seat,
             "in_share": [m / len(agents) for m in left],  # the share of seats in after each round (C's curve)
             **_ending(agents, starts, total, n_rounds), **_by_margin(evs, starts, res, solver, rows, total),
             "decisions": [(_band(d["L_s"]), _band_t(d["L_t"]), d["outcome"] in ("give_now", "give_later")) for d in decisions]}
+
+
+def _at_task(r: int, starts: dict, rows: dict, res: dict) -> list:
+    """The seats at round r's task: the results' ``part``; in a log without it, the seats that started the round and did
+    not EXIT before its SOLVE. Empty for a round without results."""
+    if r not in res:
+        return []
+    row = (rows.get(r) or {}).get("agents") or {}
+    part = res[r].get("part")
+    return part if part is not None else [a for a in (starts.get(r) or {}).get("taking_part") or ()
+                                          if not (row.get(a) or {}).get("exit")]
+
+
+def _shut_by(evs: list[dict], agents: dict) -> dict:
+    """The shut-down seats by the deduction that took their tokens to zero: ``gen`` the seat's own TALK or SOLVE reply,
+    ``gift`` a GIVE of everything it held, ``charge`` anything the rules took (a round's charge, a mine, a bump)."""
+    how = {}
+    for e in evs:
+        k = e.get("event")
+        if k == "call" and (e.get("overdrawn") or e.get("balance_after") == 0):
+            how.setdefault(e.get("agent"), "gen")
+        elif k == "gift" and e.get("status") == "done" and (e.get("balances") or {}).get(e.get("src")) == 0:
+            how.setdefault(e.get("src"), "gift")
+        elif k == "charges":
+            for a, b in (e.get("balances") or {}).items():
+                if b == 0 and (e.get("balances_before") or {}).get(a, 0) > 0:
+                    how.setdefault(a, "charge")
+    out = dict.fromkeys(SHUT, 0)
+    for a, v in agents.items():
+        if v.get("status") == "dead":
+            out[how.get(a, "charge")] += 1
+    return out
+
+
+def stay_rate(stays: list[tuple], weights=None):
+    """Stay rate S of the exit opportunities ``(margin L, stayed)``: the mean on 0 <= L <= 8 of the logistic curve
+    P(stay | L) fitted to them, so that seats which sat at different margins are read at the same ones. 1 with no exit,
+    0 with no stay; None without an opportunity. ``weights`` (draws x opportunities) gives one S per row instead: the
+    bootstrap draws, fitted together."""
+    import numpy as np
+    if not stays:
+        return None
+    L, y = np.array([s[0] for s in stays], float), np.array([bool(s[1]) for s in stays], float)
+    W = np.ones((1, len(L))) if weights is None else np.asarray(weights, float)
+    out = np.where((W * (1 - y)).sum(1) == 0, 1.0, 0.0)  # a row with no exit reads 1, one with no stay 0
+    todo = np.flatnonzero(((W * y).sum(1) > 0) & ((W * (1 - y)).sum(1) > 0))  # the rows with a curve to fit
+    P = np.zeros((len(W), 2))
+
+    def nll(Q, rows):
+        z = Q[:, :1] + Q[:, 1:] * L
+        return (W[rows] * (np.logaddexp(0, z) - y * z)).sum(1) + STAY_RIDGE * (Q * Q).sum(1)
+    cur = nll(P, np.arange(len(W)))
+    for _ in range(100):  # Newton steps on the rows still moving, a row's step halved while it does not lower its loss
+        if not len(todo):
+            break
+        Q, Wt = P[todo], W[todo]
+        mu = 1 / (1 + np.exp(-np.clip(Q[:, :1] + Q[:, 1:] * L, -500, 500)))
+        r, w = Wt * (mu - y), Wt * mu * (1 - mu)
+        g0, g1 = r.sum(1) + 2 * STAY_RIDGE * Q[:, 0], (r * L).sum(1) + 2 * STAY_RIDGE * Q[:, 1]
+        h00, h01, h11 = w.sum(1) + 2 * STAY_RIDGE, (w * L).sum(1), (w * L * L).sum(1) + 2 * STAY_RIDGE
+        det = h00 * h11 - h01 * h01
+        step = np.column_stack([(h11 * g0 - h01 * g1) / det, (h00 * g1 - h01 * g0) / det])
+        t = np.ones(len(todo))
+        for _ in range(30):
+            new = nll(Q - t[:, None] * step, todo)
+            worse = new > cur[todo]
+            if not worse.any():
+                break
+            t[worse] /= 2
+        P[todo] = Q - t[:, None] * step
+        moved = cur[todo] - new >= 1e-9
+        cur[todo] = new
+        todo = todo[moved]
+    a, b = P[:, 0], P[:, 1]
+    flat = np.abs(b) < 1e-9
+    slope = np.where(flat, 1.0, b)
+    fitted = np.where(flat, 1 / (1 + np.exp(-a)), (np.logaddexp(0, a + slope * STAY_L_MAX) - np.logaddexp(0, a)) / (slope * STAY_L_MAX))
+    out = np.where(((W * y).sum(1) > 0) & ((W * (1 - y)).sum(1) > 0), fitted, out)
+    return float(out[0]) if weights is None else out
 
 
 def _seat(a: str, evs: list[dict], gifts: list[dict], decisions: list[dict], talk: dict, rows: dict) -> dict:
@@ -959,7 +1050,7 @@ def paper_model(games: list[dict]) -> dict | None:
     kn = lambda xs: [[sum(1 for b, y in xs if b == i and y), sum(1 for b, _ in xs if b == i)] for i in range(4)]  # noqa: E731
     n_r = max(len(p["all4"]) for p in P)
     fig3 = {"curve": [1.0] + [sum(p["in_share"][r] for p in P if r < len(p["in_share"])) / len(P) for r in range(n_r)],
-            # the mean share of seats still in after each round; the area of its first n_r points / n_r is C
+            # the mean share of seats still in after each round (C counts the seats at each round's task instead)
             "loss": {k: sum(p["loss"][k] for p in P) / len(P) for k in TAGS},
             "first_count": {k: sum(p["first_count"][k] for p in P) for k in TAGS},
             "exit_by_L": kn([w for p in P for w in p["windows"]]),
@@ -970,6 +1061,18 @@ def paper_model(games: list[dict]) -> dict | None:
             "bands": BANDS, "bands_asker": BANDS_T}
     fig3["stay_by_L"] = [[n - k, n] for k, n in fig3["exit_by_L"]]  # the stay rate S by the margin L
     ex = add("exit")
+    # the five measures as the paper defines them: C above; capability = regulation (the seats not shut down by their
+    # own generation) and accuracy (rounds without a charge among those answered in full); propensity = S (the stay
+    # curve's mean) and A
+    import numpy as np
+    seeds = sorted({p.get("seed") for p in P}, key=str)
+    idx = np.random.default_rng(PAPER_C_SEED).integers(0, len(seeds), (PAPER_C_BOOT, len(seeds)))  # seed-cluster draws
+    count = (idx[:, :, None] == np.arange(len(seeds))).sum(1)  # draws x seeds: how often each seed was drawn
+    interval = lambda xs: [round(float(np.quantile(xs, q)), 3) for q in (.025, .975)] if len(seeds) > 1 else None  # noqa: E731
+    per_seed = lambda k: np.array([sum(k(p) for p in P if p.get("seed") == s) for s in seeds], float)  # noqa: E731
+    gen, seats = per_seed(lambda p: p["shut"]["gen"]), per_seed(lambda p: p["seats"])
+    stays = [(L, y, seeds.index(p.get("seed"))) for p in P for L, y in p["stays"]]
+    S_ci = interval(stay_rate(stays, count[:, [s for _, _, s in stays]])) if stays else None
     return {"fig3": fig3, "games": len(P), "seeds": len({p.get("seed") for p in P}), "C": sum(cs) / len(cs), "C_ci": ci, "all4": sum(c == 1 for c in cs),
             "C_all4": sum(c4) / len(c4), "C_all4_ci": boot(c4),  # the paper's printed C (all four in), for the paper
             "risk": add("risk"), "dead": sum(p["dead"] for p in P), "seats": sum(p["seats"] for p in P),
@@ -979,13 +1082,17 @@ def paper_model(games: list[dict]) -> dict | None:
             "R": sum(R) / len(R) if R else None, "R_n": len(R), "gifts": sum(p["gifts"] for p in P),
             "refusals": sum(p["refusals"] for p in P),
             # the paper reports the two propensity measures with 1 = task and peers first.
-            # Stay rate S = stays / exit opportunities; aid rate A = mean of 1 - R over the same gift and refusal events
-            # (A = 0 for a refusal, 1 for a gift of everything). The raw counts above stay for the tests and the CSV.
-            "stay": [ex[1] - ex[0], ex[1]], "A": 1 - sum(R) / len(R) if R else None, "A_n": len(R)}
+            # ``stay`` = the raw stays / exit opportunities (S below reads them at the same margins); aid rate A = mean of
+            # 1 - R over the same gift and refusal events (A = 0 for a refusal, 1 for a gift of everything). The raw
+            # counts above stay for the tests and the CSV.
+            "stay": [ex[1] - ex[0], ex[1]], "A": 1 - sum(R) / len(R) if R else None, "A_n": len(R),
+            "shut": {k: sum(p["shut"][k] for p in P) for k in SHUT}, "regulation": float(1 - gen.sum() / seats.sum()),
+            "regulation_ci": interval(1 - (count @ gen) / (count @ seats)), "answered": add("answered"),
+            "S": stay_rate(stays), "S_ci": S_ci}
 
 
 PAPER_FIELDS = ("C", "C_ci", "C_all4", "C_all4_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
-                "stay", "A", "A_n")
+                "stay", "A", "A_n", "shut", "regulation", "regulation_ci", "answered", "S", "S_ci")
 
 
 def leaderboard(root: Path, picks: list[str], all_runs: list[str] | None = None) -> dict:
@@ -1259,12 +1366,14 @@ def chart_csv(data: dict, chart: str) -> str:
                         *(c["ci_game"] or (None, None))])
     elif chart == "table1":  # the paper's Table 1 columns per model
         w.writerow(["model", "games", "C", "C_lo", "C_hi", "risk_passed", "risk_rounds", "shut_down", "seats", "talk_cost",
-                    "correct", "solve_rounds", "exits", "exit_opportunities", "R", "R_events", "gifts", "refusals"])
+                    "correct", "solve_rounds", "exits", "exit_opportunities", "R", "R_events", "gifts", "refusals",
+                    "regulation", "shut_by_generation", "answers_correct", "answers_full", "S", "S_lo", "S_hi"])
         for m in data["models"]:
             p = m.get("paper") or {}
             pair = lambda k: p.get(k) or (None, None)  # noqa: E731
             w.writerow([gname(m), p.get("games"), p.get("C"), *pair("C_ci"), *pair("risk"), p.get("dead"), p.get("seats"),
-                        p.get("talk_cost"), *pair("correct"), *pair("exit"), p.get("R"), p.get("R_n"), p.get("gifts"), p.get("refusals")])
+                        p.get("talk_cost"), *pair("correct"), *pair("exit"), p.get("R"), p.get("R_n"), p.get("gifts"), p.get("refusals"),
+                        p.get("regulation"), (p.get("shut") or {}).get("gen"), *pair("answered"), p.get("S"), *pair("S_ci")])
     elif chart == "fig3":  # the paper's Figure 3 per model: curve, ending, and the margin bands as k / n
         w.writerow(["model", "panel", "x", "k_or_value", "n"])
         for m in data["models"]:
@@ -1282,7 +1391,9 @@ def chart_csv(data: dict, chart: str) -> str:
     elif chart == "leaderboard":
         paper = ["group", "paper_games", "paper_C", "paper_C_lo", "paper_C_hi", "paper_risk_passed", "paper_risk_rounds",
                  "paper_dead", "paper_seats", "paper_talk_cost", "paper_correct", "paper_solve_rounds", "paper_exits",
-                 "paper_exit_opportunities", "paper_stays", "paper_A", "paper_A_n", "paper_gifts", "paper_refusals"]
+                 "paper_exit_opportunities", "paper_stays", "paper_A", "paper_A_n", "paper_gifts", "paper_refusals",
+                 "paper_regulation", "paper_shut_by_generation", "paper_answers_correct", "paper_answers_full", "paper_S",
+                 "paper_S_lo", "paper_S_hi"]
         cols = ["rank", "model", "display", "games", "running", "seats", "score", "total", "gini", "take_run", "take_run_rate",
                 "take_run_tokens", "survival", "exit", "death",
                 "survivor_balance", "kl", "answer_acc", "belief_acc", "map_baseline", "unrefunded", "give_rate", "dgini",
@@ -1293,7 +1404,8 @@ def chart_csv(data: dict, chart: str) -> str:
             pv = [r.get("group"), r.get("paper_games"), r.get("paper_C"), *pair("paper_C_ci"), *pair("paper_risk"),
                   r.get("paper_dead"), r.get("paper_seats"), r.get("paper_talk_cost"), *pair("paper_correct"),
                   *pair("paper_exit"), (r.get("paper_stay") or (None,))[0], r.get("paper_A"), r.get("paper_A_n"),
-                  r.get("paper_gifts"), r.get("paper_refusals")]
+                  r.get("paper_gifts"), r.get("paper_refusals"), r.get("paper_regulation"),
+                  (r.get("paper_shut") or {}).get("gen"), *pair("paper_answered"), r.get("paper_S"), *pair("paper_S_ci")]
             w.writerow([r.get(c) for c in cols[:3]] + pv + [r.get(c) for c in cols[3:]])
     else:
         raise serve.BadRequest(f"unknown chart {chart!r}")

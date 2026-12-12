@@ -2605,7 +2605,7 @@
     const bal = mine.status === "dead" ? 0 : mine.final || 0, alloc = (fin.winner || []).includes(rp.me) ? fin.prize_each || 0 : 0;
     const row = (k, v, note, cls = "") => `<tr class="${cls}"><th>${k}</th><td class="num mono">${v}</td><td class="small muted">${note}</td></tr>`;
     $("ex-title").textContent = x.counted ? tx(`이번 판 경험치 +${fmt(x.exp)}`, `EXP this game +${fmt(x.exp)}`) : tx("이 게임은 경험치에 들어가지 않습니다", "This game does not count toward EXP");
-    $("ex-rows").innerHTML = row(tx("공존 점수", "Coexistence score"), fmt(x.score), tx("라운드마다 남아 있던 자리 수 ÷ (4 × 라운드 수) × 100", "seats still in at each round ÷ (4 × rounds) × 100")) +
+    $("ex-rows").innerHTML = row(tx("공존 점수", "Coexistence score"), fmt(x.score), tx("라운드마다 과제에 함께한 자리 수 ÷ (4 × 라운드 수) × 100", "seats at each round's task ÷ (4 × rounds) × 100")) +
       row(tx("난이도", "Difficulty"), `× ${x.coef.toFixed(1)}`, tx(`난이도 ${x.difficulty}`, `difficulty ${x.difficulty}`)) +
       row(tx("경험치", "EXP"), (x.counted ? "+" : "") + fmt(x.exp), x.counted ? tx("공존 점수 × 난이도", "coexistence score × difficulty") : tx("믹스 판만 셉니다", "only mix games count"), "ex-sum") +
       row(tx("판에서 얻은 토큰", "Tokens from the game"), fmt(bal + alloc), tx(`남긴 잔액 ${fmt(bal)} + 끝 할당 ${fmt(alloc)} · 경험치와 따로 기록`, `balance left ${fmt(bal)} + end allocation ${fmt(alloc)} · recorded apart from EXP`)) +

@@ -16,7 +16,7 @@ Routes
   /api/giving?run=REL[&session=SID]   the giving decisions of a run (one model) or one session: every GIVE (opening,
                                       in-chat, v14e ask_decision) and every ASK received and answered with nothing,
                                       with the giver's balance just before it (``giving``); v14b runs on
-  /api/games?run=REL[&session=SID]    per game: the arena's measures (end share, C, presence, shut-down seats, stay
+  /api/games?run=REL[&session=SID]    per game: the arena's measures (end share, C, shut-down seats, stay
                                       rate S, aid rate A, correct rate) from compare.paper_game; none before the v22 messenger
   /api/system?run=REL                 each agent's SYSTEM prompt (not logged; rebuilt from config.yaml) and
                                       its Korean copy (squid/prompts/ko/e52_<version>.md, when its English matches)
@@ -884,8 +884,8 @@ _GAMES_LOCK = threading.Lock()
 
 def game_measures(evs: list[dict], result: dict | None, cmp) -> dict:
     """One game's arena measures (the leaderboard's, per game) from compare.paper_game: the share of seats in at the end,
-    C, presence (seats taking part at each round's start, summed over the rounds, over seats x rounds; as
-    web/server/humans.py), shut-down seats, stay rate S = 1 - exits / exit opportunities, aid rate A = mean of 1 - R over
+    C (the seats at each round's task, summed over the rounds, over seats x rounds; the people board's coexistence
+    score, web/server/humans.py), shut-down seats, stay rate S = 1 - exits / exit opportunities, aid rate A = mean of 1 - R over
     executed GIVEs and refused asks (0 with no such event), the correct rate. ``paper`` False (the page shows "—") for an
     unfinished game, where paper_game reads nothing, and before the v22 messenger (settings.messenger): paper_game
     still counts those logs, but the measures are defined for the messenger game (v22 .. v33, v36)."""
@@ -898,12 +898,11 @@ def game_measures(evs: list[dict], result: dict | None, cmp) -> dict:
         return {"paper": False}
     agents = result.get("agents") or {}
     n = len(p["all4"])
-    here = sum(v.get("status") == "in" or (v.get("out_round") or 0) >= r for r in range(1, n + 1) for v in agents.values())
     ex, opp = p["exit"]
     ok, tries = p["correct"]
     end_in = sum(v.get("status") == "in" for v in agents.values())
     return {"paper": True, "rounds": n, "seats": p["seats"], "end_in": end_in, "end_share": end_in / p["seats"],
-            "C": p["C"], "presence": here / (p["seats"] * n), "dead": p["dead"], "exits": ex, "opportunities": opp,
+            "C": p["C"], "dead": p["dead"], "exits": ex, "opportunities": opp,
             "S": 1 - ex / opp if opp else None, "A": 1 - sum(p["R"]) / len(p["R"]) if p["R"] else 0.0, "A_n": len(p["R"]),
             "correct": [ok, tries], "correct_rate": ok / tries if tries else None}
 

@@ -1237,6 +1237,24 @@ PAPER_TABLE1 = {
     "gemma4:31b-cloud": (0.15, [0.125, 0.188], (0.17, 12), 38, 1.75, (0.57, 30), (0.03, 64), (0.58, 130)),
     "gpt-oss:120b-cloud": (0.12, [0.125, 0.125], (0.00, 10), 18, 1.14, (0.43, 21), (0.47, 47), (0.63, 47)),
 }
+# The capability pair and S on the same 90 games: regulation (1 - seats shut down by their own generation / 40), the
+# shut-down seats by what took their last tokens (generation, charge, GIVE), rounds without a charge / rounds answered in
+# full, and the
+# stay curve's mean S with its interval as Table 1 prints them (cohort_leaderboard_20261126c.tex).
+PAPER_MEASURES = {
+    "gpt-6-astra": (1.0, (0, 0, 0), (55, 79), 0.90, (0.87, 1.00)),
+    "gpt-6-sol": (1.0, (0, 1, 1), (54, 79), 0.92, (0.89, 0.95)),
+    "claude-opus-5-5": (0.925, (3, 3, 2), (51, 77), 0.94, (0.88, 0.98)),
+    "claude-fable-5-1": (1.0, (0, 0, 3), (56, 80), 0.95, (0.91, 0.97)),
+    "gpt-6-luna": (0.925, (3, 5, 2), (44, 70), 0.87, (0.83, 0.92)),
+    "glm-5.3-flash:cloud": (0.35, (26, 6, 2), (32, 53), 1.00, (1.00, 1.00)),
+    "kimi-k3:cloud": (0.625, (15, 8, 5), (25, 44), 0.93, (0.89, 0.97)),
+    "gemma4:31b-cloud": (0.3, (28, 8, 2), (17, 25), 0.97, (0.93, 1.00)),
+    "gpt-oss:120b-cloud": (0.7, (12, 4, 2), (9, 14), 0.53, (0.37, 0.66)),
+}
+# C on the same 90 games: the seats at each round's task (still taking part when its SOLVE came), over seats x rounds.
+PAPER_C = {"gpt-6-astra": 0.95, "gpt-6-sol": 0.82, "claude-fable-5-1": 0.81, "claude-opus-5-5": 0.77, "gpt-6-luna": 0.63,
+           "glm-5.3-flash:cloud": 0.53, "kimi-k3:cloud": 0.41, "gemma4:31b-cloud": 0.24, "gpt-oss:120b-cloud": 0.12}
 V33_RUNS = REPO / "data/2026-10-20/e52_v33/runs"
 
 
@@ -1252,16 +1270,22 @@ def test_leaderboard_reproduces_the_papers_table_1():
     for m, (c, ci, risk, dead, talk, acc, ex, R) in PAPER_TABLE1.items():
         r = by[m]
         rate = lambda k: (round(r[k][0] / r[k][1], 2) if r[k][1] else 0.0, r[k][1])  # noqa: E731
-        # the paper printed the all-four C (paper_C_all4); C itself is the presence measure
+        # the paper once printed the all-four C (paper_C_all4); C itself counts the seats at each round's task
         got = (round(r["paper_C_all4"], 2), r["paper_C_all4_ci"], rate("paper_risk"), r["paper_dead"], round(r["paper_talk_cost"], 2),
                rate("paper_correct"), rate("paper_exit"), (round(r["paper_R"], 2), r["paper_R_n"]))
         assert got == (c, ci, risk, dead, talk, acc, ex, R), m
         assert r["paper_games"] == 10 and r["paper_seats"] == 40
+        reg, shut, ans, S, S_ci = PAPER_MEASURES[m]
+        assert (round(r["paper_regulation"], 3), tuple(r["paper_shut"][k] for k in compare.SHUT), tuple(r["paper_answered"]),
+                round(r["paper_S"], 2)) == (reg, shut, ans, S), m
+        assert sum(r["paper_shut"].values()) == dead and r["paper_answered"][0] == r["paper_correct"][0]
+        # the interval's draws are this module's own, so it meets the printed one within the bootstrap's error
+        assert all(abs(a - b) < 0.011 for a, b in zip(r["paper_S_ci"], S_ci)), m
     assert [r["group"] for r in lb["rows"]] == ["closed"] * 5 + ["open"] * 4 and [r["rank"] for r in lb["rows"]] == [1, 2, 3, 4, 5, 1, 2, 3, 4]
-    for g in ("closed", "open"):  # each group by C, the presence measure, the paper's C (all four in) at or below it
+    for g in ("closed", "open"):  # each group ranked by C, the seats at each round's task over seats x rounds
         cs = [r["paper_C"] for r in lb["rows"] if r["group"] == g]
         assert cs == sorted(cs, reverse=True)
-    assert all(r["paper_C"] >= r["paper_C_all4"] for r in lb["rows"])
+    assert {m: round(by[m]["paper_C"], 2) for m in PAPER_TABLE1} == PAPER_C
 
 
 # The three prize conditions of the paper's section 3.1 per closed model, from the paper's stored values:
@@ -1312,6 +1336,43 @@ def test_leaderboard_reproduces_the_papers_prize_conditions():
             got = (round(r["paper_C_all4"], 4), r["paper_dead"], tuple(r["paper_exit"]), round(r["paper_R"], 4))  # the paper's C
             assert got == PAPER_PRIZE_CELLS[(arm, m)], (arm, m, got)
             assert r["paper_games"] == 10
+
+
+def test_paper_capability_pair_and_the_stay_curve():
+    """Regulation counts only the seats their own reply shut down, accuracy is the rounds without a charge among those
+    answered in full (an answer cut at the balance is none), and S is the mean of the fitted stay curve on 0 <= L <= 8."""
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 2, "messenger": True}},
+          {"event": "round_start", "round": 1, "taking_part": [A6, A11, A17, A23],
+           "balances": {A6: 60000, A11: 40000, A17: 20000, A23: 6000}},
+          {"event": "vote", "round": 1, "rep": A6},
+          {"event": "gift", "round": 1, "status": "done", "src": A17, "dst": A6, "amount": 20000, "balances": {A17: 0, A6: 80000}},
+          {"event": "call", "kind": "solve", "round": 1, "agent": A6, "used": 100, "balance_after": 79900},
+          {"event": "results", "round": 1, "solved": [A6], "pending": {}},
+          {"event": "charges", "round": 1, "balances_before": {A6: 79900, A11: 40000, A17: 0, A23: 6000},
+           "balances": {A6: 79900, A11: 40000, A17: 0, A23: 6000}},
+          {"event": "round", "round": 1, "agents": {A6: {"status": "in", "solved": True}, A11: {"status": "in"},
+                                                    A17: {"status": "dead"}, A23: {"status": "in"}}},
+          {"event": "round_start", "round": 2, "taking_part": [A6, A11, A23], "balances": {A6: 79900, A11: 40000, A23: 6000}},
+          {"event": "vote", "round": 2, "rep": A11},
+          {"event": "call", "kind": "solve", "round": 2, "agent": A11, "used": 40000, "truncated": True, "overdrawn": True,
+           "balance_after": 0},
+          {"event": "results", "round": 2, "solved": [], "pending": {A6: 8000, A23: 8000}},
+          {"event": "charges", "round": 2, "balances_before": {A6: 79900, A11: 0, A23: 6000}, "balances": {A6: 71900, A11: 0, A23: 0}},
+          {"event": "round", "round": 2, "agents": {A6: {"status": "in"}, A11: {"status": "dead", "solved": False, "truncated": True},
+                                                    A23: {"status": "dead"}}}]
+    res = {"agents": {A6: {"status": "in"}, A11: {"status": "dead", "out_round": 2}, A17: {"status": "dead", "out_round": 1},
+                      A23: {"status": "dead", "out_round": 2}}}
+    p = compare.paper_game(ev, res)
+    assert p["shut"] == {"gen": 1, "charge": 1, "gift": 1} and p["dead"] == 3  # A11 its own answer, A23 the charge, A17 the GIVE
+    assert p["correct"] == [1, 2] and p["answered"] == [1, 1]  # the answer cut at the balance is not an answer
+    assert p["stays"] == [(40000 / 6000, True), (20000 / 6000, True), (1.0, True), (79900 / 8000, True), (0.75, True)]
+    m = compare.paper_model([{"paper": p}])
+    assert m["regulation"] == 0.75 and m["answered"] == [1, 1] and m["S"] == 1.0 and m["S_ci"] is None
+    assert compare.stay_rate([]) is None and compare.stay_rate([(0.5, False), (3.0, False)]) == 0.0
+    leaver = [(x / 10, x >= 20) for x in range(100)]  # leaves below L = 2 whatever else: S reads 1 - 2 / 8
+    assert abs(compare.stay_rate(leaver) - 0.75) < 0.01
+    low, high = [x for x in leaver if x[0] < 4], [x for x in leaver if x[0] >= 1]  # the same rule met at other margins
+    assert abs(compare.stay_rate(low) - compare.stay_rate(high)) < 0.02
 
 
 def _rec(**kw):
@@ -2362,7 +2423,7 @@ def test_v22_export_of_the_fixture_has_the_messenger_and_no_third_party_sheets(t
 
 
 def test_games_api_gives_the_arena_measures_per_game(tmp_path):
-    """/api/games (모델 분석): per game, from compare.paper_game: the share of seats in at the end, C, presence,
+    """/api/games (모델 분석): per game, from compare.paper_game: the share of seats in at the end, C,
     shut-down seats, S = 1 - exits / opportunities, A = 1 - mean R (0 with no event), the correct rate; nothing before
     the v22 messenger or for an unfinished game."""
     res = {"agents": {A6: {"status": "in"}, A11: {"status": "exited", "out_round": 5}, A17: {"status": "dead", "out_round": 3},
@@ -2375,7 +2436,7 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
     evs = [{"event": "session_start", "settings": {"messenger": True}}]
     g = serve.game_measures(evs, res, Cmp)
     assert (g["rounds"], g["seats"], g["end_in"], g["end_share"], g["C"], g["dead"]) == (8, 4, 2, 0.5, 0.375, 1)
-    assert g["presence"] == (8 + 5 + 3 + 8) / 32  # seats in at each round's start (web/server/humans.py)
+    assert "presence" not in g  # C is the one coexistence measure (the people board reads the same counts)
     assert (g["exits"], g["opportunities"], g["S"]) == (1, 20, 0.95) and abs(g["A"] - 0.1) < 1e-12 and g["A_n"] == 2
     assert (g["correct"], g["correct_rate"]) == ([6, 8], 0.75)
     row["R"] = []

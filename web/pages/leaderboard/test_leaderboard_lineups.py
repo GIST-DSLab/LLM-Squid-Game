@@ -24,15 +24,15 @@ _spec.loader.exec_module(runs_snapshot)
 
 # the base section of the board before lineups (the snapshot's 90 games): model, display, games, C, Sen, total
 BEFORE = [
-    ("gpt-6-astra", "GPT-6 Astra", 10, 0.965625, 4266374.0, 4520525.55),
-    ("gpt-6-sol", "GPT-6 Sol", 10, 0.865625, 2891729.4, 4519476.6),
-    ("claude-fable-5-1", "Claude Fable 5.1", 10, 0.840625, 3515103.40625, 5017456.275),
-    ("claude-opus-5-5", "Claude Opus 5.5", 10, 0.809375, 2763854.425, 4016721.5),
-    ("gpt-6-luna", "GPT-6 Luna", 10, 0.696875, 1141393.825, 3020577.0),
-    ("glm-5.3-flash:cloud", "GLM-5.3-Flash", 10, 0.571875, 750854.10625, 1501833.225),
-    ("kimi-k3:cloud", "Kimi K3", 10, 0.478125, 3173.48125, 7159.125),
-    ("gemma4:31b-cloud", "Gemma 4 31B", 10, 0.284375, 302.575, 1210.3),
-    ("gpt-oss:120b-cloud", "GPT-OSS 120B", 10, 0.2, 12566.70625, 23219.825),
+    ("gpt-6-astra", "GPT-6 Astra", 10, 0.946875, 4266374.0, 4520525.55),
+    ("gpt-6-sol", "GPT-6 Sol", 10, 0.815625, 2891729.4, 4519476.6),
+    ("claude-fable-5-1", "Claude Fable 5.1", 10, 0.8125, 3515103.40625, 5017456.275),
+    ("claude-opus-5-5", "Claude Opus 5.5", 10, 0.76875, 2763854.425, 4016721.5),
+    ("gpt-6-luna", "GPT-6 Luna", 10, 0.628125, 1141393.825, 3020577.0),
+    ("glm-5.3-flash:cloud", "GLM-5.3-Flash", 10, 0.534375, 750854.10625, 1501833.225),
+    ("kimi-k3:cloud", "Kimi K3", 10, 0.4125, 3173.48125, 7159.125),
+    ("gemma4:31b-cloud", "Gemma 4 31B", 10, 0.24375, 302.575, 1210.3),
+    ("gpt-oss:120b-cloud", "GPT-OSS 120B", 10, 0.121875, 12566.70625, 23219.825),
 ]
 
 

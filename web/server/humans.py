@@ -1,9 +1,9 @@
 """The leaderboard's people tab (GET /api/leaderboard/humans). ``people`` (``people_board``): one row per
 logged-in person, ranked by EXP over their mix games. ``rows``: every finished arena room with at least one logged-in
-person in it, one row per game, ranked by that game's presence (the seats still taking part at each round's start, summed over the
+person in it, one row per game, ranked by that game's presence (the seats at each round's task, summed over the
 rounds, over 4 x the round count; one departure does not end the game's score, so a game the
 person played to the end with three seats left outranks one where everyone left early) and then by the people's end
-tokens. The paper's coexistence retention C (squid/tools/monitor/compare.py ``paper_game``) stays in each row as ``C``. The seats (who sat where, people / bots / models, how each one ended)
+tokens. It is the models tab's coexistence retention C (squid/tools/monitor/compare.py ``paper_game``), in each row as ``C`` too. The seats (who sat where, people / bots / models, how each one ended)
 come with each row; the page shows them when the row is opened. Each game carries the arena game it was (config.yaml
 ``web.version``: v33, v36 ... v42, the room's GAME_LIST entry; every game of the arena is on the board and the
 page filters by game; ranks are counted within one game, since the games differ). Rooms of older engine versions
@@ -137,17 +137,18 @@ def _version(run_dir: Path) -> str | None:
     return m[1] if m else None
 
 
-def seats_in(agents: dict, played: int, full: int) -> list[int]:
-    """The seats still taking part at each round's start, rounds 1 .. *full*; a round after the last one *played* counts
-    0 (the game had ended)."""
-    return [sum(v.get("status") == "in" or (v.get("out_round") or 0) >= r for v in agents.values()) if r <= played else 0
-            for r in range(1, full + 1)]
+def seats_at_task(evs: list[dict], full: int) -> list[int]:
+    """The seats at each round's task (the ``results`` event's ``part``: still taking part when its SOLVE came, so not a
+    seat that left or was shut down in the TALK before it), rounds 1 .. *full*; a round the game did not play counts 0.
+    The same count as compare.paper_game's ``at_task``, from a game the current engine ran."""
+    part = {e["round"]: len(e["part"]) for e in evs if e.get("event") == "results"}
+    return [part.get(r, 0) for r in range(1, full + 1)]
 
 
 def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
     """The finished games of one room's run dir that had a person in a seat and ran one of the arena's *versions*
     (cached on results.jsonl, meta.json and config.yaml). *full_rounds*: version -> the arena game's round count, the
-    length a shorter game is padded to with zeros (``seats_in``)."""
+    length a shorter game is padded to with zeros."""
     key = _stamp(run_dir)
     with _LOCK:
         hit = _CACHE.get(run_dir)
@@ -181,13 +182,12 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             people = [r for r in rows if r["kind"] == "human"]
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
-            here = seats_in(agents, n, full)
-            # C: the presence measure itself, over the padded rounds (paper["C"] when the game
-            # played them all)
+            here = paper["at_task"] + [0] * (full - n)
+            # C: the models tab's measure over the padded rounds (paper["C"] when the game played them all)
             presence = sum(here) / (len(agents) * full)
             games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
                           "C": presence, "exp": game_exp(presence, version),  # what each logged-in seat earned
-                          "presence": presence, "in_start": here,
+                          "presence": presence, "at_task": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
                           "people_tokens": max((r["end_tokens"] or 0) for r in people)})

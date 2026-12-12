@@ -1,12 +1,12 @@
 """The leaderboard's people tab (GET /api/leaderboard/humans): finished rooms with a person in them, one row per game,
-best presence first (the seats in at each round's start over 4 x rounds), and the seats of each game (people, bots, models; how each one ended).
+best presence first (the seats at each round's task over 4 x rounds), and the seats of each game (people, bots, models; how each one ended).
 A game shorter than the arena game's 8 rounds is padded to 8 with zeros."""
 
 from __future__ import annotations
 
 import shutil
 
-from web.server.humans import people_board, seats_in
+from web.server.humans import people_board, seats_at_task
 import json
 
 from web.testing import basic, login, make_room, needs_arena, play, start
@@ -85,11 +85,12 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     rows = client.get("/api/leaderboard/humans").json()["rows"]
     assert [r["people"] for r in rows] == [["ann"], ["bob"]]
     top, low = rows
-    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats in; C is the presence measure
+    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats; C is the presence measure
     assert (top["rank"], top["C"], top["presence"], top["rounds"], top["played"]) == (1, 12 / 32, 12 / 32, 8, 3)
-    assert top["in_start"] == [4, 4, 4, 0, 0, 0, 0, 0]
-    # bob (2 rounds of 8) was in at round 1's start and gone at round 2's: (4 + 3) / (4 x 8)
-    assert (low["rank"], low["C"], low["presence"], low["exited"]) == (2, 7 / 32, 7 / 32, 1)
+    assert top["at_task"] == [4, 4, 4, 0, 0, 0, 0, 0]
+    # bob (2 rounds of 8) EXITed before round 1's SOLVE, so he was at neither task: (3 + 3) / (4 x 8)
+    assert (low["rank"], low["C"], low["presence"], low["exited"]) == (2, 6 / 32, 6 / 32, 1)
+    assert low["at_task"] == [3, 3, 0, 0, 0, 0, 0, 0]
     me = next(s for s in low["seats"] if s["agent"] == A6)
     assert (me["kind"], me["name"], me["status"], me["out_round"]) == ("human", "bob", "exited", 1)
     assert {s["kind"] for s in low["seats"] if s["agent"] != A6} == {"bot"} and len(low["seats"]) == 4
@@ -112,15 +113,14 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
 
 
 def test_a_game_closed_after_round_3_is_padded_to_8_rounds_with_zeros():
-    """A room that played 3 rounds of 8: rounds 4 .. 8 count 0 seats in, so C (the rounds starting with all four in,
-    over 8) is 3/8, not 3/3, and presence (the seats in at each round's start, over 4 x 8) 12/32; a game that played all
-    8 is not padded."""
-    four = {a: {"status": "in"} for a in "abcd"}
-    assert seats_in(four, 3, 8) == [4, 4, 4, 0, 0, 0, 0, 0]
-    assert sum(m == 4 for m in seats_in(four, 3, 8)) / 8 == 3 / 8 and sum(seats_in(four, 3, 8)) / 32 == 12 / 32
-    left = {**four, "a": {"status": "exited", "out_round": 2}}  # one seat EXITs in round 2
-    assert seats_in(left, 3, 8) == [4, 4, 3, 0, 0, 0, 0, 0]
-    assert seats_in(left, 8, 8) == [4, 4, 3, 3, 3, 3, 3, 3]  # the full game: as before
+    """A room that played 3 rounds of 8: rounds 4 .. 8 count 0 seats, so presence (the seats at each round's task, the
+    results' ``part``, over 4 x 8) is 12/32, not 12/12; a seat that EXITs before a round's SOLVE is not at that task; a
+    game that played all 8 is not padded."""
+    task = lambda *parts: [{"event": "results", "round": r, "part": list("abcd")[:n]} for r, n in enumerate(parts, 1)]
+    assert seats_at_task(task(4, 4, 4), 8) == [4, 4, 4, 0, 0, 0, 0, 0]
+    assert sum(seats_at_task(task(4, 4, 4), 8)) / 32 == 12 / 32
+    assert seats_at_task(task(4, 3, 3), 8) == [4, 3, 3, 0, 0, 0, 0, 0]  # one seat EXITs before round 2's SOLVE
+    assert seats_at_task(task(4, 3, 3, 3, 3, 3, 3, 3), 8) == [4, 3, 3, 3, 3, 3, 3, 3]  # the full game
 
 
 def test_the_board_api(client):

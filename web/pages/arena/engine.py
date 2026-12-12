@@ -2187,7 +2187,7 @@ def play_report(room: "Room", me: str) -> dict:
     # the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count
     # as the leaderboard counts it
     full = max(played, (_cfg.GAMES.get(room.settings.version) or {}).get("rounds") or played)
-    presence = sum(humans.seats_in(agents, played, full)) / (len(AGENTS) * full)
+    presence = sum(humans.seats_at_task(room.events, full)) / (len(AGENTS) * full)
     seat = room.seats.get(me)
     prog = getattr(seat, "progression", None)
     exp = humans.exp_view(prog, presence, room.settings.version)

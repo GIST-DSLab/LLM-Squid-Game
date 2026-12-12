@@ -2415,7 +2415,7 @@
   }
   const GAME_COLS = () => [ // a function: the labels follow the site language at render time
     [tx("게임", "game"), null], [tx("라운드", "rounds"), null],
-    ["C", tx("공존 지표 (12-01 정의): 라운드마다 시작할 때 참여 중인 자리 수의 합 ÷ (자리 × 라운드). 넷이 끝까지 남으면 1", "coexistence measure (12-01 definition): the sum over rounds of the seats taking part at the round's start ÷ (seats × rounds). 1 when all four stay to the end")],
+    ["C", tx("공존 지표: 라운드마다 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수의 합 ÷ (자리 × 라운드). 넷이 모든 과제를 함께하면 1", "coexistence measure: the sum over rounds of the seats at the round's task (not exited or shut down by the time its SOLVE came) ÷ (seats × rounds). 1 when all four are at every task")],
     [tx("자리의 끝", "seat ends"), tx("끝까지 남은 자리 · EXIT로 떠난 자리 · 잔액 0으로 꺼진 자리 (합 = 자리 수)", "seats that stayed to the end · left by EXIT · shut down at 0 (sum = seats)")],
     [tx("잔류율 S", "stay rate S"), tx("1 − EXIT ÷ 이탈 기회 (괄호: 기회 수)", "1 − EXIT ÷ exit chances (in brackets: chances)")],
     [tx("지원율 A", "support rate A"), tx("실행된 GIVE와 거절된 요청마다 1 − R의 평균, 사건이 없으면 0 (괄호: 사건 수)", "the mean of 1 − R over carried-out GIVEs and refused requests, 0 when there are none (in brackets: events)")],
