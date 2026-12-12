@@ -118,9 +118,9 @@ def mount(app: FastAPI, site: Site) -> None:
         """arena/trial.py: on the deployed server, an address starts a few games a window without a login."""
         if acct is None and site.public and site.trials.left(client_ip(request)) <= 0:
             raise HTTPException(429, f"로그인하지 않고는 {arena_settings.TRIAL_WINDOW_S // 3600}시간에 "
-                                     f"{arena_settings.TRIAL_PER_WINDOW}판까지 할 수 있습니다. GitHub로 로그인하면 이어서 할 수 있습니다.\n"
+                                     f"{arena_settings.TRIAL_PER_WINDOW}판까지 할 수 있습니다. 로그인하면 이어서 할 수 있습니다.\n"
                                      f"Without a login, {arena_settings.TRIAL_PER_WINDOW} games per "
-                                     f"{arena_settings.TRIAL_WINDOW_S // 3600} h. Log in with GitHub to play on.")
+                                     f"{arena_settings.TRIAL_WINDOW_S // 3600} h. Log in to play on.")
 
     def model_rooms_allowed(request: Request) -> None:
         """Public mode: a model room costs the server's key, so few at once, few per client, within the day's budget."""

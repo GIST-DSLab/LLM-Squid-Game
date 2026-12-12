@@ -79,11 +79,25 @@
                                keepalive: true }).catch(function () { /* the API is down or has no leaderboard page */ });
   })();
 
+  const GH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
+  const GOOGLE_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
   const css = `
 .site-login { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
 .site-login a, .site-login button { all: unset; cursor: pointer; padding: 4px 11px; border: 1px solid var(--border, #3a3a44);
   border-radius: 999px; color: var(--text, #eee); font-size: 12.5px; }
 .site-login a:hover, .site-login button:hover { border-color: var(--accent, #e6007e); }
+.site-login { position: relative; }
+.site-login .login-open[aria-expanded="true"] { border-color: var(--accent, #e6007e); }
+.login-pick { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 230px; padding: 14px;
+  border: 1px solid var(--border, #3a3a44); border-radius: 12px; background: var(--panel, #17171d);
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, .65); display: flex; flex-direction: column; gap: 8px; }
+.login-pick[hidden] { display: none; }
+.login-pick p { margin: 0 0 4px; font-size: 12.5px; color: var(--text-dim, #9a9aa6); }
+.site-login .login-pick a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px;
+  font-size: 13.5px; font-weight: 600; }
+.site-login .login-pick a[hidden] { display: none; }
+.login-pick svg { width: 18px; height: 18px; flex: none; }
 .held-meter { position: relative; display: inline-block; width: 76px; height: 6px; border-radius: 999px;
   background: color-mix(in srgb, var(--text-dim, #9a9aa6) 22%, transparent); overflow: visible; }
 .held-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--held-c);
@@ -262,11 +276,21 @@
           .finally(function () { store.set(""); paint(box, null); });
       });
     } else {
-      // the login buttons this server has (GET /api/login/providers): GitHub, and Google when it is set up
-      box.innerHTML = '<a class="login-gh" hidden><span class="lang-ko">GitHub로 로그인</span><span class="lang-en">Log in with GitHub</span></a>' +
-        '<a class="login-google" hidden><span class="lang-ko">Google로 로그인</span><span class="lang-en">Log in with Google</span></a>';
+      // one login button; it opens a small window with the logins this server has (GET /api/login/providers):
+      // GitHub, and Google when it is set up. A click outside or Escape closes it
+      box.innerHTML = '<button type="button" class="login-open" aria-haspopup="true" aria-expanded="false">' +
+        '<span class="lang-ko">로그인</span><span class="lang-en">Log in</span></button>' +
+        '<div class="login-pick" role="menu" hidden>' +
+        '<p><span class="lang-ko">어떤 계정으로 로그인할까요?</span><span class="lang-en">Log in with</span></p>' +
+        '<a class="login-gh" role="menuitem" hidden>' + GH_ICON + '<span>GitHub</span></a>' +
+        '<a class="login-google" role="menuitem" hidden>' + GOOGLE_ICON + '<span>Google</span></a></div>';
+      const open = box.querySelector(".login-open"), pick = box.querySelector(".login-pick");
       box.querySelector(".login-gh").href = api("/api/login/github");
       box.querySelector(".login-google").href = api("/api/login/google");
+      function show(on) { pick.hidden = !on; open.setAttribute("aria-expanded", String(on)); }
+      open.addEventListener("click", function () { show(pick.hidden); });
+      document.addEventListener("click", function (ev) { if (!box.contains(ev.target)) show(false); });
+      document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") show(false); });
       fetch(api("/api/login/providers")).then(function (r) { return r.ok ? r.json() : { github: true }; })
         .catch(function () { return { github: true }; })
         .then(function (p) { box.querySelector(".login-gh").hidden = !p.github; box.querySelector(".login-google").hidden = !p.google; });
