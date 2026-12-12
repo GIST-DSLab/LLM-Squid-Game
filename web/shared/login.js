@@ -36,9 +36,6 @@
 .site-login a, .site-login button { all: unset; cursor: pointer; padding: 4px 11px; border: 1px solid var(--border, #3a3a44);
   border-radius: 999px; color: var(--text, #eee); font-size: 12.5px; }
 .site-login a:hover, .site-login button:hover { border-color: var(--accent, #e6007e); }
-.site-login .who { color: var(--text-dim, #9a9aa6); font-family: var(--mono, ui-monospace, monospace); }
-.site-login .held { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim, #9a9aa6); }
-.site-login .held b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }
 .held-meter { position: relative; display: inline-block; width: 76px; height: 6px; border-radius: 999px;
   background: color-mix(in srgb, var(--text-dim, #9a9aa6) 22%, transparent); overflow: visible; }
 .held-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--held-c);
@@ -47,11 +44,6 @@
 [data-held="ok"] { --held-c: var(--ok, #7fc2b1); }
 [data-held="low"] { --held-c: var(--warn, #e3b23c); }
 [data-held="out"] { --held-c: var(--danger, #e0575b); }
-.site-login [data-held="out"] b { color: var(--danger, #e0575b); }
-.site-login .lvl { display: inline-flex; align-items: center; gap: 7px; color: var(--text-dim, #9a9aa6); }
-.site-login .lvl b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }
-.site-login .lvl[hidden] { display: none; }
-.site-login .lvl .held-meter { width: 54px; --held-c: var(--accent, #e6007e); }
 .status-win { position: fixed; z-index: 60; width: 248px; background: rgba(18, 18, 24, .94); color: var(--text, #eee);
   border: 1px solid var(--border, #3a3a44); border-radius: 14px; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .7);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-size: 13px; user-select: none; }
@@ -81,7 +73,13 @@
 .status-win .held b, .status-win .lvl b { font: 500 11.5px/1 var(--mono, ui-monospace, monospace); color: var(--text, #eee); }
 .status-win [data-held="out"] b { color: var(--danger, #e0575b); }
 .status-win .held-meter { width: 100%; }
-.status-win .lvl .held-meter { --held-c: var(--accent, #e6007e); }`;
+.status-win .lvl .held-meter { --held-c: var(--accent, #e6007e); }
+.status-win .sw-foot { display: flex; gap: 6px; padding: 0 12px 10px; }
+.status-win .sw-foot a, .status-win .sw-foot button { all: unset; flex: 1; text-align: center; cursor: pointer; padding: 4px 0;
+  font-size: 12px; color: var(--text-dim, #9a9aa6); border: 1px solid var(--border, #3a3a44); border-radius: 999px; }
+.status-win .sw-foot a:hover, .status-win .sw-foot button:hover { color: var(--text, #eee); border-color: var(--accent, #e6007e); }
+.status-win.folded .sw-foot { display: none; }
+.site-login[hidden] { display: none; }`;
 
   // the held tokens as a bar, like a subscription plan's usage left. The fill is balance / cap (a
   // balance above the cap, from a bonus, shows full), the tick is what sitting down takes (entry_min), and the colour
@@ -98,7 +96,7 @@
   }
   window.web5Held = { level: heldLevel, meter: heldMeter, last: null };
 
-  // arena/held.py: a logged-in person's held tokens stay in the top bar on every page (GET /api/me "held"),
+  // arena/held.py: a logged-in person's held tokens stay in the status window on every page (GET /api/me "held"),
   // read again every HELD_EVERY_MS so a game's entry and the hourly refill show without a reload
   const HELD_EVERY_MS = 30000;
   function paintHeld(box, h) {
@@ -134,10 +132,10 @@
       .catch(function () { /* offline: keep the last one */ });
   }
 
-  // A page whose body has data-status-window (the arena) shows the name, held tokens and level in a small window over
-  // the page instead of in the top bar: dragged by its head (the spot is kept in this browser), folded by its button,
-  // with a picture the person picks (made small and kept in this browser only; it is never sent to the server).
-  const POS = "web5-status-pos", FOLD = "web5-status-fold", PHOTO = "web5-photo:";
+  // A logged-in person's name, held tokens, level and log-out button sit in a small window over every page, not in
+  // the top bar: dragged by its head (the spot is kept in this browser), folded by its button, with a picture the
+  // person picks (made small and kept in this browser only; it is never sent to the server).
+  const POS = "web5-status-at", FOLD = "web5-status-fold", PHOTO = "web5-photo:";
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { /* storage blocked or full */ } };
   const kept = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
   const ICON_TOKEN = '<svg class="sw-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#e3b23c" stroke="#8a6512"/>' +
@@ -156,7 +154,9 @@
       '<div class="sw-body"><label class="sw-photo" title="사진 바꾸기 (이 브라우저에만 저장) / Change the picture (kept in this browser only)">' +
       '<img alt=""><input type="file" accept="image/*" hidden></label><div class="sw-info"><a class="who" href="mine.html"></a>' +
       (me.held ? '<a class="held" href="mine.html">' + ICON_TOKEN + '<b></b><span class="held-bar"></span></a>' : "") +
-      '<a class="lvl" href="mine.html" hidden>' + ICON_LEVEL + '<b></b><span class="lvl-bar"></span></a></div></div>';
+      '<a class="lvl" href="mine.html" hidden>' + ICON_LEVEL + '<b></b><span class="lvl-bar"></span></a></div></div>' +
+      '<div class="sw-foot"><a href="mine.html"><span class="lang-ko">내 기록</span><span class="lang-en">My records</span></a>' +
+      '<button type="button" class="sw-out"><span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button></div>';
     document.body.appendChild(w);
 
     // the picture: the person's own (a 160 px square, cropped to the middle), else the player mascot
@@ -184,7 +184,7 @@
     setFold(kept(FOLD) === "1");
     fold.addEventListener("click", function () { const on = !w.classList.contains("folded"); setFold(on); keep(FOLD, on ? "1" : null); });
 
-    // where it sits: the spot last dragged to, kept inside the window; at first, top left under the top bar
+    // where it sits: the spot last dragged to, kept inside the window; at first, top right under the top bar
     const bar = document.querySelector("header.topbar");
     const place = (x, y) => {
       x = Math.max(4, Math.min(x, innerWidth - w.offsetWidth - 4));
@@ -193,7 +193,7 @@
     };
     let at = null;
     try { at = JSON.parse(kept(POS) || "null"); } catch (_) { at = null; }
-    place(at ? at.x : 16, at ? at.y : (bar ? bar.getBoundingClientRect().bottom : 64) + 12);
+    place(at ? at.x : innerWidth - w.offsetWidth - 16, at ? at.y : (bar ? bar.getBoundingClientRect().bottom : 64) + 12);
     addEventListener("resize", function () { place(w.offsetLeft, w.offsetTop); });
     const head = w.querySelector(".sw-head");
     head.addEventListener("pointerdown", function (ev) {
@@ -218,27 +218,14 @@
     const old = document.getElementById("status-win");
     if (old) old.remove();
     box._hud = null;
-    if (me && document.body.hasAttribute("data-status-window")) {
-      box.innerHTML = '<button type="button"><span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
+    box.hidden = !!me;
+    if (me) {
+      box.innerHTML = "";
       const hud = box._hud = statusWindow(me);
       paintHeld(hud, me.held);
       paintLevel(hud);
-      hud.querySelector(".who").textContent = me.name || "@" + me.login;
-      box.querySelector("button").addEventListener("click", function () {
-        fetch(api("/api/logout"), { method: "POST", headers: headers() }).catch(function () { /* offline */ })
-          .finally(function () { store.set(""); paint(box, null); });
-      });
-    } else if (me) {
-      box.innerHTML = (me.held ? '<a class="held" href="mine.html"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span><span class="held-bar"></span><b></b></a>' : "") +
-        '<a class="lvl" href="mine.html" hidden><span class="lvl-bar"></span><b></b></a>' +
-        '<a class="who" href="mine.html"></a><button type="button">' +
-        '<span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
-      paintHeld(box, me.held);
-      paintLevel(box);
-      const who = box.querySelector(".who");
-      who.textContent = me.name || "@" + me.login;  // the name set on my records, else the GitHub login;  // my records (web/pages/mine); plain text while that page is gone
-      fetch("mine.html", { method: "HEAD" }).then(function (r) { if (!r.ok) who.removeAttribute("href"); }).catch(function () {});
-      box.querySelector("button").addEventListener("click", function () {
+      hud.querySelector(".who").textContent = me.name || "@" + me.login;  // the name set on my records, else the GitHub login
+      hud.querySelector(".sw-out").addEventListener("click", function () {
         fetch(api("/api/logout"), { method: "POST", headers: headers() }).catch(function () { /* offline */ })
           .finally(function () { store.set(""); paint(box, null); });
       });
