@@ -105,8 +105,8 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mine-invite-link { display: flex; gap: 8px; }
 .web5 .mine-invite-link input { flex: 1; min-width: 0; width: auto; padding: 6px 10px; font-size: 12px; color: var(--teal-bright); text-overflow: ellipsis; }
 
-/* the admin pages: a strip of tiles, each an icon, a title and one line */
-.mine-admin { display: grid; grid-template-columns: auto 1fr 1fr; gap: 12px; align-items: stretch; margin-bottom: 18px; padding: 12px;
+/* the admin page: a strip with its tile - an icon, a title and one line */
+.mine-admin { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: stretch; margin-bottom: 18px; padding: 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 14px;
   background: repeating-linear-gradient(135deg, rgba(237, 27, 118, 0.05) 0 10px, transparent 10px 20px), var(--panel); }
 .mine-admin-tag { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 14px 0 8px; }

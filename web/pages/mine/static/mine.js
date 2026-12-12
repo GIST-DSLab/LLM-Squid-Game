@@ -1,6 +1,6 @@
 // My page (mine.html): the profile box — picture (POST /api/me/photo through login.js), shown name (POST /api/me/name),
 // level and EXP (GET /api/me/progress), held tokens (GET /api/me "held"), the invite link and the friends it brought
-// (GET /api/me/invite) — the admin tiles (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
+// (GET /api/me/invite) — the admin tile (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
 // web/pages/leaderboard), the Owner's models and evaluation requests (GET /api/mine; POST /api/evaluations asks again for a
 // stopped request's lineup, a refusal says why and from when: next_at; registering a model and asking for a new lineup
 // are on submit.html, submit.js), each lineup's results (GET /api/mine/lineups: C, Sen, games, its game logs) and
@@ -251,7 +251,7 @@
     $("mine-level").textContent = "Lv " + p.level;
     $("mine-exp").textContent = n(p.exp) + " EXP";
     $("mine-level-bar").innerHTML = meter((100 * (p.exp - p.level_at)) / (p.next_at - p.level_at));
-    $("mine-level-note").textContent = t("Lv " + (p.level + 1) + "까지 " + left + " EXP · 믹스 판만 셉니다", left + " EXP to Lv " + (p.level + 1) + " · only mix games count");
+    $("mine-level-note").textContent = t("Lv " + (p.level + 1) + "까지 " + left + " EXP", left + " EXP to Lv " + (p.level + 1));
     $("mine-level-panel").title = t(
       "판의 EXP는 공존 점수 × 10 × 난이도 계수(지금은 모두 1.0)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다.",
       "A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1.0 for now). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more.");
@@ -315,7 +315,7 @@
     setTimeout(function () { button.innerHTML = label; }, 1500);
   }
 
-  // GET /api/me: held tokens, the picture, the admin tiles, and which login made the account. An account made with
+  // GET /api/me: held tokens, the picture, the admin tile, and which login made the account. An account made with
   // Google login registers no model, so the model sections give way to one line
   function paintMe(j) {
     paintHeld(j.held);

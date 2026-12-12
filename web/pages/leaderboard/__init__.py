@@ -1,29 +1,26 @@
 """The leaderboard (leaderboard.html): the model tab's lineups and the paper's Table 1 per model over the run dirs
 (squid/tools/monitor/compare.py) and the people tab (web/server/humans.py: the arena rooms with a logged-in person in them;
 /api/me/human-games: an Owner's own). The people tab also shows how many browsers have visited the site: every page's
-login.js posts a random id kept in that browser (POST /api/visit) and GET /api/visitors counts the distinct ids; no
-address or account goes with it."""
+login.js posts a random id kept in that browser with the page's path (POST /api/visit) and GET /api/visitors counts the
+distinct ids; no address or account goes with it (web/server/visits.py keeps the id, the page and the day)."""
 
 from __future__ import annotations
 
 import os
 import re
 import threading
-import time
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query
 
+from arena import lineups, settings
 from web.server.auth import require_account
 from web.server.game import GAME_LIST, GAMES, VERSIONS
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
-from web.server import humans
+from web.server import humans, visits
 from web.server.humans import humans_board
-
-
-VISITS = ("CREATE TABLE IF NOT EXISTS site_visitors (id TEXT PRIMARY KEY, first_at REAL)",)
 
 
 def mount(app: FastAPI, site: Site) -> None:
@@ -85,18 +82,19 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.post("/api/visit")
     def visit(body: dict = Body(default={})) -> dict:
-        vid = str(body.get("id") or "")
+        """{id, path}: ``path`` is the page's path under the site root (login.js sends it on every page load); a body
+        without it counts the browser only."""
+        vid, path = str(body.get("id") or ""), body.get("path")
         if not re.fullmatch(r"[A-Za-z0-9]{16,40}", vid):
             raise HTTPException(422, "id")
-        with site.store.lock:
-            site.store.execute("INSERT INTO site_visitors (id, first_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING", (vid, time.time()), VISITS)
+        if path is not None and not (isinstance(path, str) and len(path) <= visits.MAX_PATH):
+            raise HTTPException(422, "path")
+        visits.record(site.store, site.clock(), vid, path)
         return {"ok": True}
 
     @app.get("/api/visitors")
     def visitors() -> dict:
-        with site.store.lock:
-            n = site.store.execute("SELECT COUNT(*) FROM site_visitors", (), VISITS).fetchone()[0]
-        return {"visitors": n}
+        return {"visitors": visits.total(site.store)}
 
     @app.get("/api/me/human-games")
     def my_human_games(acct: dict = Depends(require_account)) -> dict:
@@ -116,10 +114,22 @@ def mount(app: FastAPI, site: Site) -> None:
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"progress: {err!r}") from err
 
+    def agent_exp() -> dict[int, float]:
+        """Each Owner's EXP from their registered models' evaluation games: over every lineup with a finished game, its
+        C (mean presence) x games x 100 x EXP_PER_SCORE, the same rule as a person's game (web/server/humans.py)."""
+        owners = site.registered.owners() if pick is not None else {}
+        where = {f"{pick}{lineups.folder(kind, mid)}/": owner for mid, owner in owners.items() for kind in lineups.KINDS}
+        out: dict[int, float] = {}
+        for r in load_compare().lineup_rows(mon_root, list(where), full=1) if where else []:
+            owner = next((o for p, o in where.items() if r["runs"][0].startswith(p)), None)
+            if owner is not None and r["C"] is not None:
+                out[owner] = out.get(owner, 0.0) + r["C"] * r["games"] * 100 * settings.EXP_PER_SCORE
+        return out
+
     def board(account: int | None = None) -> dict:
         return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()},
                             {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account,
-                            site.accounts.names, site.accounts.photos)
+                            site.accounts.names, site.accounts.photos, agent_exp())
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it
         threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered), daemon=True, name="v33-board-warm").start()

@@ -11,10 +11,10 @@
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261208">
-<link rel="stylesheet" href="mine.css?v=20261213c">
+<link rel="stylesheet" href="mine.css?v=20261213d">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
-<script src="login.js?v=20261213d"></script>
+<script src="login.js?v=20261213e"></script>
 </head>
 <body class="web5">
 <header class="topbar">
@@ -34,7 +34,7 @@
 </header>
 
 <!-- My page: the logged-in Owner's profile box (picture, shown name, level and EXP, held tokens, invited friends), the
-     admin pages' tiles (admins only), their games as a person (GET /api/me/human-games, web/pages/leaderboard), their
+     admin page's tile (admins only), their games as a person (GET /api/me/human-games, web/pages/leaderboard), their
      registered models with the evaluation requests as they run (a stopped one can be asked for again here) and each
      lineup's results (a GitHub login only), and account deletion (DELETE /api/account) last; mine.js, API web/pages/mine.
      Registering a model and asking for a new evaluation are on submit.html (same API). -->
@@ -110,19 +110,13 @@
       </div>
     </section>
 
-    <!-- admins only (WEB5_ADMINS): the computers that run the arena (web/pages/workers), the model calls' tokens (web/pages/usage) -->
+    <!-- admins only (WEB5_ADMINS): the admins' page (web/pages/admin: visits, model use, the arena's computers) -->
     <nav class="mine-admin" id="mine-admin" aria-label="관리자" data-en-aria-label="Admin" hidden>
       <div class="mine-admin-tag"><span class="shapes" aria-hidden="true">&#9675;&#9651;&#9633;</span><b><span class="lang-ko">관리자 전용</span><span class="lang-en">Admin only</span></b></div>
-      <a class="mine-tile" href="computers.html">
-        <span class="mine-tile-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11.5 7.5H17M11.5 16.5H17"/></svg></span>
-        <span class="mine-tile-tx"><b><span class="lang-ko">아레나 컴퓨터</span><span class="lang-en">Arena computers</span></b>
-          <small><span class="lang-ko">서버와 워커의 연결 상황</span><span class="lang-en">The server and its workers, live</span></small></span>
-        <span class="mine-tile-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
-      </a>
-      <a class="mine-tile" href="usage.html">
+      <a class="mine-tile" href="admin.html">
         <span class="mine-tile-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M6.5 20v-8M12 20V5M17.5 20v-11"/></svg></span>
-        <span class="mine-tile-tx"><b><span class="lang-ko">모델 사용량</span><span class="lang-en">Model use</span></b>
-          <small><span class="lang-ko">날짜별 토큰과 plan 한도</span><span class="lang-en">Tokens by day and the plans' limits</span></small></span>
+        <span class="mine-tile-tx"><b><span class="lang-ko">관리자 대시보드</span><span class="lang-en">Admin dashboard</span></b>
+          <small><span class="lang-ko">방문 · 모델 사용량 · 아레나 컴퓨터</span><span class="lang-en">Visits, model use and the arena's computers</span></small></span>
         <span class="mine-tile-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
       </a>
     </nav>
@@ -130,7 +124,7 @@
     <section class="panel">
       <div class="mine-head">
         <h2 class="panel-title"><span class="lang-ko">내 사람 판</span><span class="lang-en">My games as a person</span></h2>
-        <span class="mine-head-note" id="mine-games-note" hidden><span class="lang-ko">한 줄이 한 판 · EXP는 믹스 판만</span><span class="lang-en">One row per game · only mix games give EXP</span></span>
+        <span class="mine-head-note" id="mine-games-note" hidden><span class="lang-ko">한 줄이 한 판</span><span class="lang-en">One row per game</span></span>
         <a class="mine-btn" href="arena.html"><span class="lang-ko">판 시작하기</span><span class="lang-en">Play a game</span></a>
       </div>
       <p class="muted mine-empty" id="mine-games-none" hidden>

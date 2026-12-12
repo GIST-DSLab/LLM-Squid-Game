@@ -1,7 +1,8 @@
 """Workers (arena/workers.py, web/pages/workers): another computer answers the server's model calls. A call goes to a
 connected worker that serves its kind and comes back as the reply (or the error) it would have been here; a call no
-worker takes in time, or whose worker goes quiet, runs here. The worker routes need the shared token; the status is
-for admins. End to end: a model room's seats play through a worker that answers over the HTTP API."""
+worker takes in time, or whose worker goes quiet, runs here. The worker routes need the shared token (the admins'
+status of the workers is tested with its page, web/pages/admin). End to end: a model room's seats play through a worker
+that answers over the HTTP API."""
 
 from __future__ import annotations
 
@@ -9,9 +10,9 @@ import threading
 import time
 
 import pytest
-from web.testing import login, needs_arena
+from web.testing import needs_arena
 
-from arena import endpoint, settings as arena_settings, workers
+from arena import endpoint, workers
 from squid.core.providers import ProviderConfig, Reply
 
 TOKEN = "worker-token-not-real"
@@ -127,18 +128,13 @@ def test_the_workers_add_at_most_max_extra_games(pool):
     assert pool.extra_games() == workers.MAX_EXTRA_GAMES
 
 
-def test_the_worker_routes_need_the_token_and_the_status_is_for_admins(client, github, monkeypatch, pool):
+def test_the_worker_routes_need_the_token(client, monkeypatch, pool):
     body = {"name": "lab", "info": INFO}
     assert client.post("/api/workers/beat", json=body).status_code == 401
     assert client.post("/api/workers/beat", json=body, headers={"X-Worker-Token": "wrong"}).status_code == 401
     assert client.post("/api/workers/beat", json=body, headers=H).json() == {"ok": True}
     assert client.post("/api/workers/take", json={"info": INFO}, headers=H).status_code == 422  # no name
-    monkeypatch.setenv("WEB5_ADMINS", "777")
-    assert client.get("/api/workers").status_code in (401, 403)
-    assert client.get("/api/workers", headers=login(client, github, "ann")).status_code == 403
-    s = client.get("/api/workers", headers=login(client, github, "boss", id=777)).json()
-    assert s["enabled"] and [w["name"] for w in s["workers"]] == ["lab"] and s["workers"][0]["online"]
-    assert s["server"]["evaluation_limit"] == arena_settings.CONCURRENT_GAMES + INFO["games"]
+    assert pool.status()["workers"][0]["online"]
     monkeypatch.delenv("WEB5_WORKER_TOKEN")
     assert client.post("/api/workers/beat", json=body, headers=H).status_code == 404
 

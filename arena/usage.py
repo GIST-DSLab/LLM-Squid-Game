@@ -1,5 +1,5 @@
 """What the server's model calls generated, by day, next to what the plan they ran on says about its limit (the admin
-page web/pages/usage). Tables made on first use in the web store's database.
+page web/pages/admin). Tables made on first use in the web store's database.
 
     Usage.record(kind, model, source, in_tokens, out_tokens)
         one answered call of a seat the lab's own login or key pays for (an experiment seat, a public model seat; never

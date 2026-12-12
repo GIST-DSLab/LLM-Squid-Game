@@ -1,4 +1,4 @@
-"""Each call a room's model seat answers is counted for the admins' model-use page (arena/usage.py, web/pages/usage)."""
+"""Each call a room's model seat answers is counted for the admins' model-use page (arena/usage.py, web/pages/admin)."""
 
 from __future__ import annotations
 

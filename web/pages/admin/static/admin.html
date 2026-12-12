@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko" data-langs="ko en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<title data-en="LLM Squid Game — Admin dashboard">LLM Squid Game — 관리자 대시보드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=20261207b">
+<link rel="stylesheet" href="web5.css?v=20261206">
+<link rel="stylesheet" href="arena.css?v=20261208">
+<link rel="stylesheet" href="admin.css?v=20261212">
+<script src="site-lang.js?v=20261208"></script>
+<script src="config.js"></script>
+<script src="login.js?v=20261213e"></script>
+</head>
+<body class="web5">
+<header class="topbar">
+  <a href="./" class="brand" title="Home">
+    <span class="shapes">&#9675;&#9651;&#9633;</span>
+    LLM <span class="accent">Squid Game</span>
+  </a>
+  <nav class="tabs">
+    <a href="./#about">What is this?</a>
+    <a href="arena.html">Challenge <span class="nav-ko">도전하기</span></a>
+    <a href="minigames.html">Game types <span class="nav-ko">게임 종류</span></a>
+    <a href="monitor/">Watch &amp; logs <span class="nav-ko">관전 및 기록보기</span></a>
+    <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
+    <a href="submit.html">Agent arena challenge <span class="nav-ko">에이전트 아레나 도전</span></a>
+    <a href="results.html">Results <span class="nav-ko">결과</span></a>
+  </nav>
+</header>
+
+<!-- Admins only (WEB5_ADMINS; API web/pages/admin): the site's visits (GET /api/admin/visits), the model calls' tokens and
+     the plans' limits (GET /api/usage) and the server with its workers (GET /api/workers). admin.js reads the three when
+     the page opens and every 60 s, and draws them: number tiles, then one card per chart, each with a table of the same
+     numbers behind its "table" button. -->
+<main class="arena adm" id="adm">
+  <section class="lobby-hero adm-hero">
+    <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> ADMIN</span>
+    <h1 class="lobby-title"><span class="lang-ko">관리자 대시보드</span><span class="lang-en">Admin dashboard</span></h1>
+    <div class="adm-fresh" id="adm-fresh" hidden>
+      <span class="adm-pulse" id="adm-pulse" aria-hidden="true"></span>
+      <span id="adm-updated" aria-live="polite"></span>
+      <button type="button" class="ghost" id="adm-reload"><span class="lang-ko">지금 갱신</span><span class="lang-en">Refresh</span></button>
+    </div>
+  </section>
+
+  <div class="flash info" id="adm-denied" hidden>
+    <span class="lang-ko">관리자만 볼 수 있는 화면입니다. 관리자 계정으로 로그인하세요.</span>
+    <span class="lang-en">This page is for admins. Log in with an admin account to see it.</span>
+  </div>
+
+  <div id="adm-body" hidden>
+    <section class="adm-kpis" id="adm-kpis" aria-label="지금의 숫자" data-en-aria-label="The numbers now"></section>
+
+    <!-- visits -->
+    <header class="adm-section" id="visits">
+      <h2><span class="lang-ko">방문</span><span class="lang-en">Visits</span></h2>
+      <p>
+        <span class="lang-ko">브라우저마다 만든 무작위 id로 셉니다. 주소(IP) · 브라우저 정보 · 계정은 저장하지 않습니다.</span>
+        <span class="lang-en">Counted by a random id each browser makes. No address (IP), browser details or account is stored.</span>
+      </p>
+    </header>
+    <div class="adm-grid">
+      <figure class="panel adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h3><span class="lang-ko">날짜별 방문</span><span class="lang-en">Visits by day</span></h3>
+            <p><span class="lang-ko">최근 30일 · 한국 시간 · 마지막 점은 오늘(진행 중)</span><span class="lang-en">Last 30 days · KST · the last point is today so far</span></p>
+          </div>
+          <button type="button" class="adm-tbtn" data-table="tbl-daily" aria-pressed="false"><span class="lang-ko">표</span><span class="lang-en">Table</span></button>
+        </div>
+        <div class="adm-legend">
+          <span><i class="key line s-views"></i><span class="lang-ko">페이지뷰</span><span class="lang-en">Page views</span></span>
+          <span><i class="key line s-visitors"></i><span class="lang-ko">방문자 (브라우저 수)</span><span class="lang-en">Visitors (browsers)</span></span>
+        </div>
+        <div class="adm-plot" id="plot-daily"></div>
+        <div class="adm-table" id="tbl-daily" hidden></div>
+      </figure>
+      <figure class="panel adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h3><span class="lang-ko">페이지별 방문</span><span class="lang-en">Visits by page</span></h3>
+            <p><span class="lang-ko">최근 30일 합계</span><span class="lang-en">Last 30 days in total</span></p>
+          </div>
+          <button type="button" class="adm-tbtn" data-table="tbl-pages" aria-pressed="false"><span class="lang-ko">표</span><span class="lang-en">Table</span></button>
+        </div>
+        <div class="adm-legend">
+          <span><i class="key s-views"></i><span class="lang-ko">페이지뷰</span><span class="lang-en">Page views</span></span>
+          <span><i class="key s-visitors"></i><span class="lang-ko">방문자</span><span class="lang-en">Visitors</span></span>
+        </div>
+        <div class="adm-plot" id="plot-pages"></div>
+        <div class="adm-table" id="tbl-pages" hidden></div>
+      </figure>
+    </div>
+
+    <!-- model use -->
+    <header class="adm-section" id="usage">
+      <h2><span class="lang-ko">모델 사용량</span><span class="lang-en">Model use</span></h2>
+      <p>
+        <span class="lang-ko">이 서버가 연구실의 로그인과 키로 부른 모델 호출의 토큰입니다(입력 + 출력, 출력은 생각 포함). 등록 모델의 호출과 실패한 호출은 세지 않습니다.</span>
+        <span class="lang-en">Tokens of the model calls this server made on the lab's logins and keys (in + out; out includes thinking). A registered model's calls and failed calls are not counted.</span>
+      </p>
+    </header>
+    <figure class="panel adm-card">
+      <div class="adm-card-head">
+        <div>
+          <h3><span class="lang-ko">plan 한도 사용률</span><span class="lang-en">Plan limit used</span></h3>
+          <p><span class="lang-ko">plan이 직접 알려 주는 값 · 같은 로그인을 다른 곳에서 쓴 양도 포함 · 지금은 Codex만 읽을 수 있음</span><span class="lang-en">As the plan reports it · includes use elsewhere on the same login · only Codex can be read for now</span></p>
+        </div>
+      </div>
+      <div id="plot-plans"></div>
+    </figure>
+    <div class="adm-grid">
+      <figure class="panel adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h3><span class="lang-ko">날짜별 토큰</span><span class="lang-en">Tokens by day</span></h3>
+            <p><span class="lang-ko">최근 30일 · 한국 시간 · 로그인별로 쌓음</span><span class="lang-en">Last 30 days · KST · stacked by login</span></p>
+          </div>
+          <button type="button" class="adm-tbtn" data-table="tbl-tokens" aria-pressed="false"><span class="lang-ko">표</span><span class="lang-en">Table</span></button>
+        </div>
+        <div class="adm-legend" id="lg-tokens"></div>
+        <div class="adm-plot" id="plot-tokens"></div>
+        <div class="adm-table" id="tbl-tokens" hidden></div>
+      </figure>
+      <figure class="panel adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h3><span class="lang-ko">모델별 토큰</span><span class="lang-en">Tokens by model</span></h3>
+            <p><span class="lang-ko">최근 30일 합계 · 막대 색은 로그인</span><span class="lang-en">Last 30 days in total · a bar's colour is its login</span></p>
+          </div>
+          <button type="button" class="adm-tbtn" data-table="tbl-models" aria-pressed="false"><span class="lang-ko">표</span><span class="lang-en">Table</span></button>
+        </div>
+        <div class="adm-legend" id="lg-models"></div>
+        <div class="adm-plot" id="plot-models"></div>
+        <div class="adm-table" id="tbl-models" hidden></div>
+      </figure>
+    </div>
+
+    <!-- the computers -->
+    <header class="adm-section" id="computers">
+      <h2><span class="lang-ko">아레나 컴퓨터</span><span class="lang-en">Arena computers</span></h2>
+      <p>
+        <span class="lang-ko">판은 모두 서버가 진행하고 기록합니다. 워커는 서버에 먼저 연결해 모델 호출만 받아 처리하고, 워커가 없거나 끊기면 서버가 그 호출을 직접 처리합니다.</span>
+        <span class="lang-en">The server plays and records every game. A worker connects to the server and answers model calls only; with no worker, or when one drops, the server makes those calls itself.</span>
+      </p>
+    </header>
+    <div class="adm-machines" id="plot-machines"></div>
+  </div>
+  <div class="adm-tip" id="adm-tip" role="status" hidden></div>
+</main>
+<script src="admin.js?v=20261212"></script>
+</body>
+</html>

@@ -58,12 +58,12 @@
   const MASCOT = "assets/mascot-player.png";  // the picture of a person who set none
   window.web5Login = { token: store.get, headers, setPhoto, postPhoto, mascot: MASCOT };
 
-  // the visitor count on the people tab (web/pages/leaderboard: POST /api/visit): a random id kept in this browser,
-  // sent once per browser session; nothing else about the visitor goes with it
+  // site visits (POST /api/visit, web/pages/leaderboard; kept by web/server/visits.py): on every page load, a random
+  // id kept in this browser and this page's path under the site root (no query, no fragment); nothing else about the
+  // visitor goes with it
   (function visit() {
-    let id = "";
+    let id = "", path = location.pathname;
     try {
-      if (sessionStorage.getItem("web5-visited")) return;
       id = localStorage.getItem("web5-visitor") || "";
       if (!/^[A-Za-z0-9]{16,40}$/.test(id)) {
         const b = new Uint8Array(12);
@@ -71,9 +71,11 @@
         id = Array.from(b, function (x) { return x.toString(16).padStart(2, "0"); }).join("");
         localStorage.setItem("web5-visitor", id);
       }
-      sessionStorage.setItem("web5-visited", "1");
+      const root = new URL(".", document.currentScript.src).pathname;  // this script sits at the site root
+      if (path.indexOf(root) === 0) path = "/" + path.slice(root.length);
     } catch (_) { return; /* storage blocked: not counted */ }
-    fetch(api("/api/visit"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }),
+    fetch(api("/api/visit"), { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify({ id: id, path: path.slice(0, 80) }),
                                keepalive: true }).catch(function () { /* the API is down or has no leaderboard page */ });
   })();
 
