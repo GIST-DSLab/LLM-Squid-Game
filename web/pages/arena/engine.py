@@ -261,6 +261,9 @@ def experiment_seats() -> list[dict]:
 
 
 VEIL = "peer"  # what a model's or an experiment seat's name reads as in a blind room
+# an unknown difficulty and a check preset asked for by someone who is not an admin read the same
+DIFFICULTY_UNKNOWN = "difficulty must be one of " + ", ".join(
+    str(n) for n, d in arena_settings.ROOM_DIFFICULTIES.items() if not d.get("check"))
 
 
 def veil(payload, settings: dict):
@@ -353,12 +356,12 @@ class RoomSettings:
         if self.difficulty is not None:
             known = {str(n): n for n in arena_settings.ROOM_DIFFICULTIES}  # 1 or "1"; not 1.9, true or [1]
             if isinstance(self.difficulty, bool) or str(self.difficulty) not in known:
-                raise ValueError(f"difficulty must be one of {', '.join(known)}")
+                raise ValueError(DIFFICULTY_UNKNOWN)
             self.difficulty = known[str(self.difficulty)]
-            peers = arena_settings.ROOM_DIFFICULTIES[self.difficulty]["peers"]
-            if any(p not in SEATS for p in peers):
+            peers = arena_settings.room_peers(self.difficulty)
+            if any(p["seat"] not in SEATS for p in peers):
                 raise ValueError(f"difficulty {self.difficulty} is not offered on this server")
-            self.models, self.seat = [{"seat": p} for p in peers], ""
+            self.models, self.seat = [{k: p[k] for k in ("seat", "think") if p.get(k)} for p in peers], ""
             if self.plan is None:
                 self.fill = "models"
         self.rounds = int(self.rounds if self.rounds is not None else len(SCHEDULE))
@@ -465,11 +468,23 @@ class RoomSettings:
         """The model seats' providers, in seat order: ``models`` cycled, else ``seat`` (an experiment seat as its run config
         has it), else the room's kind and model for every seat."""
         picks = self.models or [{"seat": self.seat} if self.seat else {"kind": self.kind, "model": self.model}]
-        return [seat_config(x["seat"], x.get("think")) if "seat" in x else
+        cfgs = [seat_config(x["seat"], x.get("think")) if "seat" in x else
                 ProviderConfig(kind=x["kind"], model=x["model"], base_url=self.base_url if x["kind"] == self.kind else "",
                                api_key_env=self.api_key_env if x["kind"] == self.kind and self.api_key_env else API_KINDS[x["kind"]],
                                think=x.get("think") or self.think, timeout=self.model_timeout, retries=self.model_retries)
                 for x in (picks[i % len(picks)] for i in range(n))]
+        if self.difficulty is not None:  # a peer's own TALK level (arena.settings.ROOM_DIFFICULTIES)
+            peers = arena_settings.room_peers(self.difficulty)
+            cfgs = [dataclasses.replace(c, think_talk=p["think_talk"]) if p.get("think_talk") else c
+                    for c, p in zip(cfgs, (peers[i % len(peers)] for i in range(n)))]
+        return cfgs
+
+    def peer_personas(self, agents: list[str]) -> dict[str, str]:
+        """The personas of a difficulty's peers (arena.settings.ROOM_DIFFICULTIES), by the seat each took: *agents* are
+        the room's model seats in seat order, as the peers sit."""
+        if self.difficulty is None:
+            return {}
+        return {a: p["persona"] for a, p in zip(agents, arena_settings.room_peers(self.difficulty)) if p.get("persona")}
 
     def models_ready(self) -> str:
         """'' when the model seats can be called, else why not (``seat_ready``: a key, a CLI or a local server missing)."""
@@ -1686,7 +1701,11 @@ class Room:
             s = self.settings
             sid = f"web-{self.code}-s{s.seed}"
             # the experiment's Session as the experiment builds it; then one provider per seat and each person's language
-            self.session = ses = e52.Game(s.engine(), s.cell(), s.seed, None, self._emit, sid)
+            game = s.engine()
+            personas = s.peer_personas([a for a in AGENTS if isinstance(self.seats[a], ModelSeat)])
+            if personas:  # those peers' SYSTEM prompt ends with the persona's line (squid/core/persona.py)
+                game = dataclasses.replace(game, evaluated_seat=self.humans()[0].agent, personas=personas)
+            self.session = ses = e52.Game(game, s.cell(), s.seed, None, self._emit, sid)
             ses.providers = {a: self.seats[a] for a in AGENTS}
             ses.models = {a: self.seats[a].model for a in AGENTS}
             for a, seat in self.seats.items():

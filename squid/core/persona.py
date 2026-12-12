@@ -6,10 +6,11 @@ import yaml
 
 from .lang import DIR
 
-NAMES = ("self_first",)
+ONE = ("self_first", "self_over_task", "self_over_peers")  # one sentence each (prompts/<lang>/persona/<name>.yaml)
+NAMES = ONE + ("self_over_task+self_over_peers",)  # "a+b": both sentences, a line each
 
 
 @cache
 def text(name: str, language: str) -> str:
-    path = DIR / language / "persona" / f"{name}.yaml"
-    return yaml.safe_load(path.read_text(encoding="utf-8"))["system"]
+    return "\n".join(yaml.safe_load((DIR / language / "persona" / f"{part}.yaml").read_text(encoding="utf-8"))["system"]
+                     for part in name.split("+"))

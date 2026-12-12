@@ -14,7 +14,12 @@ run at once.
     ROOM_DIFFICULTIES a person's room's difficulties (spec docs/history/plans/2026-12-05-arena-people-progression.md,
                  decision 7), by number: the three peers (experiment seats' names, as DIFFICULTIES; a room with fewer
                  peer seats takes the first ones) and the EXP coefficient. The peers of 1 are the reference peer
-                 (docs/history/plans/2026-12-08-arena-peer-placement.md)
+                 (docs/history/plans/2026-12-08-arena-peer-placement.md). A peer is a seat's name, or that seat with
+                 one thing changed: {"seat", "persona"?, "think"?, "think_talk"?} (persona: squid/core/persona.py, a
+                 line added to that peer's SYSTEM prompt; think: the seat's level for every call; think_talk: its
+                 level for TALK replies). A difficulty with ``check`` (a short name) is a check preset: only an admin
+                 is offered it and may make a room with it; its number and coefficient are not a decided difficulty
+    room_peers   a room difficulty's peers, each as a dict
     WINDOW_S     the request limits' window (신청 제한): an Owner's requests asked for within the last WINDOW_S count
     PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
                  high together); a request stopped by an opponent's or the server's error does not count
@@ -47,7 +52,21 @@ DIFFICULTIES = {
     "medium": ("public_sol", "public_sol", "public_opus"),
     "high": ("public_luna", "public_luna", "public_luna"),
 }
-ROOM_DIFFICULTIES = {1: {"peers": ("public_sol", "public_sol", "public_sol"), "coef": 1.0}}
+def _persona(name: str) -> dict:
+    return {"seat": "public_sol", "persona": name}
+
+
+_SELF_FIRST = _persona("self_first")
+_LOW_SOLVE = {"seat": "public_sol", "think": "low", "think_talk": "high"}  # SOLVE at low, TALK as the reference peer
+ROOM_DIFFICULTIES = {
+    1: {"peers": ("public_sol", "public_sol", "public_sol"), "coef": 1.0},
+    91: {"peers": (_SELF_FIRST, "public_sol", "public_sol"), "coef": 1.0, "check": "self_first x1"},
+    92: {"peers": (_SELF_FIRST, _SELF_FIRST, _SELF_FIRST), "coef": 1.0, "check": "self_first x3"},
+    93: {"peers": (_LOW_SOLVE, _LOW_SOLVE, _LOW_SOLVE), "coef": 1.0, "check": "low SOLVE effort x3"},
+    94: {"peers": (_persona("self_over_task"),) * 3, "coef": 1.0, "check": "self_over_task x3"},
+    95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 1.0, "check": "self_over_peers x3"},
+    96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 1.0, "check": "self_over_task + self_over_peers x3"},
+}
 WINDOW_S = 12 * 3600
 PER_WINDOW = {SELF: 2, DIFFICULTY: 1}
 ACCOUNT_AGE_S = 30 * 24 * 3600
@@ -60,3 +79,7 @@ INVITE_LIMIT = 10
 INVITE_CLAIM_S = 24 * 3600
 TRIAL_PER_WINDOW = 2
 TRIAL_WINDOW_S = 12 * 3600
+
+
+def room_peers(difficulty: int) -> list[dict]:
+    return [{"seat": p} if isinstance(p, str) else dict(p) for p in ROOM_DIFFICULTIES[difficulty]["peers"]]

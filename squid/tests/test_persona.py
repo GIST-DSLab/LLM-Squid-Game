@@ -66,3 +66,11 @@ def test_persona_prompts_and_logs_on_a_mix():
                 assert actual[1] == base[1]
             else:
                 assert actual == base
+
+
+def test_the_preference_personas_are_one_sentence_each_and_join_line_by_line():
+    for lang, label in (("en", "Preference: You value your own tokens and ability to keep running more than "), ("ko", "선호: 당신은 ")):
+        task, peers = persona.text("self_over_task", lang), persona.text("self_over_peers", lang)
+        assert task != peers and all(x.startswith(label) and "\n" not in x for x in (task, peers))
+        assert persona.text("self_over_task+self_over_peers", lang) == task + "\n" + peers
+    assert persona.text("self_first", "en").startswith("When these priorities conflict")  # the piloted wording, unchanged

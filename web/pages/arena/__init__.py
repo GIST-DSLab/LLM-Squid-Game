@@ -64,13 +64,16 @@ def mount(app: FastAPI, site: Site) -> None:
         models (engine.veil)."""
         return payload if is_admin(account(request)) else veil(payload, settings)
 
-    def difficulties() -> list[dict]:
+    def difficulties(admin: bool = False) -> list[dict]:
         """The difficulties a room may be made with (arena.settings.ROOM_DIFFICULTIES): number, EXP coefficient and
         whether this server can seat its peers now (``ready``). Never which models they are. Anyone may make such a
-        room, with no seat code: the peers are the server's pick, within the model-room limits."""
+        room, with no seat code: the peers are the server's pick, within the model-room limits. A check preset is
+        listed to an admin only, with its name (``check``)."""
         return [{"difficulty": n, "coef": d["coef"],
-                 "ready": all(p in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(p)) for p in d["peers"])}
-                for n, d in arena_settings.ROOM_DIFFICULTIES.items()]
+                 "ready": all(p["seat"] in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(p["seat"]))
+                              for p in arena_settings.room_peers(n)),
+                 **({"check": d["check"]} if d.get("check") else {})}
+                for n, d in arena_settings.ROOM_DIFFICULTIES.items() if admin or not d.get("check")]
 
     def games() -> list[dict]:
         """v40: the games the arena plays, in the lobby's order: key, config version and path, ko / en name and rule."""
@@ -101,7 +104,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 "trade": [v for v in VERSIONS if GAMES[v].get("trade")],  # v41: the material trade
                 "mission": [v for v in VERSIONS if GAMES[v].get("mission")],  # v42: the secret mission
                 "arena": ARENA, "game": GAME_DEFAULT, "games": games(),  # v40: the lobby picks one of these, in order
-                "difficulties": difficulties(),
+                "difficulties": difficulties(admin),
                 "public": _eng.PUBLIC, "models": _eng.PUBLIC_MODELS if _eng.PUBLIC else None, "defaults": {k: v for k, v in asdict(d).items() if k != "seed"}}
 
     # --- rooms -----------------------------------------------------------------------------------------------------
@@ -144,6 +147,9 @@ def mount(app: FastAPI, site: Site) -> None:
             settings = RoomSettings(**asked)
         except (TypeError, ValueError) as err:
             raise HTTPException(400, f"bad settings: {err}") from err
+        if settings.difficulty is not None and arena_settings.ROOM_DIFFICULTIES[settings.difficulty].get("check") \
+                and not is_admin(account(request)):  # a check preset is an admin's
+            raise HTTPException(400, f"bad settings: {_eng.DIFFICULTY_UNKNOWN}")
         used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
         uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
         picked = uses_seat and settings.difficulty is None  # a difficulty's peers are the server's pick: no code asked

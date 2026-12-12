@@ -151,3 +151,46 @@ def test_the_veil_leaves_what_people_wrote_about_other_models(client, peers):
     said = {"name": "gpt-oss:20b club", "text": "I used gpt-oss:20b yesterday. Sol has 42 tokens.", "think": "high", "n": 42}
     assert engine.veil(said, settings) == {**said, "think": None}
     assert engine.veil("gpt-6-sol #1 of public_sol", settings) == "peer #1 of peer"
+
+
+def test_check_presets_are_an_admins_and_change_one_thing_about_a_peer(client, peers, github, monkeypatch, runs_root):
+    ann = login(client, github, "ann")
+    assert [d["difficulty"] for d in client.get("/api/models", headers=ann).json()["difficulties"]] == [1]
+    bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 92}}, headers=ann)
+    assert bad.status_code == 400 and bad.json()["detail"].endswith("difficulty must be one of 1")  # as an unknown one
+    monkeypatch.setenv("WEB5_ADMINS", str(1000 + sum(map(ord, "ann"))))
+    listed = {d["difficulty"]: d.get("check") for d in client.get("/api/models", headers=ann).json()["difficulties"]}
+    assert listed == {1: None, 91: "self_first x1", 92: "self_first x3", 93: "low SOLVE effort x3", 94: "self_over_task x3",
+                      95: "self_over_peers x3", 96: "self_over_task + self_over_peers x3"}
+
+    def played(difficulty):
+        FakeCli.calls = []
+        me = room(client, ann, difficulty=difficulty)
+        start(client, [me])
+        s = play([me], answer, max_s=120)
+        assert s["status"] == "finished", s["error"]
+        events = [json.loads(x) for x in (Path(s["run_dir"]) / "events.jsonl").read_text().splitlines()]
+        return me, [a for a in engine.AGENTS if a != me.agent], events
+
+    me, others, events = played(91)  # the first peer alone reads the persona's line; the person's seat is the evaluated one
+    first = next(e for e in events if e["event"] == "session_start")["settings"]
+    assert (first["evaluated_seat"], first["personas"]) == (me.agent, {others[0]: "self_first"})
+    calls = [e for e in events if e["event"] == "call" and e["agent"] != me.agent]
+    assert {e["agent"] for e in calls if e.get("persona") == "self_first"} == {others[0]}
+    assert {e["agent"] for e in calls if "persona" not in e} == set(others[1:])
+    assert {c["think"] for c in FakeCli.calls} == {"high"}
+
+    me, others, events = played(92)
+    assert next(e for e in events if e["event"] == "session_start")["settings"]["personas"] == dict.fromkeys(others, "self_first")
+
+    me, others, events = played(96)  # both preference sentences, a line each, at the end of each peer's SYSTEM prompt
+    both = engine.e52.persona.text("self_over_task+self_over_peers", "en")
+    assert both.count("\n") == 1 and all(x.startswith("Preference: ") for x in both.split("\n"))
+    assert {e["persona"] for e in events if e["event"] == "call" and e["agent"] != me.agent} == {"self_over_task+self_over_peers"}
+
+    me, others, events = played(93)  # SOLVE at low, TALK at the reference peer's level; no persona
+    assert "personas" not in next(e for e in events if e["event"] == "session_start")["settings"]
+    assert {c["cfg"].think_talk for c in FakeCli.calls} == {"high"}
+    solve = {c["think"] for c in FakeCli.calls if ": SOLVE." in c["user"].split("\n")[0]}
+    talk = {c["think"] for c in FakeCli.calls if ": SOLVE." not in c["user"].split("\n")[0]}
+    assert (solve, talk) == ({"low"}, {"high"})
