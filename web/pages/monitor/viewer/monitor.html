@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&family=Silkscreen&display=swap">
 <link rel="stylesheet" href="static/site-theme.css">
-<link rel="stylesheet" href="static/monitor.css">
+<link rel="stylesheet" href="static/monitor.css?v=20261212e">
 <script src="static/site-lang.js"></script>
 <script src="../config.js"></script>
 </head>
@@ -31,26 +31,28 @@
 </header>
 <header id="top">
   <div class="bar1">
-    <nav id="home" class="home" hidden><a class="btn ghost" href="../" title="웹 아레나 첫 페이지" data-en-title="Web arena home">← <span class="lang-ko">홈</span><span class="lang-en">Home</span></a> <a class="btn ghost" href="../arena.html"><span class="lang-ko">아레나</span><span class="lang-en">Arena</span></a></nav>
+    <nav id="home" class="home" hidden><a class="btn ghost" href="../" title="웹 아레나 첫 페이지" data-en-title="Web arena home">← <span class="lang-ko">홈</span><span class="lang-en">Home</span></a></nav>
     <div class="brand pxl">ARENA&nbsp;MONITOR <span class="sub"><span class="lang-ko">관전 및 기록보기</span><span class="lang-en">watch &amp; logs</span></span></div>
     <a class="btn ghost" href="compare.html" title="여러 실행을 모델별로 겹쳐 보기" data-en-title="Overlay several runs by model"><span class="lang-ko">모델 비교</span><span class="lang-en">Compare models</span></a>
-    <label class="pick"><span class="lang-ko">실행</span><span class="lang-en">Run</span> <select id="runSel"></select></label>
-    <label class="pick"><span class="lang-ko">세션</span><span class="lang-en">Session</span> <select id="sessSel"></select></label>
+    <!-- the game list below the filters picks the run and the game; these two selects only keep the choice -->
+    <label class="pick" hidden><span class="lang-ko">실행</span><span class="lang-en">Run</span> <select id="runSel"></select></label>
+    <label class="pick" hidden><span class="lang-ko">세션</span><span class="lang-en">Session</span> <select id="sessSel"></select></label>
     <div class="kpi"><span class="k"><span class="lang-ko">라운드</span><span class="lang-en">Round</span></span><b id="round">–</b></div>
     <div class="kpi"><span class="k"><span class="lang-ko">단계</span><span class="lang-en">Step</span></span><b id="phase" class="phase">–</b></div>
     <div id="live" class="live">○</div>
   </div>
   <div class="barf" id="filters">
     <span class="fl"><span class="lang-ko">필터</span><span class="lang-en">Filter</span></span>
-    <label class="pick" hidden><span class="lang-ko">종류</span><span class="lang-en">Kind</span> <select id="fKind"></select></label>
+    <label class="pick"><span class="lang-ko">종류</span><span class="lang-en">Kind</span> <select id="fKind"></select></label>
     <label class="pick"><span class="lang-ko">날짜</span><span class="lang-en">Date</span> <select id="fDate"></select></label>
-    <label class="pick"><span class="lang-ko">모델</span><span class="lang-en">Model</span> <select id="fModel"></select></label>
+    <label class="pick"><span class="lang-ko">모델/계정</span><span class="lang-en">Model / account</span> <select id="fModel"></select></label>
     <label class="pick"><span class="lang-ko">버전</span><span class="lang-en">Version</span> <select id="fVer"></select></label>
     <label class="pick"><span class="lang-ko">하네스</span><span class="lang-en">Harness</span> <select id="fHarness"></select></label>
     <label class="pick"><span class="lang-ko">시드</span><span class="lang-en">Seed</span> <select id="fSeed"></select></label>
     <button id="fReset" class="btn ghost" type="button" title="필터 지우기" data-en-title="Clear the filters"><span class="lang-ko">초기화</span><span class="lang-en">Reset</span></button>
     <span id="fCount" class="dim"></span>
   </div>
+  <div id="gameList" class="gamelist" role="list" aria-label="게임 목록" data-en-aria-label="Games"></div>
   <div class="bar2">
     <div class="ctrls">
       <button id="first" class="btn" title="처음" data-en-title="First">⏮</button>
@@ -120,11 +122,10 @@
     <div id="recHead" class="rec-h"></div>
     <div id="recBody" class="rec-b"></div>
   </aside>
-  <footer class="foot"><span class="lang-ko">게임 기록 · 이벤트는 <code>events.jsonl</code>에서 읽기만 함</span><span class="lang-en">game log · events are only read from <code>events.jsonl</code></span></footer>
 </main>
 <!--EMBED-->
 <script src="static/signal_ui.js"></script>
 <script src="static/prompt_ko.js"></script>
-<script src="static/monitor.js"></script>
+<script src="static/monitor.js?v=20261212e"></script>
 </body>
 </html>

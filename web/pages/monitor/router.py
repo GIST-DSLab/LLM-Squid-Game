@@ -2,7 +2,9 @@
 
     GET /monitor/                               the page (web/pages/monitor/viewer/monitor.html)
     GET /monitor/static/<file>                  its code; /monitor/assets/<file> the optional sprites (404 if absent)
-    GET /monitor/api/runs                       run dirs under the root that hold events.jsonl, newest first
+    GET /monitor/api/runs                       run dirs under the root that hold events.jsonl, newest first; each with
+                                                who played (``who``: person / agent, ``people``, ``models``), its games
+                                                (``games``: session and seed) and when it was played (``started``, ``seconds``)
     GET /monitor/api/sessions?run=REL
     GET /monitor/api/events?run=REL&session=SID&offset=N
     GET /monitor/api/puzzle?run=REL&session=SID&round=N[&agent=A]   (agent: whose task, v36 joint SOLVE)
@@ -20,13 +22,16 @@ The root defaults to ``WEB5_MONITOR_ROOT`` or data/ of the main checkout, so the
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from arena.accounts import shown as shown_login
 from arena.settings import EXPERIMENT  # the registered models' games, under the rooms' runs root
 from web.server.auth import account, is_admin
+from web.server.humans import LEGACY
 from web.server.runs import NO_STORE, load_compare, load_serve
 
 # the web shows only the current experiments and the web rooms; older versions (v9-v32, v34,
@@ -40,6 +45,68 @@ def experiment_of(rel: str) -> str:
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", parts[0]):
         parts = parts[1:]
     return parts[0] if parts else ""
+
+
+_GAMES: dict[Path, tuple[int, list]] = {}  # events.jsonl -> (bytes scanned, its games so far)
+_GAME_RE = re.compile(rb'"event": "session_start", "session_id": "([^"]+)"[^\n]*?"seed": (\d+)')
+_STAMP = re.compile(r"(20\d\d)(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)?(?!\d)")  # a run folder's start: 20261208_155920_..., 20261020_0603_...
+MAX_PLAY = 2 * 86400  # a longer span than this is a copied folder's file time, not a game's length
+
+
+def games_of(sv, ev: Path) -> list[dict]:
+    """A run's games (session id and seed) in file order, scanning only the bytes added since the last call."""
+    size = ev.stat().st_size
+    done, found = _GAMES.get(ev, (0, []))
+    if size < done:
+        done, found = 0, []
+    for at, block in sv.line_blocks(ev, done, size):
+        found = found + [{"session": m.group(1).decode(), "seed": int(m.group(2))} for m in _GAME_RE.finditer(block)]
+        done = at + len(block)
+    _GAMES[ev] = (done, found)
+    return found
+
+
+def play_time(rel: str, date: str, mtime: float, ended: bool) -> dict:
+    """When a run was played: its folder's start stamp (the clock of the machine that wrote it) and, if a game in it
+    ended, how long up to its last write in seconds (None when the folder has no time, no game ended, or the span
+    cannot be a game's). The record has no clock of its own: an unfinished room's last write says nothing."""
+    m = next((m for m in (_STAMP.match(x) for x in reversed(rel.split("/"))) if m), None)
+    if not m:
+        return {"started": date, "seconds": None}
+    if not ended:
+        return {"started": f"{m[1]}-{m[2]}-{m[3]} {m[4]}:{m[5]}", "seconds": None}
+    y, mo, d, h, mi, sec = (int(x or 0) for x in m.groups())
+    span = mtime - time.mktime((y, mo, d, h, mi, sec, 0, 0, -1))
+    return {"started": f"{y:04d}-{mo:02d}-{d:02d} {h:02d}:{mi:02d}", "seconds": round(span) if 0 < span < MAX_PLAY else None}
+
+
+def players(meta: dict, run_name: str, logins: dict, names: dict) -> dict:
+    """Who played a run, as names only: ``people`` (a logged-in person by the name the account set or the GitHub login,
+    as the leaderboard names them; a person without login by the name typed in the room; a registered model's
+    registrant), ``models`` (each model seat's model, a registered model by its name) and ``who``, "person" when a person
+    held a seat. Account ids stay here."""
+    seats = meta.get("seats") if isinstance(meta.get("seats"), dict) else {}
+    people, models = [], []
+    for agent, s in seats.items():
+        if not isinstance(s, dict):
+            continue
+        if s.get("kind") == "human":
+            acct = s.get("account")
+            if acct is None:
+                legacy = LEGACY.get((run_name, agent))
+                acct, name = (None, legacy) if isinstance(legacy, str) else (legacy, s.get("name"))
+            if acct is not None:
+                login = logins.get(acct)
+                name = (names.get(acct) or login) if login else shown_login(None)
+            people.append(name)
+        else:
+            models.append(s.get("name") if s.get("registered_model") is not None else s.get("model"))
+            people.append(s.get("owner"))
+    if not seats and meta.get("model"):
+        models.append(meta["model"])
+    keep = lambda xs: sorted({str(x) for x in xs if x})  # noqa: E731
+    return {"who": "person" if any(isinstance(s, dict) and s.get("kind") == "human" for s in seats.values()) else "agent",
+            "people": keep(people), "models": keep(models)}
 
 
 CONDITIONS = {"split600k": "상금 60만 분할", "flat5m": "상금 500만 고정", "flat150k": "상금 15만 고정", "stayon": "stay_on"}
@@ -72,8 +139,16 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
             raise sv.NotFound("no such run")
         return d
 
-    def runs(admin: bool) -> list[dict]:
+    def runs(admin: bool, accounts) -> list[dict]:
         out = [x for x in sv.list_runs(root) if shown(x["run"], root / x["run"], admin)]
+        metas = {x["run"]: sv.read_meta(root / x["run"]) for x in out}
+        ids = {s["account"] for m in metas.values() if isinstance(m.get("seats"), dict)
+               for s in m["seats"].values() if isinstance(s, dict) and isinstance(s.get("account"), int)}
+        ids |= {v for v in LEGACY.values() if isinstance(v, int)}
+        logins, names = (accounts.logins(ids), accounts.names(ids)) if accounts is not None and ids else ({}, {})
+        out = [{**x, **players(metas[x["run"]], Path(x["run"]).name, logins, names),
+                "games": games_of(sv, root / x["run"] / "events.jsonl"), **play_time(x["run"], x["date"], x["mtime"], x["finished"] > 0)}
+               for x in out]
         return [{**x, **short_label(x)} for x in out] if simple else out
 
     def short_label(x: dict) -> dict:
@@ -160,7 +235,8 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
     def api(route: str, request: Request):
         q = {**request.query_params, "admin": is_admin(account(request))}  # a blind room's run: an admin only
         if route == "runs":
-            return answer(lambda: {"root": str(root), "runs": runs(q["admin"]), "simple": simple})
+            accounts = getattr(request.app.state.site, "accounts", None)
+            return answer(lambda: {"root": str(root), "runs": runs(q["admin"], accounts), "simple": simple})
         if route == "sessions":
             return answer(lambda: {"run": q.get("run", ""), **sv.list_sessions(run_dir_of(q.get("run", ""), q["admin"]))})
         if route == "events":

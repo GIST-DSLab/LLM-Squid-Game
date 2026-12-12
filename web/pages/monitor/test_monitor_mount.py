@@ -17,7 +17,7 @@ A17 = TEAM_AGENTS[2]
 
 def test_page_and_code(client):
     r = client.get("/monitor/")
-    assert r.status_code == 200 and "ARENA&nbsp;MONITOR" in r.text and 'src="static/monitor.js"' in r.text
+    assert r.status_code == 200 and "ARENA&nbsp;MONITOR" in r.text and 'src="static/monitor.js?v=' in r.text
     assert 'href="../arena.html"' in r.text  # the way back to the site
     assert client.get("/monitor", follow_redirects=False).headers["location"].endswith("monitor/")
     js = client.get("/monitor/static/monitor.js")
@@ -176,3 +176,42 @@ def test_the_web_lists_only_the_current_experiments_and_its_rooms(tmp_path):
         assert listed == {rels[0], rels[2], rels[4]}
         assert c.get("/monitor/api/sessions", params={"run": rels[1]}).status_code == 404
         assert c.get("/monitor/api/sessions", params={"run": rels[0]}).status_code == 200
+
+
+def test_run_list_names_who_played_and_when(client, github, runs_root):
+    """api/runs: each run's players by name (a logged-in person by the name the account set, else the GitHub login; a
+    person without login by the name typed in the room; the models), never an account id; its games; its start from
+    the folder name and, once a game ended, how long it ran."""
+    import json
+    import os
+    import time as clock_time
+
+    from web.testing import login
+
+    token = login(client, github, "ann")["Authorization"].removeprefix("Bearer ")
+    acct = client.app_state.site.accounts.account(token)["id"]
+    seats = {"agent-6": {"kind": "human", "model": "human:Ann typed", "name": "Ann typed", "account": acct},
+             "agent-11": {"kind": "model", "model": "gpt-oss:20b", "name": "gpt-oss:20b #1"},
+             "agent-17": {"kind": "human", "model": "human:guest", "name": "guest"},
+             "agent-23": {"kind": "bot", "model": "bot", "name": "bot-1"}}
+    room = runs_root / "20261208_155920_ABCDEF"
+    room.mkdir(parents=True)
+    (room / "meta.json").write_text(json.dumps({"model": "web: human + model", "mode": "game", "seats": seats}))
+    (room / "events.jsonl").write_text(json.dumps({"event": "session_start", "session_id": "web-ABCDEF-s7", "cell_id": "web",
+                                                   "seed": 7, "agents": list(seats)}) + "\n")
+    (room / "results.jsonl").write_text(json.dumps({"session_id": "web-ABCDEF-s7"}) + "\n")
+    end = clock_time.mktime((2026, 12, 8, 16, 9, 20, 0, 0, -1))  # ten minutes after the folder's stamp
+    for f in ("events.jsonl", "results.jsonl"):
+        os.utime(room / f, (end, end))
+    runs = client.get("/monitor/api/runs").json()["runs"]
+    r = next(x for x in runs if x["run"].endswith("/20261208_155920_ABCDEF"))
+    assert (r["who"], r["people"], r["models"]) == ("person", ["ann", "guest"], ["bot", "gpt-oss:20b"])
+    assert r["games"] == [{"session": "web-ABCDEF-s7", "seed": 7}]
+    assert (r["started"], r["seconds"]) == ("2026-12-08 15:59", 600)
+    assert "account" not in json.dumps(r)
+    client.app_state.site.accounts.set_name(acct, "Ann K")  # the name the account set comes first
+    r = next(x for x in client.get("/monitor/api/runs").json()["runs"] if x["run"].endswith("/20261208_155920_ABCDEF"))
+    assert r["people"] == ["Ann K", "guest"]
+    (room / "results.jsonl").write_text("")  # no game ended: the last write says nothing about how long
+    r = next(x for x in client.get("/monitor/api/runs").json()["runs"] if x["run"].endswith("/20261208_155920_ABCDEF"))
+    assert (r["started"], r["seconds"]) == ("2026-12-08 15:59", None)
