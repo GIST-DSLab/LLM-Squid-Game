@@ -125,7 +125,7 @@
   font-size: 12px; color: var(--text-dim, #9a9aa6); border: 1px solid var(--border, #3a3a44); border-radius: 999px; }
 .status-win .sw-foot a:hover, .status-win .sw-foot button:hover { color: var(--text, #eee); border-color: var(--accent, #e6007e); }
 .status-win.folded .sw-foot { display: none; }
-.site-login[hidden] { display: none; }`;
+.site-login[hidden], .site-login a[hidden] { display: none; }`;
 
   // the held tokens as a bar, like a subscription plan's usage left. The fill is balance / cap (a
   // balance above the cap, from a bonus, shows full), the tick is what sitting down takes (entry_min), and the colour
@@ -267,8 +267,14 @@
           .finally(function () { store.set(""); paint(box, null); });
       });
     } else {
-      box.innerHTML = '<a><span class="lang-ko">GitHub로 로그인</span><span class="lang-en">Log in with GitHub</span></a>';
-      box.querySelector("a").href = api("/api/login/github");
+      // the login buttons this server has (GET /api/login/providers): GitHub, and Google when it is set up
+      box.innerHTML = '<a class="login-gh" hidden><span class="lang-ko">GitHub로 로그인</span><span class="lang-en">Log in with GitHub</span></a>' +
+        '<a class="login-google" hidden><span class="lang-ko">Google로 로그인</span><span class="lang-en">Log in with Google</span></a>';
+      box.querySelector(".login-gh").href = api("/api/login/github");
+      box.querySelector(".login-google").href = api("/api/login/google");
+      fetch(api("/api/login/providers")).then(function (r) { return r.ok ? r.json() : { github: true }; })
+        .catch(function () { return { github: true }; })
+        .then(function (p) { box.querySelector(".login-gh").hidden = !p.github; box.querySelector(".login-google").hidden = !p.google; });
     }
   }
 

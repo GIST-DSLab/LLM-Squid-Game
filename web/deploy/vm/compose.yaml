@@ -28,6 +28,8 @@ services:
       # its secret WEB5_GITHUB_CLIENT_SECRET and the registered models' WEB5_MODEL_KEY_SECRET come in .env
       WEB5_GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
       WEB5_LOGIN_RETURN: ${LOGIN_RETURN}
+      # Google login (arena/google.py): its client id and secret come in .env; this callback is registered with the client
+      WEB5_GOOGLE_REDIRECT_URI: https://${SITE_HOST}/api/login/google/callback
       # registered models' games at once (arena/settings.py); a difficulty game runs codex/claude CLIs beside the app
       # (relay 127.0.0.1:18781 in the image, SQUID5_CLAUDE_OAUTH_TOKEN, the codex login above), so watch memory
       WEB5_EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-2}

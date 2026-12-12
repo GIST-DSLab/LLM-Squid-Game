@@ -1,6 +1,8 @@
 """Owner accounts and their login tokens, kept in the web store's database (tables made on first use).
 
-An account is keyed by the GitHub numeric id; the login is refreshed at every sign-in, so a renamed GitHub account stays
+An account is keyed by the GitHub numeric id, or for one made with Google login (arena/google.py) by Google's account
+id in ``account_google``: such an account has no GitHub id, login or creation time; its login is ``g-`` and a short hash
+of the Google id, and its shown name starts as the Google profile name. Otherwise, the login is refreshed at every sign-in, so a renamed GitHub account stays
 the same Owner. A login token is a random opaque string handed to the page once; only its SHA-256 is stored. It lasts
 ``TOKEN_DAYS`` by the app's clock, and logging out deletes it. A login ``state`` is single use and lasts ``STATE_S``.
 
@@ -31,6 +33,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS login_states (state TEXT PRIMARY KEY, created_at REAL)",
     "CREATE TABLE IF NOT EXISTS account_names (account_id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE IF NOT EXISTS account_photos (account_id INTEGER PRIMARY KEY, photo TEXT)",
+    "CREATE TABLE IF NOT EXISTS account_google (google_sub TEXT PRIMARY KEY, account_id INTEGER)",
 )
 SHOWN = "COALESCE(NULLIF(n.name, ''), a.github_login)"  # a query's shown name of accounts ``a`` LEFT JOIN account_names ``n``
 NAMED = "LEFT JOIN account_names n ON n.account_id = a.id"
@@ -98,6 +101,31 @@ class Accounts:
                        "ON CONFLICT (github_id) DO UPDATE SET github_login = excluded.github_login",
                        (user["github_id"], user["login"], user["created_at"], now))
             account_id = self._exec("SELECT id FROM accounts WHERE github_id = ?", (user["github_id"],)).fetchone()[0]
+            self._exec("INSERT INTO login_tokens (token_hash, account_id, issued_at) VALUES (?, ?, ?)",
+                       (_hash(token), account_id, now))
+        return token
+
+    def sign_in_google(self, user: dict) -> str:
+        """Find or make the account of ``user`` (google.user_for) and issue a new login token."""
+        now = self.clock()
+        token = secrets.token_urlsafe(32)
+        with self.store.lock:
+            row = self._exec("SELECT account_id FROM account_google WHERE google_sub = ?", (user["google_sub"],)).fetchone()
+            if row:
+                account_id = row[0]
+            else:
+                login = "g-" + hashlib.sha256(user["google_sub"].encode()).hexdigest()[:8]
+                self._exec("INSERT INTO accounts (github_id, github_login, github_created_at, joined_at) VALUES (NULL, ?, NULL, ?)",
+                           (login, now))
+                account_id = self._exec("SELECT MAX(id) FROM accounts WHERE github_login = ? AND github_id IS NULL",
+                                        (login,)).fetchone()[0]
+                self._exec("INSERT INTO account_google (google_sub, account_id) VALUES (?, ?)", (user["google_sub"], account_id))
+                try:
+                    name = clean_name(user.get("name"))
+                except ValueError:
+                    name = ""
+                if name:
+                    self._exec("INSERT INTO account_names (account_id, name) VALUES (?, ?)", (account_id, name))
             self._exec("INSERT INTO login_tokens (token_hash, account_id, issued_at) VALUES (?, ?, ?)",
                        (_hash(token), account_id, now))
         return token
@@ -171,6 +199,7 @@ class Accounts:
             self._exec("DELETE FROM login_tokens WHERE account_id = ?", (account_id,))
             self._exec("DELETE FROM account_names WHERE account_id = ?", (account_id,))
             self._exec("DELETE FROM account_photos WHERE account_id = ?", (account_id,))
+            self._exec("DELETE FROM account_google WHERE account_id = ?", (account_id,))
             self._exec("UPDATE accounts SET github_id = NULL, github_login = NULL, github_created_at = NULL, deleted = 1 "
                        "WHERE id = ?", (account_id,))
 

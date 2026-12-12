@@ -8,15 +8,16 @@ chmod 700 data/codex                     # codex's login (auth.json), written by
 umask 077
 # .env serves both docker compose's own variables (IMAGE ... in compose.yaml, so a plain `docker compose restart`
 # works later) and the app's environment (env_file); mode 600. The researchers' seats (deploy.sh seats), GitHub login's
-# OAuth app secret, the registered models' key-encryption secret (deploy.sh secret) and the workers' token (deploy.sh
-# worker) are optional: without them those seats are off, login answers 503, a model with an API key cannot be
+# OAuth app secret, Google login's OAuth client (id and secret), the registered models' key-encryption secret (deploy.sh
+# secret) and the workers' token (deploy.sh worker) are optional: without them those seats are off, that login answers 503, a model with an API key cannot be
 # registered and no worker is accepted.
 {
   cat deploy.env
   printf 'OLLAMA_API_KEY=%s\n' "$(gcloud secrets versions access latest --secret ollama-api-key)"
   for pair in "SQUID5_CLAUDE_OAUTH_TOKEN claude-oauth-token" "WEB5_SEAT_CODE arena-seat-code" \
               "WEB5_GITHUB_CLIENT_SECRET arena-github-client-secret" "WEB5_MODEL_KEY_SECRET arena-model-key-secret" \
-              "WEB5_WORKER_TOKEN arena-worker-token"; do
+              "WEB5_WORKER_TOKEN arena-worker-token" "WEB5_GOOGLE_CLIENT_ID arena-google-client-id" \
+              "WEB5_GOOGLE_CLIENT_SECRET arena-google-client-secret"; do
     set -- $pair
     v="$(gcloud secrets versions access latest --secret "$2" 2>/dev/null || true)"
     if [ -n "$v" ]; then printf '%s=%s\n' "$1" "$v"; fi

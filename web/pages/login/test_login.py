@@ -79,3 +79,36 @@ def test_every_page_has_the_login_button_in_its_top_bar(client):
         if 'http-equiv="refresh"' in html:
             continue  # a redirect
         assert 'src="login.js' in html and 'src="config.js' in html, page.name
+
+
+def test_google_login_makes_an_account_that_plays_but_registers_no_model(client, monkeypatch):
+    """arena/google.py: the button shows once the client is set up; the round trip asks for openid profile only, makes
+    one account per Google id (named after the profile, login ``g-...``, no GitHub id) and hands the page a token. That
+    account may set its name and picture, but registering a model and asking for an evaluation are GitHub-only."""
+    from arena import google
+
+    assert client.get("/api/login/providers").json()["google"] is False
+    assert client.get("/api/login/google", follow_redirects=False).status_code == 503
+    monkeypatch.setenv("WEB5_GOOGLE_CLIENT_ID", "google-id-not-real")
+    monkeypatch.setenv("WEB5_GOOGLE_CLIENT_SECRET", "google-secret-not-real")
+    monkeypatch.setenv("WEB5_LOGIN_RETURN", RETURN)
+    monkeypatch.setattr(google, "user_for", lambda code: {"google_sub": "1170" + code, "name": "Ann Kim"})
+    assert client.get("/api/login/providers").json()["google"] is True
+
+    def sign_in(code: str) -> dict:
+        r = client.get("/api/login/google", follow_redirects=False)
+        q = parse_qs(urlparse(r.headers["location"]).query)
+        assert r.status_code == 302 and q["scope"] == ["openid profile"] and "email" not in q["scope"][0]
+        back = client.get("/api/login/google/callback", params={"code": code, "state": q["state"][0]}, follow_redirects=False)
+        assert back.status_code == 302 and back.headers["location"].startswith(RETURN + "#login=")
+        return {"Authorization": "Bearer " + back.headers["location"].removeprefix(RETURN + "#login=")}
+
+    ann = sign_in("42")
+    mine = me(client, ann).json()
+    assert (mine["provider"], mine["github_id"], mine["name"]) == ("google", None, "Ann Kim") and mine["login"].startswith("g-")
+    assert me(client, sign_in("42")).json()["id"] == mine["id"]  # the same Google account: the same Owner
+    assert me(client, sign_in("43")).json()["id"] != mine["id"]
+    assert client.post("/api/me/name", json={"name": "Ann"}, headers=ann).status_code == 200
+    assert client.post("/api/registered-models", json={}, headers=ann).status_code == 403
+    limits = client.get("/api/mine", headers=ann).json()["limits"]
+    assert all("GitHub" in v["why"] for v in limits.values())

@@ -8,6 +8,9 @@ token in the address's fragment (``#login=<token>``). The page keeps it and send
 
     GET  /api/login/github             -> 302 to GitHub's authorize page (503 if the OAuth app is not configured)
     GET  /api/login/github/callback    ?code&state -> 302 to WEB5_LOGIN_RETURN#login=<token>; 400 on a wrong state
+    GET  /api/login/google             the same with Google (arena/google.py: openid profile, no email)
+    GET  /api/login/google/callback
+    GET  /api/login/providers          {github, google}: which login buttons the page shows
     POST /api/logout                   the token in the header stops working
     GET  /api/me                       {id, github_id, login, name, admin} of the token's Owner (name: the name it set
                                        on my records, '' if none; admin: WEB5_ADMINS); 401 without a live token
@@ -20,7 +23,7 @@ import os
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from arena import github
+from arena import github, google
 from web.server.auth import bearer, is_admin, require_account
 from web.server.site import Site
 
@@ -45,6 +48,29 @@ def mount(app: FastAPI, site: Site) -> None:
         token = site.accounts.sign_in(user)
         return RedirectResponse(os.environ.get("WEB5_LOGIN_RETURN", "/") + "#login=" + token, status_code=302)
 
+    @app.get("/api/login/providers")
+    def providers():
+        return {"github": github.configured(), "google": google.configured()}
+
+    @app.get("/api/login/google")
+    def start_google():
+        if not google.configured():
+            raise HTTPException(503, "Google login is not configured on this server")
+        return RedirectResponse(google.authorize_url(site.accounts.new_state()), status_code=302)
+
+    @app.get("/api/login/google/callback")
+    def done_google(state: str = "", code: str = ""):
+        if not site.accounts.take_state(state):
+            raise HTTPException(400, "this login link is stale or was not made here; press the login button again")
+        if not code:
+            raise HTTPException(400, "Google sent no code (was the login declined?)")
+        try:
+            user = google.user_for(code)
+        except google.GoogleError as err:
+            raise HTTPException(502, str(err)) from err
+        token = site.accounts.sign_in_google(user)
+        return RedirectResponse(os.environ.get("WEB5_LOGIN_RETURN", "/") + "#login=" + token, status_code=302)
+
     @app.post("/api/logout")
     def logout(request: Request):
         token = bearer(request)
@@ -55,6 +81,7 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.get("/api/me")
     def me(acct: dict = Depends(require_account)):
         return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"], "name": acct["name"],
+                "provider": "github" if acct["github_id"] is not None else "google",
                 "photo": site.accounts.photos([acct["id"]]).get(acct["id"], ""),
                 "admin": is_admin(acct), "held": site.held.view(acct["id"])}  # held tokens (arena/held.py)
 

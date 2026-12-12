@@ -74,9 +74,18 @@ GitHub OAuth 앱(사람이 브라우저에서, github.com/settings/developers �
 `https://gist-dslab.github.io/LLM-Squid-Game/`, Authorization callback URL `https://34-22-73-222.sslip.io/api/login/github/callback`
 (`deploy.sh url` + `/api/login/github/callback`). 화면(`mine.html`, `login.js`)은 `main`에 합쳐 Pages가 다시 배포돼야 보인다.
 
+Google 로그인(`arena/google.py`, 2026-12-12): Google Cloud 콘솔(프로젝트 `llm-squid-arena`)의 API 및 서비스 → OAuth 동의 화면(외부,
+범위 `openid` · `profile`만) → 사용자 인증 정보 → OAuth 클라이언트 ID(웹 애플리케이션). 승인된 리디렉션 URI는
+`https://34-22-73-222.sslip.io/api/login/google/callback`(`deploy.sh url` + `/api/login/google/callback`; compose가
+`WEB5_GOOGLE_REDIRECT_URI`로 같은 값을 넣음). 클라이언트 ID와 비밀을 Secret Manager `arena-google-client-id` ·
+`arena-google-client-secret`에 넣고 배포하면 로그인 버튼 옆에 "Google로 로그인"이 생긴다. 둘 중 하나라도 없으면 버튼이 안 보인다.
+Google 계정은 플레이 · 경험치 · 리더보드 · 이름과 사진만 쓰고, 모델 등록 · 평가 신청 · 초대 보너스는 GitHub 계정만 받는다.
+
 ```bash
 P=llm-squid-arena
 pbpaste | PROJECT=$P bash web/deploy/vm/deploy.sh secret arena-github-client-secret   # 앱의 client secret을 복사해 둔 채로
+pbpaste | PROJECT=$P bash web/deploy/vm/deploy.sh secret arena-google-client-id       # Google OAuth 클라이언트 ID
+pbpaste | PROJECT=$P bash web/deploy/vm/deploy.sh secret arena-google-client-secret   # Google OAuth 클라이언트 보안 비밀
 openssl rand -base64 32 | PROJECT=$P bash web/deploy/vm/deploy.sh secret arena-model-key-secret   # 값은 화면에 안 나옴
 PROJECT=$P bash web/deploy/vm/deploy.sh resize        # e2-small -> e2-medium (VM을 멈췄다 켬; 진행 중 판은 끊김)
 PROJECT=$P bash web/deploy/vm/deploy.sh deploy        # 새 이미지 + .env에 두 비밀값

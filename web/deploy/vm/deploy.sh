@@ -107,12 +107,13 @@ seats() {
   [ -n "${WEB5_SEAT_CODE:-}" ] || echo "researcher code (Secret Manager arena-seat-code): $code"
   echo "next: deploy, then codex-login"
 }
-# GitHub login's OAuth app secret (arena-github-client-secret) and the registered models' key-encryption secret
+# GitHub login's OAuth app secret (arena-github-client-secret), Google login's client (arena-google-client-id,
+# arena-google-client-secret) and the registered models' key-encryption secret
 # (arena-model-key-secret): the value from stdin, so it is never on a command line or in the shell history; up.sh puts
 # them in the VM's .env at the next deploy. The key-encryption secret is made once: a new value makes every stored
 # API key unreadable (arena/registered.py), so it is refused while one exists.
 secret() {
-  : "${1:?name the secret: arena-github-client-secret or arena-model-key-secret}"
+  : "${1:?name the secret: arena-github-client-secret, arena-google-client-id, arena-google-client-secret or arena-model-key-secret}"
   if [ "$1" = arena-model-key-secret ] && g secrets versions access latest --secret "$1" >/dev/null 2>&1; then
     echo "arena-model-key-secret already has a value; a new one would make the stored API keys unreadable" >&2; exit 1
   fi

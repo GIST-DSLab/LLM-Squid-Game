@@ -8,7 +8,8 @@ now, and if not, why and from when. The numbers are arena/settings.py's WINDOW_S
       left       uses left in the window now
       why        the reason a request of that kind is refused now (None: it is taken); ``status`` its HTTP status
                  (409 a request of the Owner's is still queued or running, 429 the window's uses are spent, 403 the
-                 GitHub account is too young for a difficulty)
+                 GitHub account is too young for a difficulty, or the account was made with Google login: no GitHub
+                 account, so no request at all)
       next_at    when it can be asked for (epoch seconds): the latest of the window's oldest use running out and the
                  account's coming of age; None when it can be asked for now or once the open request ends
 """
@@ -21,7 +22,7 @@ def kind(lineup: str) -> str:
     return settings.SELF if lineup == settings.SELF else settings.DIFFICULTY
 
 
-def standing(uses: list[tuple[str, float]], waiting: bool, now: float, github_created_at: float) -> dict[str, dict]:
+def standing(uses: list[tuple[str, float]], waiting: bool, now: float, github_created_at: float | None) -> dict[str, dict]:
     out = {}
     for group, limit in settings.PER_WINDOW.items():
         used = sorted(t for lineup, t in uses if kind(lineup) == group and t > now - settings.WINDOW_S)
@@ -34,7 +35,9 @@ def standing(uses: list[tuple[str, float]], waiting: bool, now: float, github_cr
             what = "자기 복제본" if group == settings.SELF else "난이도"
             blocks.append((f"{hours:g}시간 안에 {what} 신청 {limit}번을 이미 씀", 429,
                            used[len(used) - limit] + settings.WINDOW_S))
-        if group == settings.DIFFICULTY:
+        if github_created_at is None:  # an account made with Google login: no models, no evaluations
+            blocks.append(("GitHub로 로그인한 계정만 평가를 신청할 수 있음", 403, None))
+        elif group == settings.DIFFICULTY:
             of_age = github_created_at + settings.ACCOUNT_AGE_S
             if now < of_age:
                 days = settings.ACCOUNT_AGE_S / 86400

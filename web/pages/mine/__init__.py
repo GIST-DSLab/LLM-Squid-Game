@@ -100,6 +100,8 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.post("/api/registered-models")
     def register(body: dict = Body(...), acct: dict = Depends(require_account)):
+        if acct["github_id"] is None:  # an account made with Google login plays, but registers no model (arena/google.py)
+            raise HTTPException(403, "GitHub로 로그인한 계정만 모델을 등록할 수 있습니다")
         try:
             return site.registered.register(acct["id"], body)
         except Refused as err:
