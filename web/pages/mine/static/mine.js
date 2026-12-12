@@ -326,7 +326,44 @@
     $("mine-provider").hidden = !j.provider;
     $("mine-model-group").hidden = google;
     $("mine-github-only").hidden = !google;
+    paintLogins(j.logins || []);
   }
+  // the logins that land on this account, and a button to link another: GitHub (any number of accounts) and Google
+  // (one), each shown only when this server has that login
+  function paintLogins(logins) {
+    const list = $("mine-login-list");
+    list.innerHTML = "";
+    logins.forEach(function (l) {
+      list.appendChild(el("span", "mine-chip login-" + l.provider, l.provider === "github" ? "GitHub @" + l.login : "Google"));
+    });
+    const hasGoogle = logins.some(function (l) { return l.provider === "google"; });
+    fetch(api("/api/login/providers")).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
+      .then(function (p) {
+        document.querySelector('[data-link="github"]').hidden = !p.github;
+        document.querySelector('[data-link="google"]').hidden = !p.google || hasGoogle;
+      });
+    $("mine-logins").hidden = false;
+  }
+  document.addEventListener("click", function (ev) {
+    const b = ev.target.closest("[data-link]");
+    if (!b) return;
+    b.disabled = true;
+    fetch(api("/api/me/link/" + b.dataset.link), { method: "POST", headers: window.web5Login.headers() })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; }); })
+      .then(function (j) { location.href = j.url; })
+      .catch(function (e) { b.disabled = false; $("mine-id-result").textContent = t("연결하지 못했습니다: ", "Could not link: ") + e.message; });
+  });
+  // back from linking (#linked=github|google): say so once and drop the mark from the address
+  (function linkedBack() {
+    const m = /[#&]linked=(github|google)/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    setTimeout(function () {
+      const r = $("mine-id-result");
+      if (r) r.textContent = t((m[1] === "github" ? "GitHub" : "Google") + " 로그인을 이 계정에 연결했습니다. 그 로그인의 판과 경험치도 여기에 쌓입니다.",
+        "Linked your " + (m[1] === "github" ? "GitHub" : "Google") + " login to this account; its games and EXP count here too.");
+    }, 400);
+  })();
 
   function load() {
     return fetch(api("/api/mine"), { headers: window.web5Login.headers() }).then(function (r) {

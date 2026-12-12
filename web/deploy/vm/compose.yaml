@@ -21,7 +21,7 @@ services:
       # difficulty room (arena/settings.py ROOM_DIFFICULTIES) seats its peers from them for anyone, no code; claude logs
       # in with SQUID5_CLAUDE_OAUTH_TOKEN (.env), codex with its own device login kept on the disk (deploy.sh codex-login)
       WEB5_SEATS: public_opus,public_astra,public_sol,public_luna
-      WEB5_ADMINS: "60834984,5946793"  # 12-04 researcher: GitHub ids that may force-stop any arena room (irregular6612, Seondong)
+      WEB5_ADMINS: "60834984,5946793,364853022"  # 12-04 researcher: GitHub ids that may force-stop any arena room (irregular6612, Seondong)
       WEB5_OPEN_SEATS: public_luna  # 12-04 researcher: Luna for everyone, no code (same model-room limits)
       CODEX_HOME: /data/codex
       # GitHub login (web/pages/login): the OAuth app's public client id and the Pages screen it returns to (deploy.env);

@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261208">
-<link rel="stylesheet" href="mine.css?v=20261213d">
+<link rel="stylesheet" href="mine.css?v=20261213f">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261213e"></script>
@@ -80,6 +80,14 @@
             <button type="button" class="ghost" id="mine-name-cancel"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button>
             <span class="mine-form-hint"><span class="lang-ko">비워 두고 저장하면 로그인 이름이 보입니다.</span><span class="lang-en">Save it empty to show your login name.</span></span>
           </form>
+          <!-- the logins that land on this account (GET /api/me "logins"); connecting another one merges its games and
+               EXP here (POST /api/me/link/{github|google}) -->
+          <div class="mine-logins" id="mine-logins" hidden>
+            <span class="mine-logins-h"><span class="lang-ko">연결된 로그인</span><span class="lang-en">Linked logins</span></span>
+            <span id="mine-login-list"></span>
+            <button type="button" class="ghost tiny" data-link="github" hidden><span class="lang-ko">+ GitHub 연결</span><span class="lang-en">+ Link GitHub</span></button>
+            <button type="button" class="ghost tiny" data-link="google" hidden><span class="lang-ko">+ Google 연결</span><span class="lang-en">+ Link Google</span></button>
+          </div>
           <p class="mine-id-note">
             <span class="lang-ko">이름과 사진은 상태 창과 순위표에 보입니다.</span><span class="lang-en">Your name and picture show in the status window and on the leaderboard.</span>
             <span id="mine-id-result" role="status"></span>
@@ -248,6 +256,6 @@
     </details>
   </div>
 </main>
-<script src="mine.js?v=20261213c"></script>
+<script src="mine.js?v=20261213f"></script>
 </body>
 </html>

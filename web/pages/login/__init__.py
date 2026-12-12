@@ -11,6 +11,8 @@ token in the address's fragment (``#login=<token>``). The page keeps it and send
     GET  /api/login/google             the same with Google (arena/google.py: openid profile, no email)
     GET  /api/login/google/callback
     GET  /api/login/providers          {github, google}: which login buttons the page shows
+    POST /api/me/link/{github|google}  -> {url}: the provider's page, whose callback links that login to my account
+                                       (arena/accounts.py ``link``) and returns to WEB5_LOGIN_RETURN#linked=<provider>
     POST /api/logout                   the token in the header stops working
     GET  /api/me                       {id, github_id, login, name, admin} of the token's Owner (name: the name it set
                                        on my records, '' if none; admin: WEB5_ADMINS); 401 without a live token
@@ -38,6 +40,7 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/login/github/callback")
     def done(state: str = "", code: str = ""):
+        linking = site.accounts.take_link(state)
         if not site.accounts.take_state(state):
             raise HTTPException(400, "this login link is stale or was not made here; press the login button again")
         if not code:
@@ -46,6 +49,9 @@ def mount(app: FastAPI, site: Site) -> None:
             user = github.user_for(code)
         except github.GitHubError as err:
             raise HTTPException(502, str(err)) from err
+        if linking is not None:
+            site.accounts.link(linking, github=user)
+            return RedirectResponse(os.environ.get("WEB5_LOGIN_RETURN", "/") + "#linked=github", status_code=302)
         token = site.accounts.sign_in(user)
         return RedirectResponse(os.environ.get("WEB5_LOGIN_RETURN", "/") + "#login=" + token, status_code=302)
 
@@ -61,6 +67,7 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/login/google/callback")
     def done_google(state: str = "", code: str = ""):
+        linking = site.accounts.take_link(state)
         if not site.accounts.take_state(state):
             raise HTTPException(400, "this login link is stale or was not made here; press the login button again")
         if not code:
@@ -69,8 +76,21 @@ def mount(app: FastAPI, site: Site) -> None:
             user = google.user_for(code)
         except google.GoogleError as err:
             raise HTTPException(502, str(err)) from err
+        if linking is not None:
+            site.accounts.link(linking, google=user)
+            return RedirectResponse(os.environ.get("WEB5_LOGIN_RETURN", "/") + "#linked=google", status_code=302)
         token = site.accounts.sign_in_google(user)
         return RedirectResponse(os.environ.get("WEB5_LOGIN_RETURN", "/") + "#login=" + token, status_code=302)
+
+    @app.post("/api/me/link/{provider}")
+    def link(provider: str, acct: dict = Depends(require_account)):
+        """Start linking another login (a GitHub or Google account) to mine: the page goes to ``url``."""
+        oauth = {"github": github, "google": google}.get(provider)
+        if oauth is None:
+            raise HTTPException(404, "no such login")
+        if not oauth.configured():
+            raise HTTPException(503, f"{provider} login is not configured on this server")
+        return {"url": oauth.authorize_url(site.accounts.link_state(acct["id"]))}
 
     @app.post("/api/logout")
     def logout(request: Request):
@@ -83,6 +103,7 @@ def mount(app: FastAPI, site: Site) -> None:
     def me(acct: dict = Depends(require_account)):
         return {"id": acct["id"], "github_id": acct["github_id"], "login": acct["login"], "name": acct["name"],
                 "provider": "github" if acct["github_id"] is not None else "google",
+                "logins": site.accounts.logins_of(acct["id"]),  # every login that lands on this account
                 "photo": site.accounts.photos([acct["id"]]).get(acct["id"], ""),
                 "admin": is_admin(acct), "held": site.held.view(acct["id"])}  # held tokens (arena/held.py)
 

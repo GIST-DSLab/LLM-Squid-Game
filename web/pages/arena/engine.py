@@ -1532,6 +1532,7 @@ class Room:
         self.held = None  # arena.held.HeldTokens (the page sets it): each logged-in person's seat start, taken at start
         self.admin_stopped = False  # force_stop: the server's end, so the held tokens go back
         self.invites = None  # arena.invites.Invites (the page sets it): a finished game pays the invites waiting on it
+        self.accounts = None  # arena.accounts.Accounts (the page sets it): a merged login's games count for its account
         self.usage = None  # arena.usage.Usage (the page sets it): told each call a model seat answered
         self.error: str | None = None
         self.stopped = False
@@ -1673,7 +1674,8 @@ class Room:
         for seat in self.humans():
             if seat.account is not None:
                 exp = humans.account_exp(self.runs_root, load_compare(), seat.account, _cfg.VERSIONS,
-                                         {v: g.get("rounds") for v, g in _cfg.GAMES.items()})
+                                         {v: g.get("rounds") for v, g in _cfg.GAMES.items()},
+                                         self.accounts.merged() if self.accounts is not None else None)
                 seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": self.settings.difficulty or 1,
                                     "level_exp": humans.settings.LEVEL_EXP,
                                     **({"held": held[seat.account]} if seat.account in held else {})}

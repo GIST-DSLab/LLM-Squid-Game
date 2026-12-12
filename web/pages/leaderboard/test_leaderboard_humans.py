@@ -244,3 +244,11 @@ def test_my_progress_and_my_own_measures_per_game(client, github):
     assert client.get("/api/me/progress", headers=me).json()["exp"] == row["exp"]
     assert set(mine["own"]) == {"rounds", "solved", "A", "A_n", "given", "talk"} and mine["own"]["rounds"] == 2
     assert mine["own"]["solved"][1] <= 2 and mine["own"]["talk"] >= 0
+
+
+def test_a_merged_logins_games_count_for_the_account_it_is_part_of():
+    from web.server.humans import merge_seats
+
+    games = merge_seats([_game("v43", 0.5, (7, 10)), _game("v38", 1.0, (3, 20))], {7: 3})
+    (row,) = people_board(games)
+    assert (row["account"], row["games"], row["exp_total"], row["tokens_total"]) == (3, 2, 1500.0, 30)

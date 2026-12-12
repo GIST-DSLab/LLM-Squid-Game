@@ -110,7 +110,7 @@ def mount(app: FastAPI, site: Site) -> None:
         my-records page."""
         try:
             return humans.progress(humans.account_exp(runs, load_compare(), acct["id"], VERSIONS,
-                                                      {v: g.get("rounds") for v, g in GAMES.items()}))
+                                                      {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.merged()))
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"progress: {err!r}") from err
 
@@ -119,6 +119,8 @@ def mount(app: FastAPI, site: Site) -> None:
         C (mean presence) x games x 100 x EXP_PER_SCORE, the same rule as a person's game (web/server/humans.py)."""
         owners = site.registered.owners() if pick is not None else {}
         where = {f"{pick}{lineups.folder(kind, mid)}/": owner for mid, owner in owners.items() for kind in lineups.KINDS}
+        merged = site.accounts.merged()
+        where = {p: merged.get(o, o) for p, o in where.items()}
         out: dict[int, float] = {}
         for r in load_compare().lineup_rows(mon_root, list(where), full=1) if where else []:
             owner = next((o for p, o in where.items() if r["runs"][0].startswith(p)), None)
@@ -129,7 +131,7 @@ def mount(app: FastAPI, site: Site) -> None:
     def board(account: int | None = None) -> dict:
         return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()},
                             {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account,
-                            site.accounts.names, site.accounts.photos, agent_exp())
+                            site.accounts.names, site.accounts.photos, agent_exp(), site.accounts.merged())
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it
         threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered), daemon=True, name="v33-board-warm").start()

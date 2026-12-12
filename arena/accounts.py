@@ -6,6 +6,12 @@ of the Google id, and its shown name starts as the Google profile name. Otherwis
 the same Owner. A login token is a random opaque string handed to the page once; only its SHA-256 is stored. It lasts
 ``TOKEN_DAYS`` by the app's clock, and logging out deletes it. A login ``state`` is single use and lasts ``STATE_S``.
 
+One person may have several logins (GitHub accounts, a Google account) on one account: pressing "connect" on my
+page while logged in links the other login (``link_state`` then the provider's callback, ``link``). The other login's
+own account, made earlier or made now, is merged into this one (``account_merged``: its tokens move here, signing in
+with it lands here, and its games count here: ``merged`` for web/server/humans.py). The account's GitHub id is its own,
+or else a merged GitHub login's, so a Google account linked to GitHub may register models.
+
 An Owner may set the name the site shows instead of the GitHub login (the top bar, my records, the
 leaderboard and the game records), kept in its own table ``account_names`` so an older database needs no new column;
 no row (or an empty name) shows the login. Likewise a picture (``account_photos``): a small JPEG the page makes, kept as
@@ -34,6 +40,8 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS account_names (account_id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE IF NOT EXISTS account_photos (account_id INTEGER PRIMARY KEY, photo TEXT)",
     "CREATE TABLE IF NOT EXISTS account_google (google_sub TEXT PRIMARY KEY, account_id INTEGER)",
+    "CREATE TABLE IF NOT EXISTS account_merged (from_id INTEGER PRIMARY KEY, into_id INTEGER)",
+    "CREATE TABLE IF NOT EXISTS login_links (state TEXT PRIMARY KEY, account_id INTEGER)",
 )
 SHOWN = "COALESCE(NULLIF(n.name, ''), a.github_login)"  # a query's shown name of accounts ``a`` LEFT JOIN account_names ``n``
 NAMED = "LEFT JOIN account_names n ON n.account_id = a.id"
@@ -100,7 +108,7 @@ class Accounts:
             self._exec("INSERT INTO accounts (github_id, github_login, github_created_at, joined_at) VALUES (?, ?, ?, ?) "
                        "ON CONFLICT (github_id) DO UPDATE SET github_login = excluded.github_login",
                        (user["github_id"], user["login"], user["created_at"], now))
-            account_id = self._exec("SELECT id FROM accounts WHERE github_id = ?", (user["github_id"],)).fetchone()[0]
+            account_id = self._root(self._exec("SELECT id FROM accounts WHERE github_id = ?", (user["github_id"],)).fetchone()[0])
             self._exec("INSERT INTO login_tokens (token_hash, account_id, issued_at) VALUES (?, ?, ?)",
                        (_hash(token), account_id, now))
         return token
@@ -110,25 +118,98 @@ class Accounts:
         now = self.clock()
         token = secrets.token_urlsafe(32)
         with self.store.lock:
-            row = self._exec("SELECT account_id FROM account_google WHERE google_sub = ?", (user["google_sub"],)).fetchone()
-            if row:
-                account_id = row[0]
-            else:
-                login = "g-" + hashlib.sha256(user["google_sub"].encode()).hexdigest()[:8]
-                self._exec("INSERT INTO accounts (github_id, github_login, github_created_at, joined_at) VALUES (NULL, ?, NULL, ?)",
-                           (login, now))
-                account_id = self._exec("SELECT MAX(id) FROM accounts WHERE github_login = ? AND github_id IS NULL",
-                                        (login,)).fetchone()[0]
-                self._exec("INSERT INTO account_google (google_sub, account_id) VALUES (?, ?)", (user["google_sub"], account_id))
-                try:
-                    name = clean_name(user.get("name"))
-                except ValueError:
-                    name = ""
-                if name:
-                    self._exec("INSERT INTO account_names (account_id, name) VALUES (?, ?)", (account_id, name))
+            account_id = self._google_account(user, now)
             self._exec("INSERT INTO login_tokens (token_hash, account_id, issued_at) VALUES (?, ?, ?)",
                        (_hash(token), account_id, now))
         return token
+
+    def _google_account(self, user: dict, now: float) -> int:  # callers hold store.lock
+        """The account a Google login lands on (made on its first sign-in)."""
+        row = self._exec("SELECT account_id FROM account_google WHERE google_sub = ?", (user["google_sub"],)).fetchone()
+        if row:
+            return self._root(row[0])
+        login = "g-" + hashlib.sha256(user["google_sub"].encode()).hexdigest()[:8]
+        self._exec("INSERT INTO accounts (github_id, github_login, github_created_at, joined_at) VALUES (NULL, ?, NULL, ?)",
+                   (login, now))
+        account_id = self._exec("SELECT MAX(id) FROM accounts WHERE github_login = ? AND github_id IS NULL",
+                                (login,)).fetchone()[0]
+        self._exec("INSERT INTO account_google (google_sub, account_id) VALUES (?, ?)", (user["google_sub"], account_id))
+        try:
+            name = clean_name(user.get("name"))
+        except ValueError:
+            name = ""
+        if name:
+            self._exec("INSERT INTO account_names (account_id, name) VALUES (?, ?)", (account_id, name))
+        return account_id
+
+    def _root(self, account_id: int) -> int:  # callers hold store.lock
+        row = self._exec("SELECT into_id FROM account_merged WHERE from_id = ?", (account_id,)).fetchone()
+        return row[0] if row else account_id
+
+    def link_state(self, account_id: int) -> str:
+        """A login ``state`` whose callback links the other login to ``account_id`` instead of signing in."""
+        state = self.new_state()
+        with self.store.lock:
+            self._exec("INSERT INTO login_links (state, account_id) VALUES (?, ?)", (state, account_id))
+        return state
+
+    def take_link(self, state: str) -> int | None:
+        """The account a ``link_state`` was made for (once), else None."""
+        with self.store.lock:
+            row = self._exec("SELECT account_id FROM login_links WHERE state = ?", (state,)).fetchone()
+            self._exec("DELETE FROM login_links WHERE state = ?", (state,))
+        return row[0] if row else None
+
+    def link(self, account_id: int, github: dict | None = None, google: dict | None = None) -> None:
+        """Link a GitHub (github.user_for) or Google (google.user_for) login to ``account_id``: that login's account,
+        found or made, is merged into it."""
+        now = self.clock()
+        with self.store.lock:
+            if github is not None:
+                self._exec("INSERT INTO accounts (github_id, github_login, github_created_at, joined_at) VALUES (?, ?, ?, ?) "
+                           "ON CONFLICT (github_id) DO UPDATE SET github_login = excluded.github_login",
+                           (github["github_id"], github["login"], github["created_at"], now))
+                other = self._exec("SELECT id FROM accounts WHERE github_id = ?", (github["github_id"],)).fetchone()[0]
+            else:
+                other = self._google_account(google, now)
+        self.merge(other, account_id)
+
+    def merge(self, from_id: int, into_id: int) -> None:
+        """Make ``from_id`` (and every account already merged into it) part of ``into_id``: its login tokens and Google
+        login move there, and its name and picture fill in where ``into_id`` has none. Its rows stay, so its games and
+        registered models are found through ``merged``."""
+        with self.store.lock:
+            src, dst = self._root(from_id), self._root(into_id)
+            if src == dst:
+                return
+            self._exec("UPDATE account_merged SET into_id = ? WHERE into_id = ?", (dst, src))
+            self._exec("INSERT INTO account_merged (from_id, into_id) VALUES (?, ?) ON CONFLICT (from_id) DO UPDATE "
+                       "SET into_id = excluded.into_id", (src, dst))
+            self._exec("UPDATE login_tokens SET account_id = ? WHERE account_id = ?", (dst, src))
+            self._exec("UPDATE account_google SET account_id = ? WHERE account_id = ?", (dst, src))
+            for table, col in (("account_names", "name"), ("account_photos", "photo")):
+                have = self._exec(f"SELECT {col} FROM {table} WHERE account_id = ?", (dst,)).fetchone()
+                theirs = self._exec(f"SELECT {col} FROM {table} WHERE account_id = ?", (src,)).fetchone()
+                if theirs and theirs[0] and not (have and have[0]):
+                    self._exec(f"INSERT INTO {table} (account_id, {col}) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE "
+                               f"SET {col} = excluded.{col}", (dst, theirs[0]))
+
+    def merged(self) -> dict[int, int]:
+        """Every merged account: {from id: the account it is part of}."""
+        with self.store.lock:
+            return dict(self._exec("SELECT from_id, into_id FROM account_merged").fetchall())
+
+    def logins_of(self, account_id: int) -> list[dict]:
+        """The logins that land on ``account_id``: ``{provider, login}`` for each GitHub account (its own and merged
+        ones) and ``{provider: "google"}`` for a Google login."""
+        with self.store.lock:
+            ids = [account_id] + [r[0] for r in self._exec("SELECT from_id FROM account_merged WHERE into_id = ?",
+                                                           (account_id,)).fetchall()]
+            marks = ", ".join("?" * len(ids))
+            gh = self._exec(f"SELECT github_login FROM accounts WHERE id IN ({marks}) AND github_id IS NOT NULL ORDER BY id",
+                            tuple(ids)).fetchall()
+            gg = self._exec(f"SELECT COUNT(*) FROM account_google WHERE account_id IN ({marks})", tuple(ids)).fetchone()[0]
+        return [{"provider": "github", "login": r[0]} for r in gh] + [{"provider": "google"}] * min(gg, 1)
 
     def account(self, token: str) -> dict | None:
         """The account a live login token belongs to: ``{id, github_id, login, name, github_created_at, joined_at}``
@@ -139,7 +220,15 @@ class Accounts:
                              "WHERE t.token_hash = ? AND a.deleted = 0", (_hash(token),)).fetchone()
         if not row or row[5] < self.clock() - TOKEN_DAYS * 86400:
             return None
-        return {"id": row[0], "github_id": row[1], "login": row[2], "name": row[6], "github_created_at": row[3],
+        gh_id, gh_created = row[1], row[3]
+        if gh_id is None:  # a Google account linked to GitHub: the merged GitHub login's id and age
+            with self.store.lock:
+                other = self._exec("SELECT a.github_id, a.github_created_at FROM account_merged m JOIN accounts a "
+                                   "ON a.id = m.from_id WHERE m.into_id = ? AND a.github_id IS NOT NULL ORDER BY a.id",
+                                   (row[0],)).fetchone()
+            if other:
+                gh_id, gh_created = other
+        return {"id": row[0], "github_id": gh_id, "login": row[2], "name": row[6], "github_created_at": gh_created,
                 "joined_at": row[4]}
 
     def set_name(self, account_id: int, name) -> str:
@@ -200,6 +289,8 @@ class Accounts:
             self._exec("DELETE FROM account_names WHERE account_id = ?", (account_id,))
             self._exec("DELETE FROM account_photos WHERE account_id = ?", (account_id,))
             self._exec("DELETE FROM account_google WHERE account_id = ?", (account_id,))
+            self._exec("UPDATE accounts SET github_id = NULL, github_login = NULL, github_created_at = NULL, deleted = 1 "
+                       "WHERE id IN (SELECT from_id FROM account_merged WHERE into_id = ?)", (account_id,))
             self._exec("UPDATE accounts SET github_id = NULL, github_login = NULL, github_created_at = NULL, deleted = 1 "
                        "WHERE id = ?", (account_id,))
 

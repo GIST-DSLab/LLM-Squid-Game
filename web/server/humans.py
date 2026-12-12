@@ -101,10 +101,20 @@ def progress(exp: float) -> dict:
             "next_at": level_at(lv + 1), "counted": list(COUNTED)}
 
 
-def account_exp(runs_root: Path, cmp, account: int, versions, full_rounds: dict | None = None) -> float:
-    """The EXP *account* has so far: the people board's total over every finished game under *runs_root*."""
-    games = all_games(runs_root, cmp, versions, full_rounds)
+def account_exp(runs_root: Path, cmp, account: int, versions, full_rounds: dict | None = None,
+                merged: dict | None = None) -> float:
+    """The EXP *account* has so far: the people board's total over every finished game under *runs_root*
+    (*merged*: arena.accounts.Accounts.merged, so a merged login's games count here)."""
+    games = merge_seats(all_games(runs_root, cmp, versions, full_rounds), merged)
     return next((r["exp_total"] for r in people_board(games) if r["account"] == account), 0.0)
+
+
+def merge_seats(games: list[dict], merged: dict | None) -> list[dict]:
+    """The games with each seat of a merged account (arena.accounts: one person's other login) under the account it
+    is part of."""
+    if not merged:
+        return games
+    return [{**g, "seats": [{**s, "account": merged.get(s["account"], s["account"])} for s in g["seats"]]} for g in games]
 
 
 def all_games(runs_root: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
@@ -259,7 +269,7 @@ def _person(account, logins: dict, shown_names: dict, photos: dict | None = None
 
 def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
                  logins=None, account: int | None = None, shown_names=None, photos=None,
-                 agent_exp: dict | None = None) -> dict:
+                 agent_exp: dict | None = None, merged: dict | None = None) -> dict:
     """Every finished game with a logged-in person, best presence first (ties: the people's end tokens, then the newest);
     the rank counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order
     (*names*: version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena
@@ -267,8 +277,8 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
     *account*: an account id; only the games that account played (ranked on the whole board). *shown_names*: account ids
     -> {id: the name it set} (arena.accounts.Accounts.names). *photos*: account ids -> {id: its picture}
     (arena.accounts.Accounts.photos), on the people ranking's rows. *agent_exp*: account id -> its registered models'
-    EXP (``people_board``)."""
-    games = [dict(g) for g in all_games(runs_root, cmp, versions, full_rounds)]
+    EXP (``people_board``). *merged*: arena.accounts.Accounts.merged (``merge_seats``)."""
+    games = [dict(g) for g in merge_seats(all_games(runs_root, cmp, versions, full_rounds), merged)]
     games.sort(key=lambda g: g["date"] or "", reverse=True)  # newest first; the stable sort below keeps it within ties
     games.sort(key=lambda g: (-g["presence"], -g["people_tokens"]))
     seen: dict[str, list[dict]] = {}  # version -> its rows so far, best first
