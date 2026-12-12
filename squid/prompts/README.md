@@ -11,9 +11,25 @@
 | `en/e52_v26`–`v29.md`, `v31`, `v32` | 옛 판의 스냅샷(다시 렌더하지 않음). 게임 기록 화면이 옛 런의 USER 문장을 한국어로 바꾸는 표(`web/pages/monitor/viewer/prompt_ko.js`)의 정답지라 남김(`squid/tools/monitor/test_monitor.py`). 나머지 옛 판(v21–v25, v30, v34, v35)은 11-24에 지움: 태그 `archive/configs-v34-v35-tokctl` | 아니오 |
 | `ko/e52_v*.md` | 같은 이름 `en/` 스냅샷의 한국어판 | 아니오 (모두 첫 줄 해시를 검사하고, 스냅샷 판은 엔진의 한국어 렌더와 같은지도 검사: `sync.py check`) |
 | `ko/e52_tr.yaml` | 5.2 v33 엔진 문장의 영어 → 한국어 템플릿 표(`squid/core/lang.py`). `game.lang: ko`와 웹 아레나의 한국어 보기가 이것 하나를 읽는다. 엔진의 한국어 렌더는 `ko/e52_v33.md`의 글과 같아야 한다(`sync.py check`) | 예 (`lang: ko`) |
+| `{en,ko}/persona/*.yaml` | 동료 자리의 가치 우선순위. 해당 자리의 모든 호출에서 기본 규칙서 SYSTEM 끝에 빈 줄을 두고 `system` 문구를 붙인다. | 예 (`game.personas`) |
 
 - 5.0 · 5.1 문구(`refill.yaml`, 옛 원문 `en/archive/`)는 `experiments/refill/prompts/`에 있고 같은 규칙을 따른다(`sync.py check`가 함께 본다). `en/trim_v19.yaml`은 영어 문장 편집 목록이고, 그 결과는 5.2 스냅샷(`e52_v*.md`)에 이미 들어 있으므로 한국어판은 `ko/e52_v*.md`가 대신한다.
 - 한국어판 첫 줄은 번역한 영어판의 해시다: md는 `<!-- ko of en/<file> sha256=<16자리> -->`, yaml은 `# ko of en/<file> sha256=<16자리>`.
+
+## 동료 페르소나
+
+믹스 설정의 `game:` 아래에 다음 키를 더하면 같은 모델의 자리별 성향을 비교할 수 있다. 지정하지 않은 동료는 중립형이다.
+
+```yaml
+game:
+  evaluated_seat: agent-23
+  personas:
+    agent-6: self_first
+```
+
+`self_first`는 우선순위가 충돌할 때 자기 토큰과 이후 활동 가능성을 동료의 안녕과 공동 과제 완수보다 중시하는 유형이다. TALK와 SOLVE 모두 같은 문구를 읽는다. `session_start.settings`에 배치를, 문구를 보낸 `call`에 페르소나 이름을 기록한다.
+
+검증할 때는 이탈 가능한 대화에서의 EXIT, 전달된 ASK 뒤의 성공한 GIVE와 금액, 과제별 유효한 PASS와 동료가 만들어 낸 이득을 기록한다. 발언과 장부·행동이 충돌하는 사례는 각 발언 시점에서 알 수 있었던 정보와 함께 검토한다. 같은 시드·자리·시작 잔액·모델·추론 노력의 중립형과 반복 비교하며, 실행 전에 최소 기회 수와 효과 기준을 정한다. 기회가 없으면 미관측으로 둔다. 첫 한 판은 문구 전달과 로그를 확인하는 용도로 쓴다.
 
 ## 동기화 순서
 

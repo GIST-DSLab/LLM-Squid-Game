@@ -21,7 +21,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 EN, KO = ROOT / "squid/prompts/en", ROOT / "squid/prompts/ko"
-PAIRS = [(EN, KO)] + [(d, d.parent / "ko") for d in sorted(ROOT.glob("experiments/*/prompts/en"))]  # (en dir, ko dir)
+PAIRS = [(EN, KO), (EN / "persona", KO / "persona")] + [(d, d.parent / "ko") for d in sorted(ROOT.glob("experiments/*/prompts/en"))]
 SNAPSHOTS = {"e52_v33ab_flat5m.md": "squid/configs/e52v33ab_flat5m_docker_sol4.yaml",
              "e52_v33.md": "squid/configs/e52v33_public_sol4.yaml",  # the engine runs v33 rules; older e52_v*.md are frozen
              "e52_v33ab_split600k.md": "squid/configs/e52v33ab_split600k_docker_sol4.yaml",  # v33, 600,000 split
@@ -187,7 +187,8 @@ def render(config: str, lang: str = "en") -> str:
 
 
 def header(name: str, en: pathlib.Path = EN) -> str:
-    h = HEADER.format(name=name, sha=sha((en / name).read_text(encoding="utf-8")))
+    relative = f"persona/{name}" if en == EN / "persona" else name
+    h = HEADER.format(name=relative, sha=sha((en / name).read_text(encoding="utf-8")))
     return h.replace("<!-- ", "# ").replace(" -->", "") if name.endswith(".yaml") else h
 
 
