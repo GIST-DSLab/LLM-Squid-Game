@@ -90,19 +90,23 @@
 [data-held="ok"] { --held-c: var(--ok, #7fc2b1); }
 [data-held="low"] { --held-c: var(--warn, #e3b23c); }
 [data-held="out"] { --held-c: var(--danger, #e0575b); }
-.status-win { position: fixed; z-index: 60; width: 310px; background: rgba(18, 18, 24, .94); color: var(--text, #eee);
-  border: 1px solid var(--border, #3a3a44); border-radius: 17.5px; box-shadow: 0 12.5px 37.5px -12.5px rgba(0, 0, 0, .7);
+.status-win { position: fixed; z-index: 60; right: 0; width: 310px; background: rgba(18, 18, 24, .94); color: var(--text, #eee);
+  border: 1px solid var(--border, #3a3a44); border-right: 0; border-radius: 17.5px 0 0 17.5px; box-shadow: 0 12.5px 37.5px -12.5px rgba(0, 0, 0, .7);
+  transition: transform .28s ease;
   -webkit-backdrop-filter: blur(7.5px); backdrop-filter: blur(7.5px); font-size: 16.25px; user-select: none; }
-.status-win .sw-head { display: flex; align-items: center; gap: 7.5px; padding: 7.5px 10px 7.5px 15px; cursor: grab; touch-action: none;
+.status-win .sw-head { display: flex; align-items: center; gap: 7.5px; padding: 10px 10px 10px 15px;
   font: 600 13.12px/1 var(--mono, ui-monospace, monospace); letter-spacing: .12em; color: var(--text-dim, #9a9aa6);
   border-bottom: 1px solid var(--border, #3a3a44); }
-.status-win.dragging .sw-head { cursor: grabbing; }
 .status-win .sw-shapes { color: var(--accent, #e6007e); letter-spacing: .1em; }
-.status-win .sw-fold { all: unset; margin-left: auto; cursor: pointer; width: 27.5px; height: 27.5px; display: grid; place-items: center;
-  border-radius: 7.5px; font-size: 18.75px; color: var(--text-dim, #9a9aa6); }
-.status-win .sw-fold:hover { background: rgba(255, 255, 255, .08); color: var(--text, #eee); }
-.status-win.folded .sw-head { border-bottom: 0; }
-.status-win.folded .sw-body { display: none; }
+.status-win.folded { transform: translateX(100%); box-shadow: none; }
+.status-win .sw-tab { all: unset; box-sizing: border-box; position: absolute; left: -44px; top: 14px; width: 44px; padding: 8px 0 6px;
+  display: grid; justify-items: center; gap: 2px; cursor: pointer; background: rgba(18, 18, 24, .94); border: 1px solid var(--border, #3a3a44);
+  border-right: 0; border-radius: 12px 0 0 12px; box-shadow: -6px 6px 18px -10px rgba(0, 0, 0, .7); }
+.status-win .sw-tab img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent, #e6007e); background: #2a2a33; }
+.status-win .sw-tab .sw-chev { font-size: 18px; line-height: 1; color: var(--text-dim, #9a9aa6); }
+.status-win .sw-tab:hover { border-color: var(--accent, #e6007e); }
+.status-win .sw-tab:hover .sw-chev { color: var(--text, #eee); }
+.status-win .sw-tab:focus-visible { outline: 2px solid var(--accent, #e6007e); outline-offset: 2px; }
 .status-win .sw-body { display: grid; grid-template-columns: 72.5px 1fr; gap: 15px; align-items: center; padding: 12.5px 15px 15px; }
 .status-win .sw-photo { position: relative; width: 72.5px; height: 72.5px; border-radius: 50%; overflow: hidden; cursor: pointer;
   border: 2px solid var(--accent, #e6007e); background: #2a2a33; }
@@ -124,7 +128,6 @@
 .status-win .sw-foot a, .status-win .sw-foot button { all: unset; flex: 1; text-align: center; cursor: pointer; padding: 5px 0;
   font-size: 15px; color: var(--text-dim, #9a9aa6); border: 1px solid var(--border, #3a3a44); border-radius: 999px; }
 .status-win .sw-foot a:hover, .status-win .sw-foot button:hover { color: var(--text, #eee); border-color: var(--accent, #e6007e); }
-.status-win.folded .sw-foot { display: none; }
 .site-login[hidden], .site-login a[hidden] { display: none; }
 .site-login { margin-left: auto; }
 .site-login + .site-lang { margin-left: 10px; }
@@ -184,10 +187,11 @@
       .catch(function () { /* offline: keep the last one */ });
   }
 
-  // A logged-in person's name, held tokens, level and log-out button sit in a small window over every page, not in
-  // the top bar: dragged by its head (the spot is kept in this browser), folded by its button, with the person's
-  // picture (setPhoto: kept on the server, shown on the people ranking too).
-  const POS = "web5-status-at", FOLD = "web5-status-fold";
+  // A logged-in person's name, held tokens, level and log-out button sit in a drawer on the right edge of every page,
+  // not in the top bar: its tab opens and closes it (kept in this browser), with the person's picture (setPhoto: kept
+  // on the server, shown on the people ranking too). My page shows all of it in its profile box, so there it starts
+  // closed.
+  const FOLD = "web5-status-fold";
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { /* storage blocked or full */ } };
   const kept = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
   const ICON_TOKEN = '<svg class="sw-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#e3b23c" stroke="#8a6512"/>' +
@@ -200,9 +204,10 @@
     w.id = "status-win";
     w.className = "status-win";
     w.setAttribute("aria-label", "내 상태 / My status");
-    w.innerHTML = '<div class="sw-head" title="끌어서 옮기기 / Drag to move"><span class="sw-shapes" aria-hidden="true">○△□</span>' +
-      '<span class="lang-ko">내 상태</span><span class="lang-en">STATUS</span>' +
-      '<button type="button" class="sw-fold" aria-expanded="true" aria-label="접기 / Fold">−</button></div>' +
+    w.innerHTML = '<button type="button" class="sw-tab" aria-expanded="true" aria-controls="status-win" title="내 상태 열고 닫기 / Open or close my status">' +
+      '<img alt=""><span class="sw-chev" aria-hidden="true">›</span></button>' +
+      '<div class="sw-head"><span class="sw-shapes" aria-hidden="true">○△□</span>' +
+      '<span class="lang-ko">내 상태</span><span class="lang-en">STATUS</span></div>' +
       '<div class="sw-body"><label class="sw-photo" title="사진 바꾸기 (리더보드에도 보입니다) / Change the picture (shown on the leaderboard too)">' +
       '<img alt=""><input type="file" accept="image/*" hidden></label><div class="sw-info"><a class="who" href="mine.html"></a>' +
       (me.held ? '<a class="held" href="mine.html">' + ICON_TOKEN + '<b></b><span class="held-bar"></span></a>' : "") +
@@ -212,48 +217,26 @@
     document.body.appendChild(w);
 
     // the picture: the person's own, else the player mascot
-    const img = w.querySelector(".sw-photo img");
-    img.src = me.photo || MASCOT;
-    addEventListener("web5-photo", function (ev) { img.src = ev.detail || MASCOT; });
+    const imgs = w.querySelectorAll(".sw-photo img, .sw-tab img");
+    imgs.forEach(function (i) { i.src = me.photo || MASCOT; });
+    addEventListener("web5-photo", function (ev) { imgs.forEach(function (i) { i.src = ev.detail || MASCOT; }); });
     w.querySelector(".sw-photo input").addEventListener("change", function (ev) {
       const file = ev.target.files && ev.target.files[0];
       ev.target.value = "";
       setPhoto(file).catch(function (e) { w.querySelector(".sw-photo").title = "사진을 저장하지 못했습니다 / Not saved: " + e.message; });
     });
 
-    // folded or open, as last left
-    const fold = w.querySelector(".sw-fold");
-    const setFold = (on) => { w.classList.toggle("folded", on); fold.textContent = on ? "+" : "−"; fold.setAttribute("aria-expanded", String(!on)); };
-    setFold(kept(FOLD) === "1");
-    fold.addEventListener("click", function () { const on = !w.classList.contains("folded"); setFold(on); keep(FOLD, on ? "1" : null); });
-
-    // where it sits: the spot last dragged to, kept inside the window; at first, top right under the top bar
-    const bar = document.querySelector("header.topbar");
-    const place = (x, y) => {
-      x = Math.max(4, Math.min(x, innerWidth - w.offsetWidth - 4));
-      y = Math.max(4, Math.min(y, innerHeight - w.offsetHeight - 4));
-      w.style.left = x + "px"; w.style.top = y + "px";
+    // open or closed, as last left (my page: closed at first, and not kept); it sits under the top bar
+    const tab = w.querySelector(".sw-tab"), mine = /(^|\/)mine\.html$/.test(location.pathname);
+    const setFold = (on) => {
+      w.classList.toggle("folded", on);
+      tab.querySelector(".sw-chev").textContent = on ? "‹" : "›";
+      tab.setAttribute("aria-expanded", String(!on));
     };
-    let at = null;
-    try { at = JSON.parse(kept(POS) || "null"); } catch (_) { at = null; }
-    place(at ? at.x : innerWidth - w.offsetWidth - 16, at ? at.y : (bar ? bar.getBoundingClientRect().bottom : 64) + 12);
-    addEventListener("resize", function () { place(w.offsetLeft, w.offsetTop); });
-    const head = w.querySelector(".sw-head");
-    head.addEventListener("pointerdown", function (ev) {
-      if (ev.button !== 0 || ev.target.closest("button")) return;
-      const dx = ev.clientX - w.offsetLeft, dy = ev.clientY - w.offsetTop;
-      head.setPointerCapture(ev.pointerId);
-      w.classList.add("dragging");
-      const move = (e) => place(e.clientX - dx, e.clientY - dy);
-      const up = () => {
-        head.removeEventListener("pointermove", move);
-        w.classList.remove("dragging");
-        keep(POS, JSON.stringify({ x: w.offsetLeft, y: w.offsetTop }));
-      };
-      head.addEventListener("pointermove", move);
-      head.addEventListener("pointerup", up, { once: true });
-      head.addEventListener("pointercancel", up, { once: true });
-    });
+    setFold(mine || kept(FOLD) === "1");
+    tab.addEventListener("click", function () { const on = !w.classList.contains("folded"); setFold(on); if (!mine) keep(FOLD, on ? "1" : null); });
+    const bar = document.querySelector("header.topbar");
+    w.style.top = ((bar ? bar.getBoundingClientRect().bottom : 64) + 12) + "px";
     return w;
   }
 

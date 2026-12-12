@@ -24,6 +24,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from arena import github, google
+from arena.accounts import shown
 from web.server.auth import bearer, is_admin, require_account
 from web.server.site import Site
 
@@ -87,8 +88,14 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/me/invite")
     def my_invite(acct: dict = Depends(require_account)):
-        """My invite code (arena/invites.py), how many invites paid me and how many wait, the bonus and limit."""
-        return site.invites.view(acct["id"])
+        """My invite code (arena/invites.py), how many invites paid me and how many wait, the bonus and limit, and the
+        friends it brought, each with the name and picture the leaderboard shows (no account id)."""
+        friends = site.invites.friends(acct["id"])
+        ids = [f["id"] for f in friends]
+        logins, names, photos = site.accounts.logins(ids), site.accounts.names(ids), site.accounts.photos(ids)
+        return {**site.invites.view(acct["id"]),
+                "friends": [{"name": names.get(f["id"]) or shown(logins.get(f["id"])), "photo": photos.get(f["id"], ""),
+                             "joined_at": f["claimed_at"], "played": f["played"], "paid": f["paid"]} for f in friends]}
 
     @app.post("/api/invite/claim")
     def claim_invite(acct: dict = Depends(require_account), body: dict = Body(default={})):

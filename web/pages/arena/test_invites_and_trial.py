@@ -36,19 +36,23 @@ def test_an_invite_pays_both_once_the_invited_person_finishes_a_game(client, git
     ann = login(client, github, "ann")
     code = client.get("/api/me/invite", headers=ann).json()["code"]
     assert client.get("/api/me/invite", headers=ann).json() == {"code": code, "paid": 0, "waiting": 0, "bonus": 100_000,
-                                                                  "limit": 10}
+                                                                  "limit": 10, "friends": []}
     assert claim(client, ann, code).status_code == 409  # not my own
     bob = login(client, github, "bob")
     assert claim(client, bob, "NOPE1234").status_code == 409
     assert claim(client, bob, code.lower()).status_code == 200  # the code is read case-blind
     assert claim(client, bob, code).status_code == 409  # once
     assert client.get("/api/me/invite", headers=ann).json()["waiting"] == 1
+    client.post("/api/me/name", json={"name": "Bobby"}, headers=bob)
+    (f,) = client.get("/api/me/invite", headers=ann).json()["friends"]
+    assert (f["name"], f["photo"], f["played"], f["paid"]) == ("Bobby", "", False, False) and "id" not in f
     assert held(client, ann) == held(client, bob) == 200_000  # nothing until bob finishes a game
 
     spent = finish_one(client, bob)
     assert held(client, bob) == 200_000 - spent + 100_000
     assert held(client, ann) == 300_000  # past the cap; it does not refill up there
     assert client.get("/api/me/invite", headers=ann).json()["paid"] == 1
+    assert client.get("/api/me/invite", headers=ann).json()["friends"][0]["paid"] is True
     finish_one(client, bob)  # a second game pays nothing more
     assert held(client, ann) == 300_000
 

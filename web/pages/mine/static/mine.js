@@ -288,6 +288,20 @@
     $("mine-invite-paid").textContent = t("명 · 보상 ", " invited · paid ") + v.paid + " / " + v.limit
       + (v.waiting ? t(" · 첫 판 대기 ", " · waiting ") + v.waiting : "");
     $("mine-invite-note").textContent = t("친구가 첫 판을 끝내면 둘 다 +" + num(v.bonus), "You both get +" + num(v.bonus) + " when a friend finishes a first game");
+    // the friends themselves: picture, shown name and where their invite stands
+    const list = $("mine-invite-friends");
+    list.innerHTML = "";
+    (v.friends || []).forEach(function (f) {
+      const li = el("li", f.paid ? "paid" : f.played ? "played" : "waiting");
+      const pic = el("img");
+      pic.src = f.photo || window.web5Login.mascot;
+      pic.alt = "";
+      li.appendChild(pic);
+      li.appendChild(el("b", "", f.name));
+      li.appendChild(el("span", "", f.paid ? t("보상 받음", "paid") : f.played ? t("보상 한도 넘음", "over the limit") : t("첫 판 대기", "first game pending")));
+      list.appendChild(li);
+    });
+    list.hidden = !list.children.length;
     $("mine-invite-panel").title = t(
       "이 링크로 온 사람이 GitHub로 가입해 로그인한 채 판 하나를 끝내면 두 사람 모두 보유 토큰 " + num(v.bonus) + "을 받습니다(가입한 지 하루 안, GitHub 계정 30일 이상).",
       "When someone who came by this link joins with GitHub and finishes a game logged in, you both get " + num(v.bonus) + " held tokens (within a day of joining; a GitHub account 30 days old).");

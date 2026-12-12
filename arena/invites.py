@@ -50,6 +50,14 @@ class Invites:
                                  (account,)).fetchone()[0]
         return {"code": code, "paid": paid, "waiting": waiting, "bonus": settings.INVITE_BONUS, "limit": settings.INVITE_LIMIT}
 
+    def friends(self, account: int) -> list[dict]:
+        """The people my code brought, oldest first: ``{id, claimed_at, played, paid}`` (``played``: finished a first game
+        logged in; ``paid``: that paid me, i.e. within the limit)."""
+        with self.store.lock:
+            rows = self._exec("SELECT invitee_id, claimed_at, rewarded_at, inviter_paid FROM invites WHERE inviter_id = ? "
+                              "ORDER BY claimed_at", (account,)).fetchall()
+        return [{"id": r[0], "claimed_at": r[1], "played": r[2] is not None, "paid": bool(r[3])} for r in rows]
+
     def claim(self, acct: dict, code: str) -> None:
         """*acct* (web.server.auth's account) says *code*'s account invited it; ValueError (a fixed Korean reason) if it
         may not."""

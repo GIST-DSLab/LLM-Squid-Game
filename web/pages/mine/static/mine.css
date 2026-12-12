@@ -92,6 +92,16 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mine-slots i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--text-dim) 45%, transparent); }
 .mine-slots i.paid { background: var(--teal-bright); border-color: var(--teal-bright); box-shadow: 0 0 8px -1px var(--teal-bright); }
 .mine-slots i.waiting { border-color: var(--gold); border-style: dashed; }
+.mine-friends { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mine-friends[hidden] { display: none; }
+.mine-friends li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--panel-alt); font-size: 12.5px; }
+.mine-friends img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #2a2a33; }
+.mine-friends b { font-weight: 600; color: var(--text); }
+.mine-friends span { font-size: 11px; color: var(--text-dim); }
+.mine-friends li.paid { border-color: color-mix(in srgb, var(--teal-bright) 55%, var(--border)); }
+.mine-friends li.paid span { color: var(--teal-bright); }
+.mine-friends li.waiting span { color: var(--gold); }
 .mine-invite-link { display: flex; gap: 8px; }
 .web5 .mine-invite-link input { flex: 1; min-width: 0; width: auto; padding: 6px 10px; font-size: 12px; color: var(--teal-bright); text-overflow: ellipsis; }
 
