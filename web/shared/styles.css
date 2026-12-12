@@ -347,6 +347,9 @@ footer {
 }
 footer a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-dim); text-underline-offset: 3px; }
 footer a:hover { text-decoration-color: currentColor; }
+footer a.ft-lab { display: block; width: fit-content; margin: 0 auto 12px; text-decoration: none; opacity: .92; }
+footer a.ft-lab:hover { opacity: 1; }
+footer a.ft-lab img { display: block; height: 44px; width: auto; }
 footer code { font-family: var(--mono); }
 
 /* =====================================================================
