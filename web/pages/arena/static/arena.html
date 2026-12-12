@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213">
+<link rel="stylesheet" href="arena.css?v=20261213b">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261208c">
@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="invite.css?v=20261130">
 <link rel="stylesheet" href="report.css?v=20261207b">
 <script src="site-lang.js?v=20261208"></script>
-<script src="login.js?v=20261213"></script>
+<script src="login.js?v=20261213b"></script>
 </head>
 <body class="web5">
 <header class="topbar">
@@ -114,7 +114,7 @@
         <span class="lc-sub"><span class="lang-ko">받은 방 코드(6자)로 다른 사람이 연 방에 들어갑니다.</span><span class="lang-en">Enter a room someone else opened, with the room code (6 characters) you got.</span></span>
       </button>
       <p class="lc-note small muted" style="grid-column: 1 / -1; margin: 0"><span class="lang-ko">로그인한 채 플레이한 판만 리더보드 사람 탭에 내 이름으로 오릅니다. 로그인하지 않은 판은 리더보드에 오르지 않습니다(플레이와 게임 기록은 그대로).</span><span class="lang-en">Only games played while logged in go on the leaderboard's people tab under your name. Games played without logging in do not go on the leaderboard (play and the game log work the same).</span></p>
-      <p id="lc-held" class="lc-note small muted hidden" style="grid-column: 1 / -1; margin: 0"></p>
+      <p id="lc-held" class="lc-note small hidden" style="grid-column: 1 / -1; margin: 0"></p>
     </div>
 
     <form id="form-create" class="panel create-panel hidden" autocomplete="off">
@@ -130,14 +130,25 @@
         <div class="f game-f"><span id="game-pick-h"><span class="lang-ko">게임</span><span class="lang-en">Game</span></span>
           <input type="hidden" name="game" value="signal">
           <div class="game-pick" id="game-pick" role="radiogroup" aria-labelledby="game-pick-h"><span class="small muted"><span class="lang-ko">게임 목록을 읽는 중…</span><span class="lang-en">Loading the games…</span></span></div></div>
-        <label class="f"><span><span class="lang-ko">언어 (나와 모델이 같은 언어로 읽음)</span><span class="lang-en">Language (you and the models read the same one)</span></span>
-          <select name="lang"><option value="ko" selected>한국어</option><option value="en" data-en="English (the original wording)">English (실험 원문)</option></select></label>
-        <label class="f" id="difficulty-box"><span><span class="lang-ko">난이도 (동료 모델을 정함 · 어떤 모델인지는 공개하지 않음)</span><span class="lang-en">Difficulty (sets the peer models · which models they are is not shown)</span></span>
-          <select name="difficulty"></select></label>
-        <label class="f"><span><span class="lang-ko">비밀번호 (선택 · 비우면 누구나 참여)</span><span class="lang-en">Password (optional · empty = anyone can join)</span></span>
-          <input name="password" type="password" maxlength="40" autocomplete="new-password" placeholder="없음" data-en-placeholder="None"></label>
-        <label class="f hidden" id="seat-code-box"><span><span class="lang-ko">연구자 코드(추가 모델을 플레이 할 수 있습니다.)</span><span class="lang-en">Researcher code (lets you play more models)</span></span>
-          <input name="seat_code" type="password" maxlength="80" autocomplete="off" placeholder="연구자만" data-en-placeholder="Researchers only"></label>
+        <!-- language and difficulty: a row of buttons each (arena.js segPick) over a hidden input the form sends -->
+        <div class="f"><span id="lang-pick-h"><span class="lang-ko">언어</span><span class="lang-en">Language</span> <small class="muted"><span class="lang-ko">나와 모델이 같은 언어로 읽음</span><span class="lang-en">you and the models read the same one</span></small></span>
+          <input type="hidden" name="lang" value="ko">
+          <div class="seg-pick" data-for="lang" role="radiogroup" aria-labelledby="lang-pick-h">
+            <button type="button" role="radio" data-v="ko"><b>한국어</b></button>
+            <button type="button" role="radio" data-v="en"><b>English</b><small><span class="lang-ko">실험 원문</span><span class="lang-en">the original wording</span></small></button></div></div>
+        <div class="f" id="difficulty-box"><span id="diff-pick-h"><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> <small class="muted"><span class="lang-ko">동료 모델을 정함 · 어떤 모델인지는 공개하지 않음</span><span class="lang-en">sets the peer models · which ones is not shown</span></small></span>
+          <input type="hidden" name="difficulty" value="">
+          <div class="seg-pick" data-for="difficulty" role="radiogroup" aria-labelledby="diff-pick-h" id="difficulty-pick"></div></div>
+        <!-- a room password and the researcher code: a button first; pressing it asks for the code (arena.js codeField) -->
+        <div class="f code-f" data-code="password"><span><span class="lang-ko">비밀번호</span><span class="lang-en">Password</span> <small class="muted"><span class="lang-ko">없으면 누구나 참여</span><span class="lang-en">none = anyone can join</span></small></span>
+          <button type="button" class="code-open"><span aria-hidden="true">&#128274;</span> <span class="lang-ko">비밀번호 걸기</span><span class="lang-en">Set a password</span></button>
+          <span class="code-in hidden"><input name="password" type="password" maxlength="40" autocomplete="new-password" placeholder="방 비밀번호" data-en-placeholder="Room password">
+            <button type="button" class="ghost tiny code-cancel"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button></span></div>
+        <div class="f code-f hidden" id="seat-code-box" data-code="seat_code"><span><span class="lang-ko">연구자</span><span class="lang-en">Researcher</span> <small class="muted"><span class="lang-ko">추가 모델을 플레이할 수 있음</span><span class="lang-en">lets you play more models</span></small></span>
+          <button type="button" class="code-open"><span aria-hidden="true">&#128273;</span> <span class="lang-ko">연구자 코드 입력</span><span class="lang-en">Enter the researcher code</span></button>
+          <span class="code-in hidden"><input name="seat_code" type="password" maxlength="80" autocomplete="off" placeholder="연구자 코드" data-en-placeholder="Researcher code">
+            <button type="button" class="ghost tiny code-ok"><span class="lang-ko">확인</span><span class="lang-en">OK</span></button>
+            <button type="button" class="ghost tiny code-cancel"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button></span></div>
       </div>
       <p class="small muted hint-line hidden" id="create-hint"></p>
       <div class="row"><button class="primary big" type="submit" id="btn-create"><span class="lang-ko">방 만들기</span><span class="lang-en">Make room</span></button><span class="form-err" id="create-err"></span></div>
@@ -417,6 +428,6 @@
 <script src="vplayer.js?v=20261208"></script>
 <script src="tutorial.js?v=20261208c"></script>
 <script src="invite.js?v=20261208"></script>
-<script src="arena.js?v=20261213"></script>
+<script src="arena.js?v=20261213b"></script>
 </body>
 </html>

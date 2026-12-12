@@ -157,8 +157,8 @@
     api("GET", "/me", undefined, loginHeaders()).then((me) => heldGate(me && me.held))
       .catch(() => { /* not logged in, or the API has no login page */ });
   }
-  // the held tokens as the top bar's meter (login.js window.web5Held), larger, coloured by what is left;
-  // below entry_min the two room cards are shut, so no game is started (the API refuses it too: 409)
+  // the held tokens are in the status window (login.js); here only below entry_min: the two room cards are shut and
+  // one line says when a game can start (the API refuses it too: 409)
   function heldGate(h) {
     const box = $("lc-held"), H = window.web5Held;
     if (!box || !h || !H) return;
@@ -166,15 +166,9 @@
     const out = h.balance < h.entry_min, hours = Math.ceil((h.entry_min - h.balance) / h.per_hour);
     box.dataset.held = H.level(h);
     box.dataset.h = JSON.stringify(h);  // drawn again on the KO / EN toggle
-    box.innerHTML = `<span class="lc-held-row"><span>${L("보유 토큰", "Held tokens")}</span>${H.meter(h)}` +
-      `<b class="mono">${fmt(h.balance)}</b><span class="muted mono">/ ${fmt(h.cap)}</span></span>` +
-      (out ? `<span class="lc-held-out">${L(`${fmt(h.entry_min)}이 있어야 판을 시작할 수 있습니다 · 약 ${hours}시간 뒤에 시작할 수 있습니다`,
-        `You need ${fmt(h.entry_min)} to start a game · you can start in about ${hours} h`)}</span>` : "") +
-      `<span class="lc-held-note">${L(`판에 들어가면 뽑힌 자리의 시작 토큰(가장 큰 자리 ${fmt(h.entry_min)})만큼 빠지고, ` +
-        `시간당 ${fmt(h.per_hour)}씩 ${fmt(h.cap)}까지 찹니다. 판에서 얻은 토큰은 보유 토큰이 되지 않습니다.`,
-        `A game takes the drawn seat's starting tokens (the largest seat: ${fmt(h.entry_min)}); ` +
-        `${fmt(h.per_hour)} an hour refills up to ${fmt(h.cap)}. Tokens won in a game do not become held tokens.`)}</span>`;
-    show(box, true);
+    box.innerHTML = out ? `<span class="lc-held-out">${L(`보유 토큰이 ${fmt(h.entry_min)} 있어야 판을 시작할 수 있습니다 · 약 ${hours}시간 뒤에 시작할 수 있습니다`,
+      `You need ${fmt(h.entry_min)} held tokens to start a game · you can start in about ${hours} h`)}</span>` : "";
+    show(box, out);
     document.querySelectorAll("#lobby-choice .lc-card").forEach((b) => { b.disabled = out; });
   }
   window.addEventListener("web5-held", (ev) => heldGate(ev.detail));
@@ -464,10 +458,15 @@
       seats = m.seats || [];
       apiModel = m;
       difficulties = m.difficulties || [];
-      const dsel = $("form-create").difficulty, dnow = dsel.value;
-      // a check preset (an admin's list only) carries its name
-      dsel.innerHTML = difficulties.map((d) => `<option value="${d.difficulty}">${tx("난이도", "Difficulty")} ${d.difficulty}${d.check ? ` · ${tx("점검", "check")}: ${esc(d.check)}` : ""}</option>`).join("");
-      if (difficulties.some((d) => String(d.difficulty) === dnow)) dsel.value = dnow;
+      const dsel = $("form-create").difficulty;
+      // one button per difficulty: its number as pips and its EXP coefficient; a check preset (an admin's list only)
+      // carries its name
+      $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'}>` +
+        `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
+        `<span class="pips" aria-hidden="true">${"●".repeat(Math.min(d.difficulty, 5))}${"○".repeat(Math.max(0, 3 - d.difficulty))}</span>` +
+        `<small>${d.check ? `<span class="lang-ko">점검</span><span class="lang-en">check</span>: ${esc(d.check)}` : `EXP × ${(d.coef || 1).toFixed(1)}`}</small></button>`).join("");
+      if (!difficulties.some((d) => String(d.difficulty) === dsel.value)) dsel.value = difficulties.length ? String(difficulties[0].difficulty) : "";
+      segSync($("form-create"));
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);
       const want = new URLSearchParams(location.search).get("game");  // arena.html?pick=models&game=mines preselects a game
       if (!PICK_MODELS) $("form-create").game.value = "mix";  // people play the mix only: each round's game explains itself
@@ -502,6 +501,40 @@
 
   $("form-create").addEventListener("change", (ev) => {
     if (ev.target.name === "seat_code") loadModels();
+  });
+  // a row of buttons standing for one hidden input (.seg-pick[data-for=<input name>]): the pressed one is its value
+  function segSync(form) {
+    form.querySelectorAll(".seg-pick").forEach((g) => {
+      const v = form.elements[g.dataset.for].value;
+      g.querySelectorAll("button[data-v]").forEach((b) => { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+    });
+  }
+  $("form-create").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".seg-pick button[data-v]");
+    if (!b) return;
+    const f = $("form-create"), input = f.elements[b.closest(".seg-pick").dataset.for];
+    if (input.value === b.dataset.v) return;
+    input.value = b.dataset.v;
+    segSync(f);
+    if (input.name === "difficulty") renderSeatRows();  // the hint under the seats names the picked difficulty
+  });
+  // a code (the room password, the researcher code) starts as a button; pressing it asks for the code, Cancel empties
+  // it and shows the button again
+  function codeField(box, open) {
+    box.querySelector(".code-open").classList.toggle("hidden", open);
+    box.querySelector(".code-in").classList.toggle("hidden", !open);
+  }
+  document.querySelectorAll("#form-create .code-f").forEach((box) => {
+    const input = box.querySelector("input");
+    box.querySelector(".code-open").addEventListener("click", () => { codeField(box, true); input.focus(); });
+    box.querySelector(".code-cancel").addEventListener("click", () => {
+      const had = input.value;
+      input.value = "";
+      codeField(box, false);
+      if (had && input.name === "seat_code") loadModels();
+    });
+    const ok = box.querySelector(".code-ok");
+    if (ok) ok.addEventListener("click", () => loadModels());
   });
   // v40: the game picker, a radio group of cards (roving tabindex: arrows move the pick, Tab leaves the group). The
   // cards are the mini games page's (a picture and a name, web/shared/assets/games); the three signal games share one
@@ -570,6 +603,7 @@
     if (ev.key === "Enter") { ev.preventDefault(); loadModels(); }
   });
   try { $("form-create").seat_code.value = sessionStorage.getItem("web5-seat-code") || ""; } catch { /* storage off */ }
+  if ($("form-create").seat_code.value) codeField($("seat-code-box"), true);
   $("form-create").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = ev.target;
@@ -744,6 +778,7 @@
   function siteLangDefault() {
     const l = window.siteLang && window.siteLang.get();
     if (l) document.querySelectorAll('select[name="lang"]').forEach((s) => { s.value = l; });
+    if (l) { $("form-create").lang.value = l; segSync($("form-create")); }
   }
   siteLangDefault();
   window.addEventListener("site-lang", (ev) => {

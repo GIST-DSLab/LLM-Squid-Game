@@ -856,9 +856,34 @@ details.legend { margin-top: 12px; }
 .sr-detail .sr-note { flex: 1 1 100%; }
 .sr-detail .f > span { font-size: 11.5px; }
 .web5 .create-common { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* the room's settings under the seats: language and difficulty as rows of buttons, the codes behind a button */
+.web5 .create-common { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.web5 .create-common > div.f { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.web5 .create-common > div.f > span { font-size: 13px; color: var(--text); font-weight: 600; line-height: 1.35; }
+.web5 .create-common > div.f > span small { display: block; font-weight: 400; font-size: 11.5px; color: var(--text-dim); }
+.seg-pick { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--panel-alt); border: 1px solid var(--border); }
+.seg-pick button { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: 0; cursor: pointer; padding: 8px 10px; border-radius: 9px;
+  display: grid; justify-items: center; gap: 2px; text-align: center; color: var(--text-dim); border: 1px solid transparent;
+  transition: background .15s, color .15s, border-color .15s; }
+.seg-pick button b { font-size: 14px; font-weight: 700; color: inherit; }
+.seg-pick button small { font-size: 11px; opacity: .8; }
+.seg-pick button .pips { font-size: 9px; letter-spacing: 3px; color: var(--accent); }
+.seg-pick button:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
+.seg-pick button:focus-visible { outline: 2px solid var(--teal-bright); outline-offset: 1px; }
+.seg-pick button.on { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  border-color: var(--accent); box-shadow: 0 0 14px -4px color-mix(in srgb, var(--accent) 60%, transparent); }
+.seg-pick button.not-ready { opacity: .5; }
+.code-f .code-open { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 50px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--border); color: var(--text-dim); font-size: 13.5px; font-weight: 600;
+  transition: border-color .15s, color .15s, background .15s; }
+.code-f .code-open:hover, .code-f .code-open:focus-visible { border-color: var(--accent); border-style: solid; color: var(--text); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.code-f .code-in { display: flex; gap: 6px; align-items: center; min-height: 50px; }
+.code-f .code-in.hidden, .code-f .code-open.hidden { display: none; }
+.code-f .code-in input { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 900px) { .web5 .create-common { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .seat-row { grid-template-columns: 54px minmax(0, 1fr); align-items: center; } .sr-pic { height: 92px; } .sr-pic img { height: 86px; } }
 @media (max-width: 520px) { .web5 .create-common { grid-template-columns: 1fr; } }
+@media (max-width: 900px) and (min-width: 521px) { .web5 .create-common { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .web5 .join-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* the lobby's first choice: make a room on the left, join one on the right; a card opens its form */
@@ -1663,13 +1688,7 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .dead-skull { filter: drop-shadow(0 0 10px rgba(255, 77, 94, 0.4)); }
 .web5 .log-rail { border-left-color: color-mix(in srgb, var(--accent) 36%, var(--line-2)); }
 
-/* the lobby's held tokens as a usage bar (the top bar's meter from login.js, larger); below entry_min
-   it turns red and the two room cards are shut (arena.js heldGate) */
-#lc-held { display: flex; flex-direction: column; gap: 6px; }
-.lc-held-row { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
-.lc-held-row .held-meter { width: min(320px, 46vw); height: 8px; }
-.lc-held-row b { font-size: 15px; font-weight: 500; }
-#lc-held[data-held="out"] .lc-held-row b { color: var(--danger); }
+/* the lobby says something about held tokens only below entry_min: the two room cards are shut (arena.js heldGate) */
 .lc-held-out { color: var(--danger); font-size: 13px; }
 .web5 .lc-card:disabled { opacity: .45; cursor: not-allowed; }
 
