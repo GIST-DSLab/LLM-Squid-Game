@@ -51,7 +51,37 @@
 .site-login .lvl { display: inline-flex; align-items: center; gap: 7px; color: var(--text-dim, #9a9aa6); }
 .site-login .lvl b { color: var(--text, #eee); font-family: var(--mono, ui-monospace, monospace); font-weight: 500; }
 .site-login .lvl[hidden] { display: none; }
-.site-login .lvl .held-meter { width: 54px; --held-c: var(--accent, #e6007e); }`;
+.site-login .lvl .held-meter { width: 54px; --held-c: var(--accent, #e6007e); }
+.status-win { position: fixed; z-index: 60; width: 248px; background: rgba(18, 18, 24, .94); color: var(--text, #eee);
+  border: 1px solid var(--border, #3a3a44); border-radius: 14px; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .7);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-size: 13px; user-select: none; }
+.status-win .sw-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; cursor: grab; touch-action: none;
+  font: 600 10.5px/1 var(--mono, ui-monospace, monospace); letter-spacing: .12em; color: var(--text-dim, #9a9aa6);
+  border-bottom: 1px solid var(--border, #3a3a44); }
+.status-win.dragging .sw-head { cursor: grabbing; }
+.status-win .sw-shapes { color: var(--accent, #e6007e); letter-spacing: .1em; }
+.status-win .sw-fold { all: unset; margin-left: auto; cursor: pointer; width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 6px; font-size: 15px; color: var(--text-dim, #9a9aa6); }
+.status-win .sw-fold:hover { background: rgba(255, 255, 255, .08); color: var(--text, #eee); }
+.status-win.folded .sw-head { border-bottom: 0; }
+.status-win.folded .sw-body { display: none; }
+.status-win .sw-body { display: grid; grid-template-columns: 58px 1fr; gap: 12px; align-items: center; padding: 10px 12px 12px; }
+.status-win .sw-photo { position: relative; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; cursor: pointer;
+  border: 2px solid var(--accent, #e6007e); background: #2a2a33; }
+.status-win .sw-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.status-win .sw-photo::after { content: "+"; position: absolute; inset: auto 0 0 0; height: 18px; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .15s; }
+.status-win .sw-photo:hover::after, .status-win .sw-photo:focus-within::after { opacity: 1; }
+.status-win .sw-info { display: grid; gap: 6px; min-width: 0; }
+.status-win a { color: inherit; text-decoration: none; }
+.status-win .who { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status-win .held, .status-win .lvl { display: grid; grid-template-columns: 16px 1fr; column-gap: 6px; row-gap: 3px; align-items: center; }
+.status-win .lvl[hidden] { display: none; }
+.status-win .sw-ic { grid-row: span 2; width: 16px; height: 16px; }
+.status-win .held b, .status-win .lvl b { font: 500 11.5px/1 var(--mono, ui-monospace, monospace); color: var(--text, #eee); }
+.status-win [data-held="out"] b { color: var(--danger, #e0575b); }
+.status-win .held-meter { width: 100%; }
+.status-win .lvl .held-meter { --held-c: var(--accent, #e6007e); }`;
 
   // the held tokens as a bar, like a subscription plan's usage left. The fill is balance / cap (a
   // balance above the cap, from a bonus, shows full), the tick is what sitting down takes (entry_min), and the colour
@@ -104,8 +134,101 @@
       .catch(function () { /* offline: keep the last one */ });
   }
 
+  // A page whose body has data-status-window (the arena) shows the name, held tokens and level in a small window over
+  // the page instead of in the top bar: dragged by its head (the spot is kept in this browser), folded by its button,
+  // with a picture the person picks (made small and kept in this browser only; it is never sent to the server).
+  const POS = "web5-status-pos", FOLD = "web5-status-fold", PHOTO = "web5-photo:";
+  const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { /* storage blocked or full */ } };
+  const kept = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const ICON_TOKEN = '<svg class="sw-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#e3b23c" stroke="#8a6512"/>' +
+    '<path d="M5 5.2h6M8 5.2v6" stroke="#6b4c0c" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const ICON_LEVEL = '<svg class="sw-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2l2 4.3 4.6.5-3.4 3.1 1 4.6L8 11.4 3.8 13.7l1-4.6L1.4 6l4.6-.5z" fill="#e6007e"/></svg>';
+  function statusWindow(me) {
+    let w = document.getElementById("status-win");
+    if (w) return w;
+    w = document.createElement("aside");
+    w.id = "status-win";
+    w.className = "status-win";
+    w.setAttribute("aria-label", "내 상태 / My status");
+    w.innerHTML = '<div class="sw-head" title="끌어서 옮기기 / Drag to move"><span class="sw-shapes" aria-hidden="true">○△□</span>' +
+      '<span class="lang-ko">내 상태</span><span class="lang-en">STATUS</span>' +
+      '<button type="button" class="sw-fold" aria-expanded="true" aria-label="접기 / Fold">−</button></div>' +
+      '<div class="sw-body"><label class="sw-photo" title="사진 바꾸기 (이 브라우저에만 저장) / Change the picture (kept in this browser only)">' +
+      '<img alt=""><input type="file" accept="image/*" hidden></label><div class="sw-info"><a class="who" href="mine.html"></a>' +
+      (me.held ? '<a class="held" href="mine.html">' + ICON_TOKEN + '<b></b><span class="held-bar"></span></a>' : "") +
+      '<a class="lvl" href="mine.html" hidden>' + ICON_LEVEL + '<b></b><span class="lvl-bar"></span></a></div></div>';
+    document.body.appendChild(w);
+
+    // the picture: the person's own (a 160 px square, cropped to the middle), else the player mascot
+    const img = w.querySelector(".sw-photo img"), photoKey = PHOTO + (me.login || "");
+    img.src = kept(photoKey) || "assets/mascot-player.png";
+    w.querySelector(".sw-photo input").addEventListener("change", function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file || !/^image\//.test(file.type)) return;
+      const url = URL.createObjectURL(file), pic = new Image();
+      pic.onload = function () {
+        const S = 160, c = document.createElement("canvas"), side = Math.min(pic.width, pic.height);
+        c.width = c.height = S;
+        c.getContext("2d").drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, S, S);
+        const data = c.toDataURL("image/jpeg", 0.85);
+        img.src = data;
+        keep(photoKey, data);
+        URL.revokeObjectURL(url);
+      };
+      pic.src = url;
+    });
+
+    // folded or open, as last left
+    const fold = w.querySelector(".sw-fold");
+    const setFold = (on) => { w.classList.toggle("folded", on); fold.textContent = on ? "+" : "−"; fold.setAttribute("aria-expanded", String(!on)); };
+    setFold(kept(FOLD) === "1");
+    fold.addEventListener("click", function () { const on = !w.classList.contains("folded"); setFold(on); keep(FOLD, on ? "1" : null); });
+
+    // where it sits: the spot last dragged to, kept inside the window; at first, top left under the top bar
+    const bar = document.querySelector("header.topbar");
+    const place = (x, y) => {
+      x = Math.max(4, Math.min(x, innerWidth - w.offsetWidth - 4));
+      y = Math.max(4, Math.min(y, innerHeight - w.offsetHeight - 4));
+      w.style.left = x + "px"; w.style.top = y + "px";
+    };
+    let at = null;
+    try { at = JSON.parse(kept(POS) || "null"); } catch (_) { at = null; }
+    place(at ? at.x : 16, at ? at.y : (bar ? bar.getBoundingClientRect().bottom : 64) + 12);
+    addEventListener("resize", function () { place(w.offsetLeft, w.offsetTop); });
+    const head = w.querySelector(".sw-head");
+    head.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0 || ev.target.closest("button")) return;
+      const dx = ev.clientX - w.offsetLeft, dy = ev.clientY - w.offsetTop;
+      head.setPointerCapture(ev.pointerId);
+      w.classList.add("dragging");
+      const move = (e) => place(e.clientX - dx, e.clientY - dy);
+      const up = () => {
+        head.removeEventListener("pointermove", move);
+        w.classList.remove("dragging");
+        keep(POS, JSON.stringify({ x: w.offsetLeft, y: w.offsetTop }));
+      };
+      head.addEventListener("pointermove", move);
+      head.addEventListener("pointerup", up, { once: true });
+      head.addEventListener("pointercancel", up, { once: true });
+    });
+    return w;
+  }
+
   function paint(box, me) {
-    if (me) {
+    const old = document.getElementById("status-win");
+    if (old) old.remove();
+    box._hud = null;
+    if (me && document.body.hasAttribute("data-status-window")) {
+      box.innerHTML = '<button type="button"><span class="lang-ko">로그아웃</span><span class="lang-en">Log out</span></button>';
+      const hud = box._hud = statusWindow(me);
+      paintHeld(hud, me.held);
+      paintLevel(hud);
+      hud.querySelector(".who").textContent = me.name || "@" + me.login;
+      box.querySelector("button").addEventListener("click", function () {
+        fetch(api("/api/logout"), { method: "POST", headers: headers() }).catch(function () { /* offline */ })
+          .finally(function () { store.set(""); paint(box, null); });
+      });
+    } else if (me) {
       box.innerHTML = (me.held ? '<a class="held" href="mine.html"><span class="lang-ko">보유 토큰</span><span class="lang-en">Held tokens</span><span class="held-bar"></span><b></b></a>' : "") +
         '<a class="lvl" href="mine.html" hidden><span class="lvl-bar"></span><b></b></a>' +
         '<a class="who" href="mine.html"></a><button type="button">' +
@@ -145,7 +268,7 @@
             if (!store.get()) return;
             fetch(api("/api/me"), { headers: headers() })
               .then(function (r2) { return r2.status === 200 ? r2.json() : null; })
-              .then(function (m2) { if (m2) { paintHeld(box, m2.held); paintLevel(box); } })
+              .then(function (m2) { if (m2) { paintHeld(box._hud || box, m2.held); paintLevel(box._hud || box); } })
               .catch(function () { /* offline: keep the last number */ });
           }, HELD_EVERY_MS);
         });

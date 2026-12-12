@@ -141,7 +141,7 @@ def test_a_registered_model_cannot_be_changed_only_registered_anew(client, githu
 
 def test_the_page_registers_and_lists_and_the_top_bar_links_it(client):
     page = client.get("/submit.html")  # registering is on the submit page, my records link it
-    assert page.status_code == 200 and 'src="submit.js"' in page.text and 'name="consent"' in page.text
+    assert page.status_code == 200 and 'src="submit.js' in page.text and 'name="consent"' in page.text
     js = client.get("/submit.js").text
     assert "/api/registered-models" in js and "/api/mine" in js and "web5Login.headers()" in js
     mine = client.get("/mine.html").text

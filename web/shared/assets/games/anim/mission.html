@@ -23,6 +23,7 @@
 const NS = "http://www.w3.org/2000/svg";
 const L = 9600;   // one loop, ms
 const STILL = 8600;  // the frame shown when motion is reduced
+const SPEED = 0.75;  // the whole loop plays at this rate (slower than the timings below read)
 const stage = document.getElementById("stage");
 
 // A new SVG element under `parent`.
@@ -40,7 +41,7 @@ function key(node, stops, easing = "ease-in-out") {
   const f = stops.map(([t, css]) => ({ offset: t / L, easing, ...css }));
   if (f[0].offset > 0) f.unshift({ ...f[0], offset: 0 });
   if (f[f.length - 1].offset < 1) f.push({ ...f[f.length - 1], offset: 1 });
-  node.animate(f, { duration: L, iterations: Infinity });
+  node.animate(f, { duration: L, iterations: Infinity }).playbackRate = SPEED;
   return node;
 }
 const fadeIn = (n, t, d = 250) => key(n, [[t, { opacity: 0 }], [t + d, { opacity: 1 }]]);

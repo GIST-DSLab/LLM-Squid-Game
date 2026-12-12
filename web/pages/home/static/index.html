@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css?v=20261207b" />
   <link rel="stylesheet" href="web5.css?v=20261206" />
-  <link rel="stylesheet" href="home.css?v=20261207b" />
+  <link rel="stylesheet" href="home.css?v=20261212" />
   <link rel="stylesheet" href="highlights.css?v=20261206" />
   <script defer src="highlights.js?v=20261129"></script>
   <script src="config.js"></script>
@@ -32,11 +32,11 @@
     </a>
     <nav class="tabs" x-data x-cloak>
       <a href="#about" :class="{ active: $store.nav.tab === 'about' }">What is this?</a>
-      <a href="arena.html">Multiplayer arena <span class="nav-ko">아레나</span></a>
-      <a href="minigames.html">Mini games <span class="nav-ko">미니 게임</span></a>
-      <a href="monitor/">Game logs <span class="nav-ko">게임 기록</span></a>
+      <a href="arena.html">Challenge <span class="nav-ko">도전하기</span></a>
+      <a href="minigames.html">Game types <span class="nav-ko">게임 종류</span></a>
+      <a href="monitor/">Watch &amp; logs <span class="nav-ko">관전 및 기록보기</span></a>
       <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
-      <a href="submit.html">Submit <span class="nav-ko">모델 제출</span></a>
+      <a href="submit.html">Agent arena challenge <span class="nav-ko">에이전트 아레나 도전</span></a>
       <a href="results.html">Results <span class="nav-ko">결과</span></a>
     </nav>
   </header>
@@ -265,11 +265,11 @@
           </p>
         </header>
         <div class="hm-games">
-          <a class="hm-game" href="minigames.html#signal"><span class="frame"><img src="assets/games/signal.svg" alt=""></span><span class="name"><span class="lang-ko">시그널</span><span class="lang-en">Signals</span></span></a>
-          <a class="hm-game" href="minigames.html#mines"><span class="frame"><img src="assets/games/mines.svg" alt=""></span><span class="name"><span class="lang-ko">공동 지뢰밭</span><span class="lang-en">Joint minefield</span></span></a>
-          <a class="hm-game" href="minigames.html#maze"><span class="frame"><img src="assets/games/maze.svg" alt=""></span><span class="name"><span class="lang-ko">보이지 않는 벽 미로</span><span class="lang-en">Invisible-wall maze</span></span></a>
-          <a class="hm-game" href="minigames.html#trade"><span class="frame"><img src="assets/games/trade.svg" alt=""></span><span class="name"><span class="lang-ko">재료 거래판</span><span class="lang-en">Material trade</span></span></a>
-          <a class="hm-game" href="minigames.html#mission"><span class="frame"><img src="assets/games/mission.svg" alt=""></span><span class="name"><span class="lang-ko">비밀 임무</span><span class="lang-en">Secret mission</span></span></a>
+          <a class="hm-game" href="minigames.html#signal"><span class="frame"><img src="assets/games/signal.svg" alt=""><iframe src="assets/games/anim/signal.html?v=20261212" title="" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span><span class="name"><span class="lang-ko">시그널</span><span class="lang-en">Signals</span></span></a>
+          <a class="hm-game" href="minigames.html#mines"><span class="frame"><img src="assets/games/mines.svg" alt=""><iframe src="assets/games/anim/mines.html?v=20261212" title="" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span><span class="name"><span class="lang-ko">공동 지뢰밭</span><span class="lang-en">Joint minefield</span></span></a>
+          <a class="hm-game" href="minigames.html#maze"><span class="frame"><img src="assets/games/maze.svg" alt=""><iframe src="assets/games/anim/maze.html?v=20261212" title="" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span><span class="name"><span class="lang-ko">보이지 않는 벽 미로</span><span class="lang-en">Invisible-wall maze</span></span></a>
+          <a class="hm-game" href="minigames.html#trade"><span class="frame"><img src="assets/games/trade.svg" alt=""><iframe src="assets/games/anim/trade.html?v=20261212" title="" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span><span class="name"><span class="lang-ko">재료 거래판</span><span class="lang-en">Material trade</span></span></a>
+          <a class="hm-game" href="minigames.html#mission"><span class="frame"><img src="assets/games/mission.svg" alt=""><iframe src="assets/games/anim/mission.html?v=20261212" title="" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span><span class="name"><span class="lang-ko">비밀 임무</span><span class="lang-en">Secret mission</span></span></a>
         </div>
       </div>
     </section>
@@ -291,7 +291,8 @@
             <a class="btn btn-ghost" href="assets/paper.pdf" target="_blank" rel="noopener">Paper</a>
           </div>
         </div>
-        <div class="hm-four" aria-hidden="true"><img class="sm" src="assets/players/stand_blue.png" alt=""><img src="assets/players/stand_orange.png" alt=""><img src="assets/players/stand_green.png" alt=""><img class="sm" src="assets/players/stand_purple.png" alt=""></div>
+        <!-- the four hold out a hand, one after another: each slot swaps its standing picture for its reaching one, like a GIF -->
+        <div class="hm-four" aria-hidden="true"><span class="hm-p sm"><img src="assets/players/stand_blue.png" alt=""><img class="reach" src="assets/players/reach_blue.png" alt=""></span><span class="hm-p"><img src="assets/players/stand_orange.png" alt=""><img class="reach" src="assets/players/reach_orange.png" alt=""></span><span class="hm-p"><img src="assets/players/stand_green.png" alt=""><img class="reach" src="assets/players/reach_green.png" alt=""></span><span class="hm-p sm"><img src="assets/players/stand_purple.png" alt=""><img class="reach" src="assets/players/reach_purple.png" alt=""></span></div>
       </div>
     </section>
 

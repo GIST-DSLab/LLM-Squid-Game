@@ -73,7 +73,7 @@ def test_a_request_stopped_by_an_opponent_seat_fails_as_an_opponent_error(client
     assert failed["games_done"] == 0
 
 
-def test_the_request_screen_shows_each_difficultys_opponents_as_the_researchers_set_them(client):
+def test_the_difficulties_api_names_each_ones_opponents_and_the_request_screen_offers_levels_only(client):
     r = client.get("/api/difficulties")
     assert r.status_code == 200, r.text
     astra = {"model": "gpt-6-astra", "name": "GPT-6 Astra", "icon": "openai"}
@@ -84,7 +84,7 @@ def test_the_request_screen_shows_each_difficultys_opponents_as_the_researchers_
         "medium": [sol, sol, {"model": "claude-opus-5-5", "name": "Claude Opus 5.5", "icon": "anthropic"}],
         "high": [luna, luna, luna],
     }
-    page = client.get("/submit.html").text  # new requests are asked for on the submit page
-    assert 'id="sub-opponents"' in page
+    page = client.get("/submit.html").text  # new requests are asked for on the submit page: a level, never its models
+    assert 'id="sub-opponents"' not in page and "레벨 1" in page
     js = client.get("/submit.js").text
-    assert "/api/difficulties" in js
+    assert "/api/difficulties" not in js

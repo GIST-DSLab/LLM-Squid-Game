@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261207b">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261208">
+<link rel="stylesheet" href="arena.css?v=20261212b">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261127">
 <link rel="stylesheet" href="maze.css?v=20261208c">
@@ -19,9 +19,9 @@
 <link rel="stylesheet" href="invite.css?v=20261130">
 <link rel="stylesheet" href="report.css?v=20261207b">
 <script src="site-lang.js?v=20261208"></script>
-<script src="login.js?v=20261208"></script>
+<script src="login.js?v=20261212"></script>
 </head>
-<body class="web5">
+<body class="web5" data-status-window>
 <header class="topbar">
   <a href="./" class="brand" title="Home">
     <span class="shapes">&#9675;&#9651;&#9633;</span>
@@ -29,11 +29,11 @@
   </a>
   <nav class="tabs">
     <a href="./#about">What is this?</a>
-    <a href="arena.html" class="active">Multiplayer arena <span class="nav-ko">아레나</span></a>
-    <a href="minigames.html">Mini games <span class="nav-ko">미니 게임</span></a>
-    <a href="monitor/">Game logs <span class="nav-ko">게임 기록</span></a>
+    <a href="arena.html" class="active">Challenge <span class="nav-ko">도전하기</span></a>
+    <a href="minigames.html">Game types <span class="nav-ko">게임 종류</span></a>
+    <a href="monitor/">Watch &amp; logs <span class="nav-ko">관전 및 기록보기</span></a>
     <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
-    <a href="submit.html">Submit <span class="nav-ko">모델 제출</span></a>
+    <a href="submit.html">Agent arena challenge <span class="nav-ko">에이전트 아레나 도전</span></a>
     <a href="results.html">Results <span class="nav-ko">결과</span></a>
   </nav>
 </header>
@@ -80,7 +80,10 @@
     <div class="lobby-hero">
       <div class="lobby-glow" aria-hidden="true"></div>
       <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MULTIPLAYER ARENA <span class="ptag" id="ptag"></span></span>
-      <h1 class="lobby-title"><span class="lang-ko">아레나 · <em>4인 방</em></span><span class="lang-en">Arena · <em>rooms of four</em></span></h1>
+      <!-- the trailer's first scene (web/video/public/trailer/k01_table.jpg, cropped close): the host at the table, the mask's
+           shapes drawn over it as the trailer draws them -->
+      <figure class="lobby-host"><div class="lobby-host-pic"><img src="assets/arena-host.jpg?v=20261212b" alt="탁자 앞에 앉은 진행자" data-en-alt="The host at the table">
+        <span class="lobby-host-mask" aria-hidden="true">&#9675;&#9651;&#9633;</span></div></figure>
       <!-- the rules: hidden in the lobby, the rules window opens when the room is made -->
       <div class="lobby-core" hidden>
         <div class="lobby-rules-row">
@@ -98,7 +101,7 @@
            game-log viewer; an admin (WEB5_ADMINS) may force-stop an arena room (arena.js loadLive) -->
       <section class="live-games" id="live-games" style="grid-column: 1 / -1" aria-labelledby="live-h">
         <div class="room-list-head"><h3 class="live-h" id="live-h"><span class="lang-ko">지금 진행 중인 게임</span><span class="lang-en">Games in play now</span> <span class="small muted" id="live-note">읽는 중…</span></h3>
-          <button type="button" class="ghost tiny" id="btn-live"><span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
+          <button type="button" class="ghost refresh-btn" id="btn-live"><span aria-hidden="true">&#8635;</span> <span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
         <div id="live-list" class="room-list"></div>
       </section>
       <button type="button" class="lc-card lc-create" data-step="create">
@@ -125,7 +128,7 @@
       </div>
       <div id="seat-rows" class="seat-rows"></div>
       <div class="fields create-common">
-        <div class="f game-f"><span id="game-pick-h"><span class="lang-ko">게임</span><span class="lang-en">Game</span> <span class="muted"><span class="lang-ko">(모델 실험과 같은 게임 · 태그는 설정 버전)</span><span class="lang-en">(the same games as the model runs · the tag is the config version)</span></span></span>
+        <div class="f game-f"><span id="game-pick-h"><span class="lang-ko">게임</span><span class="lang-en">Game</span></span>
           <input type="hidden" name="game" value="signal">
           <div class="game-pick" id="game-pick" role="radiogroup" aria-labelledby="game-pick-h"><span class="small muted"><span class="lang-ko">게임 목록을 읽는 중…</span><span class="lang-en">Loading the games…</span></span></div></div>
         <label class="f"><span><span class="lang-ko">언어 (나와 모델이 같은 언어로 읽음)</span><span class="lang-en">Language (you and the models read the same one)</span></span>
@@ -146,7 +149,7 @@
       <h2 class="panel-title h-shape s-triangle"><span class="lang-ko">참여하기</span><span class="lang-en">Join</span> <span class="muted small title-note"><span class="lang-ko">— 지금 열려 있는 방</span><span class="lang-en">— rooms open now</span></span></h2>
       <!-- open rooms (GET /api/rooms, open only): a locked room asks for its password in its row (arena.js renderRoomList) -->
       <div class="room-list-head"><span class="small muted" id="room-list-note">방 목록을 읽는 중…</span>
-        <button type="button" class="ghost tiny" id="btn-rooms"><span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
+        <button type="button" class="ghost refresh-btn" id="btn-rooms"><span aria-hidden="true">&#8635;</span> <span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
       <div id="room-list" class="room-list"></div>
       <details class="join-by-code">
         <summary class="small"><span class="lang-ko">방 코드로 직접 참가</span><span class="lang-en">Join by room code</span></summary>

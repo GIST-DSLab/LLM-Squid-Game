@@ -32,3 +32,9 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mg-body code { font-family: var(--mono); font-size: 13px; }
 .mg-foot { margin-top: 22px; }
 @media (max-width: 760px) { .mg-detail { grid-template-columns: 1fr; } }
+
+/* the title with the watcher doll Sunburst on its right */
+.mg-head { display: flex; align-items: center; gap: clamp(14px, 3vw, 36px); }
+.mg-head .lobby-title { margin: 0; }
+.mg-sunburst { height: clamp(96px, 13vw, 168px); width: auto; flex: none; }
+.mg-body .mg-goal { margin: 0 0 4px; font-weight: 600; color: var(--text); }

@@ -77,7 +77,7 @@ def mount(app: FastAPI, site: Site) -> None:
 
     def games() -> list[dict]:
         """v40: the games the arena plays, in the lobby's order: key, config version and path, ko / en name and rule."""
-        return [{"key": k, **g} for k, g in GAME_LIST.items()]
+        return [{"key": k, **g} for k, g in GAME_LIST.items() if g.get("offered", True)]
 
     @app.get("/api/games")
     def game_list() -> dict:

@@ -44,13 +44,15 @@ GAMES: dict[str, dict] = {"v33": GAME, **{v: yaml.safe_load(CONFIGS_BY_VERSION[v
 # byte for byte (the version names stay as aliases: a room's ``version`` v33 ... v39 is the game below). Lobby order.
 ARENA = "v40"
 GAME_LIST: dict[str, dict] = {
-    "signal": {"version": "v33", "ko": "시그널 · solver 한 명", "en": "Signals · one solver",
+    # the lobby offers one signal game, the one the mix plays (signal_joint); the other two stay for old rooms and
+    # their records (``offered``: False keeps a game out of the lobby's list and its default)
+    "signal": {"version": "v33", "ko": "시그널 · solver 한 명", "en": "Signals · one solver", "offered": False,
                "rule_ko": "라운드마다 solver 한 명이 과제를 풀고, 틀리면 모두가 벌금을 나눠 냄",
                "rule_en": "Each round one solver answers the task; a wrong answer charges everyone"},
-    "signal_joint": {"version": "v36", "ko": "시그널 · 모두 각자 풀기", "en": "Signals · everyone solves",
+    "signal_joint": {"version": "v36", "ko": "시그널", "en": "Signals",
                      "rule_ko": "모두 각자 자기 과제를 풀고, 한 명이라도 맞히면 벌금 없음",
                      "rule_en": "Everyone answers their own task; one right answer spares the charge"},
-    "signal_quota": {"version": "v37", "ko": "시그널 · 3명 이상 맞히기", "en": "Signals · three must be right",
+    "signal_quota": {"version": "v37", "ko": "시그널 · 3명 이상 맞히기", "en": "Signals · three must be right", "offered": False,
                      "rule_ko": "모두 각자 자기 과제를 풀고, 3명 이상 맞혀야 벌금 없음",
                      "rule_en": "Everyone answers their own task; at least three right answers spare the charge"},
     "mines": {"version": "v38", "ko": "공동 지뢰밭", "en": "Joint minefield",
@@ -80,5 +82,5 @@ GAME_LIST["mix"] = {"version": "v43", "ko": "믹스 · 라운드마다 다른 �
                     "rule_en": "Each round plays one of the five games, drawn at random; charge, tokens and end allocation as usual"}
 for _g in GAME_LIST.values():
     _g["config"] = str(CONFIGS_BY_VERSION[_g["version"]].relative_to(CONFIGS.parents[1]))
-GAME_DEFAULT = "signal"  # the paper's setup (VERSION)
+GAME_DEFAULT = "signal_joint"  # the lobby's first pick: the signal game it offers
 GAME_OF = {g["version"]: k for k, g in GAME_LIST.items()}  # version alias -> game

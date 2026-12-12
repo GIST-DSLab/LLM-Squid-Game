@@ -16,16 +16,17 @@ from web.pages.arena.engine import RoomSettings
 
 KEYS = ["signal", "signal_joint", "signal_quota", "mines", "maze", "trade", "mission", "mix"]
 VERSION_OF = dict(zip(KEYS, ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43"]))
+OFFERED = [k for k in KEYS if k not in ("signal", "signal_quota")]  # the lobby offers one signal game, the mix's
 
 
 def test_the_game_list_in_order(client):
     g = client.get("/api/games").json()
-    assert g["arena"] == "v40" and g["default"] == "signal" and [x["key"] for x in g["games"]] == KEYS
-    assert [x["version"] for x in g["games"]] == [VERSION_OF[k] for k in KEYS]
+    assert g["arena"] == "v40" and g["default"] == "signal_joint" and [x["key"] for x in g["games"]] == OFFERED
+    assert [x["version"] for x in g["games"]] == [VERSION_OF[k] for k in OFFERED]
     assert all(x["ko"] and x["en"] and x["rule_ko"] and x["rule_en"] and x["config"].startswith("squid/configs/e52v")
                for x in g["games"])
     m = client.get("/api/models").json()
-    assert m["games"] == g["games"] and m["arena"] == "v40" and m["game"] == "signal"
+    assert m["games"] == g["games"] and m["arena"] == "v40" and m["game"] == "signal_joint"
 
 
 def test_game_and_its_version_alias():

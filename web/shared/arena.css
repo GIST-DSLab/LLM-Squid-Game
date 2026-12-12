@@ -1672,3 +1672,19 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 #lc-held[data-held="out"] .lc-held-row b { color: var(--danger); }
 .lc-held-out { color: var(--danger); font-size: 13px; }
 .web5 .lc-card:disabled { opacity: .45; cursor: not-allowed; }
+
+/* the lobby's picture in place of a title: the trailer's first scene, centered */
+#view-lobby .lobby-hero .lobby-eyebrow { display: flex; justify-content: center; }
+.lobby-host { position: relative; margin: 6px 0 0; width: 100vw; margin-left: calc(50% - 50vw); display: flex;
+  justify-content: center; overflow: hidden;
+  /* the picture's own edge colours, top to bottom, carried out to both sides of the window */
+  background: linear-gradient(#060e14 0%, #070f16 40%, #060e14 70%, #050a10 80%, #0d1720 92%, #0d1720 100%); }
+.lobby-host-pic { position: relative; height: clamp(240px, 32vw, 420px); aspect-ratio: 640 / 520; container-type: inline-size; }
+.lobby-host img { display: block; width: 100%; height: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+          mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); }
+.lobby-host-mask { position: absolute; left: 49.8%; top: 38.6%; transform: translate(-50%, -50%); font-size: 7.4cqw;
+  letter-spacing: .08em; color: #f4f1ea; text-shadow: 0 0 8px rgba(255, 255, 255, .55); pointer-events: none; }
+/* the lobby's refresh buttons: big enough to find */
+.web5 button.refresh-btn { padding: 8px 18px; font-size: 15px; font-weight: 700; border-radius: 10px; }
+.web5 button.refresh-btn > span[aria-hidden] { font-size: 17px; }

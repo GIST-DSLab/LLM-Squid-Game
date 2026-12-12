@@ -1,6 +1,5 @@
 // Submit a model (submit.html): GET /api/mine for the logged-in Owner's models, requests and request limits,
-// POST /api/registered-models to register one, GET /api/difficulties for each difficulty's opponents and POST
-// /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at). The requests are
+// POST /api/registered-models to register one and POST /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at). The requests are
 // followed on mine.html. ?model=<id> picks that model (my records' model table links here). The login token comes from
 // web/shared/login.js (window.web5Login.headers()).
 (function () {
@@ -10,11 +9,10 @@
   const when = (t) => new Date(t * 1000).toLocaleString(ko() ? "ko-KR" : "en-US");
   const word = (pair, key) => (pair ? pair[ko() ? 0 : 1] : key);
   const LINEUPS = {
-    self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"], low: ["난이도 low", "Difficulty low"],
-    medium: ["난이도 medium", "Difficulty medium"], high: ["난이도 high", "Difficulty high"],
-  };
+    self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"], low: ["레벨 1", "Level 1"],
+    medium: ["레벨 2", "Level 2"], high: ["레벨 3", "Level 3"],
+  };  // a level's opponents are the server's pick and are not shown here
   const json = () => Object.assign({ "Content-Type": "application/json" }, window.web5Login.headers());
-  let opponents = {};
   let last = null;
 
   function flash(id, ok, text, link) {
@@ -46,29 +44,6 @@
     const free = Array.from($("sub-lineup").options).find(function (o) { return !o.disabled; });
     if ($("sub-lineup").selectedOptions[0].disabled && free) $("sub-lineup").value = free.value;
     $("sub-go").disabled = !free;
-    paintOpponents();
-  }
-
-  // the picked difficulty's three opponents (GET /api/difficulties): each one's company logo and name
-  function paintOpponents() {
-    const box = $("sub-opponents");
-    box.innerHTML = "";
-    const list = opponents[$("sub-lineup").value];
-    if (!list) return;
-    box.appendChild(document.createTextNode(ko() ? "상대: " : "Opponents: "));
-    list.forEach(function (s) {
-      const span = document.createElement("span");
-      span.className = "mine-opponent";
-      span.title = s.model;
-      if (s.icon) {
-        const img = document.createElement("img");
-        img.src = "assets/logos/" + s.icon + ".svg";
-        img.alt = "";
-        span.appendChild(img);
-      }
-      span.appendChild(document.createTextNode(s.name));
-      box.appendChild(span);
-    });
   }
 
   // the request limits now (GET /api/mine limits): uses left in the 12-hour window, and if a request of that kind would
@@ -76,7 +51,7 @@
   function paintLimits(limits) {
     const box = $("sub-limits");
     box.innerHTML = "";
-    [["self", ["자기 복제본", "Self-play"]], ["difficulty", ["난이도", "Difficulty"]]].forEach(function (k) {
+    [["self", ["자기 복제본", "Self-play"]], ["difficulty", ["레벨", "Level"]]].forEach(function (k) {
       const l = limits[k[0]];
       if (!l) return;
       const li = document.createElement("li");
@@ -105,6 +80,7 @@
     });
     if (keep && data.models.some(function (m) { return String(m.id) === String(keep); })) sel.value = String(keep);
     $("sub-pick").hidden = !data.models.length;
+    sel.closest("label").style.display = data.models.length > 1 ? "" : "none";  // one model: nothing to pick
     $("sub-nomodel").hidden = !!data.models.length;
     paintLimits(data.limits || {});
     if (data.models.length) paintLineups();
@@ -166,13 +142,8 @@
   document.addEventListener("DOMContentLoaded", function () {
     const pick = new URLSearchParams(location.search).get("model");
     load(pick).catch(function () { $("sub-login").hidden = false; });
-    fetch(api("/api/difficulties"))
-      .then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (j) { opponents = j; paintOpponents(); })
-      .catch(function () { /* the preview stays empty */ });
     $("sub-form").addEventListener("submit", register);
     $("sub-model").addEventListener("change", paintLineups);
-    $("sub-lineup").addEventListener("change", paintOpponents);
     $("sub-go").addEventListener("click", ask);
   });
 })();

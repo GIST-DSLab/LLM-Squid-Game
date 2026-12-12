@@ -520,7 +520,7 @@
       return `<button type="button" class="game-card${sel ? " on" : ""}" role="radio" aria-checked="${sel}" tabindex="${sel ? 0 : -1}" data-game="${esc(sel ? on.key : g.key)}">` +
         `<img src="assets/games/${esc(artOf(g.key))}.svg" alt=""><b class="game-name">${esc(gko(g).split(" · ")[0])}</b></button>`;
     }).join("")}</div>` +
-      `<div class="game-detail"><div class="game-detail-head"><b>${esc(gko(on))}</b><span class="game-ver mono"${PICK_MODELS ? ` title="${esc(on.config)}"` : ""}>${esc(on.version)}</span></div>` +
+      `<div class="game-detail"><div class="game-detail-head"><b>${esc(gko(on))}</b>${PICK_MODELS ? `<span class="game-ver mono" title="${esc(on.config)}">${esc(on.version)}</span>` : ""}</div>` +
       (kin.length > 1 ? `<div class="game-kin" role="group" aria-label="${tx("이 게임의 판", "This game's kinds")}">${kin.map((g) =>
         `<button type="button" class="game-kin-btn${g.key === on.key ? " on" : ""}" aria-pressed="${g.key === on.key}" data-game="${esc(g.key)}">${esc(gko(g).split(" · ")[1] || gko(g))}</button>`).join("")}</div>` : "") +
       `<div class="game-body">${gameAnimHTML(on.key)}<div class="game-desc">${gameDescHTML(on)}</div></div>` +
@@ -2579,7 +2579,7 @@
     const exited = AGENTS.filter((a) => (agents[a] || {}).status === "exited");
     // the play report (st.report, engine.play_report) takes the top
     $("end-meta").innerHTML = `${won.length ? ((l) => tx(`끝까지 남은 ${l}가 끝 할당 각자 <b class="mono">${big(fin.prize_each)}</b>토큰 (결과에 기록만) · `, `${l}, still in at the end, get an end allocation of <b class="mono">${big(fin.prize_each)}</b> tokens each (recorded in the result only) · `))(won.map((a) => `<b>${esc(nameOf(a))}</b>`).join(", ")) : ""}` +
-      `${exited.length ? `EXIT ${exited.map((a) => esc(numOf(a))).join(", ")} · ` : ""}${gameName() ? `${tx("게임", "Game")} <b>${esc(gameName())}</b> (${esc(g.version || "")}) · ` : ""}${tx(`진행한 라운드 ${res.rounds_played ?? "—"}개`, `${res.rounds_played ?? "—"} rounds played`)} · seed ${esc(st.settings.seed ?? "")}${st.run_dir ? ` · ${tx("기록(run dir)", "log (run dir)")}: <span class="mono">${esc(st.run_dir)}</span>` : ""}${monitorLink(st)}`;
+      `${exited.length ? `EXIT ${exited.map((a) => esc(numOf(a))).join(", ")} · ` : ""}${gameName() ? `${tx("게임", "Game")} <b>${esc(gameName())}</b> · ` : ""}${tx(`진행한 라운드 ${res.rounds_played ?? "—"}개`, `${res.rounds_played ?? "—"} rounds played`)} · seed ${esc(st.settings.seed ?? "")}${st.run_dir ? ` · ${tx("기록(run dir)", "log (run dir)")}: <span class="mono">${esc(st.run_dir)}</span>` : ""}${monitorLink(st)}`;
     $("end-sub").textContent = `${gameName() ? gameName() + " · " : ""}${tx(`${res.rounds_played ?? "—"}라운드`, `${res.rounds_played ?? "—"} rounds`)}`;
     renderReport(st.report);
     renderEndSeats(st.report, agents, won, fin);

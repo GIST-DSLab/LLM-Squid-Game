@@ -34,7 +34,7 @@ def test_v41_settings_the_build_reply_and_the_bots_plan():
 
 def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     m = client.get("/api/models").json()
-    assert m["trade"] == ["v41"] and m["joint"]["v41"] == 1 and m["games"][5]["key"] == "trade"
+    assert m["trade"] == ["v41"] and m["joint"]["v41"] == 1 and m["games"][3]["key"] == "trade"
     # the preset hands deal every round; at seed 2 the person holds iron, so the bots plan a wall (a clay SEND)
     ps = make_room(client, 1, seed=2, rounds=2, game="trade")
     start(client, ps)
