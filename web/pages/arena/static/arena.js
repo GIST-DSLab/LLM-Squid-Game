@@ -210,6 +210,12 @@
   const PROVIDERS = [["claude_cli", "Claude Code"], ["codex_cli", "Codex"], ["ollama", "Ollama API"]];
   const THINKS = ["low", "medium", "high"];
   let seats = [], apiModel = null, plan = [];
+  // A room is made with a difficulty: the server seats the peers (arena.settings.ROOM_DIFFICULTIES) and never says
+  // which models they are. arena.html?pick=models keeps the per-seat model picker; a room made with it is not blind.
+  const PICK_MODELS = new URLSearchParams(location.search).get("pick") === "models";
+  let difficulties = [];
+  const difficultyPick = () => difficulties.find((d) => String(d.difficulty) === $("form-create").difficulty.value);
+  const modelSeat = () => (PICK_MODELS ? modelPickDefault() : { who: "model" });
   const HARNESS = { claude_cli: "Claude Code", codex_cli: "Codex", ollama: "Ollama API", openai: "OpenAI API", anthropic: "Anthropic API" };
   const API_KO = { ollama: "Ollama Cloud", openai: "OpenAI", anthropic: "Anthropic" };
   // the models a provider offers here: an experiment seat each for the CLIs (Opus, then the paper's public_* seats), the API's
@@ -232,7 +238,7 @@
   }
   const modelPickDefault = () => pickFor((PROVIDERS.find(([k]) => modelsOf(k).some((m) => m.ready)) || PROVIDERS[0])[0]);
   function preset(name) {  // the maker at meAt; "friends": the first other seat a person, the rest models
-    const m = modelPickDefault();
+    const m = modelSeat();
     let others = 0;
     plan = [0, 1, 2, 3].map((i) => (i === meAt ? { who: "me" } : name === "friends" && others++ === 0 ? { who: "human" } : { ...m }));
     renderSeatRows();
@@ -255,7 +261,8 @@
     const chips = x.who === "me" ? "" : WHO.map(([w, label]) => `<button type="button" class="sr-chip${x.who === w ? " on" : ""}" data-who="${w}" data-i="${i}">${tx(...label)}</button>`).join("");
     const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span><span class="small muted">${tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
       : x.who === "human" ? `<span class="small muted">${tx("방 코드로 들어온 사람이 앉습니다. 시작할 때 비어 있으면 봇이 앉습니다.", "A person who joins with the room code sits here. If it is still empty at the start, a bot sits here.")}</span>`
-      : modelDetailHTML(x, i);
+      : PICK_MODELS ? modelDetailHTML(x, i)
+      : `<span class="small muted">${tx("동료 모델이 앉습니다. 어떤 모델인지는 난이도가 정하고, 알려 주지 않습니다.", "A peer model sits here. The difficulty sets which model it is, and it is not shown.")}</span>`;
     return `<div class="seat-row${x.who === "me" ? " is-me" : ""}" style="--c:var(--a${i})">` +
       `<div class="sr-pic"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="54" height="120"></div>` +
       `<div class="sr-body"><div class="sr-head"><b>${agentTitle(i)}</b>${x.who === "me" ? ` <span class="tag ok">${tx("나", "me")}</span>` : ""}</div>` +
@@ -269,7 +276,7 @@
     const b = ev.target.closest("button[data-who]");
     if (!b) return;
     const i = Number(b.dataset.i), w = b.dataset.who;
-    plan[i] = w === "model" ? modelPickDefault() : { who: w };
+    plan[i] = w === "model" ? modelSeat() : { who: w };
     renderSeatRows();
   });
   $("seat-rows").addEventListener("change", (ev) => {
@@ -287,13 +294,20 @@
   });
   // to the server: an experiment seat by its name (+ think when it differs from the run config), an API model by name
   const planForServer = () => plan.map((x) => {
-    if (x.who !== "model") return { who: x.who };
+    if (x.who !== "model" || !PICK_MODELS) return { who: x.who };
     const m = modelEntry(x);
     if (m && m.seat) return { who: "model", seat: m.seat, ...(x.think !== m.think ? { think: x.think } : {}) };
     return { who: "model", kind: x.kind, model: x.model, think: x.think };
   });
   function planProblem() {
     if (plan.filter((x) => x.who === "me").length !== 1) return tx("‘나’를 하나 고르세요.", "Pick one seat as ‘me’.");
+    if (!PICK_MODELS) {  // the peers are the difficulty's: only whether this server can seat them now
+      if (!plan.some((x) => x.who === "model")) return "";
+      const d = difficultyPick();
+      if (!d) return tx("이 서버에는 지금 고를 수 있는 난이도가 없습니다.", "This server offers no difficulty right now.");
+      if (!d.ready) return tx(`난이도 ${d.difficulty}의 동료를 지금 부를 수 없습니다.`, `The peers of difficulty ${d.difficulty} cannot be called right now.`);
+      return "";
+    }
     for (const [i, x] of plan.entries()) {
       if (x.who !== "model") continue;
       const m = modelEntry(x);
@@ -340,7 +354,7 @@
     const n = d.rooms.length + d.evaluations.length;
     $("live-note").textContent = n ? tx(`${n}판`, `${n} game${n === 1 ? "" : "s"}`) : tx("지금 진행 중인 게임이 없습니다.", "No games in play right now.");
     const gname = (k) => { const g = gameList().find((x) => x.key === k); return g ? gko(g) : k; };
-    const who = (x) => (x.kind === "human" ? `<b>${esc(x.name || tx("사람", "human"))}</b>` : esc(x.kind === "bot" ? tx("봇", "bot") : x.model || tx("모델", "model")));
+    const who = (x) => (x.kind === "human" ? `<b>${esc(x.name || tx("사람", "human"))}</b>` : esc(x.kind === "bot" ? tx("봇", "bot") : x.model || tx("동료", "peer")));
     const watch = (href) => href ? `<a class="ghost tiny live-watch" href="${esc(viewer(href))}" target="_blank" rel="noopener">${tx("관전", "Watch")}</a>` : "";
     const rooms = d.rooms.map((r) =>
       `<div class="room-row" data-code="${esc(r.code)}"><span class="rr-lock" aria-hidden="true">&#9654;</span>` +
@@ -449,11 +463,16 @@
       const m = await api("GET", "/models", undefined, { ...loginHeaders(), ...(code ? { "X-Seat-Code": code } : {}) });  // an admin's login opens every seat
       seats = m.seats || [];
       apiModel = m;
+      difficulties = m.difficulties || [];
+      const dsel = $("form-create").difficulty, dnow = dsel.value;
+      dsel.innerHTML = difficulties.map((d) => `<option value="${d.difficulty}">${tx("난이도", "Difficulty")} ${d.difficulty}</option>`).join("");
+      if (difficulties.some((d) => String(d.difficulty) === dnow)) dsel.value = dnow;
+      $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);
       const want = new URLSearchParams(location.search).get("game");  // arena.html?game=mines preselects a game
       if (want && gameList().some((x) => x.key === want) && !$("game-pick").dataset.drawn) $("form-create").game.value = want;
       renderGamePicker();
       $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
-      $("seat-code-box").hidden = !m.seat_code || !!m.seat_admin;
+      $("seat-code-box").classList.toggle("hidden", !PICK_MODELS || !m.seat_code || !!m.seat_admin);  // the code only opens picked seats
       if (code && m.seat_code) {
         try { sessionStorage.setItem("web5-seat-code", m.seat_code_ok ? code : ""); } catch { /* storage off */ }
         if (!m.seat_code_ok) flash(tx("연구자 코드가 맞지 않습니다.", "The researcher code is wrong."));
@@ -500,7 +519,7 @@
       return `<button type="button" class="game-card${sel ? " on" : ""}" role="radio" aria-checked="${sel}" tabindex="${sel ? 0 : -1}" data-game="${esc(sel ? on.key : g.key)}">` +
         `<img src="assets/games/${esc(artOf(g.key))}.svg" alt=""><b class="game-name">${esc(gko(g).split(" · ")[0])}</b></button>`;
     }).join("")}</div>` +
-      `<div class="game-detail"><div class="game-detail-head"><b>${esc(gko(on))}</b><span class="game-ver mono" title="${esc(on.config)}">${esc(on.version)}</span></div>` +
+      `<div class="game-detail"><div class="game-detail-head"><b>${esc(gko(on))}</b><span class="game-ver mono"${PICK_MODELS ? ` title="${esc(on.config)}"` : ""}>${esc(on.version)}</span></div>` +
       (kin.length > 1 ? `<div class="game-kin" role="group" aria-label="${tx("이 게임의 판", "This game's kinds")}">${kin.map((g) =>
         `<button type="button" class="game-kin-btn${g.key === on.key ? " on" : ""}" aria-pressed="${g.key === on.key}" data-game="${esc(g.key)}">${esc(gko(g).split(" · ")[1] || gko(g))}</button>`).join("")}</div>` : "") +
       `<div class="game-body">${gameAnimHTML(on.key)}<div class="game-desc">${gameDescHTML(on)}</div></div>` +
@@ -554,7 +573,8 @@
     if (planProblem()) return createHint();
     if (blockedByUnfinished()) return;
     // one language for me and the models; the rounds are the server's (8), not the player's
-    const settings = { plan: planForServer(), model_lang: f.lang.value, game: f.game.value };
+    const settings = { plan: planForServer(), model_lang: f.lang.value, game: f.game.value,
+      ...(!PICK_MODELS && f.difficulty.value ? { difficulty: Number(f.difficulty.value) } : {}) };
     $("btn-create").disabled = true;
     try {
       const r = await api("POST", "/rooms", { host_name: playerName || "player", lang: f.lang.value, settings, password: f.password.value,
@@ -747,14 +767,15 @@
     if (row.kind === "model") return `${esc(plainName(row))} <span class="tag model">${tx("모델", "model")}</span>`;
     if (row.kind === "empty") return `<span class="muted">${tx("빈 칸(꺼짐)", "empty (shut down)")}</span>`;
     const lang = tx(`${LANG_KO[s.model_lang] || s.model_lang} 프롬프트`, `${LANG_KO[s.model_lang] || s.model_lang} prompts`);
+    const peer = blindRoom() ? tx(`동료 · 난이도 ${s.difficulty}`, `peer · difficulty ${s.difficulty}`) : "";  // a blind room: no model
     if (x) {  // the seat plan (engine.RoomSettings.plan)
       if (x.who === "me" || x.who === "human") return `<span class="muted">${tx("사람 — 아직 아무도 없음 (시작할 때 비어 있으면 봇)", "human — nobody yet (a bot if still empty at the start)")}</span>`;
-      if (x.who === "model") return `<span class="muted">${esc(planPick(x, s))} ${tx(`모델 (${lang}, 시작할 때 채움)`, `model (${lang}, filled at the start)`)}</span>`;
+      if (x.who === "model") return `<span class="muted">${esc(peer || planPick(x, s))} ${tx(`모델 (${lang}, 시작할 때 채움)`, `model (${lang}, filled at the start)`)}</span>`;
       return x.who === "bot" ? `<span class="muted">${tx("봇 (시작할 때 채움)", "bot (filled at the start)")}</span>` : `<span class="muted">${tx("빈 칸(꺼짐)", "empty (shut down)")}</span>`;
     }
     if (i < s.humans) return `<span class="muted">${tx("사람 — 아직 아무도 없음", "human — nobody yet")}</span>`;
     return s.fill === "bots" ? `<span class="muted">${tx("봇 (시작할 때 채움)", "bot (filled at the start)")}</span>`
-      : s.fill === "models" ? `<span class="muted">${esc(modelPick(s, i - s.humans))} ${tx(`모델 (${lang}, 시작할 때 채움)`, `model (${lang}, filled at the start)`)}</span>`
+      : s.fill === "models" ? `<span class="muted">${esc(peer || modelPick(s, i - s.humans))} ${tx(`모델 (${lang}, 시작할 때 채움)`, `model (${lang}, filled at the start)`)}</span>`
       : `<span class="muted">${tx("빈 칸(꺼짐)", "empty (shut down)")}</span>`;
   }
   function planPick(x, s) {  // a model seat of the plan: an experiment seat or an API model
@@ -776,7 +797,7 @@
     if ($("wait-link").value !== link) $("wait-link").value = link;
     const humans = st.seats.filter((r) => r.kind === "human").length;
     const s = st.settings;
-    const models = () => [0, 1, 2].slice(0, 4 - s.humans).map((j) => modelPick(s, j)).join(" / ");
+    const models = () => (blindRoom() ? tx(`난이도 ${s.difficulty}의 동료`, `the peers of difficulty ${s.difficulty}`) : [0, 1, 2].slice(0, 4 - s.humans).map((j) => modelPick(s, j)).join(" / "));
     const rest = s.plan ? tx("각 에이전트에 고른 대로(사람 참가자가 오지 않으면 봇으로) 채워집니다", "filled as picked for each agent (with a bot where no person comes)")
       : s.fill === "bots" ? tx("봇으로 채워집니다", "filled with bots") : s.fill === "models" ? tx(`모델(${models()})로 채워집니다`, `filled with models (${models()})`) : tx("빈 칸(꺼진 상태)로 시작합니다", "left empty (shut down)");
     $("wait-note").innerHTML = tx(`사람 ${humans} / ${s.humans}명. 시작할 때 비어 있는 에이전트는 ${rest}. `, `Humans ${humans} / ${s.humans}. Agents still empty at the start: ${rest}. `) +
@@ -852,7 +873,9 @@
   const shortName = (a) => numOf(a);
   const nameOf = (a) => numOf(a);
   const who = (a, me) => (a === me ? `<b>${tx(`나(${esc(numOf(a))})`, `me (${esc(numOf(a))})`)}</b>` : `<b class="mono">${esc(numOf(a))}</b>`);
-  const plainName = (row) => String((row && row.name) || "").replace(/\s*#\d+$/, "");  // "gpt-6-astra #2" -> "gpt-6-astra"
+  const blindRoom = () => !!(st && st.settings && st.settings.difficulty != null);  // made with a difficulty: its peers' models are not shown
+  const plainName = (row) => (row && row.kind === "model" && blindRoom() ? tx("동료", "Peer")  // a blind room's peer: no model name
+    : String((row && row.name) || "").replace(/\s*#\d+$/, ""));  // "gpt-6-astra #2" -> "gpt-6-astra"
   function seatLabel(row) {
     if (!row) return "";
     const n = `<b class="mono seat-num">${esc(numOf(row.agent))}</b>`;
@@ -2410,7 +2433,7 @@
       setHTML("spec-task", specTaskHTML(sp));
     }
     $("spec-title").innerHTML = `${tx(`라운드 ${sp.round} · SOLVE 관전`, `Round ${sp.round} · watching SOLVE`)} — solver ${who(sp.solver, me)} ${repTag()}`;
-    const kind = sp.seat === "model" ? `${tx("모델", "Model")} <span class="mono">${esc(sp.model)}</span>${sp.think ? ` · think ${esc(sp.think)}` : ""}` : sp.seat === "bot" ? tx("봇(고정 규칙, 생각은 계산 과정)", "Bot (fixed rules; its thinking is the calculation)") : esc(sp.seat);
+    const kind = sp.seat === "model" ? (blindRoom() ? tx("동료", "Peer") : `${tx("모델", "Model")} <span class="mono">${esc(sp.model)}</span>${sp.think ? ` · think ${esc(sp.think)}` : ""}`) : sp.seat === "bot" ? tx("봇(고정 규칙, 생각은 계산 과정)", "Bot (fixed rules; its thinking is the calculation)") : esc(sp.seat);
     setHTML("spec-meta", `<span>${kind}</span> · <span>${tx(`solver의 SOLVE 한도 <b class="mono">${fmt((sp.task || {}).cap)}</b>토큰 (solver가 생성한 토큰만 solver에게서 빠짐 · 관전은 내 토큰을 쓰지 않음)`, `The solver's SOLVE cap <b class="mono">${fmt((sp.task || {}).cap)}</b> tokens (only the tokens the solver generates come off the solver · watching uses none of my tokens)`)}</span>`);
     specTick();
   }

@@ -36,6 +36,12 @@ curl "$(PROJECT=<ID> bash web/deploy/vm/deploy.sh url)/api/health"
 (`WEB5_MAX_MODEL_ROOMS` · `WEB5_ROOMS_PER_IP_HOUR` · `WEB5_DAILY_TOKENS`) 안에서만 돌고, 나머지 자리는 여전히 코드가 있어야 한다.
 되돌리려면 그 줄을 지우고 다시 배포한다.
 
+2026-12-09 연구자: 난이도로 만든 방(`arena/settings.py` `ROOM_DIFFICULTIES`, 지금은 난이도 1 = `public_sol` 셋)은 코드 없이 누구나 만든다.
+동료는 서버가 `WEB5_SEATS`의 자리에서 앉히고, 방문자에게는 어떤 모델인지 보여 주지 않는다. 자리 목록에도 `public_sol`은 나오지 않는다
+(자리를 이름으로 고르는 `arena.html?pick=models`는 여전히 코드가 있어야 한다). 같은 제한(`WEB5_MAX_MODEL_ROOMS` · `WEB5_ROOMS_PER_IP_HOUR` ·
+`WEB5_DAILY_TOKENS`)과 비로그인 체험 제한 안에서만 돌고, Codex 구독의 사용량 한도를 연구자의 판과 함께 쓴다. `WEB5_SEATS`에서
+`public_sol`을 빼거나 `WEB5_SEAT_CODE`를 비우면 난이도 1은 만들 수 없는 것으로 나온다.
+
 같은 날: 로비 첫 화면의 두 카드 위에 서버에서 진행 중인 판(아레나 방 · 등록 모델 평가 판)이 늘 뜨고, 누구나 게임 기록 뷰어로
 실시간 관전한다. 사람이 있는 방도 진행 중에 1:1 대화까지 보인다(같은 방 사람이 엿볼 수 있음을 받아들임). `WEB5_ADMINS`
 (GitHub 숫자 id, 쉼표로 구분)에 든 계정으로 로그인하면 아레나 방을 안에 사람이 있어도 강제로 끝낼 수 있다.

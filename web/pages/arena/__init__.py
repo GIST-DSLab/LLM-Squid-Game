@@ -21,7 +21,7 @@ from web.server.store import write_run_dir
 
 from . import engine as _eng  # its public-mode switches are read at call time (tests flip them)
 from .engine import (API_KINDS, ARENA, GAME_DEFAULT, GAME_LIST, GAMES, LANGS, THINK_LEVELS, VERSION, VERSIONS, HumanSeat, Room, RoomSettings, experiment_seats,
-                     export_files, new_code, public_events)
+                     export_files, new_code, public_events, veil)
 
 SERVER_SETTINGS = ("seed", "rate", "char_rate", "talk_timeout_s", "timeout_s")  # the server's own: a client's values are ignored
 
@@ -59,6 +59,19 @@ def mount(app: FastAPI, site: Site) -> None:
     def snapshot_seats(room: Room) -> dict:
         return room.seats_info()
 
+    def shown(request: Request, settings: dict, payload):
+        """What the asker reads of a room: an admin everything, anyone else a blind room's payload without its peers'
+        models (engine.veil)."""
+        return payload if is_admin(account(request)) else veil(payload, settings)
+
+    def difficulties() -> list[dict]:
+        """The difficulties a room may be made with (arena.settings.ROOM_DIFFICULTIES): number, EXP coefficient and
+        whether this server can seat its peers now (``ready``). Never which models they are. Anyone may make such a
+        room, with no seat code: the peers are the server's pick, within the model-room limits."""
+        return [{"difficulty": n, "coef": d["coef"],
+                 "ready": all(p in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(p)) for p in d["peers"])}
+                for n, d in arena_settings.ROOM_DIFFICULTIES.items()]
+
     def games() -> list[dict]:
         """v40: the games the arena plays, in the lobby's order: key, config version and path, ko / en name and rule."""
         return [{"key": k, **g} for k, g in GAME_LIST.items()]
@@ -88,6 +101,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 "trade": [v for v in VERSIONS if GAMES[v].get("trade")],  # v41: the material trade
                 "mission": [v for v in VERSIONS if GAMES[v].get("mission")],  # v42: the secret mission
                 "arena": ARENA, "game": GAME_DEFAULT, "games": games(),  # v40: the lobby picks one of these, in order
+                "difficulties": difficulties(),
                 "public": _eng.PUBLIC, "models": _eng.PUBLIC_MODELS if _eng.PUBLIC else None, "defaults": {k: v for k, v in asdict(d).items() if k != "seed"}}
 
     # --- rooms -----------------------------------------------------------------------------------------------------
@@ -132,13 +146,17 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, f"bad settings: {err}") from err
         used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
         uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
-        if uses_seat and not all(map(_eng.seat_open, used)) and not _eng.seat_code_ok(body.get("seat_code")) \
+        picked = uses_seat and settings.difficulty is None  # a difficulty's peers are the server's pick: no code asked
+        if picked and not all(map(_eng.seat_open, used)) and not _eng.seat_code_ok(body.get("seat_code")) \
                 and not is_admin(account(request)):  # the code is never stored; an admin needs none
             raise HTTPException(403, "실험 모델 자리는 연구자 코드가 있어야 고를 수 있습니다.\n"
                                 "The experiment model seats need a researcher code.")
         try:
             settings.check_models()
         except ValueError as err:
+            if settings.difficulty is not None and not is_admin(account(request)):  # the reason names the models
+                raise HTTPException(400, f"난이도 {settings.difficulty}의 동료를 지금 부를 수 없습니다.\n"
+                                         f"The peers of difficulty {settings.difficulty} cannot be called right now.") from err
             raise HTTPException(400, str(err)) from err
         if _eng.PUBLIC and settings.fill == "models" and settings.humans < 4:
             model_rooms_allowed(request)
@@ -174,7 +192,7 @@ def mount(app: FastAPI, site: Site) -> None:
         return {"code": room.code, "token": seat.token, "agent": seat.agent, "name": seat.name}
 
     @app.post("/api/rooms/{code}/start")
-    def start(code: str, token: str = Query("")) -> dict:
+    def start(code: str, request: Request, token: str = Query("")) -> dict:
         room = room_of(code)
         seat = seat_of(room, token)
         if seat.token != room.host_token:
@@ -182,7 +200,11 @@ def mount(app: FastAPI, site: Site) -> None:
         try:
             room.start()
         except ValueError as err:
-            raise HTTPException(409, str(err)) from err
+            why = str(err)
+            if room.blind and not is_admin(account(request)) and room.settings.models_ready():  # the reason names the models
+                why = (f"난이도 {room.settings.difficulty}의 동료를 지금 부를 수 없습니다.\n"
+                       f"The peers of difficulty {room.settings.difficulty} cannot be called right now.")
+            raise HTTPException(409, why) from err
         if site.public:  # each anonymous person's game counts against their address's trial games
             site.trials.record(h.ip for h in room.humans() if h.account is None and h.ip)
         st.update_room(room.code, seats=snapshot_seats(room), status="running")
@@ -213,7 +235,7 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, str(err)) from err
 
     @app.get("/api/rooms/{code}/state")
-    def state(code: str, token: str = Query("")) -> dict:
+    def state(code: str, request: Request, token: str = Query("")) -> dict:
         room = room_of(code)
         if token and token in room.kicked:
             return {"kicked": True, "code": room.code}
@@ -221,9 +243,11 @@ def mount(app: FastAPI, site: Site) -> None:
         out = room.state(seat)
         rel = run_rel(mon_root, room.run_dir)  # where the game-log viewer finds this room's run dir
         out["monitor"] = {"run": rel, "session": room.session.sid} if rel is not None and room.session else None
+        if room.blind and not is_admin(account(request)):
+            out["monitor"] = None  # the game-log viewer names every seat's model
         if room.status in ("finished", "error", "stopped") and st.room(room.code) and st.room(room.code)["status"] != room.status:
             st.update_room(room.code, status=room.status)
-        return out
+        return shown(request, out["settings"], out)
 
     @app.post("/api/rooms/{code}/submit")
     def submit(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
@@ -287,35 +311,39 @@ def mount(app: FastAPI, site: Site) -> None:
         """The games in play on this server, for the lobby's list over its two cards: every arena room
         in play (``watch``: its run dir and session in the game-log viewer, which follows it live) and every registered
         model's evaluation game in play (``link``: the same viewer). ``admin``: the asker may force-stop a room."""
-        out = []
+        out, admin = [], is_admin(account(request))
         for r in sorted(list(rooms.values()), key=lambda x: x.created_at):
             if r.status != "running":
                 continue
             host = next((h for h in r.humans() if h.token == r.host_token), None)
             rel, lv = run_rel(mon_root, r.run_dir), r.live or {}
+            veiled = r.blind and not admin  # no model names, and no way into the game-log viewer, which shows them
             out.append({"code": r.code, "game": r.settings.game or r.settings.version, "host": host.name if host else "",
-                        "seats": [{"agent": a, "kind": x.kind, "name": x.name, "model": x.model} for a, x in r.seats.items()],
+                        "seats": [{"agent": a, "kind": x.kind, "name": x.name,
+                                   "model": None if veiled and x.kind == "model" else x.model} for a, x in r.seats.items()],
                         "round": lv.get("round"), "rounds": r.settings.rounds, "stage": lv.get("stage"),
                         "created_at": r.created_at,
-                        "watch": {"run": rel, "session": r.session.sid} if rel is not None and r.session else None})
+                        "watch": {"run": rel, "session": r.session.sid} if rel is not None and r.session and not veiled else None})
         base = registered_pick(site.monitor_root, site.runs_root)
         evals = []
         for g in (site.evaluations.playing() if site.evaluations else []):
             m = site.registered.public(g["model_id"]) if site.registered else None
             evals.append({**{k: g[k] for k in ("lineup", "game", "started_at")}, "model": m and m["name"],
                           "owner": m and m["owner"], "link": None if base is None else "monitor/?run=" + base + g["run"]})
-        return {"rooms": out, "evaluations": evals, "admin": is_admin(account(request))}
+        return {"rooms": out, "evaluations": evals, "admin": admin}
 
     @app.get("/api/rooms/{code}/events")
-    def events(code: str) -> list[dict]:
+    def events(code: str, request: Request) -> list[dict]:
         """The room's event log: in full once the game has ended; before that without the task, answers, seed, token
-        amounts, chats, moves or anything an agent wrote (engine.public_events), for every reader."""
+        amounts, chats, moves or anything an agent wrote (engine.public_events), for every reader. A blind room's
+        log never names its peers' models (``shown``)."""
         code = code.upper()
         room, info = rooms.get(code), st.room(code)
         evs = room.events if room else st.events(code)
         ended = room.status in ("finished", "error", "stopped") if room else bool(info and info.get("status") in ("finished", "error", "stopped")
                                                                            or any(e.get("event") == "session" for e in evs))
-        return evs if ended else public_events(evs)
+        settings = asdict(room.settings) if room else (info or {}).get("settings") or {}
+        return shown(request, settings, evs if ended else public_events(evs))
 
     @app.post("/api/rooms/{code}/export")
     def export(code: str) -> dict:

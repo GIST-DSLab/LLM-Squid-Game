@@ -464,7 +464,7 @@
     };
     const seats = '<table class="lb-seats"><thead><tr>' + [tx("자리", "Seat"), tx("종류", "Kind"), tx("이름 · 모델", "Name · model"), tx("결과", "Result"), tx("끝 토큰", "End tokens")].map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
       g.seats.map((s) => '<tr class="' + (s.kind === "human" ? "me" : "") + '"><td class="mono">' + esc(s.agent) + "</td><td>" + esc(KIND()[s.kind] || s.kind || "—") + "</td><td>" +
-        (s.kind === "model" ? '<span class="mono">' + esc(s.model) + "</span>" : esc(s.kind === "human" ? person(s) : s.name || "—")) + "</td><td>" + esc(endOf(s)) + '</td><td class="mono">' + tok(s.end_tokens) + "</td></tr>").join("") +
+        (s.kind === "model" ? '<span class="mono">' + esc(s.model || tx("동료", "peer")) + "</span>" : esc(s.kind === "human" ? person(s) : s.name || "—")) + "</td><td>" + esc(endOf(s)) + '</td><td class="mono">' + tok(s.end_tokens) + "</td></tr>").join("") +
       "</tbody></table>";
     return '<tr class="lb-prow" tabindex="0" role="button" aria-expanded="false" data-open="' + i + '" title="' + tx("눌러서 상대 구성 보기", "Click to see the other seats") + '">' +
       cols.map(([k]) => '<td class="c-' + k + '">' + cells[k] + "</td>").join("") + "</tr>" +

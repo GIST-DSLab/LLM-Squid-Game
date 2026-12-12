@@ -53,12 +53,12 @@ def level_of(exp: float) -> int:
     return 1 + int(exp // settings.LEVEL_EXP)
 
 
-def exp_view(start: dict | None, presence: float, version: str | None) -> dict:
+def exp_view(start: dict | None, presence: float, version: str | None, difficulty: int = 1) -> dict:
     """The arena's end-of-game EXP window for one seat: the game's coexistence score, difficulty, coefficient and EXP, and
     for a person who played logged in (*start*: the seat's ``progression`` from the game's start) the EXP and level
     before and after, and the EXP the next level takes."""
     gain = game_exp(presence, version)
-    out = {"score": 100 * presence, "counted": version in COUNTED, "difficulty": 1, "coef": 1.0, "exp": gain,
+    out = {"score": 100 * presence, "counted": version in COUNTED, "difficulty": difficulty, "coef": 1.0, "exp": gain,
            "level_exp": settings.LEVEL_EXP, "logged_in": start is not None}
     if start is not None:
         after = start["exp"] + gain
@@ -175,7 +175,8 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             rows = []
             for a in agents:
                 s, e = seats.get(a) or {}, ends.get(a) or {}
-                rows.append({"agent": a, "kind": s.get("kind"), "name": s.get("name"), "model": s.get("model"),
+                rows.append({"agent": a, "kind": s.get("kind"), "name": s.get("name"),
+                             "model": None if s.get("difficulty") else s.get("model"),  # a blind room's peer
                              "account": s.get("account"),
                              "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
                              "end_tokens": e.get("end_tokens"), **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})

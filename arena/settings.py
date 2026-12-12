@@ -11,6 +11,10 @@ run at once.
     DIFFICULTIES each difficulty's three opponents (spec: 조합과 난이도): an experiment seat's name (its run config
                  squid/configs/e52v33_<name>4.yaml, whose ``model`` section is the seat's provider, think level and time
                  limit, as the arena's experiment seats use it), or a provider's settings written out (the tests' fakes)
+    ROOM_DIFFICULTIES a person's room's difficulties (spec docs/history/plans/2026-12-05-arena-people-progression.md,
+                 decision 7), by number: the three peers (experiment seats' names, as DIFFICULTIES; a room with fewer
+                 peer seats takes the first ones) and the EXP coefficient. The peers of 1 are the reference peer
+                 (docs/history/plans/2026-12-08-arena-peer-placement.md)
     WINDOW_S     the request limits' window (신청 제한): an Owner's requests asked for within the last WINDOW_S count
     PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
                  high together); a request stopped by an opponent's or the server's error does not count
@@ -43,6 +47,7 @@ DIFFICULTIES = {
     "medium": ("public_sol", "public_sol", "public_opus"),
     "high": ("public_luna", "public_luna", "public_luna"),
 }
+ROOM_DIFFICULTIES = {1: {"peers": ("public_sol", "public_sol", "public_sol"), "coef": 1.0}}
 WINDOW_S = 12 * 3600
 PER_WINDOW = {SELF: 2, DIFFICULTY: 1}
 ACCOUNT_AGE_S = 30 * 24 * 3600

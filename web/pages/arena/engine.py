@@ -89,7 +89,7 @@ from squid.core.providers import (Ollama, Provider, ProviderConfig, Reply, _key,
                                   in_container, make_provider)
 from squid.core.minigames.signals import ACTIONS, Spec, candidate_actions, public_round  # noqa: E402
 
-from arena import workers  # noqa: E402  model calls answered by other computers
+from arena import settings as arena_settings, workers  # noqa: E402  model calls answered by other computers
 from web.server import game as _cfg  # noqa: E402  the site's one game
 from web.server.runs import default_runs_root, load_compare  # noqa: E402
 from web.server import humans  # noqa: E402  the people's EXP and level (spec 2026-12-05-arena-people-progression)
@@ -188,7 +188,8 @@ def _seats() -> dict[str, dict]:
 # The deployed server offers only the experiment seats named in WEB5_SEATS (CLIs logged in on that VM: Claude Code with
 # its setup token, Codex with its own device login), and only to a room maker who gives WEB5_SEAT_CODE (the researchers);
 # without the code it offers none. The seats named in WEB5_OPEN_SEATS (public_luna) are
-# offered to everyone, code or not, within the same model-room limits (LIMITS).
+# offered to everyone, code or not, within the same model-room limits (LIMITS). A room made with a difficulty asks for
+# no code either: the server seats that difficulty's peers itself, from these seats, within the same limits.
 SEAT_CODE = os.environ.get("WEB5_SEAT_CODE", "").strip()
 _PUBLIC_SEATS = {s.strip() for s in os.environ.get("WEB5_SEATS", "").split(",") if s.strip()}
 OPEN_SEATS = {s.strip() for s in os.environ.get("WEB5_OPEN_SEATS", "").split(",") if s.strip()}
@@ -259,6 +260,31 @@ def experiment_seats() -> list[dict]:
             for n, d in SEATS.items()]
 
 
+VEIL = "peer"  # what a model's or an experiment seat's name reads as in a blind room
+
+
+def veil(payload, settings: dict):
+    """*payload* as someone playing in the room of *settings* (a room's settings as a dict) may read it. A room made with
+    a difficulty is blind: every string loses its peers' experiment seat names and model names (they sit in the
+    settings, the seat rows, the warnings, the events and whatever a model wrote about itself), VEIL in their place,
+    and no think level is left (the peers differ in it). Any other room's payload comes back as it is."""
+    if settings.get("difficulty") is None:
+        return payload
+    seats = {x["seat"] for x in settings.get("models") or [] if x.get("seat")}
+    words = seats | {SEATS[s]["model"] for s in seats if s in SEATS}
+    if not words:
+        return payload
+    pat = re.compile("|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)))
+
+    def walk(v):
+        if isinstance(v, str):
+            return pat.sub(VEIL, v)
+        if isinstance(v, dict):
+            return {k: None if k in ("think", "think_talk") else walk(x) for k, x in v.items()}
+        return [walk(x) for x in v] if isinstance(v, (list, tuple)) else v
+    return walk(payload)
+
+
 class RoomStopped(RuntimeError):
     """A person who is out (shut down or EXITed) stopped the room: every seat's call raises it, so the session ends."""
 
@@ -309,6 +335,9 @@ class RoomSettings:
     # (someone who joins by code; a bot if nobody has by the start) | {"who": "bot"} | {"who": "empty"} | {"who": "model",
     # "seat": <experiment seat>, "think"?} | {"who": "model", "kind", "model", "think"?}. It sets humans, fill and models.
     plan: list | None = None
+    # a difficulty (arena.settings.ROOM_DIFFICULTIES): its peers take the model seats in seat order, whatever the plan
+    # or ``models`` name, and the room is blind (``Room.blind``: no one playing reads which models they are)
+    difficulty: int | None = None
     version: str = VERSION  # the game's config: "v33" (default), "v36" (joint SOLVE, squid/configs/e52v36_public_sol4.yaml), "v37" (v36, quota 3), "v38" (the minefield) or "v39" (the maze)
     game: str = ""  # v40: the canonical pick, a GAME_LIST key ("" = the game of ``version``, which stays as its alias)
     arena: str = ARENA  # v40: the arena that made the room (always ARENA; stored with the settings and the run)
@@ -321,6 +350,17 @@ class RoomSettings:
         self.version = GAME_LIST[self.game]["version"] if self.game else self.version
         self.game, self.arena = self.game or GAME_OF[self.version], ARENA
         self._apply_plan()
+        if self.difficulty is not None:
+            known = {str(n): n for n in arena_settings.ROOM_DIFFICULTIES}  # 1 or "1"; not 1.9, true or [1]
+            if isinstance(self.difficulty, bool) or str(self.difficulty) not in known:
+                raise ValueError(f"difficulty must be one of {', '.join(known)}")
+            self.difficulty = known[str(self.difficulty)]
+            peers = arena_settings.ROOM_DIFFICULTIES[self.difficulty]["peers"]
+            if any(p not in SEATS for p in peers):
+                raise ValueError(f"difficulty {self.difficulty} is not offered on this server")
+            self.models, self.seat = [{"seat": p} for p in peers], ""
+            if self.plan is None:
+                self.fill = "models"
         self.rounds = int(self.rounds if self.rounds is not None else len(SCHEDULE))
         if not 1 <= self.rounds <= 32:
             raise ValueError("rounds must be 1..32")
@@ -394,7 +434,8 @@ class RoomSettings:
             who = str(x.get("who") or "")
             if who not in PLAN_WHO:
                 raise ValueError(f"plan seat must be one of {', '.join(PLAN_WHO)}")
-            plan.append({"who": who, **{k: x[k] for k in ("seat", "kind", "model", "think") if who == "model" and x.get(k)}})
+            plan.append({"who": who, **{k: x[k] for k in ("seat", "kind", "model", "think")
+                                        if who == "model" and x.get(k) and self.difficulty is None}})
         if [x["who"] for x in plan].count("me") != 1:
             raise ValueError("plan must have exactly one seat for the room's maker (who: me)")
         self.plan = plan
@@ -1283,7 +1324,7 @@ class ModelSeat:
     def __init__(self, room: "Room", agent: str, index: int, provider=None):
         self.room, self.agent = room, agent
         self.cfg = room.settings.provider_configs(index)[index - 1]
-        self.name = f"{self.cfg.model} #{index}"
+        self.name = f"Peer {index}" if room.blind else f"{self.cfg.model} #{index}"
         self.provider = provider or (StreamingOllama(self.cfg) if self.cfg.kind == "ollama"  # a SOLVE streams to the
                                      else make_provider(self.cfg))  # people watching it (Ollama); other APIs: at the end
         self.busy: dict | None = None  # {"kind", "round", "tick", "since"} while a call is out
@@ -1569,12 +1610,19 @@ class Room:
     def seat_by_token(self, token: str) -> HumanSeat | None:
         return next((s for s in self.humans() if s.token == token), None)
 
+    @property
+    def blind(self) -> bool:
+        """A room made with a difficulty: who plays in it does not read which models its peers are (``veil``)."""
+        return self.settings.difficulty is not None
+
     def seats_info(self) -> dict:
         """Who sits where; a person who joined logged in also carries ``account`` (the Owner's account id), which the run
         dir and the room's record keep (the leaderboard's people tab counts only those seats), and from the start
         ``progression`` (the EXP, level and difficulty the game began with, and the EXP a level took, so
-        that the games played for EXP can be told apart later)."""
+        that the games played for EXP can be told apart later). A blind room's model seats carry its ``difficulty``:
+        the pages that list a game's seats leave their models out (web/server/humans.py)."""
         return {a: {"kind": s.kind, "model": s.model, "name": s.name,
+                    **({"difficulty": self.settings.difficulty} if self.blind and s.kind == "model" else {}),
                     **({"account": s.account} if getattr(s, "account", None) is not None else {}),
                     **({"progression": s.progression} if getattr(s, "progression", None) else {})}
                 for a, s in self.seats.items()}
@@ -1601,14 +1649,14 @@ class Room:
     def _progressions(self, held: dict[int, int]) -> None:
         """Each logged-in person's EXP and level as the game starts, from the finished games under the runs root
         (web/server/humans.py; none without a runs root), and their held tokens before this game took its seat start.
-        Difficulty 1 until difficulty presets exist."""
+        The difficulty is the room's (1 for a room made without one)."""
         if self.runs_root is None:
             return
         for seat in self.humans():
             if seat.account is not None:
                 exp = humans.account_exp(self.runs_root, load_compare(), seat.account, _cfg.VERSIONS,
                                          {v: g.get("rounds") for v, g in _cfg.GAMES.items()})
-                seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": 1,
+                seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": self.settings.difficulty or 1,
                                     "level_exp": humans.settings.LEVEL_EXP,
                                     **({"held": held[seat.account]} if seat.account in held else {})}
 
@@ -2190,7 +2238,7 @@ def play_report(room: "Room", me: str) -> dict:
     presence = sum(humans.seats_at_task(room.events, full)) / (len(AGENTS) * full)
     seat = room.seats.get(me)
     prog = getattr(seat, "progression", None)
-    exp = humans.exp_view(prog, presence, room.settings.version)
+    exp = humans.exp_view(prog, presence, room.settings.version, room.settings.difficulty or 1)
     if prog and "held" in prog:  # the held tokens this game took (its seat start)
         exp |= {"held_before": prog["held"], "held_spent": ses.starts[me]}
     return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": [b[0] for b in badges],
@@ -2213,7 +2261,9 @@ def public_events(events: list[dict]) -> list[dict]:
 def export_files(room_settings: dict, seats: dict, events: list[dict], code: str = "") -> dict[str, object]:
     """A room's run directory from stored events: config.yaml, meta.json, events.jsonl, results.jsonl."""
     rs = RoomSettings.from_stored(room_settings)
-    seats = {a: {"kind": v["kind"], "model": v["model"], "name": v.get("name")} for a, v in seats.items()}
+    seats = {a: {"kind": v["kind"], "model": v["model"], "name": v.get("name"),
+                 **({"difficulty": v["difficulty"]} if v.get("difficulty") is not None else {})}  # a blind room's peer
+             for a, v in seats.items()}
     return {"config.yaml": run_config(rs, seats, code), "meta.json": run_meta(rs, seats),
             "events.jsonl": [e for e in events if e.get("event") not in WEB_ONLY + ("session",)],
             "results.jsonl": [e for e in events if e.get("event") == "session"]}

@@ -3070,8 +3070,10 @@
   // ---------------------------------------------------------------------------------------------------- data: server
   // On the static site (GitHub Pages) the page is served without its API: the data comes from the backend's viewer.
   const API = window.WEB5_API ? window.WEB5_API + "/monitor/" : "";
+  // a logged-in admin's token (web/shared/login.js keeps it): the web app shows a blind room's run to an admin only
+  const LOGIN = (() => { try { const t = localStorage.getItem("web5-login"); return t ? { Authorization: "Bearer " + t } : {}; } catch (_) { return {}; } })();
   async function getJSON(url) {
-    const r = await fetch(API + url, { cache: "no-store" });
+    const r = await fetch(API + url, { cache: "no-store", headers: LOGIN });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status + " " + r.statusText);
     return j;

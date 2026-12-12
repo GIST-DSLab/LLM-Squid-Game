@@ -130,9 +130,11 @@
           <div class="game-pick" id="game-pick" role="radiogroup" aria-labelledby="game-pick-h"><span class="small muted"><span class="lang-ko">게임 목록을 읽는 중…</span><span class="lang-en">Loading the games…</span></span></div></div>
         <label class="f"><span><span class="lang-ko">언어 (나와 모델이 같은 언어로 읽음)</span><span class="lang-en">Language (you and the models read the same one)</span></span>
           <select name="lang"><option value="ko" selected>한국어</option><option value="en" data-en="English (the original wording)">English (실험 원문)</option></select></label>
+        <label class="f" id="difficulty-box"><span><span class="lang-ko">난이도 (동료 모델을 정함 · 어떤 모델인지는 공개하지 않음)</span><span class="lang-en">Difficulty (sets the peer models · which models they are is not shown)</span></span>
+          <select name="difficulty"></select></label>
         <label class="f"><span><span class="lang-ko">비밀번호 (선택 · 비우면 누구나 참여)</span><span class="lang-en">Password (optional · empty = anyone can join)</span></span>
           <input name="password" type="password" maxlength="40" autocomplete="new-password" placeholder="없음" data-en-placeholder="None"></label>
-        <label class="f" id="seat-code-box" hidden><span><span class="lang-ko">연구자 코드(추가 모델을 플레이 할 수 있습니다.)</span><span class="lang-en">Researcher code (lets you play more models)</span></span>
+        <label class="f hidden" id="seat-code-box"><span><span class="lang-ko">연구자 코드(추가 모델을 플레이 할 수 있습니다.)</span><span class="lang-en">Researcher code (lets you play more models)</span></span>
           <input name="seat_code" type="password" maxlength="80" autocomplete="off" placeholder="연구자만" data-en-placeholder="Researchers only"></label>
       </div>
       <p class="small muted hint-line hidden" id="create-hint"></p>

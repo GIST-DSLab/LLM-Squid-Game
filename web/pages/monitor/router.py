@@ -26,6 +26,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from arena.settings import EXPERIMENT  # the registered models' games, under the rooms' runs root
+from web.server.auth import account, is_admin
 from web.server.runs import NO_STORE, load_compare, load_serve
 
 # the web shows only the current experiments and the web rooms; older versions (v9-v32, v34,
@@ -49,7 +50,8 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
     short list; every room shows while it is played (all games live, like a registered model's, though
     a person in the room could read the others' 1:1 chats there). ``simple``: the page shows a short run list.
     ``live``: the rooms' run dirs relative to the root, always listed; any other run shows only if its experiment is
-    in ``WEB_EXPERIMENTS`` (a hidden run answers 404 as if absent)."""
+    in ``WEB_EXPERIMENTS`` (a hidden run answers 404 as if absent). A blind room's run (made with a difficulty: its
+    record names the peers' models, which who plays there does not read) shows only to an admin."""
     sv = load_serve()
     root = Path(root).expanduser().resolve()
     r = APIRouter(prefix="/monitor")
@@ -57,17 +59,21 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
 
     live = live.rstrip("/") + "/" if live else None
 
-    def shown(rel: str, run_dir: Path) -> bool:
-        return bool(live and rel.startswith(live)) or experiment_of(rel) in WEB_EXPERIMENTS
+    def blind(run_dir: Path) -> bool:
+        seats = sv.read_meta(run_dir).get("seats")
+        return isinstance(seats, dict) and any(isinstance(s, dict) and s.get("difficulty") is not None for s in seats.values())
 
-    def run_dir_of(rel: str) -> Path:
+    def shown(rel: str, run_dir: Path, admin: bool) -> bool:
+        return (bool(live and rel.startswith(live)) or experiment_of(rel) in WEB_EXPERIMENTS) and (admin or not blind(run_dir))
+
+    def run_dir_of(rel: str, admin: bool) -> Path:
         d = sv.run_dir_of(root, rel)
-        if not shown(d.relative_to(root).as_posix(), d):
+        if not shown(d.relative_to(root).as_posix(), d, admin):
             raise sv.NotFound("no such run")
         return d
 
-    def runs() -> list[dict]:
-        out = [x for x in sv.list_runs(root) if shown(x["run"], root / x["run"])]
+    def runs(admin: bool) -> list[dict]:
+        out = [x for x in sv.list_runs(root) if shown(x["run"], root / x["run"], admin)]
         return [{**x, **short_label(x)} for x in out] if simple else out
 
     def short_label(x: dict) -> dict:
@@ -115,13 +121,13 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
             offset = int(q.get("offset", "0"))
         except ValueError:
             raise sv.BadRequest("offset must be an integer") from None
-        return sv.read_events(run_dir_of(q.get("run", "")), sid, offset)
+        return sv.read_events(run_dir_of(q.get("run", ""), q["admin"]), sid, offset)
 
     def puzzle(q: dict) -> dict:
         sid, rnd = need(q, "session"), q.get("round")
         if rnd is None:
             raise sv.BadRequest("round is required")
-        run_dir = run_dir_of(q.get("run", ""))
+        run_dir = run_dir_of(q.get("run", ""), q["admin"])
         try:
             return sv.round_puzzle(run_dir, sid, rnd, q.get("agent") or None)
         except (sv.BadRequest, sv.NotFound):
@@ -152,17 +158,17 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
 
     @r.get("/api/{route}")
     def api(route: str, request: Request):
-        q = dict(request.query_params)
+        q = {**request.query_params, "admin": is_admin(account(request))}  # a blind room's run: an admin only
         if route == "runs":
-            return answer(lambda: {"root": str(root), "runs": runs(), "simple": simple})
+            return answer(lambda: {"root": str(root), "runs": runs(q["admin"]), "simple": simple})
         if route == "sessions":
-            return answer(lambda: {"run": q.get("run", ""), **sv.list_sessions(run_dir_of(q.get("run", "")))})
+            return answer(lambda: {"run": q.get("run", ""), **sv.list_sessions(run_dir_of(q.get("run", ""), q["admin"]))})
         if route == "events":
             return answer(lambda: events(q))
         if route in ("compare", "compare.csv"):  # 모델 비교: several runs, merged by model
             cmp = load_compare()
             picks = [x for x in q.get("runs", "").split(",") if x.strip()]
-            seen = [x["run"] for x in sv.list_runs(root) if shown(x["run"], root / x["run"])]  # never a hidden run
+            seen = [x["run"] for x in sv.list_runs(root) if shown(x["run"], root / x["run"], q["admin"])]  # never a hidden run
             if route == "compare":
                 return answer(lambda: cmp.public(cmp.compare(root, picks, light=True, all_runs=seen)))  # no bootstrap drawn
             try:
@@ -173,13 +179,13 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
             return Response(text.encode("utf-8-sig"), media_type="text/csv; charset=utf-8", headers={
                 **NO_STORE, "Content-Disposition": f'attachment; filename="compare-{q.get("chart", "summary")}.csv"'})
         if route == "analysis":  # EXIT timing, calibration (BELIEF vs ideal), cooperation under pressure
-            return answer(lambda: sv.run_analysis(run_dir_of(q.get("run", "")), q.get("session") or None))
-        if route == "games":  # per game: end share, C, presence, shut-down seats, S, A, correct rate
-            return answer(lambda: sv.run_games(run_dir_of(q.get("run", "")), q.get("session") or None, load_compare()))
+            return answer(lambda: sv.run_analysis(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None))
+        if route == "games":  # per game: end share, C, shut-down seats, S, A, correct rate
+            return answer(lambda: sv.run_games(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None, load_compare()))
         if route == "giving":  # the "나눔 그래프": a run's (or a session's) giving decisions
-            return answer(lambda: sv.run_giving(run_dir_of(q.get("run", "")), q.get("session") or None))
+            return answer(lambda: sv.run_giving(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None))
         if route == "system":  # each agent's SYSTEM prompt (rebuilt from config.yaml) and its Korean copy
-            return answer(lambda: sv.run_system(run_dir_of(q.get("run", ""))))
+            return answer(lambda: sv.run_system(run_dir_of(q.get("run", ""), q["admin"])))
         if route == "puzzle":
             try:
                 return answer(lambda: puzzle(q))
