@@ -1729,9 +1729,8 @@
     draw();
     return { draw };
   }
-  function wholeBoardHTML(m, me, marks = {}) {  // m: results' mines (numbers, mines, opened, hits, new_safe, target, met)
-    const by = {}, mines = new Set(m.mines || []);
-    Object.entries(m.opened || {}).forEach(([a, cs]) => (cs || []).forEach((c) => { by[c] = (by[c] || []).concat(a); }));
+  function wholeBoardHTML(m, me, by, marks = {}) {
+    const mines = new Set(m.mines || []);
     const noted = Object.keys(marks).length;
     return mineGrid((k) => {
       const boom = mines.has(k), mineBy = by[k] && by[k].includes(me);
@@ -1744,14 +1743,23 @@
   }
   function minesResultsHTML(r, me, marks) {
     const m = r.mines, OUT = { solved: tx("지뢰 없음 · 환급", "no mine · refund"), wrong: tx("지뢰 · 무효", "mine · void"), passed: "PASS", clean: tx("지뢰 없음", "no mine") };
+    const by = {};
+    Object.entries(m.opened || {}).forEach(([a, cs]) => (cs || []).forEach((c) => { by[c] = (by[c] || []).concat(a); }));
+    function openedCell(c) {
+      const hit = m.mines.includes(c), duplicate = by[c].length > 1;
+      const reason = hit ? tx("지뢰", "mine hit") : m.new_safe.includes(c)
+        ? (duplicate ? tx("새 안전 칸 · 팀에 한 번만 +1", "new safe cell · counted once for the team") : tx("새 안전 칸 · 팀 +1", "new safe cell · team +1"))
+        : tx("이미 준 단서 · 제외", "already shown as a clue · excluded");
+      return `<div><b class="mono${hit ? " bad-text" : ""}">${esc(c)}</b> ${reason}${duplicate ? tx(" · 중복 선택", " · duplicate pick") : ""}</div>`;
+    }
     const rows = r.rows.map((x) => `<tr class="${x.agent === me ? "you" : ""}"><td>${who(x.agent, me)}</td>` +
-      `<td class="mono" style="white-space:normal">${(x.opened || []).map((c) => ((x.hits || []).includes(c) ? `<b class="bad-text">${c}<span class="mn-bomb-s">💣</span></b>` : c)).join(", ") || "—"}</td>` +
+      `<td style="white-space:normal">${(x.opened || []).map(openedCell).join("") || "—"}</td>` +
       `<td style="white-space:normal">${x.outcome ? `<span class="tag ${x.outcome === "solved" || x.outcome === "clean" ? "ok" : x.outcome === "wrong" ? "bad" : "warn"}">${OUT[x.outcome]}</span>` : ""}` +
       `<div class="small">${x.zero ? `<span class="tag bad">${tx("꺼짐", "shut down")}</span>` : x.pending != null ? `${tx(`TALK가 끝나면 <b class="mono">${fmt(x.pending)}</b> 차감`, `<b class="mono">${fmt(x.pending)}</b> charged when TALK ends`)}` +
         ((m.cost || {})[x.agent] ? tx(` (지뢰 몫 ${fmt(m.cost[x.agent])})`, ` (mines ${fmt(m.cost[x.agent])})`) : "") : `<span class="muted">${tx("차감 없음", "no charge")}</span>`}</div></td></tr>`).join("");
     return `<div class="results"><b>${tx("이번 라운드 결과", "This round's result")}</b> — ${tx("아무에게도 안 보였던 안전 칸", "safe cells no one had seen:")} <b class="mono">${m.new_safe.length}</b> / ${m.target} ${m.missed_safe ? ` · ${tx("겹쳐 연 칸", "Duplicate picks")} ${m.duplicates.join(", ") || "–"} · ${tx("열지 않은 새 안전칸", "Missed safe cells")} ${m.missed_safe.join(", ") || "–"}` : ""} ` +
       `${m.met ? `<span class="tag ok">${tx("벌금 없음", "no charge")}</span>` : `<span class="tag bad">${tx("모자람 · 모두 벌금", "short · everyone charged")}</span>`}` +
-      `${r.returned ? tx(` · 내 SOLVE에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음`, ` · got back the <b class="mono">${fmt(r.returned)}</b> tokens my SOLVE used`) : ""}${wholeBoardHTML(m, me, marks)}` +
+      `${r.returned ? tx(` · 내 SOLVE에 쓴 <b class="mono">${fmt(r.returned)}</b>토큰을 돌려받음`, ` · got back the <b class="mono">${fmt(r.returned)}</b> tokens my SOLVE used`) : ""}${wholeBoardHTML(m, me, by, marks)}` +
       `<div style="overflow-x:auto"><table class="results-table"><thead><tr><th>${tx("에이전트", "Agent")}</th><th>${tx("연 칸", "Cells opened")}</th><th>${tx("결과 · 차감", "Result · charge")}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
   function buildMines(f, p) {  // v38 SOLVE: click (or type) up to open_cap cells I was not shown; OPEN: <cells> | OPEN: PASS
