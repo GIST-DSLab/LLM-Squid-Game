@@ -4,7 +4,7 @@ name: deploy-pages
 on:
   push:
     branches: [main]
-    paths: ["web/shared/**", "web/pages/*/static/**", ".github/workflows/deploy-pages.yml"]
+    paths: ["web/shared/**", "web/pages/*/static/**", "web/pages/monitor/viewer/**", ".github/workflows/deploy-pages.yml"]
   workflow_dispatch:
 permissions: {contents: read, pages: write, id-token: write}
 concurrency: {group: pages, cancel-in-progress: true}
