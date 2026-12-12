@@ -40,6 +40,16 @@ _LOCK = threading.Lock()
 # an incentive to play, not a measure.
 RANK_BY = "total"  # "total" | "mean": order by the summed EXP or the EXP per game (the same records)
 COUNTED = ("v43",)  # the arena games a person's record counts: the mix, whose game changes each round
+# Seats of games played without login that the board credits to a named person, by (room run dir, agent) -> the name
+# the board shows: the lab members' games from before login existed. Such a seat counts like a logged-in one, and its
+# game counts for EXP whatever arena game it was. Its row has no GitHub login, only this name.
+LEGACY = {("20261119_050712_APQEJR", "agent-6"): "Jinseo", ("20261119_082609_SWVJ8Y", "agent-6"): "Hojun",
+          ("20261123_092023_XSXWJE", "agent-6"): "sundong"}
+
+
+def _who(s: dict):
+    """The key a person's seat is counted under: its account id, a LEGACY seat's ("legacy", name), else None."""
+    return s["account"] if s["account"] is not None else ("legacy", s["legacy"]) if s.get("legacy") else None
 
 
 def game_exp(presence: float, version: str | None, counted: tuple = COUNTED) -> float:
@@ -95,14 +105,13 @@ def people_board(games: list[dict], rank_by: str = RANK_BY, counted: tuple = COU
     the account id (``humans_board`` swaps it for the name)."""
     rows: dict[int, dict] = {}
     for g in games:
-        if g["version"] not in counted:
-            continue
         for s in g["seats"]:
-            if s["kind"] != "human" or s["account"] is None:
+            who = _who(s) if s["kind"] == "human" else None
+            if who is None or (g["version"] not in counted and not s.get("legacy")):
                 continue
-            r = rows.setdefault(s["account"], {"account": s["account"], "games": 0, "exp_total": 0.0, "tokens_total": 0})
+            r = rows.setdefault(who, {"account": who, "games": 0, "exp_total": 0.0, "tokens_total": 0})
             r["games"] += 1
-            r["exp_total"] += game_exp(g["presence"], g["version"], counted)
+            r["exp_total"] += 100 * g["presence"] if s.get("legacy") else game_exp(g["presence"], g["version"], counted)
             r["tokens_total"] += s["end_tokens"] or 0
     key = "exp_mean" if rank_by == "mean" else "exp_total"
     out = [{**r, "exp_mean": r["exp_total"] / r["games"], "level": 1 + int(r["exp_total"] // settings.LEVEL_EXP)}
@@ -160,7 +169,9 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
     except (OSError, ValueError):
         seats = {}
     room = _version(run_dir)
-    if any(v.get("kind") == "human" and v.get("account") is not None for v in seats.values()) and room in versions:
+    legacy = {a: LEGACY[(run_dir.name, a)] for a, v in seats.items()
+              if v.get("kind") == "human" and v.get("account") is None and (run_dir.name, a) in LEGACY}
+    if (legacy or any(v.get("kind") == "human" and v.get("account") is not None for v in seats.values())) and room in versions:
         results = cmp.serve.results_by_session(run_dir)
         evs_by = cmp.serve.session_events(run_dir) if results else {}
         for sid, res in results.items():
@@ -177,7 +188,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                 s, e = seats.get(a) or {}, ends.get(a) or {}
                 rows.append({"agent": a, "kind": s.get("kind"), "name": s.get("name"),
                              "model": None if s.get("difficulty") else s.get("model"),  # a blind room's peer
-                             "account": s.get("account"),
+                             "account": s.get("account"), **({"legacy": legacy[a]} if a in legacy else {}),
                              "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
                              "end_tokens": e.get("end_tokens"), **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})
             people = [r for r in rows if r["kind"] == "human"]
@@ -201,9 +212,9 @@ def _named(g: dict, logins: dict, shown_names: dict | None = None) -> dict:
     """The row as the API gives it: each logged-in person's seat carries its GitHub login instead of the account id, and
     ``display``, the name the account set, if any (a deleted account's seat: no login, named as accounts.shown names it)."""
     def named(s: dict) -> dict:
-        out = {k: v for k, v in s.items() if k != "account"}
+        out = {k: v for k, v in s.items() if k not in ("account", "legacy")}
         if s["account"] is None:
-            return out
+            return out | ({"name": s["legacy"]} if s.get("legacy") else {})
         login, display = logins.get(s["account"]), (shown_names or {}).get(s["account"])
         return out | ({"login": login, **({"display": display} if display else {})} if login else {"name": shown(login)})
 
@@ -212,9 +223,11 @@ def _named(g: dict, logins: dict, shown_names: dict | None = None) -> dict:
                                             for s in seats if s["kind"] == "human"]}
 
 
-def _person(account: int, logins: dict, shown_names: dict) -> dict:
+def _person(account, logins: dict, shown_names: dict) -> dict:
     """A people-board row's name, as a seat's (``_named``): the GitHub login and the name the account set, if any; a
-    deleted account only ``name``, as accounts.shown names it."""
+    deleted account only ``name``, as accounts.shown names it; a LEGACY person only its LEGACY name."""
+    if isinstance(account, tuple):
+        return {"name": account[1]}
     login = logins.get(account)
     if not login:
         return {"name": shown(None)}
@@ -240,7 +253,8 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
     ranked = people_board(games)
     if account is not None:
         games = [g for g in games if any(s["account"] == account for s in g["seats"])]
-    ids = sorted({s["account"] for g in games for s in g["seats"] if s["account"] is not None} | {r["account"] for r in ranked})
+    ids = sorted({s["account"] for g in games for s in g["seats"] if s["account"] is not None}
+                 | {r["account"] for r in ranked if not isinstance(r["account"], tuple)})
     known = (logins or (lambda _: {}))(ids)
     display = (shown_names or (lambda _: {}))(ids)
     games = [_named(g, known, display) for g in games]

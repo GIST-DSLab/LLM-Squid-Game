@@ -42,6 +42,27 @@ def test_only_games_played_logged_in_count_and_show_the_github_login(client, git
 
 
 @needs_arena
+def test_a_legacy_seat_counts_under_its_name_without_a_login(client, runs_root, monkeypatch):
+    """humans.LEGACY: a seat of a game played without login, credited to a named person: the game shows on the board
+    under that name (not the typed one), and the person gets a people row with the game's EXP whatever game it was."""
+    from web.server import humans
+
+    anon = make_room(client, 1, names=("bob",), seed=5)
+    start(client, anon)
+    assert play(anon, basic)["status"] == "finished"
+    (d,) = [x for x in runs_root.iterdir() if x.name.endswith(anon[0].code)]
+    assert client.get("/api/leaderboard/humans").json()["people"] == []  # not credited: off the board
+    humans._CACHE.clear()
+    monkeypatch.setattr(humans, "LEGACY", {(d.name, anon[0].agent): "Jinseo"})
+    board = client.get("/api/leaderboard/humans").json()
+    (row,) = board["rows"]
+    assert row["people"] == ["Jinseo"] and "login" not in next(s for s in row["seats"] if s["agent"] == anon[0].agent)
+    (person,) = board["people"]
+    assert person["name"] == "Jinseo" and "login" not in person and person["games"] == 1
+    assert person["exp_total"] == 100 * row["presence"] > 0
+
+
+@needs_arena
 def test_my_human_games_are_the_games_i_joined_logged_in(client, github):
     """GET /api/me/human-games: the people-tab rows of the games the Owner sat in logged in (a joined room counts too),
     named by the current GitHub login; nobody else's games; 401 without a login."""
