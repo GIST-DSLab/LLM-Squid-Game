@@ -2043,10 +2043,15 @@ body.one-screen:has(#view-run:not(.hidden)) > .topbar { display: none; }
 .one-screen #form-create > .row:has(#btn-create) { position: sticky; bottom: -14px; z-index: 3; margin: 0 -14px -14px; padding: 10px 14px 14px;
   background: linear-gradient(transparent, var(--panel) 35%); }
 /* one window, the lobby's host: the picture is cut to the host (source rows 150..700 of 780: the empty top and most of
-   the table go), it fills the band's height, and a band narrower than the picture loses the picture's sides, never its
-   size. The band's colours follow the cut: the table line sits at (617 - 150) / 550 of the height. */
+   the table go), it fills the band's height at every window size, and a band narrower than the picture loses the
+   picture's sides, never its size. The band's colours follow the cut: the table line sits at (617 - 150) / 550 of the
+   height, so the picture must stay as tall as the band or the two table lines part.
+   The band runs to the window's edges: main.arena scrolls (so it clips at its padding box), so in the lobby the column's
+   1320px limit is kept as side padding, not as max-width, and the band is inside the padding box. */
+.one-screen main.arena:has(#view-lobby:not(.hidden)) { max-width: none; padding-inline: max(24px, calc(50% - 636px)); }
+@media (max-width: 640px) { .one-screen main.arena:has(#view-lobby:not(.hidden)) { padding-inline: 16px; } }
 .one-screen #view-lobby .lobby-host { background: linear-gradient(#070f16 0%, #070f16 84.9%, #444b58 85%, #444b58 85.5%, #1a212d 85.6%, #1a212d 100%); }
-.one-screen #view-lobby .lobby-host-pic { flex: none; height: 100%; max-height: 460px; aspect-ratio: 960 / 550; }
+.one-screen #view-lobby .lobby-host-pic { flex: none; height: 100%; max-height: none; aspect-ratio: 960 / 550; }
 .one-screen #view-lobby .lobby-host img { object-fit: cover; object-position: 50% 65%; }
 /* a short window: slimmer choice cards, so the host's band keeps more of the height */
 @media (max-height: 760px) {
