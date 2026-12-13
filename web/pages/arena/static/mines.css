@@ -96,3 +96,10 @@
 .mn-digits.hidden { display: none; }
 .web5 .mn-digit { min-width: 28px; padding: 3px 0; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-alt); color: var(--text); font-size: 13px; }
 .web5 .mn-digit.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel-alt)); }
+
+/* one window (arena.html body.one-screen): at SOLVE the board's cells also shrink with the window's height, so the six
+   rows and the OPEN buttons stay in view; the tools keep to one line */
+.one-screen .solve-left .mn-board { --cell: clamp(28px, min(calc((100cqi - 62px) / 6), calc((100vh / var(--z, 1) - 600px) / 6)), 54px); margin: 4px 0; }
+.one-screen .solve-left .mn-tools { gap: 4px; }
+.one-screen .solve-left .mn-tool { padding: 4px 8px; font-size: 12px; }
+.one-screen #view-run .solve-head .rep-note { font-size: 12px; line-height: 1.5; }

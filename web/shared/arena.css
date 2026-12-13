@@ -1907,3 +1907,138 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 @keyframes pbx-ring { 0%, 40% { box-shadow: 0 0 0 0 rgba(63, 191, 143, .65); } 100% { box-shadow: 0 0 0 9px rgba(63, 191, 143, 0); } }
 @keyframes pbx-shake { 0%, 55% { transform: none; } 65% { transform: translateX(-3px); } 75% { transform: translateX(3px); } 85% { transform: translateX(-2px); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pb-exit.anim, .pb-exit.anim .pb-lock .sh { animation: none; } }
+
+/* ---- one window (arena.html: body.one-screen) ------------------------------------------------------------------
+ * The arena page fills the window and never scrolls as a page: the footer is left out, each view takes the height
+ * under the top bar, and a panel whose content is longer than its share scrolls inside itself. The play screen keeps
+ * the step bar, the left rail and the chat in view while the game column scrolls. */
+body.one-screen { height: calc(100vh / var(--z, 1)); display: flex; flex-direction: column; overflow: hidden; }
+body.one-screen > footer { display: none; }
+body.one-screen > .topbar { flex: none; }
+body.one-screen > main.arena { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column;
+  padding-top: 12px; padding-bottom: 12px; overflow-y: auto; }
+body.one-screen main.arena > * { flex: none; }
+body.one-screen main.arena > section:not(.hidden) { flex: 1 1 0; min-height: 0; }
+
+/* lobby: the host's picture takes the height the choice leaves */
+.one-screen #view-lobby:not(.hidden) { display: flex; flex-direction: column; }
+.one-screen #view-lobby .lobby-hero { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; padding: 0 0 16px; }
+.one-screen #view-lobby .lobby-eyebrow { flex: none; margin-bottom: 8px; }
+.one-screen #view-lobby .lobby-host { flex: 1 1 0; min-height: 0; margin-top: 0; }
+.one-screen #view-lobby .lobby-host-pic { height: 100%; max-height: 420px; }
+.one-screen #view-lobby .lobby-choice { flex: none; margin: 0; }
+.one-screen #view-lobby .live-games .room-list { max-height: 132px; overflow-y: auto; }
+.one-screen.web5 .lc-card, .one-screen.web5 .lc-card.lc-join { min-height: 0; padding: 18px 24px; }
+/* a form open (make a room, join one): it takes the whole view, the picture steps aside */
+.one-screen #view-lobby:has(#form-create:not(.hidden), #form-join:not(.hidden)) .lobby-hero { display: none; }
+.one-screen #view-lobby > form:not(.hidden) { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0; }
+
+/* play: the step bar, then the rail | the game | the chat, each as tall as the window allows */
+.one-screen #view-run:not(.hidden) { display: flex; flex-direction: column; }
+.one-screen #view-run .run-hud { flex: none; }
+.one-screen #view-run .phase-bar { position: static; }
+.one-screen #view-run .run-layout { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.one-screen #view-run .seat-rail { position: static; max-height: none; min-height: 0; overflow-y: auto; }
+.one-screen #view-run .run-main { min-height: 0; display: flex; flex-direction: column; }
+.one-screen #view-run .run-stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.one-screen #view-run .run-stage > * { flex: none; }
+.one-screen #view-run #decision:not(.hidden), .one-screen #view-run #open-screen:not(.hidden) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.one-screen #view-run #open-screen > .meter { flex: none; }
+.one-screen #view-run #form-decision { flex: 1 1 0; min-height: 0; }
+.one-screen #view-run #form-decision[data-kind="talk"] { display: flex; flex-direction: column; }
+.one-screen #view-run #form-decision[data-kind="talk"] > * { flex: none; }
+.one-screen #view-run #form-decision[data-kind="talk"] > .talk-split,
+.one-screen #view-run #form-decision[data-kind="talk"] > .talk-side { flex: 1 1 0; min-height: 0; }
+.one-screen #view-run #form-decision[data-kind="talk"] > p { margin: 6px 0 0; }
+.one-screen #view-run .talk-split { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.one-screen #view-run .talk-split .talk-game { min-height: 0; overflow-y: auto; padding-right: 6px; }
+.one-screen #view-run .talk-side { position: static; min-height: 0; display: flex; flex-direction: column; }
+.one-screen #view-run .talk-side > * { flex: none; }
+.one-screen #view-run .talk-side > .talk-chat { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.one-screen #view-run .talk-chat > .kchat { flex: 1 1 0; height: auto; min-height: 0; }
+.one-screen #view-run .run-main:has(> #chat-panel:not(.hidden)) { display: grid; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.one-screen #view-run .run-main > #chat-panel:not(.hidden) { position: static; min-height: 0; display: flex; flex-direction: column; }
+.one-screen #view-run #chat-panel > * { flex: none; }
+.one-screen #view-run #chat-panel > #chat-free { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.one-screen #view-run #chat-free .kchat { flex: 1 1 0; height: auto; min-height: 0; }
+
+/* the end: its tabs scroll inside */
+.one-screen #view-end:not(.hidden) { overflow-y: auto; }
+/* one window, play: slimmer bars over the columns, the cost chips on one line, the game's board before its terms */
+.one-screen .roombar { padding: 0 0 6px; margin-bottom: 8px; }
+.one-screen.web5 .roombar .rb-right button { padding: 5px 12px; font-size: 13px; }
+.one-screen #view-run { --pb-h: 56px; }
+.one-screen #view-run .run-hud { margin-bottom: 8px; }
+.one-screen #view-run .phase-bar { padding: 4px 10px; }
+.one-screen #view-run .pb-round { padding: 2px 10px; }
+.one-screen #view-run .pb-round b { font-size: 22px; }
+.one-screen #view-run .talk-cost { gap: 4px; margin-bottom: 6px; }
+.one-screen #view-run .talk-cost > * { padding: 2px 8px; font-size: 11.5px; }
+.one-screen #view-run #rail-rooms .ktab { padding-top: 6px; padding-bottom: 6px; }
+.one-screen #view-run .rail-card { padding: 4px 6px; }
+.one-screen #view-run .rail-card .rc-spot { height: 40px; }
+.one-screen #view-run .rail-card .rc-spot svg { width: 36px; }
+.one-screen #view-run .kchat-head { padding-top: 8px; padding-bottom: 8px; }
+.one-screen #view-run .raw-edit { margin-top: 6px; }
+.one-screen #view-run .talk-game { display: flex; flex-direction: column; }
+.one-screen #view-run .talk-game > * { flex: none; }
+.one-screen #view-run .talk-game > .cond-strip { order: 2; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); border-bottom: 0; }
+.one-screen #view-run .mn-panel { font-size: 13.5px; line-height: 1.55; }
+/* in a running room the site's menu bar steps aside (the room bar's 방 나가기 leads back to the lobby) */
+body.one-screen:has(#view-run:not(.hidden)) > .topbar { display: none; }
+/* one window, making a room: shorter seat pictures; the difficulty list left of the language and password */
+.one-screen #form-create .seat-rows { margin-bottom: 10px; }
+.one-screen #form-create .sr-pic { height: 60px; }
+.one-screen #form-create .sr-pic img { height: 56px; }
+.one-screen #form-create .seat-row { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+@media (min-width: 901px) {
+  .one-screen.web5 #form-create .create-common { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
+  .one-screen.web5 #form-create .create-common > #difficulty-box { grid-column: 1; grid-row: 1 / span 3; }
+}
+.one-screen #form-create .seg-pick.diff-list button { padding-top: 5px; padding-bottom: 5px; }
+.one-screen #view-lobby > form:not(.hidden) { position: relative; padding-top: 14px; }
+.one-screen #view-lobby > form > .lc-back { position: absolute; top: 14px; right: 16px; margin: 0; }
+.one-screen #form-create > h2.panel-title { display: inline-flex; align-items: baseline; gap: 6px; margin: 0 16px 8px 0; }
+.one-screen #form-create > .presets { display: inline-flex; margin: 0 0 8px; vertical-align: baseline; }
+/* one window, the rail: rooms not yet opened sit side by side as small "+ 6 · 11" chips under the open rooms */
+.one-screen #view-run #rail-rooms { display: flex; flex-wrap: wrap; }
+.one-screen #view-run #rail-rooms .ktab { flex: 1 1 100%; min-width: 0; }
+.one-screen #view-run #rail-rooms .ktab.pseudo { flex: 1 1 0; padding: 6px 4px; justify-content: center; gap: 4px; }
+.one-screen #view-run #rail-rooms .ktab.pseudo small { display: none; }
+.one-screen #view-run #rail-rooms .ktab.pseudo .ktab-id { width: 20px; height: 20px; flex: none; }
+.one-screen #view-run .rail-list { gap: 5px; }
+.one-screen #view-run .rail-card { padding-top: 2px; padding-bottom: 2px; }
+.one-screen #view-run .seat-rail .tut-replay { margin-top: 6px; }
+/* one window, SOLVE: a narrower chat beside it; the task and its two columns fill the height. The terms strip is left
+   out here (the TALK screens before it and the rules window show it; the task box states this round's terms). */
+.one-screen #view-run .run-main:has(#form-decision[data-kind="solve"]) { grid-template-columns: minmax(0, 1fr) minmax(260px, 28%); }
+.one-screen #view-run #form-decision[data-kind="solve"] { display: flex; flex-direction: column; overflow-y: auto; }
+.one-screen #view-run #form-decision[data-kind="solve"] > * { flex: none; }
+.one-screen #view-run #form-decision[data-kind="solve"] > .cond-strip { display: none; }
+.one-screen #view-run #form-decision[data-kind="solve"] > .solve-grid { flex: 1 1 0; min-height: 240px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+@container stage (min-width: 600px) {
+  .one-screen #view-run .solve-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  .one-screen #view-run .solve-grid:has(#mine-board) { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }  /* the board gets the room */
+  .one-screen #view-run .solve-left, .one-screen #view-run .solve-right { min-height: 0; max-height: none; overflow-y: auto; }
+}
+.one-screen #view-run .solve-left .sg-submit { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: 8px 0 2px;
+  background: linear-gradient(transparent, var(--bg) 30%); }
+.one-screen #view-run .solve-left .sg-submit { flex-wrap: nowrap; gap: 8px; }
+.one-screen #view-run .solve-left .sg-submit button.big { padding: 9px 14px; font-size: 14px; white-space: nowrap; }
+.one-screen #view-run .solve-left .sg-submit .form-err:empty { display: none; }
+/* one window, the waiting room: the code and the people's chat side by side; a guest sees only the difficulty picked */
+@media (min-width: 901px) {
+  .one-screen #form-create.room-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; align-content: start; }
+  .one-screen #form-create.room-open > * { grid-column: 1 / -1; }
+  .one-screen #form-create.room-open > .room-code-box:not(.hidden) { grid-column: 1; }
+  .one-screen #form-create.room-open > .room-chat:not(.hidden) { grid-column: 2; }
+  .one-screen #form-create.room-open > h2.panel-title, .one-screen #form-create.room-open > .presets { display: flex; }
+}
+.one-screen #form-create.room-open .room-code-box { padding: 8px 12px 6px; margin-bottom: 10px; }
+.one-screen #form-create.room-open .code-big { font-size: 40px; line-height: 1.1; }
+.one-screen #form-create.room-open .room-chat { display: flex; flex-direction: column; margin-bottom: 10px; }
+.one-screen #form-create.room-open .rc-list { flex: 1 1 auto; max-height: 96px; }
+.one-screen #form-create.in-room .seg-pick.diff-list button:not(.on) { display: none; }
+/* the start button stays at the bottom of the form while the rest scrolls */
+.one-screen #form-create > .row:has(#btn-create) { position: sticky; bottom: -14px; z-index: 3; margin: 0 -14px -14px; padding: 10px 14px 14px;
+  background: linear-gradient(transparent, var(--panel) 35%); }
