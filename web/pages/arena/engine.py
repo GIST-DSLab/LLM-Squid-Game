@@ -950,6 +950,7 @@ class HumanSeat:
         self.last: Pending | None = None  # the last finished screen
         self.forfeited = False  # gave up: EXIT at the next TALK before SOLVE where it can; meanwhile DONE / no answer
         self.seen = 0  # the message counter at this seat's last call (NEW = posted since)
+        self.reading_until = 0.0  # reading the guide (tutorial.js): the model and bot seats wait until then (Room.hold)
 
     @property
     def model(self) -> str:
@@ -1140,6 +1141,7 @@ class BotSeat:
     def complete(self, messages: list[dict], cap: int) -> Reply:
         if self.room.stopped:
             raise RoomStopped("room closed")
+        self.room.hold()
         if (self.room.live or {}).get("stage") == "solve" and not self.room.settings.joint:  # people watch it solve (v33)
             return self.room.watched(self, messages, cap, self._complete)
         return self._complete(messages, cap)
@@ -1367,6 +1369,7 @@ class ModelSeat:
         return self.cfg.model
 
     def complete(self, messages: list[dict], cap: int) -> Reply:
+        self.room.hold()
         if (self.room.live or {}).get("stage") == "solve" and not self.room.settings.joint:  # people watch it solve (v33)
             return self.room.watched(self, messages, cap, self._complete)
         return self._complete(messages, cap)
@@ -1535,6 +1538,10 @@ def rulebooks(ses, me: str) -> dict:
     return {code: L.translator(code)(en) for code in LANGS}
 
 
+READ_WAIT_S = 60.0  # a round that brings a game new to the room: the other seats wait this long for each page to open its guide
+READ_MAX_S = 600.0  # one guide read: the other seats wait at most this long
+
+
 class Room:
     def __init__(self, code: str, settings: RoomSettings, emit, runs_root: Path | None = None):
         self.code, self.settings = code, settings
@@ -1577,6 +1584,7 @@ class Room:
         self._emit_out = emit
         self.session: e52.Game | None = None
         self.thread: threading.Thread | None = None
+        self.games_met: set[str] = set()  # mix: the games a round has played so far (a new one holds for the guide)
 
     def task_of(self, r: int | None, agent: str | None) -> dict | None:
         """v36: *agent*'s own task of round *r* (round_start's ``tasks``), None if it had none."""
@@ -1772,12 +1780,46 @@ class Room:
                 self.writer = RunWriter(self.runs_root, self.code, s, self.seats_info())
                 self.run_dir = self.writer.dir
             self.status, self.started_at = "running", time.time()
+            self._hold_readers()
             self.emit_extra({"event": "room", "session_id": sid, "code": self.code, "arena": ARENA, "game": s.game, "version": s.version,
                              "settings": asdict(s), "seats": self.seats_info(),
                              "langs": {a: x.lang for a, x in self.seats.items() if isinstance(x, HumanSeat)},
                              "run_dir": str(self.run_dir) if self.run_dir else None})
             self.thread = threading.Thread(target=self._run, name=f"room-{self.code}", daemon=True)
             self.thread.start()
+
+    # a person reading the guide --------------------------------------------------------------------------------------
+    # The page opens a guide (tutorial.js) at the first TALK of the first round a game comes up; the model and bot
+    # seats wait (``hold``) until every person still taking part has read it, so their first replies are written
+    # where the person can watch. A page that opens no guide releases its hold at once; a hold ends by itself.
+    def _hold_readers(self) -> None:
+        until = time.time() + READ_WAIT_S
+        for h in self.humans():
+            h.reading_until = max(h.reading_until, until)
+
+    def reading(self, seat: HumanSeat, on: bool) -> dict:
+        """The person opened (``on``) or closed the guide. Closing it restarts the clock of a screen open meanwhile,
+        so a timed screen does not charge the reading."""
+        with self.lock:
+            now = time.time()
+            if on:
+                seat.reading_until = now + READ_MAX_S
+            else:
+                p = seat.pending
+                if p is not None and seat.reading_until > now:
+                    p.created_at = p.opened_at = max(p.opened_at, now)
+                seat.reading_until = 0.0
+            return {"reading": seat.reading_until > now}
+
+    def hold(self) -> None:
+        """A model or bot seat's call waits here while a person still taking part reads the guide."""
+        while not self.stopped:
+            with self.lock:
+                now, gone = time.time(), self.session.stopped if self.session else {}
+                if not any(h.reading_until > now and h.agent not in gone and not h.forfeited for h in self.humans()):
+                    return
+            time.sleep(0.2)
+        raise RoomStopped("room closed")
 
     # watching an LLM solver ------------------------------------------------------------------------------------------
     def _watchers(self, w: dict) -> set[str]:
@@ -1866,6 +1908,9 @@ class Room:
             self.events.append(ev)
             if kind == "round_game":  # v43, a mix room: the game this round plays
                 self.settings.now = GAME_LIST[ev["game"]]["version"]
+                if ev["game"] not in self.games_met:
+                    self.games_met.add(ev["game"])
+                    self._hold_readers()
             if kind == "round_start":
                 self.round_bal = dict(ev.get("balances") or {})
                 if ev.get("public"):
@@ -2156,7 +2201,10 @@ class Room:
                            "charge_total": es.charge_total, "exit_bonus": es.balance_pct * es.exit_bonus_pct // 100,
                            "exit_bonus_pct": es.exit_bonus_pct, "allocation": es.survivor_prize * len(AGENTS),
                            "solve_cap": es.solve_cap, "max_ticks": es.max_ticks, "model_lang": es.lang,
-                           "watch_hold_s": s.watch_hold_s, "shares": list(s.cell().shares), "start": s.cell().start}
+                           "watch_hold_s": s.watch_hold_s, "shares": list(s.cell().shares), "start": s.cell().start,
+                           # how a finished game's EXP is counted (the guide's EXP steps): score x per_score x coef
+                           "exp": {"per_score": arena_settings.EXP_PER_SCORE, "level_exp": arena_settings.LEVEL_EXP,
+                                   "difficulty": s.difficulty or 1, "coef": arena_settings.difficulty_coef(s.difficulty)}}
             if self.status == "lobby" and seat is not None:
                 out["chat"] = list(self.chat)
             if seat is not None:
@@ -2175,7 +2223,8 @@ class Room:
             out["votes"] = {str(r): v for r, v in self.votes.items()}
             out["order"] = order_of(ses, me)
             if me:
-                out["you"].update(balance=ses.w.balances[me], status=ses.stopped.get(me, "in"), record=ses.record[me])
+                out["you"].update(balance=ses.w.balances[me], status=ses.stopped.get(me, "in"), record=ses.record[me],
+                                  reading=seat.reading_until > time.time())
                 out["ledger"] = ledger_of(ses, me)
                 watching = out["you"]["status"] != "in" or seat.forfeited  # out: it watches every chat
                 out["you"]["watching_all"] = watching

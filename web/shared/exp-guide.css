@@ -1,0 +1,30 @@
+/* How EXP and levels work (exp-guide.js): the numbered pictures and their parts coming in one by one in a
+   .lb-tut-stage; the leaderboard's people tab and the arena's guide load it */
+.lb-how-steps h3, .lb-tut-stage h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font: 600 15px var(--font-display); }
+.lb-how-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; }
+.lb-how-svg { display: block; width: 100%; height: auto; max-width: 400px; margin: 0 auto; }
+.lb-tut-stage { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-alt); text-align: left; }
+.lb-tut-stage .lb-how-svg { max-width: 360px; }
+.lb-tut-stage .lbh-in { animation: lbt-in .34s calc(var(--i) * 90ms) ease-out both; }
+.lb-tut-stage .lbh-cell { transform-box: fill-box; transform-origin: center; animation: lbt-cell .3s calc(var(--i) * 110ms) ease-out both; }
+.lb-tut-stage .lbh-seg { transform-box: fill-box; transform-origin: left; animation: lbt-grow .36s calc(var(--i) * 360ms) ease-out both; }
+@keyframes lbt-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes lbt-cell { from { opacity: 0; transform: scale(.4); } }
+@keyframes lbt-grow { from { transform: scaleX(0); } }
+.lbh-floor { stroke: var(--border); }
+.lbh-ring { fill: color-mix(in srgb, var(--accent) 30%, transparent); }
+.lbh-tag rect { fill: var(--accent); }
+.lbh-tag text { fill: #fff; font: 700 11px var(--font-display); }
+.lbh-ax { fill: var(--text-dim); font: 10px var(--mono); }
+.lbh-me { stroke: var(--accent); stroke-width: 3; paint-order: stroke; }
+.lbh-off { fill: none; stroke: color-mix(in srgb, var(--text-dim) 55%, transparent); stroke-dasharray: 3 3; }
+.lbh-track { fill: var(--panel); stroke: var(--border); }
+.lbh-seg { fill: var(--accent); }
+.lbh-seg.alt { opacity: .68; }
+.lbh-gate rect { fill: var(--panel); stroke: var(--text-dim); stroke-width: 2; }
+.lbh-gate.on rect { fill: var(--accent); stroke: var(--panel); }
+.lbh-lv { fill: var(--text-dim); font: 700 13px var(--font-display); }
+.lbh-gate.on .lbh-lv { fill: var(--text); }
+.lb-how .lb-how-eq, .lb-tut-stage .lb-how-eq { margin: 8px 0 0; font: 12.5px var(--mono); color: var(--text); }
+.lb-how .lb-how-eq b, .lb-tut-stage .lb-how-eq b { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .lb-tut-stage .lbh-in, .lb-tut-stage .lbh-cell, .lb-tut-stage .lbh-seg { animation: none; } }

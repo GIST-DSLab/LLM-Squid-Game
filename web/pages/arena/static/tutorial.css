@@ -41,3 +41,8 @@
 html.tut-draw #form-decision .terms-ko { visibility: hidden; }  /* its solver line waits for the draw */
 @media (max-width: 560px) { .tut-guide { height: 104px; } .tut-bubble { margin-bottom: 20px; } .tut-dots { display: none; } }
 @media (prefers-reduced-motion: reduce) { .tut-spot, .tut-card, .tut-card.in .tut-bubble, .tut-card.in .tut-guide { animation: none; transition: none; } }
+/* the EXP steps (tutorial.js expSteps): a wider bubble holding the leaderboard's picture (exp-guide.css) over the words */
+.tut-card.wide { width: min(580px, calc(calc(100vw / var(--z, 1)) - 24px)); }
+.tut-card.wide .lb-tut-stage { margin: 0 0 8px; padding: 10px 12px; color: var(--text); }
+.tut-card.wide .lb-tut-stage .lb-how-svg { max-width: 380px; }
+.tut-say { margin: 0; }

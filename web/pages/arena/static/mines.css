@@ -87,3 +87,12 @@
 #mn-talk .mn-wrap:has(.mn-share-chk) .mn-board { --cell: clamp(30px, calc(7vw / var(--z, 1)), 40px); }
 #mn-talk .mn-wrap:has(.mn-share-chk) .mn-side { flex: 1 1 150px; min-width: 150px; }
 @media (max-width: 600px) { #mn-talk .mn-wrap:has(.mn-share-chk) { flex-wrap: wrap; } }
+/* a number another agent said in the chat (arena.js toldCells): dashed, in the teller's colour, not filled like a
+   cell the system showed; my number notes (🔢) in the corner like 🚩 · ✓, with the digit row to pick one */
+.mn-c.unk.told { color: var(--sc); font-weight: 700; font-style: italic; box-shadow: inset 0 0 0 1.5px var(--sc); outline: 1px dashed var(--sc); outline-offset: -5px; }
+.mn-legend .lg.told { background: none; outline: 1.5px dashed var(--text-dim); outline-offset: -3px; }
+.mn-note[data-n]::after { content: attr(data-n); color: var(--accent); font-family: var(--mono); }
+.mn-digits { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.mn-digits.hidden { display: none; }
+.web5 .mn-digit { min-width: 28px; padding: 3px 0; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-alt); color: var(--text); font-size: 13px; }
+.web5 .mn-digit.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel-alt)); }

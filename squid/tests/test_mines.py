@@ -147,7 +147,7 @@ def test_the_board_is_shown_first_in_the_talk_at_solve_where_share_hands_ones_ow
     assert share["agent"] == A6 and share["to"] == [A11] and share["move_turn"] == 0
     row = rounds(ev)[0]["agents"][A11]
     assert row["opened"] == []  # a shared cell opens nothing, like one shown
-    assert of(ev, "talk_start")[1]["phase"] == "move" and of(ev, "talk_start")[1]["max_ticks"] == 4
+    assert of(ev, "talk_start")[1]["phase"] == "move" and of(ev, "talk_start")[1]["max_ticks"] == 5
 
 
 def test_an_invalid_open_opens_nothing_and_gets_nothing_back():

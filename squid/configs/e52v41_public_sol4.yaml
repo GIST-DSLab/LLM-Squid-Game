@@ -43,7 +43,7 @@ game:
   rounds: 8  # not shown to the agents
   solve_cap: 100000
   public_per_agent: 5  # unused by the trade (kept for validation)
-  max_ticks: 4  # 4 in the arena; runs made with 8 are another setting: never pool the two
+  max_ticks: 5  # 5 in the arena; runs made with 4 or 8 are other settings: never pool them
   room_history: 0
   balance_pct: 100000
   survivor_prize: 5000000

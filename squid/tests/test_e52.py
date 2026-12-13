@@ -143,7 +143,7 @@ def test_v33_configs_load_and_share_one_game():  # the v33 configs differ only i
     # building the arena are in experiments/arena_setup; v34 / v35: tag archive/configs-v34-v35-tokctl)
     game = lambda p: {k: v for k, v in yaml.safe_load(p.read_text())["game"].items() if k not in ("seats", "lang")}  # noqa: E731
     v36 = [p for p in paths if p.name.startswith("e52v36_")]  # v36 = v33 + the joint SOLVE (the web's v36 rooms)
-    assert len(v36) == 1 and all(game(p) == game(by[33][0]) | {"joint_solve": True, "max_ticks": 4} for p in v36)  # 4 ticks
+    assert len(v36) == 1 and all(game(p) == game(by[33][0]) | {"joint_solve": True, "max_ticks": 5} for p in v36)  # 5 ticks
     assert game(ROOT / f"squid/configs/{V37}.yaml") == game(v36[0]) | {"solve_quota": 3}  # v37 = v36 + the quota
     assert set(game(ROOT / f"squid/configs/{V39}.yaml")) - set(game(v36[0])) == {"maze"}  # v39 = v36 + the maze
     assert {k: v for k, v in game(ROOT / f"squid/configs/{V39}.yaml").items() if k != "maze"} == game(v36[0])

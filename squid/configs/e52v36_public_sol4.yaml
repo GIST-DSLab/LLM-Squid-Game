@@ -19,7 +19,7 @@ game:
   rounds: 8  # not shown to the agents
   solve_cap: 100000  # the SOLVE limit is the full 100,000 (100 % of 100,000), so a reply is limited only by the tokens the solver has
   public_per_agent: 5  # the solver sees 5 x 4 = 20 examples every round, however many agents take part (v32 fixed_examples)
-  max_ticks: 4  # 4 in the arena; runs made with 8 are another setting: never pool the two
+  max_ticks: 5  # 5 in the arena; runs made with 4 or 8 are other settings: never pool them
   room_history: 0  # v22: every room shows all its messages (N: the last N and one '(m earlier messages)' line)
   balance_pct: 100000  # every balance also as its % of 100,000
   survivor_prize: 5000000  # the end allocation is survivor_prize x 4 = 20,000,000, split equally among the agents still taking part

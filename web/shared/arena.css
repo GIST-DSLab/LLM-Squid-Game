@@ -1553,17 +1553,6 @@ main.arena:has(#view-run:not(.hidden)) #btn-log { display: inline-flex; align-it
 .rail-rooms .ktab-txt b { font-size: 14px; }
 .rail-rooms .ktab-txt small { font-size: 12px; }
 .rail-rooms .kbadge { top: 50%; right: 10px; transform: translateY(-50%); }
-.rail-card.has-room { cursor: pointer; transition: border-color .15s, background-color .15s, transform .15s var(--ease); }
-.rail-card.has-room:hover { border-color: var(--line-2); border-left-color: var(--c); transform: translateX(2px); }
-.rail-card.has-room:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.rail-card.on, .rail-card.solver.on { background: color-mix(in srgb, var(--accent) 12%, var(--band)); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); border-left-color: var(--c); }
-.rc-chat { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--text-dim); }
-.rc-chat span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-chat.new { display: none; }  /* no chat with this seat yet: the card's 1:1 mark says it opens one */
-.rail-card.has-room .rc-top::after { content: "1:1"; margin-left: auto; padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px; font: 500 10.5px/16px var(--mono); color: var(--text-dim); }
-.rail-card.has-room:hover .rc-top::after, .rail-card.on .rc-top::after { border-color: var(--teal-bright); color: var(--teal-bright); }
-.rc-chat.pend span:first-child { color: var(--warn); }
-.rc-chat .kbadge { position: static; flex: none; margin-left: auto; }
 
 /* the TALK screen is the chat: no frame around it, the round's conditions as one quiet row above */
 .web5 .decision-form[data-kind="talk"] { background: none; border: 0; border-radius: 0; padding: 0; }
@@ -1601,7 +1590,7 @@ main.arena:has(#view-run.log-open) #btn-log { border-color: var(--teal-bright); 
   .run-layout { grid-template-columns: 1fr; }
   .rail-rooms { margin-bottom: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .web5 .log-rail, .rail-card.has-room { transition: none; } .rail-card.has-room:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .web5 .log-rail { transition: none; } }
 
 /* ==== neon: light on the flat arena (tokens --glow-* · --neon-* · --lit · --neon-halo in styles.css).
    A seat is drawn in its own colour (--c): its line and a faint wash from its left edge; only the seat that is mine,
@@ -1646,14 +1635,11 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .web5 .rail-rooms .ktab.on { box-shadow: inset 3px 0 0 var(--accent), inset 18px 0 18px -18px var(--glow-pink); }
 .rail-card { border-color: color-mix(in srgb, var(--c) 30%, var(--line)); border-left-color: var(--c);
   background: linear-gradient(90deg, color-mix(in srgb, var(--c) 8%, var(--band)), var(--band) 60%); }
-.rail-card.has-room:hover { border-color: color-mix(in srgb, var(--c) 70%, var(--line)); border-left-color: var(--c);
-  box-shadow: 0 0 16px -8px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
 .rail-card.me { border-color: color-mix(in srgb, var(--c) 75%, var(--line)); border-left-color: var(--c);
   background: linear-gradient(90deg, color-mix(in srgb, var(--c) 13%, var(--band)), color-mix(in srgb, var(--c) 4%, var(--band)) 80%);
   box-shadow: 0 0 18px -7px color-mix(in srgb, var(--c) var(--neon-halo), transparent); }
 .rail-card.solver { border-color: color-mix(in srgb, var(--danger-color) 55%, var(--line)); border-left-color: var(--danger-color);
   box-shadow: 0 0 16px -7px var(--glow-red); }
-.rail-card.on, .rail-card.solver.on { border-color: var(--accent); border-left-color: var(--c); box-shadow: var(--neon-pink); }
 .rail-card.dead, .rail-card.exited { box-shadow: none; background: var(--band); border-color: var(--line); border-left-color: var(--c); }
 .xp-can { border-color: color-mix(in srgb, var(--danger-color) 60%, var(--line)); box-shadow: 0 0 18px -9px var(--glow-red); }
 
@@ -1884,3 +1870,40 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .create-panel.in-room .create-common { pointer-events: none; }
 .seat-row .sr-detail .w-kick { margin-left: 0; }
 #room-note { margin-left: 10px; }
+
+/* the status line is the step bar alone; my tokens left sit small in the rail's box, under its title and over the
+   round-start token order, whose cards line up with the title (the dalgona hangs on the solver card's top edge) */
+.run-hud { grid-template-columns: minmax(0, 1fr); }
+.run-hud .phase-bar { padding-right: 0; }
+.rail-board { grid-template-columns: minmax(0, 1fr); }
+.rail-board .rail-list { grid-column: 1; }
+.seat-rail .my-bal { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+.seat-rail .my-bal[data-level="3"], .seat-rail .my-bal[data-level="4"] { padding: 6px 8px; border-radius: 8px; }
+.seat-rail .mb-label { font: 500 11.5px/1.2 var(--font-body, sans-serif); letter-spacing: 0; text-transform: none; }
+.seat-rail .mb-value { justify-self: end; font-size: 18px; line-height: 1.1; text-shadow: none; }
+.seat-rail .mb-sub { display: none; }
+.seat-rail .fuel-track { grid-column: 1 / -1; height: 5px; margin-top: 5px; }
+.seat-rail .mb-note, .seat-rail .mb-fine { grid-column: 1 / -1; margin-top: 4px; font-size: 11px; line-height: 1.35; }
+/* over the chat: how this screen is charged (arena.js talkCostHTML), the way in force lit */
+.talk-cost { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.talk-cost .tc-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border: 1px solid var(--line, var(--border)); border-radius: 999px; color: var(--text-dim); font-size: 12px; }
+.talk-cost .tc-chip b { color: var(--text-dim); font-weight: 500; }
+.talk-cost .tc-chip.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.talk-cost .tc-chip.on b { color: var(--text); font-weight: 600; }
+.talk-cost .tc-chip i { font-style: normal; font: 700 10.5px var(--mono); color: var(--accent); }
+/* the step bar's EXIT lock (arena.js exitBadge): green and open on "talk before solving", grey and shut after it; on the
+   turn the shackle lifts (with a ring of light) or drops (with a shake) */
+.pb-exit { display: inline-flex; align-items: center; gap: 3px; margin-right: 5px; padding: 0 6px 0 4px; border-radius: 999px; font: 700 10px/1.5 var(--mono); letter-spacing: .02em; vertical-align: 1px; white-space: nowrap; }
+.pb-exit.open { color: #3fbf8f; background: color-mix(in srgb, #3fbf8f 16%, transparent); }
+.pb-exit.shut { color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 14%, transparent); }
+.pb-lock { width: 10px; height: 12px; overflow: visible; }
+.pb-exit.open .pb-lock .sh { transform: translateY(-3px); }
+.pb-exit.anim { animation: pbx-ring 1s var(--d, 0s) ease-out both; }
+.pb-exit.anim.shut { animation-name: pbx-shake; }
+.pb-exit.anim.open .pb-lock .sh { animation: pbx-unlock .9s var(--d, 0s) ease-out both; }
+.pb-exit.anim.shut .pb-lock .sh { animation: pbx-lock .9s var(--d, 0s) ease-in both; }
+@keyframes pbx-unlock { 0%, 25% { transform: none; } 70% { transform: translateY(-4px); } 100% { transform: translateY(-3px); } }
+@keyframes pbx-lock { 0%, 20% { transform: translateY(-3px); } 55%, 100% { transform: none; } }
+@keyframes pbx-ring { 0%, 40% { box-shadow: 0 0 0 0 rgba(63, 191, 143, .65); } 100% { box-shadow: 0 0 0 9px rgba(63, 191, 143, 0); } }
+@keyframes pbx-shake { 0%, 55% { transform: none; } 65% { transform: translateX(-3px); } 75% { transform: translateX(3px); } 85% { transform: translateX(-2px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pb-exit.anim, .pb-exit.anim .pb-lock .sh { animation: none; } }

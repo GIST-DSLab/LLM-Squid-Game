@@ -318,6 +318,13 @@ def mount(app: FastAPI, site: Site) -> None:
         return {"kind": p.kind, "round": p.round, "tick": p.tick, "phase": p.phase, "charged": p.charged,
                 "seconds": p.seconds, "typed": p.typed if p.kind == "talk" else None, "outcome": p.outcome, "void": p.charged >= p.cap, "reply": p.reply.text}
 
+    @app.post("/api/rooms/{code}/reading")
+    def reading(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
+        """This person opened (``on``: true) or closed the guide; the model and bot seats wait while it is open
+        (``Room.hold``). Costs nothing."""
+        room = room_of(code)
+        return room.reading(seat_of(room, token), bool(body.get("on")))
+
     @app.post("/api/rooms/{code}/watched")
     def watched(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
         """Rotation rooms: this person is done watching (or skips) the LLM solver's SOLVE of ``round``; the engine
