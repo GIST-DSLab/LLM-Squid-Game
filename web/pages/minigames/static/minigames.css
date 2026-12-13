@@ -39,3 +39,25 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mg-sunburst { height: clamp(96px, calc(13vw / var(--z, 1)), 168px); width: auto; flex: none; }
 .mg-dalgona { height: clamp(64px, calc(8.5vw / var(--z, 1)), 110px); width: auto; flex: none; align-self: flex-end; margin-left: calc(-1 * clamp(6px, calc(1.5vw / var(--z, 1)), 18px)); transform: rotate(-8deg); }
 .mg-body .mg-goal { margin: 0 0 4px; font-weight: 600; color: var(--text); }
+
+/* One window (body.one-screen, the frame in arena.css): on a wide screen the five cards fill the top row's left and the
+   title with the doll and the dalgona stands at its right; the open game's panel takes the height left and scrolls
+   inside itself when it is longer. A narrow window stacks them as before, and the page's main area scrolls. */
+@media (min-width: 1000px) {
+  body.one-screen > main.arena.mg-page { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: 28px; row-gap: 14px; overflow: hidden; }
+  body.one-screen > main.arena.mg-page > * { grid-column: 1 / -1; min-height: 0; margin: 0; }
+  body.one-screen > main.arena.mg-page > .lobby-hero { grid-column: 2; grid-row: 1; align-self: center; padding: 0; }
+  .one-screen .mg-page > .lobby-hero .lobby-eyebrow { margin-bottom: 6px; }
+  body.one-screen > main.arena.mg-page > .mg-grid { grid-column: 1; grid-row: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-self: center; }
+  body.one-screen > main.arena.mg-page > .mg-detail { grid-row: 2; overflow-y: auto; }
+  body.one-screen > main.arena.mg-page > .mg-foot { grid-row: 3; }
+  .one-screen .mg-page .lobby-title { font-size: clamp(40px, calc(3.6vw / var(--z, 1)), 60px); line-height: 1.05; }
+  .one-screen .mg-page .mg-sunburst { height: clamp(96px, calc(9vw / var(--z, 1)), 140px); }
+  .one-screen .mg-page .mg-dalgona { height: clamp(56px, calc(5vw / var(--z, 1)), 80px); }
+  .one-screen .mg-page .mg-card .mg-name { padding: 8px 11px 9px; font-size: 14.5px; }
+  .one-screen .mg-page .mg-detail { grid-template-columns: minmax(220px, 0.6fr) 1.4fr; gap: 22px; padding-top: 16px; padding-bottom: 16px; }
+  .one-screen .mg-page .mg-body h2 { font-size: 22px; margin-bottom: 6px; }
+  .one-screen .mg-page .mg-body h3 { margin: 10px 0 3px; }
+  .one-screen .mg-page .mg-body p, .one-screen .mg-page .mg-body li { font-size: 14px; line-height: 1.5; }
+}

@@ -1201,3 +1201,18 @@ body.embedded .gamelist { display: none; }
 .ograph .ogside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .ograph .ogside .ogsum { grid-column: 1 / -1; }
 @media (max-width: 900px) { .ograph .ogside { grid-template-columns: minmax(0, 1fr); } }
+
+/* ==== One window (a screen wider than 1100px): the page itself never scrolls. The menu bar, the header (filters, game
+   list, replay bar) and the banners keep their height; the stage on the left and the tab panels on the right share the
+   height left and each scrolls inside itself. The game list shows a few rows and scrolls. ==== */
+@media (min-width: 1101px) {
+  body:has(> main.mon) { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  body:has(> main.mon) > * { flex: none; }
+  body:has(> main.mon) > #top { position: static; }
+  body:has(> main.mon) > main.mon { flex: 1 1 0; min-height: 0; width: 100%; box-sizing: border-box; padding-bottom: 12px;
+    grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  body:has(> main.mon) .mon-side { position: static; top: auto; max-height: none; min-height: 0; }
+  body:has(> main.mon) .mon-main { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  body:has(> main.mon) .mtabs { top: 0; margin-top: 0; padding-top: 0; }
+  body:has(> main.mon) .gamelist { max-height: 120px; }
+}
