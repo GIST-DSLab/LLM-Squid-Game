@@ -1048,9 +1048,10 @@ class HumanSeat:
 
 
 def timed(p) -> bool:
-    """A person's screen charged by its open seconds: SOLVE, and a TALK inside SOLVE (phase "move": the
-    maze's TALK before a move turn, the minefield's TALK AT SOLVE), where the board is in view; other TALKs by characters."""
-    return p.kind == "solve" or p.phase == "move"
+    """A person's screen charged by its open seconds: SOLVE, a TALK inside SOLVE (phase "move": the maze's TALK before a
+    move turn, the minefield's TALK AT SOLVE), where the board is in view, and the material trade's TALK BEFORE SOLVE,
+    where the cards are traded; other TALKs by characters."""
+    return p.kind == "solve" or p.phase == "move" or (p.phase == "prep" and bool((getattr(p, "view", None) or {}).get("trade")))
 
 
 def bot_thinking(seen, queries, cands: list[list[str]]) -> str:

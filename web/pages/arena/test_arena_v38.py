@@ -103,3 +103,6 @@ def test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_ch
     assert HumanSeat.cost(seat, at("talk", "move"), 112.0) == (120, 12.0)  # 12 s x 10, the 30 characters not counted
     assert HumanSeat.cost(seat, at("talk", "prep"), 112.0) == (60, 12.0)  # 30 characters x 2, the seconds not counted
     assert HumanSeat.cost(seat, at("solve", None), 112.0) == (120, 12.0)
+    trading = NS(kind="talk", phase="prep", opened_at=100.0, typed=30, view={"trade": {"hand": {}}})  # v41: the cards traded
+    assert timed(trading) and HumanSeat.cost(seat, trading, 112.0) == (120, 12.0)
+    assert not timed(NS(kind="talk", phase="rescue", view={"trade": {"hand": {}}}))  # the TALK after RESULTS: characters

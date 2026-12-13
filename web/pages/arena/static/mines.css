@@ -47,7 +47,11 @@
 .mn-wrap { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: flex-start; }
 .mn-side { flex: 1 1 200px; min-width: 0; display: grid; gap: 8px; padding-top: 8px; }
 .mn-count { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
-.web5 .mn-memo textarea { width: 100%; min-height: 120px; resize: vertical; font: 13px/1.5 var(--mono); }
+/* TALK AT SOLVE: the cells picked to put in a chat message (💬 tool) */
+.mn-c.share-sel { outline: 3px solid var(--teal-bright); outline-offset: -3px; }
+.mn-share-box { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--teal-bright); border-radius: 8px; }
+.mn-share-box.hidden { display: none; }
+.mn-share-text { overflow-wrap: anywhere; }
 .web5 .mn-use-safe, .web5 .mn-clear { justify-self: start; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--panel-alt); color: var(--text); cursor: pointer; }
 .web5 .mn-clear { color: var(--text-dim); }
