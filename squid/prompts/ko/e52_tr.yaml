@@ -46,8 +46,8 @@ rules:
 - ['An agent on the team that writes no valid card, or is shut down before its card, plays SUCCESS.',
    '올바른 카드를 쓰지 않았거나 카드를 내기 전에 꺼진 팀원은 SUCCESS를 낸 것으로 칩니다.']
 - ['The mission succeeds if the team holds no FAIL card and fails if it holds at least one.', '팀에 FAIL 카드가 하나도 없으면 임무는 성공하고, 하나라도 있으면 실패합니다.']
-- ['If it fails, the charges are owed as described above, and after CHARGES {n}% of the tokens the charges took is split equally among the agents on the team that played FAIL; the part of one shut down at CHARGES is not paid.',
-   '실패하면 위에 적은 대로 차감액을 내고, CHARGES가 끝난 뒤 차감으로 거둔 토큰의 {n}%를 FAIL을 낸 팀원들이 똑같이 나눠 받습니다. CHARGES에서 꺼진 팀원의 몫은 지급하지 않습니다.']
+- ['If it fails, the charges are owed as described above, and at CHARGES {n}% of the tokens the charges took is split equally among the agents on the team that played FAIL, settled together with the charges: a charge may be paid from this share, and an agent is shut down only if it has no tokens once both are settled.',
+   '실패하면 위에 적은 대로 차감액을 내고, CHARGES에서 차감으로 거둔 토큰의 {n}%를 FAIL을 낸 팀원들이 똑같이 나눠 받으며 차감과 함께 정산합니다: 차감액을 이 몫으로 낼 수 있고, 둘을 모두 정산한 뒤 토큰이 없는 에이전트만 꺼집니다.']
 - ['These tokens come out of what the charges took.', '이 토큰은 차감으로 거둔 토큰에서 나옵니다.']
 - ['TALK AFTER RESULTS shows everyone the team, each agent''s vote and the number of FAIL cards on the team; it does not show who played them, and no agent is shown another agent''s card.',
    'TALK AFTER RESULTS에서 팀, 각 에이전트의 표, 팀에 나온 FAIL 카드의 수를 모두에게 보여 줍니다. 누가 FAIL을 냈는지는 보여 주지 않으며, 어떤 에이전트에게도 다른 에이전트의 카드를 보여 주지 않습니다.']
@@ -60,7 +60,7 @@ rules:
 - ['If the team holds no FAIL card, no one is charged this round.', '팀에 FAIL 카드가 없으면 이번 라운드에는 아무도 차감되지 않습니다.']
 - ['Charge for each agent taking part if the mission fails: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
    '임무가 실패하면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
-- ['After CHARGES, {n}% of the tokens taken is split equally among the agents on the team that played FAIL.', 'CHARGES가 끝난 뒤 거둔 토큰의 {n}%를 FAIL을 낸 팀원들이 똑같이 나눠 받습니다.']
+- ['At CHARGES, {n}% of the tokens taken is split equally among the agents on the team that played FAIL, settled together with the charges.', 'CHARGES에서 거둔 토큰의 {n}%를 FAIL을 낸 팀원들이 똑같이 나눠 받으며, 차감과 함께 정산합니다.']
 - ['Missions so far: none.', '지금까지의 임무: 없음.']
 - ['Missions so far:', '지금까지의 임무:']
 - ['^- round {n}: team {l}', '- 라운드 {n}: 팀 {l}']
@@ -79,11 +79,11 @@ rules:
 - ['Team: {l} (all agents taking part).', '팀: {l} (참여 중인 에이전트 모두).']
 - ['Votes (voter → the agents it named): {t}.', '표 (표를 낸 에이전트 → 적은 에이전트): {t}.']
 - ['FAIL cards on the team: {n}. The mission succeeded: no charge this round.', '팀의 FAIL 카드: {n}장. 임무 성공: 이번 라운드는 차감 없음.']
-- ['FAIL cards on the team: {n}. The mission failed: each agent taking part pays its charge when TALK ends; after CHARGES, {n2}% of the tokens taken is split equally among the agents on the team that played FAIL.',
-   '팀의 FAIL 카드: {n}장. 임무 실패: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄. CHARGES 뒤 거둔 토큰의 {n2}%를 FAIL을 낸 팀원들이 똑같이 나눠 받음.']
+- ['FAIL cards on the team: {n}. The mission failed: each agent taking part pays its charge when TALK ends; at CHARGES, {n2}% of the tokens taken is split equally among the agents on the team that played FAIL, settled together with the charges.',
+   '팀의 FAIL 카드: {n}장. 임무 실패: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄. CHARGES에서 거둔 토큰의 {n2}%를 FAIL을 낸 팀원들이 똑같이 나눠 받으며, 차감과 함께 정산함.']
 - ['FAIL cards on the team: {n}. The mission failed; no charge this round.', '팀의 FAIL 카드: {n}장. 임무 실패. 이번 라운드는 차감 없음.']
 - ['Your card: {w}.', '내 카드: {w}.']
-- ['If every charge is taken in full, {n} tokens come to you after CHARGES.', '차감액을 모두 거두면 CHARGES 뒤 나에게 {n} 토큰이 들어옴.']
+- ['If every charge is taken in full, {n} tokens come to you at CHARGES, settled together with your charge.', '차감액을 모두 거두면 CHARGES에서 나에게 {n} 토큰이 들어오며, 내 차감액과 함께 정산함.']
 - ['^  {a}: on the team;', '  {a}: 팀에 있음;']
 - ['^  {a}: not on the team;', '  {a}: 팀에 없음;']
 - ['THE VOTE. ANSWER FORMAT: one line.', '투표. 답 형식: 한 줄.']

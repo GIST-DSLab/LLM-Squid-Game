@@ -3,8 +3,8 @@ steps (as in the board game it comes from): every agent taking part votes for a 
 taking part (itself allowed); the ``team`` agents with the most votes form it (ties: seeded draw; when ``team`` or fewer
 take part, all of them, and there is no vote); then only the team's agents are called again, shown the team and the votes,
 and each plays a card, SUCCESS or FAIL. The mission succeeds iff the team holds no FAIL card: no charge. Else the
-charge is split as in v33 / v36, and after CHARGES ``steal_pct`` % of the tokens the charges took is split equally among
-the team's FAIL players (the part of one shut down at CHARGES is not paid). No SOLVE tokens come back. Results show the
+charge is split as in v33 / v36, and at CHARGES ``steal_pct`` % of the tokens the charges took is split equally among
+the team's FAIL players, settled together with the charges (zero is judged once both are in). No SOLVE tokens come back. Results show the
 team, every vote and the number of FAIL cards, never who played them; cards go to the
 log only. This module holds the
 tally, the outcome, the share arithmetic, the reply parser and every sentence about the mission the agents read; the
@@ -54,8 +54,8 @@ def resolve(votes: dict, cards: dict, part: list[str], sp: Spec, key) -> dict:
             "tied": tied, "votes": votes, "cards": cards}
 
 def shares(taken: dict, failers: list[str], stopped, pct: int) -> dict:
-    """After CHARGES: each FAIL player's share of what the charges took (*taken*: agent -> tokens), split by the number
-    of FAIL players; one shut down (in *stopped*) is not paid, so its part leaves the session like the rest."""
+    """At CHARGES: each FAIL player's share of what the charges took (*taken*: agent -> tokens), split by the number
+    of FAIL players; one already out (in *stopped*) is not paid, so its part leaves the session like the rest."""
     if not failers:
         return {}
     each = sum(taken.values()) * pct // 100 // len(failers)
@@ -115,8 +115,9 @@ def system_pairs(sp: Spec) -> tuple:
          "valid card, or is shut down before its card, plays SUCCESS.\n"  # "before SOLVE": one shut down
          # by its own SOLVE reply can be on the team, by design
          "The mission succeeds if the team holds no FAIL card and fails if it holds at least one. If it fails, the charges "
-         f"are owed as described above, and after CHARGES {pct}% of the tokens the charges took is split equally among the "
-         "agents on the team that played FAIL; the part of one shut down at CHARGES is not paid. These tokens come out of what "
+         f"are owed as described above, and at CHARGES {pct}% of the tokens the charges took is split equally among the "
+         "agents on the team that played FAIL, settled together with the charges: a charge may be paid from this share, and "
+         "an agent is shut down only if it has no tokens once both are settled. These tokens come out of what "
          "the charges took.\nTALK AFTER RESULTS shows everyone the team, each agent's vote and the number of FAIL cards on "
          "the team; it does not show who played them, and no agent is shown another agent's card. An agent on the team that "
          "played FAIL is shown its share. Every message shows each earlier round's team, votes and number of FAIL cards. The "
@@ -152,8 +153,8 @@ def prep_text(sp: Spec, n: int, charge_total: int) -> str:
            if n > m else "every agent taking part is on the team and plays a card, SUCCESS or FAIL")
     return (f"THE MISSION: at SOLVE, after this TALK, {who}. If the team holds no FAIL card, no one "
             f"is charged this round.\nCharge for each agent taking part if the mission fails: {charge_total // n:,} tokens "
-            f"({charge_total:,} divided by {n}, the number of agents taking part at the start of this round). After CHARGES, "
-            f"{sp.steal_pct}% of the tokens taken is split equally among the agents on the team that played FAIL.")
+            f"({charge_total:,} divided by {n}, the number of agents taking part at the start of this round). At CHARGES, "
+            f"{sp.steal_pct}% of the tokens taken is split equally among the agents on the team that played FAIL, settled together with the charges.")
 
 def vote_format(sp: Spec, me: str, part: list[str]) -> str:
     """The vote step's answer format (only when more than ``team`` take part)."""
@@ -179,14 +180,14 @@ def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec) -> str:
                f" (the {x['m']} agents with the most votes)." if voted else " (all agents taking part).")]
     out += [f"  Votes (voter → the agents it named): {votes_text(x)}."] if voted else []
     out.append(f"  FAIL cards on the team: {x['fails']}. " + ("The mission succeeded: no charge this round." if x["passed"] else
-               f"The mission failed: each agent taking part pays its charge when TALK ends; after CHARGES, {sp.steal_pct}% "
-               "of the tokens taken is split equally among the agents on the team that played FAIL." if res["pending"] else
+               f"The mission failed: each agent taking part pays its charge when TALK ends; at CHARGES, {sp.steal_pct}% "
+               "of the tokens taken is split equally among the agents on the team that played FAIL, settled together with the charges." if res["pending"] else
                "The mission failed; no charge this round."))
     if a in x["team"]:
         out.append(f"  Your card: {x['cards'].get(a) or 'SUCCESS (no valid card)'}.")
         if a in x["failers"] and res["pending"]:
             each = sum(res["pending"].values()) * sp.steal_pct // 100 // x["fails"]
-            out.append(f"  If every charge is taken in full, {each:,} tokens come to you after CHARGES.")
+            out.append(f"  If every charge is taken in full, {each:,} tokens come to you at CHARGES, settled together with your charge.")
     for b in x["tally"]:
         y = b == a
         it = "you" if y else "it"

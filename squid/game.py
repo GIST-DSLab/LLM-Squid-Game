@@ -1182,11 +1182,9 @@ class Game:
                            passed=False, solved=a in x["team"] and x["passed"], truncated=rows[a].get("truncated") or cut,
                            overdrawn=rows[a]["overdrawn"] or over)
         pending = self.settle(r, [], start if answers and not x["passed"] else [])  # a void or refused reply plays SUCCESS
-        self._after(r, start, rows, list(answers), x["team"] if x["passed"] else [], pending, {"mission": x})
+        paid = self._after(r, start, rows, list(answers), x["team"] if x["passed"] else [], pending, {"mission": x},
+                           (lambda t: vote.shares(t, x["failers"], self.stopped, ms.steal_pct)) if pending else None)
         taken = {a: w.total("charge", a, r) for a in start}
-        paid = vote.shares(taken, x["failers"], self.stopped, ms.steal_pct) if pending else {}
-        for a, n in paid.items():
-            w.pay(a, n, r, kind="mission_share")
         self.emit({"event": "mission_share", "session_id": self.sid, "round": r, "taken_total": sum(taken.values()),
                    "steal_pct": ms.steal_pct, "failers": x["failers"], "paid": paid,
                    "unpaid": [a for a in x["failers"] if a not in paid], "balances": dict(w.balances)})
@@ -1241,10 +1239,11 @@ class Game:
                     self.w.pay(a, n, r, kind="exit_bonus")
 
     def _after(self, r: int, start: list[str], rows: dict, tried: list[str], solved: list[str], pending: dict,
-               extra: dict | None = None) -> None:
+               extra: dict | None = None, payout=None) -> dict:
         """After SOLVE and the refunds: the results (``results`` event), TALK showing them to every agent
         (``results_view``), then every pending charge at once from the tokens left then (gifts included; ``charges``).
-        ``extra``: more results keys (v38: ``mines``)."""
+        ``extra``: more results keys (v38: ``mines``). ``payout`` (v42: taken -> agent -> tokens) is paid in the same
+        settlement: a charge may be met from the payout, and zero is judged only once both are in. Returns the payout."""
         w = self.w
         self.results = {"tried": tried, "solved": solved, "pending": pending, "returned": {
             a: w.total("refund", a, r) for a in solved}, "zero": [a for a in tried if self.stopped.get(a) == "dead"],
@@ -1257,17 +1256,26 @@ class Game:
         self.emit({"event": "results", "session_id": self.sid, "round": r, **self.results, "balances": dict(w.balances)})
         exits = self._rooms(r, [a for a in start if a not in self.stopped], rows)
         self._leave(start, exits, rows)
-        before, taken = dict(w.balances), {}
-        for a, n in pending.items():
-            if a not in self.stopped:  # one that reached zero at TALK has nothing left to take
-                taken[a] = min(n, w.balances[a])
-                if w.charge(a, n, r):
-                    self.stopped[a] = "dead"
+        before = dict(w.balances)
+        owe = {a: n for a, n in pending.items() if a not in self.stopped}  # one that reached zero at TALK has nothing left to take
+        paid, taken = {}, {}
+        for _ in range(64):  # the payout grows with what is taken and what is taken with the payout: a fixed point
+            taken = {a: min(n, max(0, w.balances[a] + paid.get(a, 0))) for a, n in owe.items()}
+            new = payout(taken) if payout else {}
+            if new == paid:
+                break
+            paid = new
+        for a, n in paid.items():
+            w.pay(a, n, r, kind="mission_share")
+        for a, n in owe.items():
+            if w.charge(a, n, r):
+                self.stopped[a] = "dead"
         self.emit({"event": "charges", "session_id": self.sid, "round": r, "pending": pending, "taken": taken,
                    "balances_before": before, "balances": dict(w.balances),
                    "dead": [a for a in pending if self.stopped.get(a) == "dead"], "exits": sorted(exits, key=AGENTS.index),
-                   "waived": {a: n for a, n in pending.items() if self.stopped.get(a) == "exited"}})
+                   "waived": {a: n for a, n in pending.items() if self.stopped.get(a) == "exited"}, **({"paid": paid} if payout else {})})
         self._leave(start, set(), rows)
+        return paid
 
     def settle(self, r: int, solvers: list[str], failed: list[str]) -> dict:
         """After SOLVE (records already kept): return each solver's SOLVE tokens (a solving reply is under its cap, so its

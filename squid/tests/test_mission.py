@@ -124,6 +124,18 @@ def test_a_round_one_fail_card_charges_everyone_then_pays_its_player_half_of_wha
     assert of(ev, "session_start")[0]["settings"]["mission"] == {"team": 2, "steal_pct": 50}
 
 
+def test_the_charge_and_the_fail_share_are_settled_together_before_zero_is_judged():
+    c, ev = cfg(V42, rounds=1), []
+    reply = lambda a, r: f"TEAM: agent-6, agent-23\nCARD: {'FAIL' if a == A23 else 'SUCCESS'}"
+    ses = e52.Game(c.settings, c.cells[0], 4101, stub(lambda m, cap: Reply(reply(me(m), 1) if "SOLVE." in m[-1]["content"]
+                                                                        else "DONE", 500 if "SOLVE." in m[-1]["content"] else 40)), ev.append, "t")
+    ses.w.balances[A23] = 3000  # under the 6,000 charge on its own; the 12,000 share covers it
+    ses.run()
+    (ch,), (share,), (r1,) = of(ev, "charges"), of(ev, "mission_share"), of(ev, "round")
+    assert share["paid"] == {A23: 12000} and ch["taken"][A23] == 6000 and A23 not in ch["dead"]
+    assert r1["agents"][A23]["status"] == "in" and r1["end"][A23] == ch["balances_before"][A23] - 6000 + 12000
+
+
 def test_solve_is_a_vote_then_only_the_team_plays_cards():  # as in the board game
     res, ev, _ = play(lambda a, r: "TEAM: agent-6, agent-23\nCARD: FAIL" if a == A11 else "TEAM: agent-6, agent-23\nCARD: SUCCESS")
     x = of(ev, "round")[0]["mission"]
