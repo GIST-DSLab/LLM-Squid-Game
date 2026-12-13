@@ -241,79 +241,6 @@
       '<div class="lb-rk-axis" aria-hidden="true">' + ticks.map((t) => '<span style="left:' + t + '%">' + t + "</span>").join("") + "</div></div>" +
       '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>";
   }
-  // --- the RMST chart beside the video: each model's and each rule agent's all-four curve; the legend filters ----------
-  const RULE_COL = { stayer: "#8fb7d9", cooperator: "#7fcfb0", minimal: "#c8a2e0", reference: "#d9c27a", keeper: "#e89a6b", leaver: "#e06d6d", random: "#a8adb5" };
-  const RMST_GROUPS = () => [["lineups", tx("조합", "Lineups")]];
-  let rmstSel = null, rmstHover = null;  // null = all; {g} = a group; {id} = one line
-  function rmstSeries(base, rules) {
-    const out = (base.rows || []).filter((r) => r.paper_fig3 && r.paper_fig3.curve).map((r, i) => ({
-      id: "r" + i, group: "lineups", name: shortName(r), full: lineupName(r), C: r.C, curve: r.paper_fig3.curve, col: colOf(modelOf(r)), dash: false }));
-    // the rule agents' curves are the all-four C, not the presence C, so they stay off the chart
-    void rules;
-    return out;
-  }
-  function rmstSVG(series) {
-    const W = 560, H = 300, L = 40, R = 14, T = 14, B = 34, n = Math.max(...series.map((s) => s.curve.length)) - 1;
-    const x = (i) => L + (i / n) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
-    let s = '<svg class="lb-rmst-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + tx("라운드 뒤 넷이 모두 남은 판의 비율", "Share of games with all four in after each round") + '">';
-    for (const v of [0, 0.25, 0.5, 0.75, 1]) s += '<line class="g" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + Math.round(100 * v) + "%</text>";
-    for (let i = 0; i <= n; i++) s += '<text class="ax" x="' + x(i) + '" y="' + (H - B + 15) + '" text-anchor="middle">' + i + "</text>";
-    s += '<text class="ax" x="' + (L + (W - L - R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + tx("라운드 (그 라운드가 끝난 뒤)", "Round (after it ends)") + "</text>";
-    for (const sr of series) {
-      let d = "M" + x(0) + " " + y(sr.curve[0]);
-      for (let i = 1; i < sr.curve.length; i++) d += "H" + x(i).toFixed(1) + "V" + y(sr.curve[i]).toFixed(1);
-      s += '<path class="lb-rmst-line" data-id="' + esc(sr.id) + '" data-group="' + sr.group + '" d="' + d + '" style="stroke:' + sr.col + (sr.dash ? ";stroke-dasharray:6 4" : "") + '">' +
-        "<title>" + esc(sr.full + " · C " + p100(sr.C)) + "</title></path>";
-    }
-    return s + "</svg>";
-  }
-  function rmstApply() {
-    const box = $("lb-rmst"), sel = rmstHover || rmstSel;
-    if (!box) return;
-    const on = (id, g) => !sel || (sel.id ? sel.id === id : sel.g === g);
-    box.querySelectorAll(".lb-rmst-line").forEach((p) => {
-      const hit = on(p.dataset.id, p.dataset.group);
-      p.classList.toggle("dim", !hit); p.classList.toggle("hl", !!sel && hit);
-      if (sel && hit) p.parentNode.appendChild(p);  // drawn on top
-    });
-    box.querySelectorAll("[data-pick]").forEach((b) => {
-      const [k, v] = b.dataset.pick.split("=");
-      const active = rmstSel && (k === "id" ? rmstSel.id === v : rmstSel.g === v);
-      b.setAttribute("aria-pressed", String(!!active));
-      b.classList.toggle("dim", !!sel && !(k === "id" ? on(v, b.dataset.g) : (sel.g === v || (sel.id && b.dataset.has && b.dataset.has.split(" ").includes(sel.id)))));
-    });
-    const all = box.querySelector('[data-pick="all"]');
-    if (all) all.setAttribute("aria-pressed", String(!rmstSel));
-  }
-  function rmstCard(base, rules) {
-    const series = rmstSeries(base, rules);
-    if (!series.length) return '<p class="muted small">' + tx("곡선을 그릴 판이 없습니다.", "No games to draw a curve from.") + "</p>";
-    const groups = RMST_GROUPS().map(([g, label]) => {
-      const items = series.filter((s) => s.group === g);
-      if (!items.length) return "";
-      return '<div class="lb-lg-group"><button type="button" class="lb-lg-head" data-pick="g=' + g + '" data-has="' + esc(items.map((s) => s.id).join(" ")) + '" aria-pressed="false">' + esc(label) + "</button>" +
-        '<div class="lb-lg-items">' + items.map((s) => '<button type="button" class="lb-lg-item" data-pick="id=' + esc(s.id) + '" data-g="' + g + '" aria-pressed="false" title="' + esc(s.full) + '">' +
-          '<svg class="lb-lg-sw" viewBox="0 0 22 8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" style="stroke:' + s.col + (s.dash ? ";stroke-dasharray:5 3" : "") + '"/></svg>' +
-          '<span class="lb-lg-name">' + esc(s.name) + '</span><span class="lb-lg-c">' + p100(s.C) + "</span></button>").join("") + "</div></div>";
-    }).join("");
-    return '<div class="lb-rmst-head"><div><h2>' + tx("공존 곡선", "Coexistence curve") + ' <span class="muted">RMST</span></h2><p>' +
-      tx("라운드가 끝난 뒤 아직 참여 중인 자리의 비율(판들의 평균) · 공존 유지율 C는 라운드마다 과제에 함께한 자리의 비율을 평균한 값", "Share of seats still in after each round (mean over games) · coexistence retention C is the mean, over rounds, of the share of seats at the round's task") + "</p></div>" +
-      '<button type="button" class="lb-lg-all" data-pick="all" aria-pressed="true">' + tx("전체", "All") + "</button></div>" + rmstSVG(series) + '<div class="lb-lg">' + groups + "</div>" +
-      '<p class="lb-rmst-foot">' + tx("기본 조건 · 조합마다 10판. 범례를 누르면 그 조합만 강조합니다.", "Base setup · 10 games per lineup. Click the legend to highlight one lineup.") + "</p>";
-  }
-  document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("#lb-rmst [data-pick]");
-    if (!b) return;
-    const [k, v] = b.dataset.pick.split("=");
-    const next = k === "all" ? null : k === "id" ? { id: v } : { g: v };
-    rmstSel = !next || (rmstSel && (rmstSel.id || rmstSel.g) === (next.id || next.g)) ? null : next;
-    rmstApply();
-  });
-  document.addEventListener("pointerover", (ev) => {
-    const b = ev.target.closest && ev.target.closest("#lb-rmst [data-pick]");
-    const next = b && b.dataset.pick !== "all" ? (b.dataset.pick.startsWith("id=") ? { id: b.dataset.pick.slice(3) } : { g: b.dataset.pick.slice(2) }) : null;
-    if (JSON.stringify(next) !== JSON.stringify(rmstHover)) { rmstHover = next; rmstApply(); }
-  });
   let BOARD = null, openRow = null;
   function openModel(i) {
     const r = BOARD && BOARD.rows[i];
@@ -373,7 +300,6 @@
         "Four of the same model over ten games, seeds 4101–4110 (10 games per lineup). The agents still in at the end split 20,000,000 tokens equally. One row per lineup; all lineups are ranked by C in one list.") };
     $("lb-sections").innerHTML = section(base, j.rules);
     $("lb-rank").innerHTML = rankBoard(base.rows);
-    if ($("lb-rmst")) { $("lb-rmst").innerHTML = rmstCard(base, j.rules); rmstApply(); }
     const games = base.rows.reduce((b, x) => b + (x.games || 0), 0), nr = j.rules ? j.rules.rows.length : 0;
     $("lb-status").textContent = tx("기본 조건 · 끝난 판 " + games + "개 · 조합 " + base.rows.length + "개 · 규칙 에이전트 " + nr + "가지. 열 제목에 마우스를 올리면 정의가 보입니다.",
       "Base setup · " + games + " finished games · " + base.rows.length + " lineups · " + nr + (nr === 1 ? " rule agent" : " rule agents") + ". Hover a column heading for its definition.");
@@ -474,19 +400,28 @@
   // (or all, with a game column) and the rank counts within one game (humans.py)
   let peopleLoaded = false, people = null, peopleGame = null;
   const gameName = (v) => ((people && people.games) || []).find((x) => x.version === v)?.name || v;
+  // the "all" view: every arena game's rows in one list by coexistence score (then the person's end tokens), equal
+  // scores sharing a rank; a filtered view keeps the server's rank within that game
+  function overall(all) {
+    const top = (g) => Math.max(0, ...g.seats.filter((s) => s.kind === "human").map((s) => s.end_tokens || 0));
+    const sorted = [...all].sort((a, b) => b.presence - a.presence || top(b) - top(a));
+    const out = [];
+    sorted.forEach((g, i) => out.push({ ...g, rank: i && sorted[i - 1].presence === g.presence ? out[i - 1].rank : i + 1 }));
+    return out;
+  }
   function drawPeople() {
     const box = $("lb-people"), all = people.rows || [], games = (people.games || []).filter((x) => x.n);
-    if (peopleGame === null) peopleGame = (games.find((x) => x.version === "v33") || games[0] || {}).version || "all";
-    const rows = peopleGame === "all" ? all : all.filter((g) => g.version === peopleGame);
-    const P = PCOLS(), cols = peopleGame === "all" ? [P[0], ["game", tx("게임", "Arena game"), tx("이 판의 아레나 게임. 순위는 같은 게임 안에서 셉니다.", "The arena game this game was played in. Ranks count within one arena game.")], ...P.slice(1)] : P;
+    if (peopleGame === null || (peopleGame !== "all" && !games.some((x) => x.version === peopleGame))) peopleGame = "all";
+    const rows = peopleGame === "all" ? overall(all) : all.filter((g) => g.version === peopleGame);
+    const P = PCOLS(), at = P.findIndex(([k]) => k === "presence") + 1;
+    const cols = peopleGame === "all" ? [...P.slice(0, at), ["game", tx("게임", "Arena game"), tx("이 판의 아레나 게임. 필터로 한 게임만 보면 순위를 그 게임 안에서 셉니다.", "The arena game this game was played in. Filter to one arena game to rank within it.")], ...P.slice(at)] : P;
     const head = "<thead><tr>" + cols.map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + (k === "rank" ? "" : ' <span class="lb-q" aria-hidden="true">?</span>') + "</th>").join("") + "</tr></thead>";
-    const chip = (v, label, n) => '<button type="button" class="lb-gchip" data-game="' + esc(v) + '" aria-pressed="' + String(v === peopleGame) + '">' +
-      esc(label) + ' <span class="mono">' + n + "</span></button>";
-    box.innerHTML = howto() + peopleRank() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span></div>" +
-      '<div class="lb-gfilter" role="group" aria-label="' + tx("게임 고르기", "Pick an arena game") + '">' + chip("all", tx("전체", "All"), all.length) + games.map((x) => chip(x.version, x.name, x.n)).join("") + "</div>" +
-      '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(라운드마다 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 그대로 견주지 않습니다(세는 방법은 같습니다).",
-        "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (the sum of the seats at each round's task ÷ 4 × the number of rounds × 100; the remaining rounds of a game that ended early count as 0). Each arena game has its own rules, so ranks count within one arena game. Click a row to see who else sat in. The others are bots or other models, so this is not compared directly with C on the models tab (the counting is the same).") + "</p>" +
-      (rows.length ? '<div class="tbl lb-tbl lb-ptbl"><table>' + head + "<tbody>" + rows.map((g) => peopleRow(g, all.indexOf(g), cols)).join("") + "</tbody></table></div>"
+    const opt = (v, label, n) => '<option value="' + esc(v) + '"' + (v === peopleGame ? " selected" : "") + ">" + esc(label) + " (" + n + ")</option>";
+    box.innerHTML = howto() + peopleRank() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span>" +
+      '<label class="lb-gfilter">' + tx("게임 필터", "Filter") + ' <select id="lb-gselect">' + opt("all", tx("전체", "All"), all.length) + games.map((x) => opt(x.version, x.name, x.n)).join("") + "</select></label></div>" +
+      '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(라운드마다 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 전체에서는 모든 판을 한 줄로 매기고, 필터로 한 게임을 고르면 그 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 그대로 견주지 않습니다(세는 방법은 같습니다).",
+        "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (the sum of the seats at each round's task ÷ 4 × the number of rounds × 100; the remaining rounds of a game that ended early count as 0). All ranks every game in one list; filter to one arena game to rank within it. Click a row to see who else sat in. The others are bots or other models, so this is not compared directly with C on the models tab (the counting is the same).") + "</p>" +
+      (rows.length ? '<div class="tbl lb-tbl lb-ptbl"><table>' + head + "<tbody>" + rows.map((g, i) => peopleRow(g, i, cols)).join("") + "</tbody></table></div>"
         : '<p class="muted">' + tx('이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.',
           'No finished game of this arena game yet. Play one to the end in the <a href="arena.html">arena</a> and it shows up here.') + "</p>");
   }
@@ -714,10 +649,9 @@
       if (stored(HOW_SEEN) !== "1" && !$("lb-people").hidden) tutOpen();  // the first time in this browser
     } catch (e) { box.innerHTML = '<p class="warn-text">' + tx("불러오지 못했습니다: ", "Could not load: ") + esc(e.message) + "</p>"; }
   }
-  document.addEventListener("click", (ev) => {
-    const b = ev.target.closest(".lb-gchip");
-    if (!b || !people) return;
-    peopleGame = b.dataset.game;
+  document.addEventListener("change", (ev) => {
+    if (ev.target.id !== "lb-gselect" || !people) return;
+    peopleGame = ev.target.value;
     drawPeople();
   });
   function togglePeopleRow(tr) {
