@@ -2042,3 +2042,17 @@ body.one-screen:has(#view-run:not(.hidden)) > .topbar { display: none; }
 /* the start button stays at the bottom of the form while the rest scrolls */
 .one-screen #form-create > .row:has(#btn-create) { position: sticky; bottom: -14px; z-index: 3; margin: 0 -14px -14px; padding: 10px 14px 14px;
   background: linear-gradient(transparent, var(--panel) 35%); }
+/* one window, the lobby's host: the picture is cut to the host (source rows 150..700 of 780: the empty top and most of
+   the table go), it fills the band's height, and a band narrower than the picture loses the picture's sides, never its
+   size. The band's colours follow the cut: the table line sits at (617 - 150) / 550 of the height. */
+.one-screen #view-lobby .lobby-host { background: linear-gradient(#070f16 0%, #070f16 84.9%, #444b58 85%, #444b58 85.5%, #1a212d 85.6%, #1a212d 100%); }
+.one-screen #view-lobby .lobby-host-pic { flex: none; height: 100%; max-height: 460px; aspect-ratio: 960 / 550; }
+.one-screen #view-lobby .lobby-host img { object-fit: cover; object-position: 50% 65%; }
+/* a short window: slimmer choice cards, so the host's band keeps more of the height */
+@media (max-height: 760px) {
+  .one-screen.web5 #view-lobby .lc-card, .one-screen.web5 #view-lobby .lc-card.lc-join { padding: 12px 20px; gap: 4px; }
+  .one-screen #view-lobby .lc-title { font-size: 26px; }
+  .one-screen #view-lobby .lc-shape { font-size: 22px; }
+  .one-screen #view-lobby .lobby-hero { padding-bottom: 10px; }
+  .one-screen #view-lobby .room-list-head { margin-bottom: 4px; }
+}
