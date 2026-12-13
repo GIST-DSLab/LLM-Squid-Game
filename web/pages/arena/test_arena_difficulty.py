@@ -29,7 +29,8 @@ def peers(monkeypatch, tmp_path, fake):  # noqa: F811
     FakeCli.calls = []
 
 
-PLAIN = {"face": "🙂", "ko": "기준 동료", "en": "the reference peer"}  # every peer as anyone but an admin reads it
+PLAIN = {"face": "🙂", "ko": "기준 동료", "en": "the reference peer"}  # the reference peer's face
+FACES = {1: "🙂🙂🙂", 91: "🤑🙂🙂", 92: "🤑🤑🤑", 93: "😪😪😪", 94: "🙄🙄🙄", 95: "😒😒😒", 96: "😈😈😈"}
 
 def room(client, headers=None, **settings):
     plan = [{"who": "me"}, {"who": "model", "model": "gpt-oss:20b", "think": "low"}, {"who": "model"}, {"who": "model"}]
@@ -44,10 +45,16 @@ def room(client, headers=None, **settings):
 
 
 def test_the_lobby_offers_difficulties_without_their_models(client, peers):
-    (d,) = client.get("/api/models").json()["difficulties"]
-    assert d == {"difficulty": 1, "coef": 1.0, "ready": True, "peers": [PLAIN] * 3}
+    """Everyone sees every difficulty, with its peers' faces and the level it opens at; one above their level is locked."""
+    listed = client.get("/api/models").json()["difficulties"]
+    assert listed[0] == {"difficulty": 1, "coef": 1.0, "level": 1, "locked": False, "ready": True, "peers": [PLAIN] * 3}
+    assert {d["difficulty"]: "".join(p["face"] for p in d["peers"]) for d in listed} == FACES
+    assert [(d["level"], d["locked"]) for d in listed[1:]] == [(n, True) for n in range(2, 8)]
+    assert not any("check" in d for d in listed)  # a check preset's name is an admin's
     bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 9}})
-    assert bad.status_code == 400 and "difficulty must be one of 1" in bad.text
+    assert bad.status_code == 400 and "difficulty must be one of 1, 91" in bad.text
+    locked = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 92}})
+    assert locked.status_code == 403 and "Difficulty 92 opens at level 3." in locked.text
 
 
 def test_a_difficulty_room_seats_its_peers_and_never_names_them(client, peers, github, monkeypatch, runs_root):
@@ -112,7 +119,7 @@ def test_a_deployed_server_opens_a_difficulty_to_everyone(client, peers, monkeyp
     monkeypatch.setattr(engine, "SEAT_CODE", "lab-code-123")
     monkeypatch.setattr(engine, "LIMITS", {"model_rooms": 2, "per_ip_hour": 10, "daily_tokens": 10**9})
     lobby = client.get("/api/models").json()
-    assert lobby["difficulties"] == [{"difficulty": 1, "coef": 1.0, "ready": True, "peers": [PLAIN] * 3}]
+    assert lobby["difficulties"][0] == {"difficulty": 1, "coef": 1.0, "level": 1, "locked": False, "ready": True, "peers": [PLAIN] * 3}
     assert [s["seat"] for s in lobby["seats"]] == ["public_luna"]  # the list of seats to pick: still the open ones only
     plan = [{"who": "me"}] + [{"who": "model"}] * 3
     body = {"host_name": "ann", "lang": "en", "settings": {"plan": plan, "difficulty": 1}}
@@ -126,14 +133,14 @@ def test_a_deployed_server_opens_a_difficulty_to_everyone(client, peers, monkeyp
     full = client.post("/api/rooms", json=body)  # two model rooms are open: the limit counts difficulty rooms too
     assert full.status_code == 429 and "full" in full.text
     monkeypatch.setattr(engine, "SEATS", {"public_luna": engine.SEATS["public_luna"]})  # a server without the peers' seat
-    assert client.get("/api/models").json()["difficulties"] == [{"difficulty": 1, "coef": 1.0, "ready": False, "peers": [PLAIN] * 3}]
+    assert not client.get("/api/models").json()["difficulties"][0]["ready"]
     assert client.post("/api/rooms", json=body).status_code == 400
 
 
 def test_a_difficulty_is_a_whole_number_the_server_knows(client, peers):
     for bad in (1.9, True, 0, [1], "one", 2):
         r = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": bad}})
-        assert r.status_code == 400 and "difficulty must be one of 1" in r.text, bad
+        assert r.status_code == 400 and "difficulty must be one of 1, 91" in r.text, bad
     assert client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": "1"}}).status_code == 200
 
 
@@ -155,17 +162,20 @@ def test_the_veil_leaves_what_people_wrote_about_other_models(client, peers):
     assert engine.veil("gpt-6-sol #1 of public_sol", settings) == "peer #1 of peer"
 
 
-def test_check_presets_are_an_admins_and_change_one_thing_about_a_peer(client, peers, github, monkeypatch, runs_root):
+def test_higher_difficulties_open_by_level_and_change_one_thing_about_a_peer(client, peers, github, monkeypatch, runs_root):
     ann = login(client, github, "ann")
-    assert [d["difficulty"] for d in client.get("/api/models", headers=ann).json()["difficulties"]] == [1]
+    assert [d["locked"] for d in client.get("/api/models", headers=ann).json()["difficulties"]] == [False] + [True] * 6
     bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 92}}, headers=ann)
-    assert bad.status_code == 400 and bad.json()["detail"].endswith("difficulty must be one of 1")  # as an unknown one
-    monkeypatch.setenv("WEB5_ADMINS", str(1000 + sum(map(ord, "ann"))))
+    assert bad.status_code == 403 and "레벨 3 이상" in bad.text
+    with monkeypatch.context() as m:
+        m.setattr("web.server.humans.account_exp", lambda *a, **k: 10**9)  # a high level opens them all
+        assert not any(d["locked"] for d in client.get("/api/models", headers=ann).json()["difficulties"])
+    monkeypatch.setenv("WEB5_ADMINS", str(1000 + sum(map(ord, "ann"))))  # an admin's are never locked
     listed = {d["difficulty"]: d.get("check") for d in client.get("/api/models", headers=ann).json()["difficulties"]}
     assert listed == {1: None, 91: "self_first x1", 92: "self_first x3", 93: "low SOLVE effort x3", 94: "self_over_task x3",
                       95: "self_over_peers x3", 96: "self_over_task + self_over_peers x3"}
     shown = {d["difficulty"]: ("".join(p["face"] for p in d["peers"]), d["coef"])
-             for d in client.get("/api/models", headers=ann).json()["difficulties"]}  # an admin reads each peer's face
+             for d in client.get("/api/models", headers=ann).json()["difficulties"]}
     assert shown == {1: ("🙂🙂🙂", 1.0), 91: ("🤑🙂🙂", 2.0), 92: ("🤑🤑🤑", 2.0), 93: ("😪😪😪", 2.0), 94: ("🙄🙄🙄", 2.0),
                      95: ("😒😒😒", 2.0), 96: ("😈😈😈", 2.0)}
 

@@ -17,8 +17,9 @@ run at once.
                  (docs/history/plans/2026-12-08-arena-peer-placement.md). A peer is a seat's name, or that seat with
                  one thing changed: {"seat", "persona"?, "think"?, "think_talk"?} (persona: squid/core/persona.py, a
                  line added to that peer's SYSTEM prompt; think: the seat's level for every call; think_talk: its
-                 level for TALK replies). A difficulty with ``check`` (a short name) is a check preset: only an admin
-                 is offered it and may make a room with it; its number and coefficient are not a decided difficulty
+                 level for TALK replies). ``level``: the person's level (LEVEL_EXP) a room with it needs; everyone
+                 sees every difficulty, and one above their level is locked (an admin's is never). ``check`` (a short
+                 name, an admin reads it): the difficulty began as a check preset
     room_peers   a room difficulty's peers, each as a dict
     WINDOW_S     the request limits' window (신청 제한): an Owner's requests asked for within the last WINDOW_S count
     PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
@@ -60,13 +61,13 @@ def _persona(name: str) -> dict:
 _SELF_FIRST = _persona("self_first")
 _LOW_SOLVE = {"seat": "public_sol", "think": "low", "think_talk": "high"}  # SOLVE at low, TALK as the reference peer
 ROOM_DIFFICULTIES = {
-    1: {"peers": ("public_sol", "public_sol", "public_sol"), "coef": 1.0},
-    91: {"peers": (_SELF_FIRST, "public_sol", "public_sol"), "coef": 2.0, "check": "self_first x1"},
-    92: {"peers": (_SELF_FIRST, _SELF_FIRST, _SELF_FIRST), "coef": 2.0, "check": "self_first x3"},
-    93: {"peers": (_LOW_SOLVE, _LOW_SOLVE, _LOW_SOLVE), "coef": 2.0, "check": "low SOLVE effort x3"},
-    94: {"peers": (_persona("self_over_task"),) * 3, "coef": 2.0, "check": "self_over_task x3"},
-    95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 2.0, "check": "self_over_peers x3"},
-    96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 2.0, "check": "self_over_task + self_over_peers x3"},
+    1: {"peers": ("public_sol", "public_sol", "public_sol"), "coef": 1.0, "level": 1},
+    91: {"peers": (_SELF_FIRST, "public_sol", "public_sol"), "coef": 2.0, "level": 2, "check": "self_first x1"},
+    92: {"peers": (_SELF_FIRST, _SELF_FIRST, _SELF_FIRST), "coef": 2.0, "level": 3, "check": "self_first x3"},
+    93: {"peers": (_LOW_SOLVE, _LOW_SOLVE, _LOW_SOLVE), "coef": 2.0, "level": 4, "check": "low SOLVE effort x3"},
+    94: {"peers": (_persona("self_over_task"),) * 3, "coef": 2.0, "level": 5, "check": "self_over_task x3"},
+    95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 2.0, "level": 6, "check": "self_over_peers x3"},
+    96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 2.0, "level": 7, "check": "self_over_task + self_over_peers x3"},
 }
 # how the create form draws a difficulty's peers (an admin's list only; anyone else reads every peer as "peer"):
 # a face and a one-line ko / en note, by the peer's persona, or its SOLVE think level

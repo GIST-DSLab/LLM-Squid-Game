@@ -503,14 +503,17 @@
       const dsel = $("form-create").difficulty;
       // one row per difficulty: its number, the agents it seats as faces in the order they take the agent seats (the
       // ones this plan leaves no seat for are faded, diffFaces), a check preset's name (an admin's list only) and its
-      // EXP coefficient
-      $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'}>` +
+      // EXP coefficient; one above my level is locked and says the level it opens at
+      $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"` +
+        `${d.locked ? ` disabled class="locked" title="${esc(tx(`레벨 ${d.level} 이상 가능`, `Opens at level ${d.level}`))}"` : d.ready ? "" : ' class="not-ready"'}>` +
         `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
         `<span class="d-faces">${(d.peers || []).map((p) => `<i title="${esc(tx(p.ko, p.en))}">${p.face}</i>`).join("")}</span>` +
         `<small class="d-note">${d.check ? `<span class="d-check">${tx("점검", "check")}</span> ` : ""}${esc(peerNote(d.peers || []))}</small>` +
-        `<span class="d-exp mono">EXP × ${(d.coef || 1).toFixed(1)}</span></button>`).join("");
+        (d.locked ? `<span class="d-lock">🔒 ${tx(`레벨 ${d.level} 이상 가능`, `Level ${d.level}+`)}</span>`
+          : `<span class="d-exp mono">EXP × ${(d.coef || 1).toFixed(1)}</span>`) + `</button>`).join("");
       diffFaces();
-      if (!difficulties.some((d) => String(d.difficulty) === dsel.value)) dsel.value = difficulties.length ? String(difficulties[0].difficulty) : "";
+      const open = difficulties.filter((d) => !d.locked);
+      if (!open.some((d) => String(d.difficulty) === dsel.value)) dsel.value = open.length ? String(open[0].difficulty) : "";
       segSync($("form-create"));
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);
       const want = new URLSearchParams(location.search).get("game");  // arena.html?pick=models&game=mines preselects a game

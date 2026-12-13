@@ -261,9 +261,7 @@ def experiment_seats() -> list[dict]:
 
 
 VEIL = "peer"  # what a model's or an experiment seat's name reads as in a blind room
-# an unknown difficulty and a check preset asked for by someone who is not an admin read the same
-DIFFICULTY_UNKNOWN = "difficulty must be one of " + ", ".join(
-    str(n) for n, d in arena_settings.ROOM_DIFFICULTIES.items() if not d.get("check"))
+DIFFICULTY_UNKNOWN = "difficulty must be one of " + ", ".join(str(n) for n in arena_settings.ROOM_DIFFICULTIES)
 
 
 def veil(payload, settings: dict):
