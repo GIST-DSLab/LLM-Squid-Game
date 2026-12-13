@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213q">
+<link rel="stylesheet" href="arena.css?v=20261213r">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261213z">
 <link rel="stylesheet" href="maze.css?v=20261213x">
@@ -120,6 +120,16 @@
     <form id="form-create" class="panel create-panel hidden" autocomplete="off">
       <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
       <h2 class="panel-title h-shape s-circle"><span class="lang-ko">방 만들기</span><span class="lang-en">Make a room</span> <span class="muted small title-note"><span class="lang-ko">— 네 에이전트를 누가 맡을지 고르세요</span><span class="lang-en">— choose who takes each of the four agents</span></span></h2>
+      <!-- once the room is made this page is its waiting room: the code to pass on, the seats as they fill (arena.js renderWait) -->
+      <div id="room-code-box" class="room-code-box hidden">
+        <div class="kicker"><span class="lang-ko">방 코드</span><span class="lang-en">Room code</span></div>
+        <div class="code-big mono" id="room-code"></div>
+        <div class="row center-row link-row">
+          <input id="room-link" class="mono link-input" readonly>
+          <button id="btn-copy" class="ghost" type="button"><span class="lang-ko">링크 복사</span><span class="lang-en">Copy link</span></button>
+        </div>
+        <p class="small muted"><span class="lang-ko">다른 사람은 이 코드나 링크로 들어옵니다. 시작할 때 비어 있는 사람 자리에는 봇이 앉습니다.</span><span class="lang-en">Others join with this code or link. A person's seat still empty at the start gets a bot.</span></p>
+      </div>
       <div class="presets" role="group" aria-label="사람 자리" data-en-aria-label="People's seats">
         <span class="small muted"><span class="lang-ko">사람 자리</span><span class="lang-en">People's seats</span> <b class="mono" id="human-count">1 / 4</b></span>
         <button type="button" class="ghost tiny" data-seats="add"><span class="lang-ko">+ 사람 자리 추가</span><span class="lang-en">+ Add a person's seat</span></button>
@@ -151,7 +161,7 @@
             <button type="button" class="ghost tiny code-cancel"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button></span></div>
       </div>
       <p class="small muted hint-line hidden" id="create-hint"></p>
-      <div class="row"><button class="primary big" type="submit" id="btn-create"><span class="lang-ko">방 만들기</span><span class="lang-en">Make room</span></button><span class="form-err" id="create-err"></span></div>
+      <div class="row"><button class="primary big" type="submit" id="btn-create"><span class="lang-ko">게임 시작</span><span class="lang-en">Start game</span></button><span class="form-err" id="create-err"></span><span class="muted small" id="room-note"></span></div>
     </form>
 
     <form id="form-join" class="panel join-panel hidden" autocomplete="off">
@@ -173,32 +183,6 @@
       </details>
       <p class="small muted hint-line"><span class="lang-ko">방장이 &lsquo;사람 (코드로 참가)&rsquo;으로 둔 에이전트가 남은 방에 들어갑니다. 새로고침해도 이 브라우저는 같은 에이전트로 돌아옵니다.</span><span class="lang-en">You join a room that still has an agent the host set as &lsquo;human (joins by code)&rsquo;. After a reload, this browser comes back as the same agent.</span></p>
     </form>
-  </section>
-
-  <!-- 2. waiting room (status == lobby, joined) -->
-  <section id="view-wait" class="hidden">
-    <div class="panel center wait-card">
-      <div class="kicker"><span class="lang-ko">방 코드</span><span class="lang-en">Room code</span></div>
-      <div class="code-big mono" id="wait-code"></div>
-      <div class="row center-row link-row">
-        <input id="wait-link" class="mono link-input" readonly>
-        <button id="btn-copy" class="ghost" type="button"><span class="lang-ko">링크 복사</span><span class="lang-en">Copy link</span></button>
-      </div>
-    </div>
-    <div class="panel">
-      <h3 class="panel-title h-shape s-square"><span class="lang-ko">에이전트</span><span class="lang-en">Agents</span></h3>
-      <div class="tbl"><table><thead><tr><th><span class="lang-ko">에이전트</span><span class="lang-en">Agent</span></th><th><span class="lang-ko">누가</span><span class="lang-en">Who</span></th><th></th></tr></thead><tbody id="wait-seats"></tbody></table></div>
-      <p class="small muted" id="wait-note"></p>
-      <div class="row">
-        <button id="btn-start" class="primary big hidden" type="button"><span class="lang-ko">시작</span><span class="lang-en">Start</span></button>
-        <span id="wait-host-note" class="muted small"></span>
-      </div>
-    </div>
-    <!-- the game this room will play: its picture and the mini games page's description (arena.js gameDescHTML) -->
-    <div class="panel wait-game-panel">
-      <h3 class="panel-title h-shape s-circle"><span class="lang-ko">이 방의 게임</span><span class="lang-en">This room's game</span></h3>
-      <div id="wait-game" class="wait-game"></div>
-    </div>
   </section>
 
   <!-- 3. running session -->
@@ -437,7 +421,7 @@
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
 <script src="tutorial.js?v=20261213x"></script>
-<script src="invite.js?v=20261208"></script>
-<script src="arena.js?v=20261213q"></script>
+<script src="invite.js?v=20261213r"></script>
+<script src="arena.js?v=20261213r"></script>
 </body>
 </html>

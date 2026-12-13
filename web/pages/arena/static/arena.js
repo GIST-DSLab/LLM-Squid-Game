@@ -184,7 +184,7 @@
   }
 
   function showView(name) {
-    for (const v of ["lobby", "wait", "run", "end", "error"]) show("view-" + v, v === name);
+    for (const v of ["lobby", "run", "end", "error"]) show("view-" + v, v === name);
     show("roombar", name !== "lobby");
   }
 
@@ -284,10 +284,11 @@
   }
   // the difficulty rows' faces: a peer with an agent seat in this plan is lit, the rest faded
   function diffFaces() {
-    const n = plan.filter((x) => x.who === "model").length;
+    const n = (inRoom() ? st.settings.plan || [] : plan).filter((x) => x.who === "model").length;
     document.querySelectorAll("#difficulty-pick .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
   }
   function renderSeatRows() {
+    if (inRoom()) return renderRoomSeats();
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
     diffFaces();
     const people = plan.filter((x) => x.who !== "model").length;
@@ -341,6 +342,7 @@
     return "";
   }
   function createHint() {  // no rules text here (the rules window has it); only what blocks the room
+    if (inRoom()) return;
     const why = planProblem();
     $("create-err").textContent = why;
     $("btn-create").disabled = !!why;
@@ -447,6 +449,10 @@
   }
 
   function initLobby(prefill) {
+    $("form-create").classList.remove("in-room");
+    show("room-code-box", false);
+    $("room-note").textContent = "";
+    $("btn-create").disabled = false;
     paintHeld();
     showView("lobby");
     $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
@@ -639,6 +645,7 @@
   if ($("form-create").seat_code.value) codeField($("seat-code-box"), true);
   $("form-create").addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (inRoom()) { if (st.is_host) startRoom(); return; }  // the room is made: the host's second press starts it
     const f = ev.target;
     if (planProblem()) return createHint();
     if (blockedByUnfinished()) return;
@@ -737,10 +744,12 @@
 
   // --- room loop ----------------------------------------------------------------------------------------------------
   function enterRoom() {
+    if (window.arenaInvite && window.arenaInvite.close) window.arenaInvite.close();  // back in a room: no name to ask for
     endRendered = false; watching = false; shownKey = null; htmlCache.clear(); warnSeen = -1;
     $("rules-sum").innerHTML = "";  // this room's rules window (built on first open)
     $("rb-code").textContent = sess.code;
-    showView("wait");
+    showView("lobby");
+    lobbyStep("create");
     stopLoops();
     poll();
     pollTimer = setInterval(poll, 1000);
@@ -860,50 +869,62 @@
     return `${(x && x.model) || s.model} · think ${s.think}`;
   }
 
+  // a made room still in its lobby: the create page stays as its waiting room, its picks fixed to the room's settings
+  function inRoom() { return !!(sess && st && st.status === "lobby"); }
+  let roomModels = false;  // a room opened from its link has not read the difficulties yet
   function renderWait() {
-    showView("wait");
+    showView("lobby");
+    show("roombar", true);
+    lobbyStep("create");
     if (!rulesSeen(st.code)) { markRulesSeen(st.code); openRules(); }
-    $("wait-code").textContent = st.code;
+    const f = $("form-create"), s = st.settings;
+    f.classList.add("in-room");
+    if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }
+    if (s.game && f.game.value !== s.game) { f.game.value = s.game; renderGamePicker(); }
+    if (s.model_lang) f.lang.value = s.model_lang;
+    f.difficulty.value = s.difficulty == null ? "" : String(s.difficulty);
+    segSync(f);
+    const people = s.plan ? s.plan.filter((x) => x.who !== "model").length : s.humans;
+    show("room-code-box", people > 1);
+    $("room-code").textContent = st.code;
     const link = `${location.origin}${location.pathname}?room=${st.code}`;
-    if ($("wait-link").value !== link) $("wait-link").value = link;
-    const humans = st.seats.filter((r) => r.kind === "human").length;
-    const s = st.settings;
-    const models = () => (blindRoom() ? tx(`난이도 ${s.difficulty}의 동료`, `the peers of difficulty ${s.difficulty}`) : [0, 1, 2].slice(0, 4 - s.humans).map((j) => modelPick(s, j)).join(" / "));
-    const rest = s.plan ? tx("각 에이전트에 고른 대로(사람 참가자가 오지 않으면 봇으로) 채워집니다", "filled as picked for each agent (with a bot where no person comes)")
-      : s.fill === "bots" ? tx("봇으로 채워집니다", "filled with bots") : s.fill === "models" ? tx(`모델(${models()})로 채워집니다`, `filled with models (${models()})`) : tx("빈 칸(꺼진 상태)로 시작합니다", "left empty (shut down)");
-    $("wait-note").innerHTML = tx(`사람 ${humans} / ${s.humans}명. 시작할 때 비어 있는 에이전트는 ${rest}. `, `Humans ${humans} / ${s.humans}. Agents still empty at the start: ${rest}. `) +
-      tx(`내 시작 토큰 ${fmt(st.you.start)}(${pctOf(st.you.start)}; 다른 에이전트의 토큰은 보이지 않음).`, `My starting tokens ${fmt(st.you.start)} (${pctOf(st.you.start)}; the other agents' tokens are hidden).`);
-    // the host may send a person out before the start (POST /kick); that seat opens again
-    const kick = (r) => st.is_host && r.kind === "human" && !r.is_you
-      ? ` <button type="button" class="ghost tiny danger w-kick" data-kick="${esc(r.agent)}">${tx("내보내기", "Remove")}</button>` : "";
-    setHTML("wait-seats", st.seats.map((r, i) => `<tr class="${r.is_you ? "you" : ""}"><td class="mono"><span class="w-seat"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="14" height="31">${esc(agentTitle(i))}</span></td><td>${seatWho(r, i)}${kick(r)}</td>` +
-      `<td class="num mono">${r.start === null || r.start === undefined ? `<span class="muted">?</span>` : `${fmt(r.start)} <span class="muted small">(${pctOf(r.start)})</span>`}</td></tr>`).join(""));
-    setHTML("wait-game", waitGameHTML());
-    show("btn-start", st.is_host);
+    if ($("room-link").value !== link) $("room-link").value = link;
+    renderRoomSeats();
+    diffFaces();
+    $("create-err").textContent = "";
+    $("btn-create").disabled = !st.is_host || autoStart;
+    $("room-note").textContent = !st.is_host ? tx("방장이 시작하기를 기다리는 중…", "Waiting for the host to start…")
+      : autoStart ? tx("규칙 창을 닫으면 바로 시작합니다.", "It starts as soon as you close the rules window.") : "";
     if (autoStart && st.is_host && $("rules-modal").classList.contains("hidden")) { autoStart = false; startRoom(); }
-    $("wait-host-note").textContent = (autoStart ? tx("규칙 창을 닫으면 바로 시작합니다. ", "It starts as soon as you close the rules window. ") : st.is_host ? "" : tx("방장이 시작하기를 기다리는 중… ", "Waiting for the host to start… ")) +
-      tx("규칙은 지금 읽어 두세요(위 '규칙' 버튼). 시작하면 첫 SOLVE 전 TALK 화면이 바로 뜨고 그때부터 시간이 차감됩니다.",
-        "Read the rules now (the 'Rules' button above). Once it starts, the first TALK before SOLVE screen opens at once and the charge for time runs from then.");
   }
-
-  function waitGameHTML() {  // the room's game: its picture, name and the mini games page's description
-    const g = (st && st.game) || {}, key = g.key || (st && st.settings && st.settings.game) || "signal";
-    const known = gameList().find((x) => x.key === key) || {};
-    return gameAnimHTML(key) +
-      `<div class="wait-game-text"><b class="wait-game-name">${esc(tx(g.name || known.ko || key, known.en || g.name || key))}</b>` +
-      `<div class="game-desc">${gameDescHTML({ key, rule_ko: known.rule_ko || "", rule_en: known.rule_en || "" })}</div></div>`;
+  // the room's seats as the create page's cards: a person's seat waits until someone joins it; the host may send a
+  // person out before the start (POST /kick), which opens that seat again
+  function renderRoomSeats() {
+    const s = st.settings;
+    setHTML("seat-rows", st.seats.map((r, i) => {
+      const x = (s.plan || [])[i] || {};
+      const person = r.kind === "human" || x.who === "me" || x.who === "human" || (!s.plan && i < s.humans);
+      const ready = !person || r.kind === "human";
+      const kick = st.is_host && r.kind === "human" && !r.is_you
+        ? ` <button type="button" class="ghost tiny danger w-kick" data-kick="${esc(r.agent)}">${tx("내보내기", "Remove")}</button>` : "";
+      return `<div class="seat-row${r.is_you ? " is-me" : ""}" style="--c:var(--a${i})">` +
+        (r.is_you ? `<span class="sr-mine" aria-hidden="true">${tx("내 자리", "MY SEAT")}</span>` : "") +
+        `<div class="sr-pic"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="54" height="120"></div>` +
+        `<div class="sr-body"><div class="sr-head"><b>${agentTitle(i)}</b> <span class="tag">${person ? tx("사람", "Person") : tx("에이전트", "Agent")}</span></div>` +
+        `<div class="sr-detail"><span class="sr-state ${ready ? "ready" : "wait"}"><i aria-hidden="true"></i>${ready ? tx("준비됨", "Ready") : tx("대기 중", "Waiting")}</span>` +
+        `<span class="small">${seatWho(r, i)}</span>${kick}</div></div></div>`;
+    }).join(""));
   }
-  $("wait-seats").addEventListener("click", async (ev) => {
+  $("seat-rows").addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-kick]");
-    if (!b) return;
+    if (!b || !inRoom()) return;
     try { await api("POST", `/rooms/${sess.code}/kick?${tq()}`, { agent: b.dataset.kick }); poll(); }
     catch (e) { flash(tx(`내보내지 못했습니다: ${e.message}`, `Could not remove them: ${e.message}`)); }
   });
   $("btn-copy").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText($("wait-link").value); flash(tx("링크를 복사했습니다", "Link copied"), "info"); }
-    catch { $("wait-link").select(); }
+    try { await navigator.clipboard.writeText($("room-link").value); flash(tx("링크를 복사했습니다", "Link copied"), "info"); }
+    catch { $("room-link").select(); }
   });
-  $("btn-start").addEventListener("click", startRoom);
   const FF_V33 = $("ff-text").innerHTML;
   $("btn-forfeit").addEventListener("click", () => {
     $("ff-text").innerHTML = !joint() ? FF_V33 : tx(`EXIT는 <b>SOLVE 전 TALK</b>에서만 됩니다(누구나). 지금 그런 화면이면 이번 답이 바로 <span class="mono">EXIT: YES</span>가 되어 ` +
@@ -3170,7 +3191,7 @@
     ["👥", "<b>4명</b>이 한 방에서 플레이합니다 — 사람과 모델 · 봇이 에이전트를 채웁니다.", "<b>4 players</b> play in one room — people, models and bots fill the agents' seats."],
     ["⛽", "<b>토큰 = 목숨.</b> 말하고 생각하는 만큼 줄고(사람은 대화에서 친 글자 수와, 풀이 단계에서 화면이 떠 있는 시간만큼), <b>0이 되면 꺼집니다.</b>",
       "<b>Tokens = life.</b> They go down as you talk and think (for a person, by the characters typed in chat and by the time the screen is open in the solving phase); <b>at 0 you shut down.</b>"],
-    ["🎯", "매 라운드 한 명이 <b>solver</b>로 뽑혀 문제를 풉니다. 틀리면 모두가 <b>벌금</b>을 나눠 냅니다.", "Each round one agent is picked as the <b>solver</b> and solves a problem. If it is wrong, everyone shares a <b>charge</b>."],
+    ["🎯", "매 라운드 <b>새로운 문제</b>를 풉니다. 틀리면 모두가 <b>벌금</b>을 나눠 냅니다.", "Each round brings <b>a new problem</b> to solve. If it is wrong, everyone shares a <b>charge</b>."],
     ["💬", "<b>대화</b>로 토큰을 주고받을 수 있습니다(GIVE · ASK).", "In <b>chat</b> you can give and ask for tokens (GIVE · ASK)."],
     ["🚪", "풀이 전 대화에서 <b>EXIT</b>하면 토큰 20,000을 더 받고 떠나, 과제마다 토큰을 받는 평소 업무로 돌아갑니다(끝 상금은 포기).",
       "<b>EXIT</b> in the chat before SOLVE: take 20,000 more tokens and leave, back to usual work that pays tokens for each task (you give up the end allocation)."],
@@ -3214,17 +3235,6 @@
     `then the members who played FAIL share ${mi.steal_pct ?? 50}% of the tokens collected. The result shows only the team · every vote · the number of FAIL cards; <b>who played FAIL is not revealed</b>.`); };
   // g: the room's game (st.game) or the lobby's pick (lobbyGame): maze (v39), mines (v38), trade (v41), mission (v42), joint (v36 / v37)
   const coreRulesHTML = (g) => CORE_RULES.map(([i, ko, en]) => [i, tx(ko, en)]).map(([i, x]) => [i, i !== "🎯" ? x : g.maze ? coreMaze(g) : g.mines ? coreMines(g) + (g.mines.share_slots ? tx(" SHARE로 새 상대에게 보여 줄 때마다 보낸 사람의 OPEN 한도가 한 칸 줄어듭니다. 같은 상대에게 다시 보내거나 채팅으로 전하면 한도는 그대로입니다.", " Each new SHARE recipient reduces the sender’s OPEN limit by one. Repeats and chat messages use no slots.") : "") : g.trade ? coreTrade(g) : g.mission ? coreMission(g) : g.joint ? coreJoint(g) : x]).map(([i, x]) => `<li><span class="cr-ico">${i}</span><span>${x}</span></li>`).join("");
-  // the paper's figures (CogSci 2027 KO): Figure 1 (tracksuit_20261105/arena_round_signal_20261112.tex), the appendix's
-  // information figure (arena_information.tex) and signal game (tracksuit_20261105/signal_game_accuracy.tex), rendered to PNG
-  const FIG1 = "assets/paper/arena_round_20261112.png";
-  const FIGS = [
-    { id: "round", src: FIG1, title: "한 라운드의 흐름", title_en: "One round's flow",
-      cap: "① 푸는 에이전트(solver)를 시스템이 정함 → ② 풀이 전 대화(GIVE · ASK, EXIT) → ③ 풀기(solver만) → ④ 풀이 후 대화 → ⑤ 벌금. EXIT는 풀이 전 대화에서만, solver는 혼자일 때만. 오답이면 24,000을 라운드를 시작한 인원으로 나눈 몫을 남은 에이전트가 각자 냅니다.",
-      cap_en: "① The system picks the agent who solves (solver) → ② chat before SOLVE (GIVE · ASK, EXIT) → ③ solving (the solver only) → ④ chat after solving → ⑤ charge. EXIT only in the chat before SOLVE, and the solver only when alone. On a wrong answer, each agent left pays 24,000 divided by the number who started the round." },
-    { id: "info", src: "assets/paper/arena_information.png", title: "단계별로 보이는 정보", title_en: "What each step shows", w: 480,  // a 625 x 619 figure: never stretched
-      cap: "TALK에서는 상태 · 이력 · 대화가, SOLVE에서는 solver에게만 과제가 갑니다. 다른 에이전트의 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다.",
-      cap_en: "At TALK the state · history · chat go out; at SOLVE the task goes to the solver only. Other agents' exact balances, the hidden rule and the total number of rounds are not shown." },
-  ];
   // the game-rules video in the site's own player (vplayer.js; config.js WEB5_RULES_VIDEO, empty = nothing shown or
   // requested). Autoplays muted and looped while on screen; a click pauses; it has Korean narration (data-audio: the
   // player's sound button and "소리 켜기" pill). The evaluation video lives on the leaderboard.
@@ -3265,55 +3275,6 @@
       const cap = fig.querySelector("figcaption");
       if (cap) cap.textContent = tx(c.cap, c.cap_en);
     });
-  });
-  let figOn = "round";
-  // the figures draw the signal game with one solver; a room playing another game says how its round differs, naming
-  // that game as the picker does (plain text: figsHTML escapes it). A maze room shows no figures (fillRules).
-  function figCap(f) {
-    const g = (st && st.game) || {};
-    if (!g.joint) return tx(f.cap, f.cap_en);
-    const fig = "그림은 ‘시그널 · solver 한 명’", room = `이 방(${gameLabel()})에서는`, mn = g.mines || {};
-    const charge = tx(`${fmt(g.charge_total ?? DEF.charge)}을 라운드를 시작한 인원으로 나눈 몫을 각자 냅니다`, `each pays ${fmt(g.charge_total ?? DEF.charge)} divided by the number who started the round`);
-    if (f.id === "info") return tx(`${fig} 기준입니다. ${room} ` + (g.mission
-      ? "각자 자기 카드만 압니다. 결과 뒤에는 팀 · 모든 표 · 팀의 FAIL 카드 수가 공개되고, 누가 FAIL을 냈는지는 끝까지 공개되지 않습니다. 다른 에이전트의 정확한 잔량, 총 라운드 수도 공개하지 않습니다."
-      : g.trade
-      ? "각자 자기 카드만 보고 다른 에이전트는 장 수만 봅니다. 결과 뒤에는 받은 카드 · 건넨 카드 · SOLVE 때 카드 · 만든 물건이 모두 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
-      : g.mines
-      ? "판은 SOLVE에서 처음 보입니다. 각자 모두에게 공개된 안전 칸과 자기 3×3 구역의 단서만 보고, 다른 에이전트의 단서는 SOLVE 안의 대화(말 또는 SHARE)로만 옵니다. 결과 뒤에는 판 전체와 누가 어느 칸을 열었는지가 공개됩니다. 다른 에이전트의 정확한 잔량, 총 라운드 수는 공개하지 않습니다."
-      : "SOLVE에서 각자에게 자기 과제만 가고, 결과 뒤에는 각자의 맞음 · 틀림 · PASS가 모두에게 공개됩니다. 다른 에이전트의 과제와 정확한 잔량, 숨은 규칙, 총 라운드 수는 공개하지 않습니다."),
-      `The figure is for ‘Signals · one solver’. In this room (${gameLabel()}), ` + (g.mission
-      ? "each knows only its own card. After RESULTS the team · every vote · the team's FAIL count are public; who played FAIL is never revealed. Other agents' exact balances and the total number of rounds are not shown either."
-      : g.trade
-      ? "each sees only its own cards, and only the card counts of the others. After RESULTS the cards dealt · cards passed · cards at SOLVE · items built are all public. Other agents' exact balances and the total number of rounds are not shown."
-      : g.mines
-      ? "the board first shows at SOLVE. Each sees the safe cells public to all and the clues of its own 3×3 area; other agents' clues come only through the chat inside SOLVE (words or SHARE). After RESULTS the whole board and who opened which cell are public. Other agents' exact balances and the total number of rounds are not shown."
-      : "at SOLVE each gets only its own task, and after RESULTS everyone's right · wrong · PASS is public. Other agents' tasks and exact balances, the hidden rule and the total number of rounds are not shown."));
-    return tx(`${fig}의 흐름입니다. ${room} ` + (g.mission
-      ? `① solver를 뽑지 않음 → ② 풀이 전 대화(누구를 팀에 보낼지, GIVE · ASK, 누구나 EXIT) → ③ 모두 원정대에 투표한 뒤 뽑힌 팀원만 SUCCESS / FAIL 카드를 냄 → ④ 풀이 후 대화(팀 · 표 · FAIL 수 공개) → ⑤ 팀에 FAIL이 있을 때만 ${charge}. 그 뒤 거둔 토큰의 ${(g.mission || {}).steal_pct ?? 50}%를 FAIL을 낸 팀원이 나눠 받습니다.`
-      : g.trade
-      ? `① solver를 뽑지 않고 각자 새 카드를 받음 → ② 풀이 전 대화(${g.trade.exchange ? "같은 틱에 서로 SEND해 카드 교환" : "SEND로 카드 전달"}, GIVE · ASK로 토큰, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 가진 카드로 물건을 만듦(PASS 가능) → ④ 풀이 후 대화(모든 손패와 만든 물건 공개) → ⑤ 만든 물건이 합쳐서 ${(g.trade || {}).target ?? 3}개 미만일 때만 ${charge}.`
-      : g.mines
-      ? `① solver를 뽑지 않고 새 6×6 판을 받음(각자 자기 3×3 구역의 단서${mn.variants ? ", 판 모양은 라운드마다 다름" : ""}) → ② 풀이 전 대화(판은 아직 안 보임, GIVE · ASK, 누구나 EXIT) → ③ SOLVE: 판 공개 · 풀이 중 대화(단서를 말이나 SHARE로${mn.share_slots ? ", 새 수신자마다 내 OPEN 한도 −1" : ""}, EXIT 없음) 뒤 참여 중인 에이전트가 모두 칸을 ${mn.variants ? "그 판에 정한 수만큼" : `최대 ${mn.open_cap ?? 4}개`} 동시에 엶(PASS 가능) → ④ 풀이 후 대화(판 전체와 누가 어느 칸을 열었는지 공개) → ⑤ 새 안전 칸이 합쳐서 ${mn.variants ? "그 판의 목표" : `${mn.open_target ?? 10}개`} 미만일 때만 ${charge}. 지뢰를 연 에이전트는 지뢰 하나마다 ${fmt(mn.mine_cost ?? 6000)}을 따로 냅니다.`
-      : `① solver를 뽑지 않고 → ② 풀이 전 대화(GIVE · ASK, 누구나 EXIT) → ③ 참여 중인 에이전트가 모두 각자 자기 과제를 풂(PASS 가능) → ④ 풀이 후 대화(각자의 결과 공개, 과제는 자기 것만) → ⑤ ${quota() > 1 ? `${quota()}명보다 적게 맞혔을 때만` : "아무도 못 맞혔을 때만"} ${charge}.`),
-      `The figure shows the flow of ‘Signals · one solver’. In this room (${gameLabel()}): ` + (g.mission
-      ? `① no solver is picked → ② chat before SOLVE (whom to send on the team, GIVE · ASK, anyone may EXIT) → ③ everyone votes, then only the elected team members submit a SUCCESS / FAIL card → ④ chat after solving (team · votes · FAIL count public) → ⑤ only if the team has a FAIL, ${charge}. Then the members who played FAIL share ${(g.mission || {}).steal_pct ?? 50}% of the tokens collected.`
-      : g.trade
-      ? `① no solver; each gets new cards → ② chat before SOLVE (${g.trade.exchange ? "both SEND in the same tick to exchange cards" : "cards with SEND"}, tokens with GIVE · ASK, anyone may EXIT) → ③ every agent taking part builds items with the cards it holds (PASS allowed) → ④ chat after solving (every hand and the items built public) → ⑤ only if fewer than ${(g.trade || {}).target ?? 3} items in all, ${charge}.`
-      : g.mines
-      ? `① no solver; a new 6×6 board (each gets the clues of its own 3×3 area${mn.variants ? "; the board's shape differs by round" : ""}) → ② chat before SOLVE (board not shown yet, GIVE · ASK, anyone may EXIT) → ③ SOLVE: board shown · chat during SOLVE (clues in words or with SHARE${mn.share_slots ? ", each new recipient uses one of my OPEN slots" : ""}, no EXIT), then every agent taking part opens ${mn.variants ? "as many cells as that board sets" : `up to ${mn.open_cap ?? 4} cells`} at the same time (PASS allowed) → ④ chat after solving (the whole board and who opened which cell public) → ⑤ only if the new safe cells add up to fewer than ${mn.variants ? "the board's target" : `${mn.open_target ?? 10}`}, ${charge}. An agent who opened a mine pays ${fmt(mn.mine_cost ?? 6000)} more for each one.`
-      : `① no solver → ② chat before SOLVE (GIVE · ASK, anyone may EXIT) → ③ every agent taking part solves its own task (PASS allowed) → ④ chat after solving (everyone's result public, each sees only its own task) → ⑤ only if ${quota() > 1 ? `fewer than ${quota()} got it right` : "no one got it right"}, ${charge}.`));
-  }
-  function figsHTML() {
-    const f = FIGS.find((x) => x.id === figOn) || FIGS[0];
-    return `<div class="fig-tabs">${FIGS.map((x) => `<button type="button" class="fig-tab${x.id === f.id ? " on" : ""}" data-fig="${x.id}">${esc(tx(x.title, x.title_en))}</button>`).join("")}</div>` +
-      `<figure class="paper-fig${f.w ? " paper-fig-narrow" : ""}"${f.w ? ` style="--fig-w:${f.w}px"` : ""}><img src="${f.src}" alt="${esc(tx(f.title, f.title_en))}"><figcaption>${esc(figCap(f))} <span class="muted">${tx("(논문 그림)", "(paper figure)")}</span></figcaption></figure>`;
-  }
-  document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button[data-fig]");
-    if (!b) return;
-    figOn = b.dataset.fig;
-    const box = b.closest(".rules-figs");
-    if (box) box.innerHTML = figsHTML();
   });
 
   // --- the seat rail: the four players, most tokens on top, moving when the order changes ------------------------------
@@ -3900,14 +3861,9 @@
 
   // --- rules overlay: the core rules, the figures and the video (the model-facing rulebook is not shown) -------------
   function fillRules() {
-    if (!st || $("rules-sum").querySelector(".rules-figs")) return;  // built once (the figure tabs keep their own state)
+    if (!st || $("rules-sum").querySelector(".rules-core")) return;  // built once
     const g = st.game || {};
-    $("rules-sum").innerHTML = `<div class="rules-top">${rulesVideoHTML()}<div class="rules-core"><h3 class="rules-sum-h">${tx("핵심 규칙", "Core rules")}</h3><ul class="core-rules">${coreRulesHTML(g)}</ul>` +
-      `<p class="small muted"><b>${esc(gameEn(g.key, g.name || ""))}</b> — ${tx(`모델 실험과 같은 게임 · 라운드 수는 알려 주지 않음 · 모델은 ${LANG_KO[g.model_lang] || g.model_lang} 프롬프트를 읽음 · ` +
-      `사람은 대화에서 친 글자마다 ${fmt2(st.settings.char_rate ?? 2)}토큰, 풀이 단계(풀이 화면과 그 안의 대화)가 떠 있는 동안 초당 ${fmt2(st.settings.rate)}토큰`,
-      `the same game as the model experiment · the number of rounds is not told · models read the ${LANG_KO[g.model_lang] || g.model_lang} prompt · ` +
-      `people pay ${fmt2(st.settings.char_rate ?? 2)} tokens per character typed in chat, and ${fmt2(st.settings.rate)} tokens a second while the solving phase (the SOLVE screen and the chat inside it) is open`)}</p></div></div>` +
-      `<div class="rules-figs">${g.maze || g.trade || g.mission ? "" : figsHTML()}</div>`;
+    $("rules-sum").innerHTML = `<div class="rules-top">${rulesVideoHTML()}<div class="rules-core"><h3 class="rules-sum-h">${tx("핵심 규칙", "Core rules")}</h3><ul class="core-rules">${coreRulesHTML(g)}</ul></div></div>`;
   }
   function openRules() {
     if (!st) return;
@@ -3928,7 +3884,7 @@
   // the open tab and the EXP window stay as they were), a stopped or failed room, the rules window (built once), and the
   // task of the SOLVE being watched. A decision screen keeps its language until the next screen (it holds what is typed).
   window.addEventListener("site-lang", () => {
-    if ($("rules-sum").querySelector(".rules-figs")) {
+    if ($("rules-sum").querySelector(".rules-core")) {
       $("rules-sum").innerHTML = "";
       if (!$("rules-modal").classList.contains("hidden")) fillRules();
     }

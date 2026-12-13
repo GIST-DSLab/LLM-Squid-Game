@@ -110,8 +110,6 @@ label.f input, label.f select { width: 100%; min-width: 0; }
 .web5 input:focus, .web5 select:focus { border-color: var(--teal); }
 
 /* ---- waiting room ----------------------------------------------------------------------------------------------- */
-.wait-card { padding: 28px 20px; }
-.wait-card .kicker { margin-bottom: 4px; letter-spacing: 0.06em; font-family: var(--font); font-weight: 600; }
 .code-big {
   font-family: var(--mono); font-size: 60px; font-weight: 500; letter-spacing: 0.2em; color: var(--teal-bright);
   line-height: 1.1; margin: 4px 0 18px; padding-left: 0.2em; overflow-wrap: anywhere;
@@ -717,9 +715,6 @@ details.legend { margin-top: 12px; }
 .paper-fig figcaption .muted { color: #777; }
 /* a figure shown no wider than its own pixels (the rules window's 정보 figure): centred, caption under it at the same width */
 .paper-fig-narrow { max-width: var(--fig-w, 480px); margin: 0 auto; }
-.fig-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.web5 .fig-tab { padding: 4px 10px; font-size: 12.5px; border-radius: 999px; background: var(--panel-alt); border: 1px solid var(--border); color: var(--text-dim); }
-.web5 .fig-tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .rules-top { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-start; margin-bottom: 14px; }
 .rules-core { flex: 1 1 380px; min-width: 0; }
 
@@ -908,8 +903,6 @@ details.legend { margin-top: 12px; }
 .web5 .lc-back { margin-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { .web5 .lc-card { transition: none; } }
 @media (max-width: 720px) { .web5 .join-fields { grid-template-columns: 1fr; } }
-.w-seat { display: inline-flex; align-items: flex-end; gap: 6px; }
-.w-seat img { height: 26px; width: auto; }
 
 /* toasts: model failures and format errors, stacked bottom-right, dismissible, fading out */
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(calc(100vw / var(--z, 1)) - 32px)); pointer-events: none; }
@@ -1317,15 +1310,6 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 
 /* the waiting room: the host's kick button, and the game this room will play */
 .web5 .w-kick { margin-left: 8px; padding: 2px 9px; font-size: 12px; }
-.wait-game { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 18px; align-items: start; }
-@media (max-width: 720px) { .wait-game { grid-template-columns: 1fr; } }
-.wait-game-text { display: grid; gap: 8px; min-width: 0; }
-.wait-game-name { font-family: var(--font-display); font-size: 20px; }
-.wait-game .game-desc { font-size: 14.5px; line-height: 1.6; }
-.wait-game .game-desc p { margin: 0 0 8px; }
-.wait-game .game-desc h3 { margin: 12px 0 4px; font-family: var(--font-display); font-size: 14.5px; color: var(--accent); }
-.wait-game .game-desc ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 3px; }
-.wait-game .game-desc code { font-family: var(--mono); font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 
 /* one box per TALK tick, each member of the room at a fixed place (arena.js bodyHTML) */
 .k-tick { background: rgba(255, 255, 255, .38); border: 1px solid rgba(13, 59, 102, .22); border-radius: 12px; padding: 6px; display: grid; gap: 4px; }
@@ -1878,3 +1862,12 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .d-exp { font-size: 12px; font-weight: 700; color: var(--gold, #e3b23c); }
 @media (max-width: 600px) { .seg-pick.diff-list button { grid-template-columns: auto minmax(0, 1fr) auto; } .seg-pick.diff-list .d-note { grid-column: 1 / -1; } }
 .d-check { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 4px; background: rgba(242, 184, 75, .15); color: #f2b84b; font-weight: 700; font-size: 11px; }
+
+/* the create page as the room's waiting room: the code on top, the picks shown but fixed */
+.room-code-box { text-align: center; padding: 14px 12px 6px; margin: 0 0 12px; border: 1px dashed var(--border); border-radius: 10px; }
+.room-code-box .kicker { margin-bottom: 4px; letter-spacing: 0.06em; font-family: var(--font); font-weight: 600; }
+.room-code-box p { margin: 8px 0 0; }
+.web5 .create-panel.in-room .lc-back, .web5 .create-panel.in-room .presets, .web5 .create-panel.in-room .code-f, .web5 .create-panel.in-room #create-hint { display: none; }
+.create-panel.in-room .create-common { pointer-events: none; }
+.seat-row .sr-detail .w-kick { margin-left: 0; }
+#room-note { margin-left: 10px; }

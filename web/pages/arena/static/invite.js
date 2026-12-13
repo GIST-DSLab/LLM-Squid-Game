@@ -199,5 +199,5 @@
     input.select();
   }
 
-  window.arenaInvite = { open: open };
+  window.arenaInvite = { open: open, close: close };
 })();
