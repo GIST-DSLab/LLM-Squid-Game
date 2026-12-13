@@ -96,6 +96,7 @@ Codex CLI 백엔드는 구독 로그인을 쓰며 `ANTHROPIC_API_KEY`를 자식 
 - `paper/`는 서브모듈(`iamseungpil/LLM_Squid_Game-paper`, Overleaf 미러)이다.
 - 키는 환경변수로만 받는다. `.env`를 `source`하지 않는다.
 - 언어: 코드·주석 영어, 문서 한국어, 모델이 읽는 문장 영어.
+- **보고는 한국어로** (2026-12-13 연구자): 작업 결과 · 진행 상황 · 질문 등 연구자에게 하는 보고는 늘 한국어로 쓴다. 코드 · 파일 경로 · 명령어 · 식별자만 원문 그대로 둔다.
 
 ## Agent skills (Claude Code)
 
