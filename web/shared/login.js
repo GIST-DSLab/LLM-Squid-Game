@@ -278,7 +278,7 @@
       hud.querySelector(".who").textContent = me.name || "@" + me.login;  // the name set on my records, else the GitHub login
       hud.querySelector(".sw-out").addEventListener("click", function () {
         fetch(api("/api/logout"), { method: "POST", headers: headers() }).catch(function () { /* offline */ })
-          .finally(function () { store.set(""); paint(box, null); });
+          .finally(function () { store.set(""); location.reload(); });  // nothing of the account stays on the page
       });
     } else {
       // one login button; it opens a small window with the logins this server has (GET /api/login/providers):
