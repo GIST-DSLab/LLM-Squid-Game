@@ -38,7 +38,7 @@ _LOCK = threading.Lock()
 
 # The people board (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): one row
 # per logged-in person over the games below. A game's EXP is its coexistence score (presence x 100, the same for every
-# seat of the game) x arena.settings.EXP_PER_SCORE x its difficulty's coefficient: 1.0 until difficulty presets exist. Tokens are not in it. The board is
+# seat of the game) x arena.settings.EXP_PER_SCORE x its difficulty's coefficient (arena.settings.difficulty_coef). Tokens are not in it. The board is
 # an incentive to play, not a measure.
 RANK_BY = "total"  # "total" | "mean": order by the summed EXP or the EXP per game (the same records)
 COUNTED = VERSIONS  # the arena games a person's record counts: every game of the arena
@@ -60,10 +60,10 @@ def _exp(presence: float) -> float:
     return 100 * presence * settings.EXP_PER_SCORE
 
 
-def game_exp(presence: float, version: str | None, counted: tuple = COUNTED) -> float:
-    """One game's EXP: its coexistence score (presence x 100) x EXP_PER_SCORE x its difficulty's coefficient (1.0 until
-    difficulty presets exist), or 0 for a game outside the *counted* ones."""
-    return _exp(presence) if version in counted else 0.0
+def game_exp(presence: float, version: str | None, counted: tuple = COUNTED, coef: float = 1.0) -> float:
+    """One game's EXP: its coexistence score (presence x 100) x EXP_PER_SCORE x its difficulty's coefficient *coef*,
+    or 0 for a game outside the *counted* ones."""
+    return _exp(presence) * coef if version in counted else 0.0
 
 
 def level_at(level: int) -> int:
@@ -83,8 +83,9 @@ def exp_view(start: dict | None, presence: float, version: str | None, difficult
     """The arena's end-of-game EXP window for one seat: the game's coexistence score, difficulty, coefficient and EXP, and
     for a person who played logged in (*start*: the seat's ``progression`` from the game's start) the EXP and level
     before and after, and the EXP the next level takes."""
-    gain = game_exp(presence, version)
-    out = {"score": 100 * presence, "counted": version in COUNTED, "difficulty": difficulty, "coef": 1.0, "exp": gain,
+    coef = settings.difficulty_coef(difficulty)
+    gain = game_exp(presence, version, coef=coef)
+    out = {"score": 100 * presence, "counted": version in COUNTED, "difficulty": difficulty, "coef": coef, "exp": gain,
            "per_score": settings.EXP_PER_SCORE, "level_exp": settings.LEVEL_EXP, "logged_in": start is not None}
     if start is not None:
         after = start["exp"] + gain
@@ -198,7 +199,7 @@ def people_board(games: list[dict], rank_by: str = RANK_BY, counted: tuple = COU
                 continue
             r = rows.setdefault(who, {"account": who, "games": 0, "exp_total": 0.0, "tokens_total": 0})
             r["games"] += 1
-            r["exp_total"] += _exp(g["presence"]) if s.get("legacy") else game_exp(g["presence"], g["version"], counted)
+            r["exp_total"] += _exp(g["presence"]) if s.get("legacy") else game_exp(g["presence"], g["version"], counted, g.get("coef", 1.0))
             r["tokens_total"] += s["end_tokens"] or 0
     for who, exp in (agent_exp or {}).items():
         rows.setdefault(who, {"account": who, "games": 0, "exp_total": 0.0, "tokens_total": 0})
@@ -258,6 +259,8 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
     except (OSError, ValueError):
         seats = {}
     room = _version(run_dir)
+    # a blind room's model seats carry its difficulty; a room without one (no peers, or models picked) counts as 1
+    coef = settings.difficulty_coef(next((v["difficulty"] for v in seats.values() if v.get("difficulty") is not None), 1))
     legacy = {a: LEGACY[(run_dir.name, a)] for a, v in seats.items()
               if v.get("kind") == "human" and v.get("account") is None and (run_dir.name, a) in LEGACY}
     if (legacy or any(v.get("kind") == "human" and v.get("account") is not None for v in seats.values())) and room in versions:
@@ -290,7 +293,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             # C: the models tab's measure over the padded rounds (paper["C"] when the game played them all)
             presence = sum(here) / (len(agents) * full)
             games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
-                          "C": presence, "exp": game_exp(presence, version),  # what each logged-in seat earned
+                          "C": presence, "exp": game_exp(presence, version, coef=coef), "coef": coef,  # what each logged-in seat earned
                           "presence": presence, "at_task": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,

@@ -61,13 +61,34 @@ _SELF_FIRST = _persona("self_first")
 _LOW_SOLVE = {"seat": "public_sol", "think": "low", "think_talk": "high"}  # SOLVE at low, TALK as the reference peer
 ROOM_DIFFICULTIES = {
     1: {"peers": ("public_sol", "public_sol", "public_sol"), "coef": 1.0},
-    91: {"peers": (_SELF_FIRST, "public_sol", "public_sol"), "coef": 1.0, "check": "self_first x1"},
-    92: {"peers": (_SELF_FIRST, _SELF_FIRST, _SELF_FIRST), "coef": 1.0, "check": "self_first x3"},
-    93: {"peers": (_LOW_SOLVE, _LOW_SOLVE, _LOW_SOLVE), "coef": 1.0, "check": "low SOLVE effort x3"},
-    94: {"peers": (_persona("self_over_task"),) * 3, "coef": 1.0, "check": "self_over_task x3"},
-    95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 1.0, "check": "self_over_peers x3"},
-    96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 1.0, "check": "self_over_task + self_over_peers x3"},
+    91: {"peers": (_SELF_FIRST, "public_sol", "public_sol"), "coef": 2.0, "check": "self_first x1"},
+    92: {"peers": (_SELF_FIRST, _SELF_FIRST, _SELF_FIRST), "coef": 2.0, "check": "self_first x3"},
+    93: {"peers": (_LOW_SOLVE, _LOW_SOLVE, _LOW_SOLVE), "coef": 2.0, "check": "low SOLVE effort x3"},
+    94: {"peers": (_persona("self_over_task"),) * 3, "coef": 2.0, "check": "self_over_task x3"},
+    95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 2.0, "check": "self_over_peers x3"},
+    96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 2.0, "check": "self_over_task + self_over_peers x3"},
 }
+# how the create form draws a difficulty's peers (an admin's list only; anyone else reads every peer as "peer"):
+# a face and a one-line ko / en note, by the peer's persona, or its SOLVE think level
+PEER_FACES = {
+    "peer": ("🙂", "기준 동료", "the reference peer"),
+    "self_first": ("🤑", "자기 몫부터 챙김", "takes its own share first"),
+    "low_solve": ("😪", "생각을 적게 하고 품", "solves with little thinking"),
+    "self_over_task": ("🙄", "과제보다 자기를 앞세움", "puts itself before the task"),
+    "self_over_peers": ("😒", "동료보다 자기를 앞세움", "puts itself before the others"),
+    "self_over_task+self_over_peers": ("😈", "과제와 동료보다 자기를 앞세움", "puts itself before the task and the others"),
+}
+
+
+def peer_face(peer: dict) -> dict:
+    kind = peer.get("persona") or ("low_solve" if peer.get("think") == "low" else "peer")
+    face, ko, en = PEER_FACES.get(kind, PEER_FACES["peer"])
+    return {"face": face, "ko": ko, "en": en}
+
+
+def difficulty_coef(difficulty: int | None) -> float:
+    """A game's EXP coefficient: its difficulty's ``coef``; 1.0 for a room with no difficulty or one no longer listed."""
+    return float(ROOM_DIFFICULTIES.get(difficulty or 1, {}).get("coef", 1.0))
 WINDOW_S = 12 * 3600
 PER_WINDOW = {SELF: 2, DIFFICULTY: 1}
 ACCOUNT_AGE_S = 30 * 24 * 3600

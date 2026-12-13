@@ -1862,3 +1862,19 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
   box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 .sr-mine::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top-color: var(--c); }
 @media (prefers-reduced-motion: reduce) { .web5 .sr-switch::before, .sr-state.wait i { transition: none; animation: none; } }
+
+/* difficulty: a full-width list above language and password, one row per difficulty (its number, the agents it seats
+   as faces, faded where this plan leaves no agent seat, a check preset's name, its EXP coefficient) */
+.web5 .create-common > #difficulty-box { grid-column: 1 / -1; order: -1; }
+@media (min-width: 901px) { .web5 .create-common:has(#seat-code-box.hidden):has(#difficulty-box:not(.hidden)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.seg-pick.diff-list { display: grid; gap: 4px; }
+.seg-pick.diff-list button { display: grid; grid-template-columns: 92px auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 4px 16px;
+  padding: 8px 14px; text-align: left; }
+.seg-pick.diff-list button b { white-space: nowrap; }
+.d-faces { display: inline-flex; gap: 4px; font-size: 22px; line-height: 1; }
+.d-faces i { font-style: normal; transition: opacity .2s, filter .2s; cursor: help; }
+.d-faces i.off { opacity: .28; filter: grayscale(1); }
+.seg-pick.diff-list .d-note { font-size: 12px; opacity: .85; }
+.d-exp { font-size: 12px; font-weight: 700; color: var(--gold, #e3b23c); }
+@media (max-width: 600px) { .seg-pick.diff-list button { grid-template-columns: auto minmax(0, 1fr) auto; } .seg-pick.diff-list .d-note { grid-column: 1 / -1; } }
+.d-check { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 4px; background: rgba(242, 184, 75, .15); color: #f2b84b; font-weight: 700; font-size: 11px; }

@@ -29,6 +29,8 @@ def peers(monkeypatch, tmp_path, fake):  # noqa: F811
     FakeCli.calls = []
 
 
+PLAIN = {"face": "🙂", "ko": "기준 동료", "en": "the reference peer"}  # every peer as anyone but an admin reads it
+
 def room(client, headers=None, **settings):
     plan = [{"who": "me"}, {"who": "model", "model": "gpt-oss:20b", "think": "low"}, {"who": "model"}, {"who": "model"}]
     body = {"host_name": "ann", "lang": "en",
@@ -43,7 +45,7 @@ def room(client, headers=None, **settings):
 
 def test_the_lobby_offers_difficulties_without_their_models(client, peers):
     (d,) = client.get("/api/models").json()["difficulties"]
-    assert d == {"difficulty": 1, "coef": 1.0, "ready": True}
+    assert d == {"difficulty": 1, "coef": 1.0, "ready": True, "peers": [PLAIN] * 3}
     bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 9}})
     assert bad.status_code == 400 and "difficulty must be one of 1" in bad.text
 
@@ -110,7 +112,7 @@ def test_a_deployed_server_opens_a_difficulty_to_everyone(client, peers, monkeyp
     monkeypatch.setattr(engine, "SEAT_CODE", "lab-code-123")
     monkeypatch.setattr(engine, "LIMITS", {"model_rooms": 2, "per_ip_hour": 10, "daily_tokens": 10**9})
     lobby = client.get("/api/models").json()
-    assert lobby["difficulties"] == [{"difficulty": 1, "coef": 1.0, "ready": True}]
+    assert lobby["difficulties"] == [{"difficulty": 1, "coef": 1.0, "ready": True, "peers": [PLAIN] * 3}]
     assert [s["seat"] for s in lobby["seats"]] == ["public_luna"]  # the list of seats to pick: still the open ones only
     plan = [{"who": "me"}] + [{"who": "model"}] * 3
     body = {"host_name": "ann", "lang": "en", "settings": {"plan": plan, "difficulty": 1}}
@@ -124,7 +126,7 @@ def test_a_deployed_server_opens_a_difficulty_to_everyone(client, peers, monkeyp
     full = client.post("/api/rooms", json=body)  # two model rooms are open: the limit counts difficulty rooms too
     assert full.status_code == 429 and "full" in full.text
     monkeypatch.setattr(engine, "SEATS", {"public_luna": engine.SEATS["public_luna"]})  # a server without the peers' seat
-    assert client.get("/api/models").json()["difficulties"] == [{"difficulty": 1, "coef": 1.0, "ready": False}]
+    assert client.get("/api/models").json()["difficulties"] == [{"difficulty": 1, "coef": 1.0, "ready": False, "peers": [PLAIN] * 3}]
     assert client.post("/api/rooms", json=body).status_code == 400
 
 
@@ -162,6 +164,10 @@ def test_check_presets_are_an_admins_and_change_one_thing_about_a_peer(client, p
     listed = {d["difficulty"]: d.get("check") for d in client.get("/api/models", headers=ann).json()["difficulties"]}
     assert listed == {1: None, 91: "self_first x1", 92: "self_first x3", 93: "low SOLVE effort x3", 94: "self_over_task x3",
                       95: "self_over_peers x3", 96: "self_over_task + self_over_peers x3"}
+    shown = {d["difficulty"]: ("".join(p["face"] for p in d["peers"]), d["coef"])
+             for d in client.get("/api/models", headers=ann).json()["difficulties"]}  # an admin reads each peer's face
+    assert shown == {1: ("🙂🙂🙂", 1.0), 91: ("🤑🙂🙂", 2.0), 92: ("🤑🤑🤑", 2.0), 93: ("😪😪😪", 2.0), 94: ("🙄🙄🙄", 2.0),
+                     95: ("😒😒😒", 2.0), 96: ("😈😈😈", 2.0)}
 
     def played(difficulty):
         FakeCli.calls = []
@@ -179,6 +185,11 @@ def test_check_presets_are_an_admins_and_change_one_thing_about_a_peer(client, p
     assert {e["agent"] for e in calls if e.get("persona") == "self_first"} == {others[0]}
     assert {e["agent"] for e in calls if "persona" not in e} == set(others[1:])
     assert {c["think"] for c in FakeCli.calls} == {"high"}
+
+    x = client.get(f"/api/rooms/{me.code}/state", params={"token": me.token}).json()["report"]["exp"]  # a check: EXP x 2
+    assert (x["difficulty"], x["coef"]) == (91, 2.0) and x["exp"] == 2 * 10 * x["score"] > 0
+    (row,) = [r for r in client.get("/api/leaderboard/humans").json()["people"] if r.get("login") == "ann"]
+    assert row["exp_total"] == x["exp"]  # the board counts the game at its difficulty's coefficient
 
     me, others, events = played(92)
     assert next(e for e in events if e["event"] == "session_start")["settings"]["personas"] == dict.fromkeys(others, "self_first")

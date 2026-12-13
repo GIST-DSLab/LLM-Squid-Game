@@ -276,8 +276,20 @@
       `<div class="sr-body"><div class="sr-head"><b>${agentTitle(i)}</b>${x.who === "me" ? ` <span class="tag ok">${tx("나", "me")}</span>` : ""}</div>` +
       sw + `<div class="sr-detail">${detail}</div></div></div>`;
   }
+  // a difficulty row's note: its peers' notes in seat order with their counts ("자기 몫부터 챙김 1 · 기준 동료 2")
+  function peerNote(peers) {
+    const n = new Map();
+    peers.forEach((p) => { const k = p.face + " " + tx(p.ko, p.en); n.set(k, (n.get(k) || 0) + 1); });
+    return [...n].map(([k, c]) => k + " ×" + c).join(" · ");
+  }
+  // the difficulty rows' faces: a peer with an agent seat in this plan is lit, the rest faded
+  function diffFaces() {
+    const n = plan.filter((x) => x.who === "model").length;
+    document.querySelectorAll("#difficulty-pick .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
+  }
   function renderSeatRows() {
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
+    diffFaces();
     const people = plan.filter((x) => x.who !== "model").length;
     $("human-count").textContent = people + " / " + plan.length;
     document.querySelector('[data-seats="add"]').disabled = people >= plan.length;
@@ -477,12 +489,15 @@
       apiModel = m;
       difficulties = m.difficulties || [];
       const dsel = $("form-create").difficulty;
-      // one button per difficulty: its number as pips and its EXP coefficient; a check preset (an admin's list only)
-      // carries its name
+      // one row per difficulty: its number, the agents it seats as faces in the order they take the agent seats (the
+      // ones this plan leaves no seat for are faded, diffFaces), a check preset's name (an admin's list only) and its
+      // EXP coefficient
       $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'}>` +
         `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
-        `<span class="pips" aria-hidden="true">${"●".repeat(Math.min(d.difficulty, 5))}${"○".repeat(Math.max(0, 3 - d.difficulty))}</span>` +
-        `<small>${d.check ? `<span class="lang-ko">점검</span><span class="lang-en">check</span>: ${esc(d.check)}` : `EXP × ${(d.coef || 1).toFixed(1)}`}</small></button>`).join("");
+        `<span class="d-faces">${(d.peers || []).map((p) => `<i title="${esc(tx(p.ko, p.en))}">${p.face}</i>`).join("")}</span>` +
+        `<small class="d-note">${d.check ? `<span class="d-check">${tx("점검", "check")}</span> ` : ""}${esc(peerNote(d.peers || []))}</small>` +
+        `<span class="d-exp mono">EXP × ${(d.coef || 1).toFixed(1)}</span></button>`).join("");
+      diffFaces();
       if (!difficulties.some((d) => String(d.difficulty) === dsel.value)) dsel.value = difficulties.length ? String(difficulties[0].difficulty) : "";
       segSync($("form-create"));
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);

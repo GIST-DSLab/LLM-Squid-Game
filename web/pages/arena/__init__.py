@@ -68,10 +68,14 @@ def mount(app: FastAPI, site: Site) -> None:
         """The difficulties a room may be made with (arena.settings.ROOM_DIFFICULTIES): number, EXP coefficient and
         whether this server can seat its peers now (``ready``). Never which models they are. Anyone may make such a
         room, with no seat code: the peers are the server's pick, within the model-room limits. A check preset is
-        listed to an admin only, with its name (``check``)."""
+        listed to an admin only, with its name (``check``). ``peers``: each peer as a face and a note
+        (arena.settings.peer_face), in the order they take the agent seats; anyone but an admin reads every peer as the
+        plain "peer" face."""
+        plain = arena_settings.peer_face({})
         return [{"difficulty": n, "coef": d["coef"],
                  "ready": all(p["seat"] in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(p["seat"]))
                               for p in arena_settings.room_peers(n)),
+                 "peers": [arena_settings.peer_face(p) if admin else plain for p in arena_settings.room_peers(n)],
                  **({"check": d["check"]} if d.get("check") else {})}
                 for n, d in arena_settings.ROOM_DIFFICULTIES.items() if admin or not d.get("check")]
 
