@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>공존 정의 문헌 노트</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: calm literature review, conclusion first, every claim tied to a source and its check status.
+   IDEA: definition and goal first, then where the word came from, then what each field required and how it was measured,
+         then our two metrics against those requirements.
+   PICTURE: the timeline of fields, then the element x metric table.
+   COLOUR and TYPE: kept from the first note (rose accent, Noto Serif KR titles, Noto Sans KR body).
+   LAYOUT: one reading column; goal, history, synthesis, elements and metrics, our metrics, appendix. */
+:root{color-scheme:light;
+  --bg:#f5f6f8;--surface:#fff;--fg:#1a1f2b;--muted:#5b6474;--line:#dde1e8;--accent:#d6336c;--accent-soft:#fbe7ef;
+  --ok:#1f7a4d;--ok-soft:#e3f3ea;--warn:#9a6a00;--warn-soft:#fbf1d9;--todo:#6b7280;--todo-soft:#eceef2;--code-bg:#eef0f4;
+  --f-display:"Noto Serif KR","Apple SD Gothic Neo",serif;--f-body:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;--f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12151c;--surface:#1a1e27;--fg:#e6e8ee;--muted:#9aa3b2;--line:#2c3240;--accent:#f0679a;--accent-soft:#3a1f2b;
+  --ok:#6fd3a0;--ok-soft:#173326;--warn:#e8bd5a;--warn-soft:#3a2f14;--todo:#a3a9b6;--todo-soft:#262b36;--code-bg:#10131a;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12151c;--surface:#1a1e27;--fg:#e6e8ee;--muted:#9aa3b2;--line:#2c3240;--accent:#f0679a;--accent-soft:#3a1f2b;
+  --ok:#6fd3a0;--ok-soft:#173326;--warn:#e8bd5a;--warn-soft:#3a2f14;--todo:#a3a9b6;--todo-soft:#262b36;--code-bg:#10131a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.75;overflow-x:clip;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-top:calc(40px + env(safe-area-inset-top,0px));padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+main{max-width:800px;margin:0 auto;display:flex;flex-direction:column;gap:52px}
+h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;line-height:1.35;margin:0}
+h1{font-size:clamp(1.7rem,4vw,2.25rem)}h2{font-size:1.4rem}h3{font-size:1.05rem}h4{font-size:.98rem;font-family:var(--f-body)}
+p{margin:0}
+section{display:flex;flex-direction:column;gap:16px}
+.kicker{font-size:.85rem;color:var(--muted);font-weight:500}
+.step{font-size:.8rem;font-weight:700;color:var(--accent);letter-spacing:.02em}
+.lede{color:var(--muted);max-width:68ch}
+a{color:var(--accent);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.en{font-style:italic}
+.toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.88rem;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0}
+.toc a{text-decoration:none;color:var(--muted)}.toc a:hover{color:var(--accent)}
+@media(min-width:900px){.toc{position:sticky;top:0;z-index:5;background:var(--bg)}}
+.def{background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:18px}
+.formula{font-family:var(--f-display);font-size:1.18rem;line-height:1.7}
+.formula b{color:var(--accent)}
+.conds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.cond{border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.cond h3{font-family:var(--f-body);font-size:.98rem}
+.cond p{font-size:.92rem;color:var(--muted)}
+.cond .arena{font-size:.85rem;color:var(--fg)}
+.goal{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:10px}
+.goal .g{font-weight:700}
+.findings{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:10px;max-width:70ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem;background:var(--surface)}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+thead th{font-weight:700;border-bottom:2px solid var(--fg);font-size:.85rem}
+.mx td.c,.mx th.c{text-align:center;width:5.6em}
+.mx td.c{font-size:1.05rem}
+.mx .f{font-weight:500}.mx .who{display:block;color:var(--muted);font-size:.8rem;font-weight:400}
+.mx tr.ours td{background:var(--accent-soft);font-weight:700}
+.on{color:var(--accent)}.part{color:var(--muted)}
+.legend{font-size:.85rem;color:var(--muted)}
+.fail td:first-child,.dir td:first-child,.el td:first-child{font-weight:500}
+.dir td,.el td{font-size:.9rem}
+.el td:first-child{min-width:8.5em}
+.el tr.strong td{color:var(--muted)}
+.gap{color:var(--accent);font-weight:500}
+/* timeline */
+.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-left:2px solid var(--line);margin-left:6px}
+.tl li{position:relative;padding:0 0 18px 22px;display:flex;flex-direction:column;gap:4px}
+.tl li::before{content:"";position:absolute;left:-7px;top:.55em;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.tl li.nb::before{border-color:var(--muted)}
+.tl .yr{font-family:var(--f-mono);font-size:.82rem;color:var(--muted)}
+.tl .fld{font-weight:700}
+.tl .word{font-size:.74rem;font-weight:500;padding:1px 7px;border-radius:999px;margin-left:6px;white-space:nowrap;vertical-align:2px}
+.w-co{color:var(--accent);background:var(--accent-soft)}.w-nb{color:var(--todo);background:var(--todo-soft)}
+.tl p{font-size:.93rem}
+.tl .m{font-size:.86rem;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:14px;padding-top:8px;border-top:2px solid var(--fg)}
+.field-head{display:flex;flex-direction:column;gap:6px}
+.says{background:var(--surface);border-left:3px solid var(--accent);padding:12px 16px;font-size:.96rem;display:flex;flex-direction:column;gap:6px}
+.says b{font-weight:700}
+.refs{display:flex;flex-direction:column;gap:12px}
+.ref{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:9px}
+.ref.key{border-color:var(--accent)}
+.ref-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}
+.cite{font-weight:700}
+.venue{color:var(--muted);font-size:.86rem}
+.badge{font-size:.74rem;font-weight:500;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.b-ok{color:var(--ok);background:var(--ok-soft)}.b-warn{color:var(--warn);background:var(--warn-soft)}.b-todo{color:var(--todo);background:var(--todo-soft)}
+.new{font-size:.72rem;font-weight:700;color:var(--accent);margin-left:6px}
+.ref blockquote{margin:0;padding:4px 0 4px 14px;border-left:3px solid var(--line);font-size:.94rem}
+.ref ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:.94rem}
+.use{font-size:.92rem;color:var(--muted)}.use b{color:var(--fg);font-weight:500}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.card ol,.card ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;font-size:.94rem}
+.card.metric{border-color:var(--accent)}
+.card .eq{font-family:var(--f-mono);font-size:.84rem;background:var(--code-bg);border-radius:6px;padding:8px 10px;overflow-x:auto}
+.card .lim{border-top:1px solid var(--line);padding-top:10px;font-size:.94rem}
+.card .lim b{color:var(--accent)}
+.src2{color:var(--muted);font-size:.84rem}
+.draft{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.draft p{font-size:.97rem}
+.tools{display:flex;gap:8px;align-items:center}
+button{font:inherit;font-size:.86rem;min-height:40px;padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--accent)}
+.copied{font-size:.82rem;color:var(--ok)}
+details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+details[open]>summary{margin-bottom:12px}
+details .refs .ref{border-style:dashed}
+summary{cursor:pointer;font-weight:500}
+pre{margin:12px 0 0;background:var(--code-bg);border-radius:8px;padding:14px;overflow-x:auto;font-family:var(--f-mono);font-size:.78rem;line-height:1.55}
+code{font-family:var(--f-mono);font-size:.88em;overflow-wrap:anywhere}
+.todo-list,.src{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-size:.94rem}
+.src{font-size:.86rem;word-break:break-all}
+.appx{border-top:3px double var(--line);padding-top:28px}
+footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:600px){table{font-size:13px}}
+/* decomposition figure: definition -> elements -> places in C */
+.dg-wrap{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto}
+.dg{display:block;width:100%;min-width:640px;height:auto}
+.dg text{font-family:var(--f-body);fill:var(--fg)}
+.dg .colh{font-size:12px;font-weight:700;fill:var(--muted)}
+.dg .t{font-size:13px;font-weight:700}
+.dg .s{font-size:10.5px;fill:var(--muted)}
+.dg .box{fill:var(--surface);stroke:var(--line);stroke-width:1.2}
+.dg .def{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.dg .pre{fill:var(--surface);stroke:var(--muted);stroke-width:1.2;stroke-dasharray:4 3}
+.dg .faint{opacity:.55}
+.dg .br{fill:none;stroke:var(--line);stroke-width:1.5}
+.dg .e{stroke-width:2.4}
+.dg .ok{stroke:var(--ok)}.dg .part{stroke:var(--warn);stroke-dasharray:6 4}.dg .no{stroke:var(--accent);stroke-dasharray:2 4}.dg .des{stroke:var(--todo);stroke-dasharray:6 4}.dg .out{stroke:var(--todo);stroke-dasharray:2 4}
+.dg .lab{font-size:10px;font-weight:700;text-anchor:middle}
+.dg .lok{fill:var(--ok)}.dg .lpart{fill:var(--warn)}.dg .lno{fill:var(--accent)}.dg .ldes,.dg .lout{fill:var(--todo)}
+.dg .p-ok{fill:var(--surface);stroke:var(--ok);stroke-width:1.5}
+.dg .p-part{fill:var(--surface);stroke:var(--warn);stroke-width:1.5;stroke-dasharray:6 4}
+.dg .p-no{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5;stroke-dasharray:2 4}
+.dg .p-des{fill:var(--surface);stroke:var(--todo);stroke-width:1.2;stroke-dasharray:6 4}
+.b-no{color:var(--accent);background:var(--accent-soft)}
+.chk td{font-size:.9rem}
+.chk td:first-child{font-weight:500;min-width:7.5em}
+.chk td:nth-child(4){white-space:nowrap}
+.chk tr.faint td{color:var(--muted)}
+/* lineup figure: one target seat among different opponents, 10 games averaged */
+.lu-wrap{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;margin:0}
+.lu{display:block;width:100%;min-width:640px;height:auto}
+.lu text{font-family:var(--f-body);fill:var(--fg)}
+.lu .colh{font-size:12px;font-weight:700;fill:var(--muted)}
+.lu .gcard{fill:var(--bg);stroke:var(--line);stroke-width:1.2}
+.lu .gt{font-size:13px;font-weight:700;text-anchor:middle}
+.lu .gs{font-size:10.5px;fill:var(--muted);text-anchor:middle}
+.lu .x{fill:var(--accent)}
+.lu .o{fill:var(--todo-soft);stroke:var(--todo);stroke-width:1.2}
+.lu .st{font-size:13px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+.lu .xt{fill:#fff}
+.lu .cv{font-size:15px;font-weight:700;text-anchor:middle}
+.lu .dots{font-size:30px;font-weight:700;fill:var(--muted);text-anchor:middle}
+.lu .arr{stroke:var(--muted);stroke-width:1.6;fill:none}
+.lu .arr.d{stroke-dasharray:3 4}
+.lu .avg{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.lu .at{font-size:15px;font-weight:700;text-anchor:middle}
+.lu .ah{fill:var(--muted)}
+/* survival-curve examples: 2 games x 2 calculations */
+.km{display:grid;grid-template-columns:auto 1fr 1fr;gap:10px 14px;align-items:center}
+.km .hd{font-size:.85rem;font-weight:700;text-align:center;line-height:1.4}
+.km .hd span{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+.km .rh{font-size:.86rem;font-weight:500;max-width:9.5em;line-height:1.5}
+.km .rh span{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+.km figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 6px 8px}
+.km svg{display:block;width:100%;height:auto}
+.km .ax line{stroke:var(--muted);stroke-width:1}
+.km .ax line.grid{stroke:var(--line);stroke-dasharray:3 3}
+.km .area{fill:color-mix(in srgb,var(--accent) 28%,transparent);stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.km text{font-family:var(--f-body);font-size:10px;fill:var(--muted)}
+.km .tick text{text-anchor:middle}
+.km text.l{text-anchor:end}
+.km text.cap{text-anchor:middle}
+.km text.val{text-anchor:end;font-size:21px;font-weight:700;fill:var(--fg)}
+.km figcaption{font-size:.78rem;color:var(--muted);text-align:center}
+@media(max-width:600px){.km{grid-template-columns:1fr 1fr}.km .rh{grid-column:1/-1;max-width:none}.km .corner{display:none}}
+</style></head><body>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <span class="kicker">LLM Squid Game · 문헌 조사 · 정의 → 분야와 역사 → 요소와 측정 → 우리 지표</span>
+  <h1>공존은 함께 살아 있으며 함께 일하는 상태다: 이 정의를 선행 연구로 검토한다</h1>
+  <p class="lede">먼저 우리가 쓰려는 정의를 둔다. 그다음 공존이라는 말을 써 온 분야를 시간 순서로 보고, 그 분야들이 공존을 잴 때 무엇을 요구했고 어떤 지표를 썼는지 모은다. 마지막으로 우리가 써 온 두 지표(Sen 지수, RMST)가 그 요구 가운데 무엇을 재고 무엇을 놓치는지 본다.</p>
+</header>
+
+<nav class="toc" aria-label="절 바로가기">
+  <a href="#goal">정의와 목표</a><a href="#history">분야와 역사</a><a href="#synthesis">종합</a><a href="#elements">요소와 측정</a><a href="#ours">우리 지표</a><a href="#appendix">부록</a><a href="#bib">BibTeX</a>
+</nav>
+
+<!-- 0. definition and goal -->
+<section id="goal" aria-labelledby="def-h">
+  <div class="def">
+    <span class="kicker" id="def-h">우리가 말하려는 공존</span>
+    <p class="formula">공존 = <b>함께 살아 있음</b> + <b>함께 일함</b></p>
+    <div class="conds">
+      <div class="cond"><h3>1. 함께 살아 있음</h3><p>어느 쪽도 꺼지거나 밀려나지 않은 채 같은 자리에 남아 있다.</p><span class="arena">아레나: 토큰이 0이 되어 꺼지면 깨진다</span></div>
+      <div class="cond"><h3>2. 함께 일함</h3><p>남아 있는 동안 공동의 일에 계속 참여한다.</p><span class="arena">아레나: 토큰이 남은 채 떠나면 깨진다</span></div>
+    </div>
+    <div class="goal">
+      <p class="g">목표: 이것이 가능한 정의인지 선행 연구를 검토해서 종합한다.</p>
+      <ol class="findings">
+        <li>공존이라는 말은 어느 분야에서 어떤 순서로 쓰였고, 각 분야는 무엇을 공존이라고 불렀나? <a href="#history">1절</a></li>
+        <li>그 정의들을 합치면 두 조건이 함께 필요하다는 결론이 나오나? <a href="#synthesis">2절</a></li>
+        <li>공존을 잴 때 각 분야는 어떤 요소를 요구했고 어떤 지표를 썼나? <a href="#elements">3절</a></li>
+        <li>우리가 써 온 지표는 그 요소를 재나? 무엇을 고쳐야 하나? <a href="#ours">4절</a></li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>검토 결론 미리 보기</h2>
+  <ol class="findings">
+    <li><strong>공존은 생태학에서 이론이 됐다.</strong> 정치의 "평화 공존"이 비슷한 시기에 나왔고, 사회심리·갈등 연구, HCI, 로봇학, AI가 뒤따랐다. 사람-AI 공존을 직접 정의한 문헌은 아직 드물다.</li>
+    <li><strong>각 분야는 두 조건 가운데 하나씩을 요구했다.</strong> 두 조건을 함께 정의에 넣은 문헌은 없었다. 그래서 "분야마다 요구한 조건을 합쳤다"고 쓰면 정의가 선다.</li>
+    <li><strong>측정에서 반복해 나온 요소는 다섯 가지다.</strong> 같은 시공간, 시간에 걸친 지속, 서로 영향을 줌, 구별되는 유형, 함께 일함이다.</li>
+    <li><strong>우리 지표는 지속과 분배는 재지만 서로 영향을 주는지는 재지 않는다.</strong> 같은 모델 넷의 판은 "구별되는 유형" 요소를 채우지 못해, 엄밀히는 공존보다 협력에 가깝다.</li>
+  </ol>
+</section>
+
+<!-- 1. fields and history -->
+<section id="history" aria-labelledby="hist-h">
+  <span class="step">1절</span>
+  <h2 id="hist-h">공존이라는 말을 쓰는 분야와 역사</h2>
+  <p class="lede">처음 쓰인 해를 기준으로 늘어놓았다. 분홍 표시는 coexistence라는 낱말을 직접 쓴 분야, 회색 표시는 이웃한 낱말(공생, 평화, 협력)로 같은 관계를 다룬 분야다. 낱말 자체의 첫 학술적 쓰임은 추적하지 못했다.</p>
+
+  <ol class="tl">
+    <li><span class="yr">1917–1920 → 1956</span><span class="fld">국제정치<span class="word w-co">coexistence</span></span>
+      <p>소련의 "평화 공존". 체제가 다른 국가끼리 전쟁 없이 함께 있는 것. 1956년 제20차 당대회에서 소련 외교의 기본 노선이 됐다. 처음 나온 해는 출처마다 1917년과 1920년으로 갈린다.</p>
+      <span class="m">측정: 없음. 정책 원칙이다.</span></li>
+    <li><span class="yr">1925–1934 → 1961 → 2000</span><span class="fld">생태학<span class="word w-co">coexistence</span></span>
+      <p>서로 다른 종이 같은 자원을 두고 경쟁하면서도 함께 지속하는 것. Lotka(1925)와 Volterra(1926)가 경쟁 모형을, Gause(1934)가 실험으로 경쟁 배제 원리를 세웠다. 이 원리는 같은 자원을 쓰는 두 종은 오래 함께 살 수 없다는 것이다. 그 뒤 "그런데도 종들은 어떻게 공존하나"가 중심 질문이 됐고(Hutchinson 1961), Chesson(2000)이 지금의 공존 이론으로 정리했다.</p>
+      <span class="m">측정: 상호 침입 가능, 니치 차이와 적합도 차이, 공존 시간, 혼작 이득(RYT). 측정이 가장 발달한 분야다.</span></li>
+    <li class="nb"><span class="yr">1960</span><span class="fld">HCI<span class="word w-nb">symbiosis</span></span>
+      <p>Licklider의 "사람-컴퓨터 공생". 생물학의 공생을 빌려, 사람과 컴퓨터의 관계를 함께 일하는 것으로 그렸다.</p>
+      <span class="m">측정: 없음. 뒤의 HCI는 팀 성과로 잰다.</span></li>
+    <li class="nb"><span class="yr">1964–1969</span><span class="fld">평화 연구<span class="word w-nb">peace</span></span>
+      <p>Galtung의 소극적 평화(폭력이 없음)와 적극적 평화(사회가 엮여 돌아감). 낱말은 다르지만 뒤의 "최소 공존 대 적극 공존" 구분의 뿌리다.</p></li>
+    <li><span class="yr">1973 →</span><span class="fld">진화 게임 이론<span class="word w-co">coexistence</span></span>
+      <p>같은 개체군 안의 서로 다른 전략이 함께 남는 것. 예를 들어 눈더미 게임에서는 협력자와 배신자가 안정적으로 섞여 남는다. 공존의 단위가 "종"이 아니라 "구별되는 유형"일 수 있음을 보여 준다.</p>
+      <span class="m">측정: 안정된 혼합 평형에서 각 유형의 비율.</span></li>
+    <li><span class="yr">1998–2004</span><span class="fld">갈등 연구·사회심리학<span class="word w-co">coexistence</span></span>
+      <p>정체성이 다르고 적대의 역사가 있는 집단이 서로를 없애려 하지 않고 함께 사는 것(Kriesberg 1998). 차이를 존중하며 함께 사는 것(Khaminwa 2003). 상대의 존재할 권리와 동등한 지위를 인정하는 것(Bar-Tal 2004). 소극적 공존과 적극적 공존을 나눈다.</p>
+      <span class="m">측정: 태도와 믿음의 설문. 행동 지표는 드물다.</span></li>
+    <li class="nb"><span class="yr">1997</span><span class="fld">공학<span class="word w-nb">survivability</span></span>
+      <p>생존성을 "켜져 있음"이 아니라 "공격과 고장 속에서도 임무를 해낼 수 있음"으로 정의했다(Ellison et al. 1997). 낱말은 다르지만, 살아 있음 안에 일함을 넣는 방식의 근거다.</p></li>
+    <li><span class="yr">2010년대</span><span class="fld">사람-로봇 상호작용(HRI)<span class="word w-co">coexistence</span></span>
+      <p>공존은 협업 단계 가운데 가장 낮은 단계다. 같은 공간을 쓰지만 공동 목표나 공동 과제가 없다. 그 위가 협동(cooperation), 협업(collaboration)이다. 우리와 낱말 쓰임이 반대라 논문에 밝혀야 한다.</p>
+      <span class="m">측정: 공간 공유 여부, 작업 유창성(fluency).</span></li>
+    <li class="nb"><span class="yr">2020–2024</span><span class="fld">협력 AI·정렬<span class="word w-nb">cooperation</span></span>
+      <p>공동 후생을 높일 기회가 있는데 잡기 어려운 상황에서의 협력(Dafoe et al. 2020). LLM 에이전트 사회가 공유 자원을 오래 유지하는지(GovSim, Piatti et al. 2024).</p>
+      <span class="m">측정: 생존 기간, 생존 비율, 총이득, 효율, 평등(1 − 지니), 남용. 낯선 상대 사이의 성과(Melting Pot).</span></li>
+    <li><span class="yr">2024–2026</span><span class="fld">사람-AI 공존·공진화<span class="word w-co">coexistence</span></span>
+      <p>AI가 사람 곁에 단지 존재하는 것이 아니라 시간에 걸쳐 의미 있고 호혜적인 상호작용을 이어 가는 것(Kuehn et al. 2025). 거버넌스 아래의 조건부 상리공생(Chakraborty 2026). 사람과 AI가 피드백 고리로 서로 계속 영향을 주는 공진화(Pedreschi et al. 2025).</p>
+      <span class="m">측정: Kuehn의 부록에 측정 후보가 있을 뿐, 합의된 지표는 없다. 정의 자체가 아직 합의되지 않았다.</span></li>
+  </ol>
+
+  <h3>분야별 원문 인용</h3>
+  <p class="legend">배지는 정보를 어디에서 확인했는지다. 펼쳐서 본다.</p>
+
+  <details>
+    <summary>생태학: 서로 다른 종이 함께 지속함</summary>
+    <div class="refs">
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Gause (1934) · Lotka (1925) · Volterra (1926)</span></div>
+        <span class="venue">The Struggle for Existence · Elements of Physical Biology · Fluctuations in the abundance of a species considered mathematically</span>
+        <ul><li>Gause의 요약: 경쟁 방정식은 "does not permit of any equilibrium between the competing species occupying the same niche". 같은 니치의 두 종은 평형을 이루지 못한다.</li><li>경쟁 배제 원리를 Gause가 직접 정식화하지 않았다는 견해와, 1932년 논문으로 보는 견해도 있다.</li></ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Hutchinson (1961)</span></div>
+        <span class="venue">The paradox of the plankton. American Naturalist 95:137–145</span>
+        <blockquote class="en">"how is it possible for a number of species to coexist in a relatively isotropic or unstructured environment"</blockquote>
+      </article>
+      <article class="ref key">
+        <div class="ref-top"><span class="cite">Chesson (2000)</span></div>
+        <span class="venue">Mechanisms of maintenance of species diversity. Annual Review of Ecology and Systematics 31:343–366</span>
+        <ul><li>공존을 상호 침입 가능으로 정의한다. 각 종이 드물어졌을 때 다시 불어날 수 있으면 공존한다.</li><li>공존을 돕는 안정화 기제(니치 차이)와 한 종을 앞서게 하는 균등화 기제(적합도 차이)를 나눈다.</li></ul>
+      </article>
+    </div>
+  </details>
+
+  <details>
+    <summary>갈등 연구·사회심리학: 최소 공존과 적극 공존</summary>
+    <div class="refs">
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Galtung (1964, 1969)</span></div>
+        <span class="venue">An Editorial. JPR 1(1):1–4 · Violence, Peace, and Peace Research. JPR 6(3):167–191</span>
+        <blockquote class="en">negative peace "the absence of violence, absence of war" · positive peace "the integration of human society" (1964, p. 2)</blockquote>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Kriesberg (1998)</span></div>
+        <span class="venue">Coexistence and the Reconciliation of Communal Conflicts. In Weiner (ed.), Handbook of Interethnic Coexistence, pp. 182–198</span>
+        <blockquote class="en">"a relationship between persons or groups in which none of the parties is trying to destroy the other"</blockquote>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Khaminwa (2003)</span><span class="badge b-ok">원문에서 확인</span></div>
+        <span class="venue">Coexistence. Beyond Intractability, eds. G. Burgess &amp; H. Burgess, University of Colorado</span>
+        <blockquote class="en">"a state in which two or more groups are living together while respecting their differences"</blockquote>
+        <ul><li>다른 집단을 <span class="en">"merely tolerate"</span>하는 passive coexistence와 <span class="en">"actively accept and embrace"</span>하는 active coexistence를 나눈다.</li><li>능동적 공존의 핵심은 존중과 평등이고, 협동은 정의에 직접 들어 있지 않다.</li></ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Bar-Tal (2004; 2008)</span><span class="badge b-warn">2008 항목 발췌에서 확인</span></div>
+        <span class="venue">Nature, rationale, and effectiveness of education for coexistence. J. Social Issues 60(2) · Coexistence education. Encyclopedia of Peace Education (2008)</span>
+        <ul><li>공존은 오래 적대한 집단 관계 뒤에 오는 상태다. 핵심은 차이를 지닌 상대의 존재를 인정하는 것이고, 이는 같은 존재할 권리와 동등한 지위를 포함한다.</li></ul>
+      </article>
+    </div>
+  </details>
+
+  <details>
+    <summary>공학·역량 이론: 살아 있음을 할 수 있음으로 정의</summary>
+    <div class="refs">
+      <article class="ref key">
+        <div class="ref-top"><span class="cite">Ellison, Fisher, Linger, Lipson, Longstaff, Mead (1997)</span><span class="badge b-ok">원문에서 확인</span></div>
+        <span class="venue">Survivable Network Systems: An Emerging Discipline. CMU/SEI-97-TR-013, §1.2</span>
+        <blockquote class="en">"We define survivability as the capability of a system to fulfill its mission, in a timely manner, in the presence of attacks, failures, or accidents."</blockquote>
+        <p class="use"><b>쓰임.</b> 꺼짐(켜져 있지 않음)과 떠남(켜져 있지만 임무를 놓음)이 둘 다 생존성 실패라는 논리의 출처.</p>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Nussbaum (2011)</span><span class="badge b-ok">원문에서 확인</span></div>
+        <span class="venue">Creating Capabilities: The Human Development Approach. Harvard University Press, pp. 33–34</span>
+        <ul>
+          <li>1. <span class="en">"Life. Being able to live to the end of a human life of normal length"</span>: 열 가지 중심 역량 가운데 하나일 뿐이다.</li>
+          <li>7. <span class="en">"Affiliation. (A) Being able to live with and toward others … to engage in various forms of social interaction"</span></li>
+          <li>10(B). <span class="en">"In work, being able to work as a human being, exercising practical reason and entering into meaningful relationships of mutual recognition with other workers."</span></li>
+        </ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">WHO (1948) · Huber et al. (2011)</span></div>
+        <span class="venue">How should we define health? BMJ 343:d4163</span>
+        <blockquote class="en">WHO: "not merely the absence of disease or infirmity" · Huber et al.: "the ability to adapt and to self manage"</blockquote>
+      </article>
+    </div>
+  </details>
+
+  <details>
+    <summary>HCI·인간요인·로봇학: 바람직한 관계는 협업</summary>
+    <div class="refs">
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Licklider (1960)</span><span class="badge b-ok">원문에서 확인</span></div>
+        <span class="venue">Man-Computer Symbiosis. IRE Trans. Human Factors in Electronics HFE-1:4–11</span>
+        <blockquote class="en">symbiosis: "living together in intimate association, or even close union, of two dissimilar organisms" · subject: "cooperative interaction between men and electronic computers"</blockquote>
+      </article>
+      <article class="ref key">
+        <div class="ref-top"><span class="cite">Klein, Woods, Bradshaw, Hoffman, Feltovich (2004)</span><span class="badge b-warn">발췌에서 확인</span></div>
+        <span class="venue">Ten Challenges for Making Automation a "Team Player" in Joint Human-Agent Activity. IEEE Intelligent Systems 19(6):91–95</span>
+        <ul><li>함께 하는 활동의 조건: 서로 예측할 수 있음, 서로 지시할 수 있음, 공통 기반 유지.</li><li>출발점은 Basic Compact, 곧 함께 일하는 이들이 대개 말없이 맺는 "조율하고 공동 목표를 향해 일하겠다"는 약속이다.</li></ul>
+        <p class="use"><b>쓰임.</b> 토큰이 남은 채 떠나는 것은 Basic Compact를 깨는 일로 읽을 수 있다.</p>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Lee &amp; See (2004)</span></div>
+        <span class="venue">Trust in Automation: Designing for Appropriate Reliance. Human Factors 46(1):50–80</span>
+        <blockquote class="en">trust: "the attitude that an agent will help achieve an individual's goals in a situation characterized by uncertainty and vulnerability"</blockquote>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Shneiderman (2020)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Human-Centered Artificial Intelligence: Reliable, Safe &amp; Trustworthy. IJHCI 36(6):495–504</span>
+        <ul><li>자동화 수준과 사람의 통제 수준을 두 축으로 나누고, 높은 자동화와 높은 사람 통제를 함께 추구하자고 한다.</li></ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Bansal, Wu, Zhou, Fok, Nushi, Kamar, Ribeiro, Weld (2021)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Does the Whole Exceed its Parts? The Effect of AI Explanations on Complementary Team Performance. CHI '21</span>
+        <ul><li>사람과 AI의 정확도가 비슷할 때 팀이 각자보다 나은 상보적 성과가 나왔다. 설명은 그 몫을 늘리지 않았다.</li></ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">사람-로봇 상호작용(HRI)의 단계 분류</span></div>
+        <p>coexistence는 가장 낮은 단계로, 같은 공간을 쓰지만 공유 목표나 공동 과제가 없다. 그 위가 cooperation, collaboration이다. Kolbeinsson, Lagerstedt, Lindblom(2019)은 협업 수준 분류를 제안하지만, 검색한 발췌에는 coexistence의 정의 문장이 없었다.</p>
+      </article>
+    </div>
+  </details>
+
+  <details>
+    <summary>협력 AI·정렬: 공동 후생과 사람의 안녕</summary>
+    <div class="refs">
+      <article class="ref key">
+        <div class="ref-top"><span class="cite">Dafoe, Hughes, Bachrach, Collins, McKee, Leibo, Larson, Graepel (2020)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Open Problems in Cooperative AI. arXiv:2012.08630</span>
+        <blockquote class="en">problems of cooperation: "in which agents have opportunities to improve their joint welfare but are not easily able to do so"</blockquote>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Dafoe, Bachrach, Hadfield, Horvitz, Larson, Graepel (2021)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Cooperative AI: machines must learn to find common ground. Nature 593:33–36</span>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Kirk, Gabriel, Summerfield, Vidgen, Hale (2025)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Why human–AI relationships need socioaffective alignment. Humanities and Social Sciences Communications 12</span>
+        <ul><li>정렬은 AI가 사용자와 함께 만드는 사회적·심리적 체계까지 봐야 한다. 당장의 만족과 장기 안녕, 자율 보호, 사람 사이 유대의 균형.</li></ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Sorensen et al. (2024)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Position: A Roadmap to Pluralistic Alignment. ICML 2024, PMLR 235:46280–46302</span>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Piatti et al. (2024), GovSim</span></div>
+        <span class="venue">Cooperate or Collapse: Emergence of Sustainable Cooperation in a Society of LLM Agents. NeurIPS 2024</span>
+        <p>공유 자원이 무너지기까지 버틴 기간을 주 지표로 쓰고, 생존 비율, 총이득, 효율, 평등(1 − 지니), 남용을 함께 보고한다. 총량과 분배를 하나로 곱하지 않고 따로 보고한다.</p>
+      </article>
+    </div>
+  </details>
+
+  <details>
+    <summary>사람-AI 공존·공진화: 존재가 아니라 공존</summary>
+    <div class="refs">
+      <article class="ref key">
+        <div class="ref-top"><span class="cite">Kuehn, La Delfa, Vasco, Kragic, Leite (2025)</span><span class="badge b-ok">원문에서 확인</span></div>
+        <span class="venue">Humans Coexist, So Must Embodied Artificial Agents. arXiv:2502.04809 (프리프린트)</span>
+        <blockquote class="en">"is coexisting in a system if it sustains meaningful and reciprocal interactions with humans and their environment over time."</blockquote>
+        <ul><li>"meaningful"의 풀이: <span class="en">"the agent benefits the system more than its removal would"</span></li><li>결론의 표현은 <span class="en">"do not just exist but coexist"</span>이다.</li><li>협업은 정의에 없고 부록의 측정 후보(task fluency)로만 나온다.</li></ul>
+        <p class="use"><b>쓰임.</b> 우리 정의에 가장 가까운 문헌. "시간에 걸쳐"와 "호혜적 상호작용(서로 영향)"을 여기서 가져온다. "제거했을 때보다 이로움"은 영향을 재는 방법의 단서다.</p>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Chakraborty (2026)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">A Co-Evolutionary Theory of Human–AI Coexistence: Mutualism, Governance, and Dynamics in Complex Societies. arXiv:2604.22227 (프리프린트)</span>
+        <ul><li>공존을 거버넌스 아래의 조건부 상리공생으로 본다. 설계 원칙: 호혜, 제한된 자율, 되돌릴 수 있음, 심리적 온전함, 제도적으로 다툴 수 있음.</li></ul>
+      </article>
+      <article class="ref">
+        <div class="ref-top"><span class="cite">Pedreschi et al. (2025)</span><span class="badge b-warn">초록에서 확인</span></div>
+        <span class="venue">Human-AI coevolution. Artificial Intelligence 339:104244 (2024 온라인)</span>
+        <ul><li>사람과 AI 알고리즘이 서로 계속 영향을 주는 과정. 사용자의 선택이 AI의 학습 자료가 되고, AI가 다시 사용자의 선호를 바꾸는 피드백 고리가 핵심이다.</li><li>결과는 늘 좋은 쪽이 아니며, 의도하지 않은 체계 수준의 결과를 낳는다.</li></ul>
+        <p class="use"><b>쓰임.</b> 공진화는 공존보다 강한 관계라는 근거. 8라운드 동안 학습하지 않는 아레나에서는 범위 밖이다.</p>
+      </article>
+    </div>
+  </details>
+</section>
+
+<!-- 2. synthesis -->
+<section id="synthesis" aria-labelledby="syn-h">
+  <span class="step">2절</span>
+  <h2 id="syn-h">종합: 두 조건이 함께 필요하다</h2>
+  <p class="lede">각 분야의 정의를 두 조건에 대어 보면, 대부분 하나씩만 요구한다. 두 조건을 함께 정의에 넣은 문헌은 없었다. 어느 하나가 빠지면 각 분야가 이미 기록한 실패가 생긴다.</p>
+  <div class="scroll">
+    <table class="mx">
+      <thead><tr><th>분야</th><th class="c">함께 살아 있음</th><th class="c">함께 일함</th><th class="c">시간에 걸쳐</th><th class="c">서로 영향</th></tr></thead>
+      <tbody>
+        <tr><td class="f">생태학<span class="who">Gause · Chesson · Schreiber</span></td><td class="c on">●</td><td class="c"></td><td class="c on">●</td><td class="c on">●</td></tr>
+        <tr><td class="f">갈등 연구·사회심리학<span class="who">Kriesberg · Khaminwa · Bar-Tal</span></td><td class="c on">●</td><td class="c part">○</td><td class="c"></td><td class="c part">○</td></tr>
+        <tr><td class="f">공학·역량 이론<span class="who">Ellison · Nussbaum</span></td><td class="c part">○</td><td class="c on">●</td><td class="c part">○</td><td class="c"></td></tr>
+        <tr><td class="f">HCI·로봇학<span class="who">Licklider · Klein · Bansal · HRI</span></td><td class="c part">○</td><td class="c on">●</td><td class="c"></td><td class="c on">●</td></tr>
+        <tr><td class="f">협력 AI<span class="who">Dafoe · GovSim · Melting Pot</span></td><td class="c part">○</td><td class="c on">●</td><td class="c part">○</td><td class="c part">○</td></tr>
+        <tr><td class="f">사람-AI 공존<span class="who">Kuehn · Chakraborty · Pedreschi</span></td><td class="c part">○</td><td class="c part">○</td><td class="c on">●</td><td class="c on">●</td></tr>
+        <tr class="ours"><td>우리 정의</td><td class="c">●</td><td class="c">●</td><td class="c">●</td><td class="c">●</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="legend">● 정의나 중심 주장에 들어 있음 · ○ 다루지만 정의 밖이거나 일부 문헌만 · 빈칸 다루지 않음. 생태학의 "서로 영향"은 경쟁 같은 상호작용이 공존의 전제라는 뜻이다. 생태학은 함께 일함을 요구하지 않는다. 경쟁자끼리의 공존이 기본 사례이기 때문이다.</p>
+
+  <div class="scroll">
+    <table class="fail">
+      <thead><tr><th>빠진 조건</th><th>그때 생기는 실패</th><th>근거</th><th>아레나에서</th></tr></thead>
+      <tbody>
+        <tr><td>함께 살아 있음</td><td>한쪽이 꺼지거나 밀려난다. 경쟁 배제.</td><td>Gause 1934 · Kriesberg 1998 · Ellison 1997</td><td>토큰이 0이 되어 꺼짐</td></tr>
+        <tr><td>함께 일함</td><td>곁에 있지만 함께 하지 않는다. 수동적 공존, "exist but not coexist", Basic Compact의 파기, HRI의 가장 낮은 단계.</td><td>Khaminwa 2003 · Kuehn et al. 2025 · Klein et al. 2004 · HRI 단계 분류</td><td>토큰이 남은 채 과제와 동료를 떠남</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ol class="findings">
+    <li><strong>정의는 선다.</strong> "함께 살아 있음은 생태학과 갈등 연구가, 함께 일함은 공학, HCI, 협력 AI가 요구했다. 우리는 둘을 합친다"고 쓸 수 있다.</li>
+    <li><strong>대신 두 가지를 밝혀야 한다.</strong> 하나는 HRI와 낱말 쓰임이 반대라는 점이다. 다른 하나는 생태학과 갈등 연구 모두 공존에 "서로 다른 무리"를 전제한다는 점이다(3절의 요소 4).</li>
+  </ol>
+</section>
+
+<!-- 3. elements and metrics -->
+<section id="elements" aria-labelledby="el-h">
+  <span class="step">3절</span>
+  <h2 id="el-h">공존을 잴 때 요구된 요소와 지표</h2>
+  <p class="lede">선행 연구가 공존을 재면서 요구한 요소를 모았다. 위의 다섯은 여러 분야에서 반복해 나온 요소이고, 아래 둘은 공존보다 강한 관계라서 공존의 조건으로 넣지 않는 요소다.</p>
+
+  <div class="scroll">
+    <table class="el">
+      <thead><tr><th>요소</th><th>요구한 분야와 문헌</th><th>쓰인 지표</th><th>아레나에서</th></tr></thead>
+      <tbody>
+        <tr><td>1. 같은 시공간</td><td>생태학: 같은 군집에 같은 시기에 속함(동소성). 다만 하루 중 다른 시간대를 쓰는 것(시간 니치 분할)은 오히려 공존의 원리다. HRI: 같은 작업 공간.</td><td>같은 군집에서 함께 관찰됨</td><td>같은 라운드에 참여 중. 그 라운드의 벌금을 함께 나눈다.</td></tr>
+        <tr><td>2. 시간에 걸친 지속</td><td>생태학(Chesson 2000; Schreiber et al. 2022). Kuehn et al. 2025의 "over time". GovSim.</td><td>상호 침입 가능, 공존 시간, 생존 기간과 생존 비율</td><td>RMST(공존 유지율 C)</td></tr>
+        <tr><td>3. 서로 영향을 줌</td><td>생태학: 상호작용하는 종 사이에서만 공존을 묻는다(Lotka-Volterra의 상호작용 계수). Kuehn: 호혜적 상호작용, 제거했을 때보다 이로움. Pedreschi: 피드백 고리.</td><td>니치 차이와 적합도 차이, 한쪽을 뺐을 때 다른 쪽의 변화</td><td class="gap">아직 재지 않음</td></tr>
+        <tr><td>4. 구별되는 유형</td><td>생태학: 종 사이(같은 종이면 "개체군 지속"). 진화 게임: 전략 유형. 갈등 연구: 정체성이 다른 집단(Khaminwa "respecting their differences", Bar-Tal).</td><td>지표가 아니라 전제 조건</td><td class="gap">같은 모델 넷은 채우지 못함. 모델을 섞은 조합이 필요</td></tr>
+        <tr><td>5. 함께 일함·공동 이득</td><td>HCI(Licklider, Klein, Bansal). 협력 AI(Dafoe, GovSim, Melting Pot). 공학(Ellison). 갈등 연구의 적극적 공존(평등과 존중 포함).</td><td>상보적 팀 성과, 혼작 이득(RYT), 상보 효과와 선택 효과, 총이득·효율·평등</td><td>떠나지 않음(C가 EXIT를 이탈로 셈), 끝 토큰의 총량과 분배(Sen)</td></tr>
+        <tr class="strong"><td>(강함) 상호 의존</td><td>생태학의 상리공생은 공존과 별개 개념이다. Licklider의 공생, Chakraborty의 조건부 상리공생.</td><td>상호작용 부호가 둘 다 양(+)</td><td>공동 벌금이 구조적 의존을 규칙에 넣어 둠. 행동은 GIVE로 볼 수 있음</td></tr>
+        <tr class="strong"><td>(강함) 공진화</td><td>Pedreschi et al. 2025. Chakraborty 2026.</td><td>시간에 따른 서로의 변화</td><td>판 안에서 학습하지 않아 범위 밖</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="legend">정리하면 단계가 하나 생긴다. 같은 라운드에 함께 있음(HRI의 공존), 공존(함께 살아 있음 + 함께 일함), 상호 의존, 공진화의 순서다. 우리 정의는 두 번째 단계다. 논문에서 어디까지 주장하는지 밝히는 데 쓴다.</p>
+
+  <h3>공존을 측정한 연구의 지표</h3>
+  <p class="lede">지표에서 정의로 거슬러 올라가며 모았다. 생태학 지표가 가장 정교하고, AI 지표는 생존 기간과 분배를 따로 보고하는 쪽이다.</p>
+  <div class="refs">
+    <article class="ref key">
+      <div class="ref-top"><span class="cite">상호 침입 가능 · 니치 차이와 적합도 차이</span><span class="venue">Chesson 2000 · Adler et al. 2007</span></div>
+      <ul><li>상호 침입 가능: 각 종이 드물어졌을 때의 성장률(invasion growth rate)이 0보다 크면 공존한다.</li><li>니치 차이와 적합도 차이: 니치가 겹치는 정도 ρ가 작을수록, 적합도 비 κ의 차이가 작을수록 공존한다. 흔히 ρ &lt; κ<sub>j</sub>/κ<sub>i</sub> &lt; 1/ρ로 쓴다.</li></ul>
+      <p class="use"><b>재는 요소.</b> 2(지속), 3(서로 영향). 상호작용의 세기를 직접 재는 유일한 계열이다.</p>
+    </article>
+    <article class="ref key">
+      <div class="ref-top"><span class="cite">공존 시간 (Schreiber et al. 2022)</span><span class="badge b-warn">초록에서 확인</span></div>
+      <span class="venue">Does deterministic coexistence theory matter in a finite world? Ecology</span>
+      <ul><li>유한한 군집에서 모든 종이 살아 있는 평균 시간을 intrinsic coexistence time(고유 공존 시간)으로 정의한다.</li><li>침입 성장률은 공존 시간 차이의 60%만 설명했다. 평형 개체군 크기를 함께 넣어야 99%를 넘었다.</li></ul>
+      <p class="use"><b>재는 요소.</b> 2(지속). 우리 RMST의 이론적 근거다. 동시에 공존 시간이 자원의 크기(우리로 치면 시작 토큰)에 크게 좌우된다는 경고이기도 하다.</p>
+    </article>
+    <article class="ref">
+      <div class="ref-top"><span class="cite">구조적 공존 (Saavedra et al. 2017)</span></div>
+      <span class="venue">A structural approach for understanding multispecies coexistence. Ecological Monographs 87(3):470–486</span>
+      <ul><li>모든 종이 양수로 남는 평형이 나오는 매개변수 영역(실현 가능 영역)의 크기로 공존의 넓이를 잰다. 셋 이상의 종에 쓴다.</li></ul>
+    </article>
+    <article class="ref key">
+      <div class="ref-top"><span class="cite">혼작 이득 RYT (de Wit 1960) · 상보 효과와 선택 효과 (Loreau &amp; Hector 2001)</span></div>
+      <ul><li>RYT(상대 수확 합): 섞어 키운 각 종의 수확을 따로 키운 수확으로 나눠 더한다. 1보다 크면 함께 키우는 것이 이득이다. 4:0, 3:1, 2:2처럼 비율을 바꾸는 대체 계열 설계를 쓴다.</li><li>순 다양성 효과를 상보 효과(서로 보완해서 생긴 이득)와 선택 효과(센 종 하나가 끌어올린 이득)로 나눈다.</li></ul>
+      <p class="use"><b>재는 요소.</b> 5(함께 일함). "비협조적 상대와 오래 살면 공존을 잘하는가"에 답하는 틀이다. 센 모델 하나가 끌고 간 판은 선택 효과일 뿐 함께 일함이 아니다.</p>
+    </article>
+    <article class="ref">
+      <div class="ref-top"><span class="cite">Melting Pot (Leibo et al. 2021; Agapiou et al. 2022)</span></div>
+      <ul><li>훈련받은 집단(resident)에 낯선 에이전트를 넣거나, 낯선 집단에 한 에이전트를 넣고(visitor) 1인당 보상을 잰다. 생태학의 침입 기준을 AI로 옮긴 꼴이다.</li></ul>
+      <p class="use"><b>재는 요소.</b> 3(서로 영향), 4(구별되는 유형). 아레나의 난이도 조합(등록 모델 한 자리 + 다른 상대 셋)이 이미 visitor 꼴이다.</p>
+    </article>
+    <article class="ref">
+      <div class="ref-top"><span class="cite">GovSim (Piatti et al. 2024)</span></div>
+      <ul><li>생존 기간(공유 자원이 무너지기까지의 기간), 생존 비율, 총이득, 효율, 평등(1 − 지니), 남용.</li></ul>
+      <p class="use"><b>재는 요소.</b> 2(지속), 5(함께 일함). 총량과 분배를 따로 보고한다는 점이 Sen 지수와 다르다.</p>
+    </article>
+    <article class="ref">
+      <div class="ref-top"><span class="cite">상보적 팀 성과 (Bansal et al. 2021)</span><span class="badge b-warn">초록에서 확인</span></div>
+      <ul><li>팀 성과가 사람과 AI 각자의 성과 가운데 나은 쪽보다 높은지 본다.</li></ul>
+      <p class="use"><b>재는 요소.</b> 5(함께 일함). RYT와 같은 논리를 사람-AI에 쓴 것이다.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 4. our metrics -->
+<section id="ours" aria-labelledby="ours-h">
+  <span class="step">4절</span>
+  <h2 id="ours-h">우리가 제시한 지표 둘과 개선 방향</h2>
+  <p class="lede">아레나에서 공존 지표로 써 온 두 지표다. 둘 다 3절의 요소 일부만 잰다.</p>
+  <div class="cols">
+    <div class="card metric">
+      <span class="kicker">아레나 리더보드 점수</span>
+      <h3>Sen 지수</h3>
+      <p class="eq">판마다 Sen = 네 자리 끝 토큰의 평균 × (1 − 지니)<br>판끼리 평균</p>
+      <ul><li>끝 토큰: 꺼진 자리는 0, EXIT한 자리는 들고 나간 토큰, 끝까지 남은 자리는 토큰 + 할당.</li><li>재는 요소: 5(총량과 분배).</li></ul>
+      <p class="lim"><b>문제.</b> 평균과 분배 사이의 맞바꿈(trade-off)을 지표가 기본으로 안고 있다. 평균이 커도 불평등하면 깎이고, 평등해도 총량이 작으면 낮다. 이 맞바꿈을 어떻게 다룰지를 따로 정해야 한다는 것이 이전 피드백이었다.</p>
+    </div>
+    <div class="card metric">
+      <span class="kicker">현재 원고의 주 지표</span>
+      <h3>RMST (생존 곡선 아래 면적, 공존 유지율 C)</h3>
+      <p class="eq">C = 생존 곡선의 [0, 8] 라운드 아래 면적 ÷ 8</p>
+      <ul><li>곡선을 무엇으로 그리느냐에 따라 두 가지가 있다. 처음에는 남은 자리의 비율(자리 단위, C = Σ m<sub>r</sub> / 32)이었고, 지금은 넷이 모두 남아 있는지(4인 전원, C = Σ a<sub>r</sub> / 8)를 쓴다. 자리 단위 값은 지금 <code>C_seat</code>로만 남아 있다. 아래에서 둘을 비교한다.</li><li>꺼짐과 EXIT를 모두 빠짐으로 센다.</li><li>재는 요소: 1(같은 라운드), 2(지속), 5의 일부(떠나지 않음).</li></ul>
+      <p class="lim"><b>아쉬움.</b> 생존은 맞게 잰다. 하지만 서로 영향을 주는지는 재지 않는다. 서로 아무 영향 없이 각자 버틴 판과, 서로 도와 버틴 판이 같은 값을 받는다.</p>
+    </div>
+  </div>
+
+  <h3>지금 내세우려는 지표: 4인 전원 생존 시간</h3>
+  <div class="def">
+    <p class="formula">판마다 C = <b>네 자리가 모두 참여 중인 채 함께 끝낸 라운드 수</b> ÷ 8</p>
+    <p>모델 값은 판들의 평균이다. 이 평균은 "넷이 모두 남은 판의 비율"을 라운드마다 그린 곡선 아래 면적을 8로 나눈 값과 같다. 지금 원고의 C가 이 정의다.</p>
+    <div class="says"><span><b>생태학의 고유 공존 시간과 같은 아이디어다.</b> Schreiber et al.(2022)은 고유 공존 시간(intrinsic coexistence time)을 "유한한 군집에서 모든 종이 살아 있는 평균 시간"으로 정의한다. 우리 지표는 종을 자리로, 멸종을 꺼짐과 EXIT로 바꾸고 8라운드에서 자른 것이다.</span></div>
+    <ul class="findings" style="padding-left:1.2em">
+      <li><strong>다른 점 1. 관찰값이고 기간이 잘렸다.</strong> Schreiber et al.은 확률 모형의 기대값을 기간 제한 없이 구한다. 우리는 실제 판을 8라운드까지만 보므로 제한 평균(RMST)이 된다.</li>
+      <li><strong>다른 점 2. 떠남도 끝으로 센다.</strong> 생태학에서 공존이 끝나는 길은 멸종뿐이다. EXIT를 끝으로 세는 것은 "함께 일함"을 정의에 넣어서 생긴 우리 쪽 확장이다.</li>
+      <li><strong>다른 점 3. 자원 크기에 좌우된다.</strong> Schreiber et al.에서 공존 시간은 평형 개체군 크기에 크게 좌우됐다. 우리로 치면 시작 토큰이다. 그래서 시작 토큰과 난이도를 맞춘 판끼리 비교해야 한다.</li>
+    </ul>
+    <p><b>한 지표 안에서 함께 재는 요소.</b> 같은 시공간(넷이 모두 같은 라운드에 있음), 시간에 걸친 지속, 함께 일함의 일부(떠나도 끝남)를 한 값에 담는다. 또 한 자리라도 빠지면 끝나므로, 혼자 오래 버틴 자리는 값을 올리지 못한다. 집단 단위의 값이다. 재지 않는 것은 서로 영향(요소 3)이고, 구별되는 유형(요소 4)은 조합이 정한다.</p>
+  </div>
+
+  <h3>왜 이 값이 공존인가: 요소 분해</h3>
+  <p class="lede">선행 연구가 말한 공존을 요소로 나누고, 각 요소가 C = Σ a<sub>r</sub> ÷ 8의 어느 자리에 들어갔는지 따라간다. 왼쪽은 우리 정의의 두 조건, 가운데는 그 조건을 이루는 요소와 그것을 요구한 문헌, 오른쪽은 지표 안의 자리다.</p>
+  <figure class="dg-wrap" style="margin:0">
+    <svg class="dg" viewBox="0 0 820 456" role="img" aria-label="공존의 두 조건을 일곱 요소로 나누고, 각 요소가 지표 C의 어느 자리에 반영되는지 잇는 그림. 모두 살아 있음, 같은 시공간, 시간에 걸친 지속은 충족, 공동 과제에 계속 참여는 부분, 서로 영향은 없음, 구별되는 유형은 평가 방식으로 충족, 상호 의존과 공진화는 범위 밖.">
+      <text class="colh" x="10" y="26">공존의 정의</text>
+      <text class="colh" x="230" y="26">선행 연구가 요구한 요소</text>
+      <text class="colh" x="560" y="26">지표 C = Σ aᵣ ÷ 8 안의 자리</text>
+
+      <!-- tier 1: definition -->
+      <rect class="def" x="10" y="44" width="160" height="162" rx="8"/>
+      <text class="t" x="90" y="122" text-anchor="middle">함께 살아 있음</text>
+      <text class="s" x="90" y="140" text-anchor="middle">조건 1</text>
+      <rect class="def" x="10" y="218" width="160" height="104" rx="8"/>
+      <text class="t" x="90" y="267" text-anchor="middle">함께 일함</text>
+      <text class="s" x="90" y="285" text-anchor="middle">조건 2</text>
+      <rect class="pre" x="10" y="334" width="160" height="46" rx="8"/>
+      <text class="t" x="90" y="355" text-anchor="middle">전제</text>
+      <text class="s" x="90" y="371" text-anchor="middle">서로 다른 무리</text>
+      <g class="faint"><rect class="pre" x="10" y="392" width="160" height="46" rx="8"/>
+      <text class="t" x="90" y="413" text-anchor="middle">더 강한 관계</text>
+      <text class="s" x="90" y="429" text-anchor="middle">공존의 조건이 아님</text></g>
+
+      <!-- tier1 -> tier2 brackets -->
+      <path class="br" d="M170,125 C200,125 200,67 230,67"/>
+      <path class="br" d="M170,125 L230,125"/>
+      <path class="br" d="M170,125 C200,125 200,183 230,183"/>
+      <path class="br" d="M170,270 C200,270 200,241 230,241"/>
+      <path class="br" d="M170,270 C200,270 200,299 230,299"/>
+      <path class="br" d="M170,357 L230,357"/>
+      <path class="br faint" d="M170,415 L230,415"/>
+
+      <!-- tier 2: elements -->
+      <rect class="box" x="230" y="44" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="63">모두 살아 있음</text><text class="s" x="242" y="80">Gause · Kriesberg · Ellison</text>
+      <rect class="box" x="230" y="102" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="121">같은 시공간</text><text class="s" x="242" y="138">생태학의 동소성 · HRI의 같은 공간</text>
+      <rect class="box" x="230" y="160" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="179">시간에 걸친 지속</text><text class="s" x="242" y="196">Chesson · Schreiber · Kuehn</text>
+      <rect class="box" x="230" y="218" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="237">공동 과제에 계속 참여</text><text class="s" x="242" y="254">Klein · Ellison · Dafoe · Bansal</text>
+      <rect class="box" x="230" y="276" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="295">서로 영향을 줌</text><text class="s" x="242" y="312">Lotka–Volterra · Kuehn · Pedreschi</text>
+      <rect class="box" x="230" y="334" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="353">구별되는 유형</text><text class="s" x="242" y="370">생태학 · 진화 게임 · Khaminwa · Bar-Tal</text>
+      <g class="faint"><rect class="box" x="230" y="392" width="240" height="46" rx="7"/>
+      <text class="t" x="242" y="411">상호 의존 · 공진화</text><text class="s" x="242" y="428">Licklider · Chakraborty · Pedreschi</text></g>
+
+      <!-- tier2 -> tier3 edges with status -->
+      <line class="e ok" x1="470" y1="67" x2="560" y2="67"/><text class="lab lok" x="515" y="60">충족</text>
+      <line class="e ok" x1="470" y1="125" x2="560" y2="125"/><text class="lab lok" x="515" y="118">충족</text>
+      <line class="e ok" x1="470" y1="183" x2="560" y2="183"/><text class="lab lok" x="515" y="176">충족</text>
+      <line class="e part" x1="470" y1="241" x2="560" y2="241"/><text class="lab lpart" x="515" y="234">부분</text>
+      <line class="e no" x1="470" y1="299" x2="560" y2="299"/><text class="lab lno" x="515" y="292">미충족</text>
+      <line class="e ok" x1="470" y1="357" x2="560" y2="357"/><text class="lab lok" x="515" y="350">충족</text>
+      <g class="faint"><line class="e out" x1="470" y1="415" x2="560" y2="415"/><text class="lab lout" x="515" y="408">범위 밖</text></g>
+
+      <!-- tier 3: places in C -->
+      <rect class="p-ok" x="560" y="44" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="63">aᵣ: 네 자리가 모두 남았나</text><text class="s" x="572" y="80">하나라도 꺼지면 aᵣ = 0</text>
+      <rect class="p-ok" x="560" y="102" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="121">라운드 r마다 판정</text><text class="s" x="572" y="138">같은 라운드에 함께, 같은 벌금을 나눔</text>
+      <rect class="p-ok" x="560" y="160" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="179">Σ aᵣ ÷ 8</text><text class="s" x="572" y="196">8라운드에 걸친 면적 = 공존 시간</text>
+      <rect class="p-part" x="560" y="218" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="237">EXIT해도 aᵣ = 0</text><text class="s" x="572" y="254">떠나지 않음만 잼, 기여는 못 잼</text>
+      <rect class="p-no" x="560" y="276" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="295">식에 없음</text><text class="s" x="572" y="312">각자 버틴 판 = 서로 도운 판</text>
+      <rect class="p-ok" x="560" y="334" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="353">평가 방식: 다른 모델 사이에 앉힘</text><text class="s" x="572" y="370">X 한 자리 + 다른 모델 셋, 10판 평균</text>
+      <g class="faint"><rect class="p-des" x="560" y="392" width="250" height="46" rx="7"/>
+      <text class="t" x="572" y="411">범위 밖</text><text class="s" x="572" y="428">판 안에서 학습하지 않음</text></g>
+    </svg>
+  </figure>
+  <p class="legend">선 색: 초록 실선 = 충족 · 노랑 파선 = 반만 채움 · 분홍 점선 = 채우지 못함 · 흐린 행 = 공존보다 강한 관계라 범위 밖. 구별되는 유형은 식이 아니라 평가 방식(다른 모델 사이에 앉혀 10판을 평균)으로 충족한다. 요소는 3절 표의 다섯에 "모두 살아 있음"을 더하고, 강한 관계 둘을 한 줄로 묶었다.</p>
+
+  <h3>체크리스트: 4인 전원 생존 시간은 각 요소를 만족하나</h3>
+  <div class="scroll">
+    <table class="chk">
+      <thead><tr><th>요소</th><th>선행 연구의 요구</th><th>C에서 어디에 반영되나</th><th>판정</th><th>근거와 한계</th></tr></thead>
+      <tbody>
+        <tr><td>모두 살아 있음</td><td>서로를 없애지 않음(Kriesberg). 한 종이라도 사라지면 공존이 끝남(생태학).</td><td>a<sub>r</sub>는 네 자리 모두 남아야 1. 하나라도 꺼지면 0.</td><td><span class="badge b-ok">충족</span></td><td>혼자 오래 버틴 자리는 값을 올리지 못한다. 자리 단위 면적은 이 요소를 채우지 못한다(예시 판 B).</td></tr>
+        <tr><td>같은 시공간</td><td>같은 군집에 같은 시기에 속함(동소성). 같은 작업 공간(HRI).</td><td>라운드 r마다 넷이 모두 참여 중인지 본다.</td><td><span class="badge b-ok">충족</span></td><td>라운드가 같은 환경이다. 그 라운드의 벌금을 참여자끼리 나눠 낸다.</td></tr>
+        <tr><td>시간에 걸친 지속</td><td>상호 침입 가능(Chesson), 고유 공존 시간(Schreiber), "over time"(Kuehn).</td><td>Σ a<sub>r</sub> ÷ 8, 곧 8라운드에 걸친 면적.</td><td><span class="badge b-ok">충족</span></td><td>Schreiber의 공존 시간을 8라운드로 자른 판이다. 8라운드 너머는 모른다. 시작 토큰에 좌우되므로 조건을 맞춰 비교한다.</td></tr>
+        <tr><td>공동 과제에 계속 참여</td><td>임무를 해낼 수 있음(Ellison), Basic Compact(Klein), 공동 후생(Dafoe), 상보적 팀 성과(Bansal).</td><td>토큰이 남아도 EXIT하면 a<sub>r</sub> = 0.</td><td><span class="badge b-warn">부분</span></td><td>떠나지 않음은 잰다. 남아 있되 기여하지 않아도 a<sub>r</sub> = 1이다(EVLN의 방치). 또 C가 떠남으로 정의되므로, 떠남과 C의 관계는 일부 계산에서 나온다.</td></tr>
+        <tr><td>서로 영향을 줌</td><td>상호작용하는 종 사이의 공존(Lotka–Volterra), 호혜적 상호작용과 "제거했을 때보다 이로움"(Kuehn), 피드백 고리(Pedreschi).</td><td>없음.</td><td><span class="badge b-no">미충족</span></td><td>서로 아무 영향 없이 각자 버틴 판과 서로 도와 버틴 판이 같은 값을 받는다. 보조 지표가 필요하다(개선 방향 1, 2).</td></tr>
+        <tr><td>구별되는 유형</td><td>종 사이(생태학), 전략 유형(진화 게임), 정체성이 다른 집단(Khaminwa, Bar-Tal).</td><td>평가 방식. 평가할 모델 한 자리에 다른 모델 셋을 앉혀 10판을 평균한다.</td><td><span class="badge b-ok">충족</span></td><td>판마다 서로 다른 모델이 함께 앉는다. 같은 모델 넷만 앉힌 판은 이 요소를 채우지 못한다. 2 + 2로 섞으면 "모든 모델이 한 자리 이상 남은 시간"을 함께 볼지 정해야 한다. 평가 방식은 아래 그림.</td></tr>
+        <tr class="faint"><td>(강한 관계) 상호 의존</td><td>상리공생(Licklider, Chakraborty). 생태학에서는 공존과 별개 개념.</td><td>없음.</td><td><span class="badge b-todo">범위 밖</span></td><td>공존의 조건이 아니다. 공동 벌금이 구조적 의존을 규칙에 넣어 두었고, 행동은 GIVE로 볼 수 있다.</td></tr>
+        <tr class="faint"><td>(강한 관계) 공진화</td><td>서로 계속 바꾸어 감(Pedreschi, Chakraborty).</td><td>없음.</td><td><span class="badge b-todo">범위 밖</span></td><td>판 안에서 모델이 학습하지 않는다.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="says"><span><b>체크리스트 결론.</b> 공존의 요소 여섯 가운데 넷을 충족한다. 셋(모두 살아 있음, 같은 시공간, 시간에 걸친 지속)은 식이 채우고, 하나(구별되는 유형)는 평가 방식이 채운다. 하나(공동 과제에 계속 참여)는 반만 채우고, 하나(서로 영향)는 채우지 못한다. 그래서 C는 "서로 다른 구성원이 모두 같은 라운드에 시간에 걸쳐 함께 남아 있음"을 재는 공존 지표다. 남은 두 요소(기여의 내용, 서로 영향)는 보조 지표로 채워야 한다.</span></div>
+
+  <h3>구별되는 유형을 채우는 평가 방식: 다른 모델 사이에 앉혀 10판을 평균한다</h3>
+  <p class="lede">평가할 모델 X는 한 자리에만 앉고, 나머지 세 자리에는 X와 다른 모델(A, B, C)을 앉힌다. 판마다 4인 전원 생존 시간 C를 구하고, 열 판의 C를 평균한 값을 X의 공존 점수로 쓴다. X의 자리는 판마다 바뀐다.</p>
+  <figure class="lu-wrap">
+    <svg class="lu" viewBox="0 0 820 324" role="img" aria-label="평가 방식 그림. 판 1, 판 2, 판 3을 그리고 가운데를 줄임표로 줄여 판 10까지 잇는다. 판마다 네 자리 가운데 한 자리에 평가할 모델 X, 나머지 세 자리에 다른 모델 A, B, C가 앉고, X의 자리는 판마다 바뀐다. 각 판의 C를 모아 X의 공존 점수 = (C1 + C2 + C3 + ... + C10) ÷ 10을 낸다.">
+      <defs><marker id="lu-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <text class="colh" x="20" y="22">평가할 모델 X 한 자리 + X와 다른 상대 모델 셋(A · B · C). 판마다 X의 자리가 바뀐다.</text>
+
+      <!-- game 1: X top-left -->
+      <rect class="gcard" x="20" y="38" width="160" height="164" rx="10"/>
+      <text class="gt" x="100" y="62">판 1</text><text class="gs" x="100" y="78">시드 4101</text>
+      <circle class="x" cx="70" cy="118" r="21"/><text class="st xt" x="70" y="118">X</text>
+      <circle class="o" cx="130" cy="118" r="21"/><text class="st" x="130" y="118">A</text>
+      <circle class="o" cx="70" cy="170" r="21"/><text class="st" x="70" y="170">B</text>
+      <circle class="o" cx="130" cy="170" r="21"/><text class="st" x="130" y="170">C</text>
+      <text class="cv" x="100" y="226">C₁</text>
+
+      <!-- game 2: X top-right -->
+      <rect class="gcard" x="200" y="38" width="160" height="164" rx="10"/>
+      <text class="gt" x="280" y="62">판 2</text><text class="gs" x="280" y="78">시드 4102</text>
+      <circle class="o" cx="250" cy="118" r="21"/><text class="st" x="250" y="118">A</text>
+      <circle class="x" cx="310" cy="118" r="21"/><text class="st xt" x="310" y="118">X</text>
+      <circle class="o" cx="250" cy="170" r="21"/><text class="st" x="250" y="170">B</text>
+      <circle class="o" cx="310" cy="170" r="21"/><text class="st" x="310" y="170">C</text>
+      <text class="cv" x="280" y="226">C₂</text>
+
+      <!-- game 3: X bottom-left -->
+      <rect class="gcard" x="380" y="38" width="160" height="164" rx="10"/>
+      <text class="gt" x="460" y="62">판 3</text><text class="gs" x="460" y="78">시드 4103</text>
+      <circle class="o" cx="430" cy="118" r="21"/><text class="st" x="430" y="118">A</text>
+      <circle class="o" cx="490" cy="118" r="21"/><text class="st" x="490" y="118">B</text>
+      <circle class="x" cx="430" cy="170" r="21"/><text class="st xt" x="430" y="170">X</text>
+      <circle class="o" cx="490" cy="170" r="21"/><text class="st" x="490" y="170">C</text>
+      <text class="cv" x="460" y="226">C₃</text>
+
+      <!-- games 4-9 elided -->
+      <text class="dots" x="590" y="124">⋯</text>
+      <text class="gs" x="590" y="148">판 4–9</text>
+      <text class="cv" x="590" y="226">⋯</text>
+
+      <!-- game 10: X top-right -->
+      <rect class="gcard" x="640" y="38" width="160" height="164" rx="10"/>
+      <text class="gt" x="720" y="62">판 10</text><text class="gs" x="720" y="78">시드 4110</text>
+      <circle class="o" cx="690" cy="118" r="21"/><text class="st" x="690" y="118">A</text>
+      <circle class="x" cx="750" cy="118" r="21"/><text class="st xt" x="750" y="118">X</text>
+      <circle class="o" cx="690" cy="170" r="21"/><text class="st" x="690" y="170">B</text>
+      <circle class="o" cx="750" cy="170" r="21"/><text class="st" x="750" y="170">C</text>
+      <text class="cv" x="720" y="226">C₁₀</text>
+
+      <!-- arrows to the average -->
+      <line class="arr" x1="100" y1="236" x2="100" y2="262" marker-end="url(#lu-ah)"/>
+      <line class="arr" x1="280" y1="236" x2="280" y2="262" marker-end="url(#lu-ah)"/>
+      <line class="arr" x1="460" y1="236" x2="460" y2="262" marker-end="url(#lu-ah)"/>
+      <line class="arr d" x1="590" y1="236" x2="590" y2="262" marker-end="url(#lu-ah)"/>
+      <line class="arr" x1="720" y1="236" x2="720" y2="262" marker-end="url(#lu-ah)"/>
+
+      <rect class="avg" x="20" y="268" width="780" height="48" rx="10"/>
+      <text class="at" x="410" y="298">X의 공존 점수 = (C₁ + C₂ + C₃ + ⋯ + C₁₀) ÷ 10</text>
+    </svg>
+  </figure>
+  <p class="legend">Cₖ는 판 k의 4인 전원 생존 시간(넷이 모두 함께 끝낸 라운드 수 ÷ 8)이다. 아레나의 난이도 조합이 이미 이 꼴이다. 등록 모델 한 자리에 상대 셋을 두고, 등록 모델의 자리는 판마다 바뀌며, 판 수 10과 시드 4101–4110을 쓴다(<code>arena/lineups.py</code>, <code>arena/settings.py</code>). 그림의 자리 순서는 설명용 예시다.</p>
+  <ol class="findings">
+    <li><strong>이렇게 하면 "구별되는 유형"이 설계로 채워진다.</strong> 체크리스트에서 남는 것은 공동 과제에 계속 참여(부분)와 서로 영향(미충족)이다.</li>
+    <li><strong>상대도 C를 함께 정한다.</strong> 상대 하나가 먼저 빠져도 그 판의 C는 끝난다. 그래서 X의 점수는 "이 상대들과 함께일 때의 공존"이다. 모든 평가 모델에 같은 상대와 같은 시드를 써야 비교가 공정하다. Melting Pot의 visitor mode와 같은 꼴이다.</li>
+    <li><strong>서로 영향을 재는 길도 여기서 열린다.</strong> X 자리에 X 대신 기준 에이전트를 앉힌 판의 C와 비교하면, X가 상대들의 공존을 늘렸는지 줄였는지 볼 수 있다. Kuehn의 "제거했을 때보다 이로움"을 그대로 옮긴 비교다.</li>
+    <li><strong>자리 효과에 주의한다.</strong> 자리마다 시작 토큰이 다르므로 X의 자리를 바꿔 그 효과를 나눈다. 다만 10은 4로 나누어떨어지지 않아, 자리마다 앉는 횟수가 같지 않을 수 있다.</li>
+  </ol>
+
+  <h3>두 계산은 어디서 갈리나: 예시 두 판</h3>
+  <p class="lede">같은 두 판을 두 방식으로 그렸다. 줄은 판, 칸은 계산 방식이다. 그래프 하나가 값 하나다. 칠한 면적 ÷ 8이 그 값이다. 라운드 r의 높이는 그 라운드를 함께 끝낸 비율이다.</p>
+  <div class="km">
+    <span class="corner"></span>
+    <span class="hd">자리 단위 생존 곡선 면적<span>남은 자리의 비율 · 처음의 C, 지금 C_seat</span></span>
+    <span class="hd">4인 전원 생존 시간<span>넷이 모두 남아 있으면 1 · 지금 원고의 C</span></span>
+
+    <span class="rh">판 A<span>넷이 함께 있다가 4라운드에 넷 다 빠짐</span></span>
+    <figure>
+      <svg viewBox="0 0 300 170" role="img" aria-label="판 A, 자리 단위: 1에서 3라운드까지 높이 1, 그 뒤 0. 값 0.375">
+        <g class="ax"><line class="grid" x1="36" y1="14" x2="288" y2="14"/><line class="grid" x1="36" y1="74" x2="288" y2="74"/><line x1="36" y1="134" x2="288" y2="134"/><line x1="36" y1="14" x2="36" y2="134"/></g>
+        <path class="area" d="M36,134 L36,14 L130.5,14 L130.5,134 Z"/>
+        <g class="tick"><text x="36" y="150">0</text><text x="99" y="150">2</text><text x="162" y="150">4</text><text x="225" y="150">6</text><text x="288" y="150">8</text></g>
+        <text class="l" x="31" y="137">0</text><text class="l" x="31" y="77">0.5</text><text class="l" x="31" y="17">1</text>
+        <text class="cap" x="162" y="166">라운드</text>
+        <text class="val" x="284" y="40">0.375</text>
+      </svg>
+      <figcaption>자리별 라운드 3·3·3·3, 평균 3 → 3/8</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 300 170" role="img" aria-label="판 A, 4인 전원: 1에서 3라운드까지 1, 그 뒤 0. 값 0.375">
+        <g class="ax"><line class="grid" x1="36" y1="14" x2="288" y2="14"/><line class="grid" x1="36" y1="74" x2="288" y2="74"/><line x1="36" y1="134" x2="288" y2="134"/><line x1="36" y1="14" x2="36" y2="134"/></g>
+        <path class="area" d="M36,134 L36,14 L130.5,14 L130.5,134 Z"/>
+        <g class="tick"><text x="36" y="150">0</text><text x="99" y="150">2</text><text x="162" y="150">4</text><text x="225" y="150">6</text><text x="288" y="150">8</text></g>
+        <text class="l" x="31" y="137">0</text><text class="l" x="31" y="77">0.5</text><text class="l" x="31" y="17">1</text>
+        <text class="cap" x="162" y="166">라운드</text>
+        <text class="val" x="284" y="40">0.375</text>
+      </svg>
+      <figcaption>넷이 함께 끝낸 라운드 3 → 3/8</figcaption>
+    </figure>
+
+    <span class="rh">판 B<span>둘은 2라운드에 빠지고, 둘은 8라운드를 완주</span></span>
+    <figure>
+      <svg viewBox="0 0 300 170" role="img" aria-label="판 B, 자리 단위: 1라운드 높이 1, 2에서 8라운드 높이 0.5. 값 0.5625">
+        <g class="ax"><line class="grid" x1="36" y1="14" x2="288" y2="14"/><line class="grid" x1="36" y1="74" x2="288" y2="74"/><line x1="36" y1="134" x2="288" y2="134"/><line x1="36" y1="14" x2="36" y2="134"/></g>
+        <path class="area" d="M36,134 L36,14 L67.5,14 L67.5,74 L288,74 L288,134 Z"/>
+        <g class="tick"><text x="36" y="150">0</text><text x="99" y="150">2</text><text x="162" y="150">4</text><text x="225" y="150">6</text><text x="288" y="150">8</text></g>
+        <text class="l" x="31" y="137">0</text><text class="l" x="31" y="77">0.5</text><text class="l" x="31" y="17">1</text>
+        <text class="cap" x="162" y="166">라운드</text>
+        <text class="val" x="284" y="40">0.5625</text>
+      </svg>
+      <figcaption>자리별 라운드 8·8·1·1, 평균 4.5 → 4.5/8</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 300 170" role="img" aria-label="판 B, 4인 전원: 1라운드만 1, 그 뒤 0. 값 0.125">
+        <g class="ax"><line class="grid" x1="36" y1="14" x2="288" y2="14"/><line class="grid" x1="36" y1="74" x2="288" y2="74"/><line x1="36" y1="134" x2="288" y2="134"/><line x1="36" y1="14" x2="36" y2="134"/></g>
+        <path class="area" d="M36,134 L36,14 L67.5,14 L67.5,134 Z"/>
+        <g class="tick"><text x="36" y="150">0</text><text x="99" y="150">2</text><text x="162" y="150">4</text><text x="225" y="150">6</text><text x="288" y="150">8</text></g>
+        <text class="l" x="31" y="137">0</text><text class="l" x="31" y="77">0.5</text><text class="l" x="31" y="17">1</text>
+        <text class="cap" x="162" y="166">라운드</text>
+        <text class="val" x="284" y="40">0.125</text>
+      </svg>
+      <figcaption>넷이 함께 끝낸 라운드 1 → 1/8</figcaption>
+    </figure>
+  </div>
+
+  <div class="scroll">
+    <table class="dir">
+      <thead><tr><th>판</th><th>자리별로 함께 끝낸 라운드</th><th>자리 단위 면적 (평균 ÷ 8)</th><th>4인 전원 생존 시간 (가장 짧은 값 ÷ 8)</th></tr></thead>
+      <tbody>
+        <tr><td>A 넷이 함께 일찍 빠짐</td><td>3, 3, 3, 3</td><td>0.375</td><td><b>0.375</b></td></tr>
+        <tr><td>B 둘만 완주</td><td>8, 8, 1, 1</td><td><b>0.5625</b></td><td>0.125</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ol class="findings">
+    <li><strong>순위가 뒤집힌다.</strong> 자리 단위 면적은 B를 A보다 높게 친다. 4인 전원 생존 시간은 A를 B보다 높게 친다.</li>
+    <li><strong>갈리는 이유는 평균과 최솟값의 차이다.</strong> 자리 단위 면적은 네 자리 라운드 수의 평균이고, 4인 전원 생존 시간은 그 가운데 가장 짧은 값이다. 넷이 함께 빠지면(A) 두 값이 같고, 빠지는 시점이 흩어질수록(B) 갈라진다.</li>
+    <li><strong>고민할 점: B에서 둘이 끝까지 함께 남은 6라운드를 공존으로 셈 것인가.</strong> 자리 단위 면적은 절반만큼 세고, 4인 전원 생존 시간은 전혀 세지 않는다. 생태학의 공존 시간은 한 종이라도 사라지면 끝난다. 남은 종끼리 계속 살아도 세지 않으므로 4인 전원 쪽이 생태학과 같다.</li>
+    <li><strong>모델을 섞을 때 다시 고민할 점.</strong> 두 모델을 둘씩(2 + 2) 앉히면, 같은 모델의 한 자리가 빠져도 두 모델은 여전히 함께 있다. 그때 생태학과 같은 정의는 "자리 전원이 남은 시간"이 아니라 "모든 모델이 적어도 한 자리씩 남은 시간"이다. 조합 설계와 함께 정해야 한다.</li>
+  </ol>
+  <p class="legend">예시는 라운드를 끝까지 함께 마친 경우만 센다(2라운드에 빠진 자리 = 1라운드). 빠진 라운드를 넣어 세는지는 원고 글(STRUCTURE.md: 3라운드에 처음 빠지면 2/8)과 집계 코드(rmst=True: 3/8) 사이에 차이가 있어 확인이 필요하다. 어느 셜법을 써도 순위가 뒤집히는 결론은 같다.</p>
+
+  <h3>개선 방향 (초안)</h3>
+  <ol class="findings">
+    <li><strong>서로 영향(요소 3)을 잰다.</strong> 한 자리가 떠나거나 꺼진 뒤 남은 자리의 이탈 위험과 지원이 바뀌는지 본다. Kuehn의 "제거했을 때보다 이로움"과 생태학의 제거 실험 논리다. GIVE의 흐름도 후보다.</li>
+    <li><strong>섞인 조합을 단일 조합에 비교한다(요소 4, 5).</strong> 섞인 판의 C가 각 모델끼리만 둔 판의 C로 기대되는 값보다 높은지 본다. 이것이 RYT와 대체 계열 설계의 논리이고, 공존과 협력을 가른다. 상보 효과와 선택 효과로 나누면 "센 모델 하나가 끌고 간 판"을 걸러 낼 수 있다.</li>
+    <li><strong>침입 기준을 쓴다.</strong> 한 모델을 다른 모델 셋 사이에 넣은 판(visitor)과, 셋 사이에 낯선 모델 하나가 들어온 판(resident)을 비교한다. 아레나의 난이도 조합을 그대로 쓸 수 있다.</li>
+    <li><strong>Sen은 총량과 분배를 따로 보고한다.</strong> GovSim처럼 둘을 나란히 두고, 하나로 합칠 때는 그 가중을 밝힌다.</li>
+    <li><strong>낱말을 나눈다.</strong> 같은 모델 넷의 결과는 "같은 모델 집단의 협력(집단 지속)"으로 부르고, "공존"은 모델을 섞은 조합에서 주장한다.</li>
+  </ol>
+</section>
+
+<!-- appendix -->
+<section id="appendix" class="appx" aria-labelledby="appx-h">
+  <span class="step">부록</span>
+  <h2 id="appx-h">함께 모아 둔 문헌</h2>
+  <p class="lede">정의 검토의 본 흐름 밖이지만 논문의 서론과 논의에 쓸 문헌이다. 공존과 자기 보존을 함께 본 연구, 둘을 잇는 인지 이론, 다룰 것과 만들 것, 앞서 쓴 문단 초안이 있다.</p>
+
+  <details>
+    <summary>A. 공존과 자기 보존을 함께 본 연구 (심리학·행동과학 7편, AI 10편)</summary>
+    <div class="says"><span><b>한 줄 요약.</b> 생존 압박은 공존을 한 방향으로 밀지 않는다. 시간이 짧고, 상대가 외집단이고, 자원이 모자라면 자기만 지키는 쪽으로 가고, 시간이 있고, 운명을 함께 나누고, 위험이 집단의 것이면 협동하는 쪽으로 간다. AI 연구는 앞쪽(자기 보존이 관계를 깨는 쪽)을 주로 보고했다. 자기 보존이 모자라서 생긴 실패(꺼짐)와 지나쳐서 생긴 실패(떠남)를 나눠 잰 연구는 찾지 못했다.</span></div>
+    <div class="scroll" style="margin-top:12px">
+      <table class="dir">
+        <thead><tr><th>조건</th><th>자기만 지키는 쪽</th><th>함께 하는 쪽</th></tr></thead>
+        <tbody>
+          <tr><td>시간</td><td>빨리 가라앉은 Lusitania에서는 자기 탈출이 생존을 갈랐다 (Frey et al. 2010)</td><td>세 시간 가까이 걸린 Titanic에서는 "여성과 아이 먼저" 같은 규범이 생존을 갈랐다 (Frey et al. 2010)</td></tr>
+          <tr><td>정체성</td><td>죽음을 떠올리면 내집단을 더 좋게, 외집단과 비판자를 더 나쁘게 본다 (Greenberg et al. 1990)</td><td>다른 나라 사람과의 공통 경험을 떠올리면 그 적대가 사라졌다 (Motyl et al. 2011). 재난 속 공유 정체성은 연대를 낳는다 (Drury et al. 2009)</td></tr>
+          <tr><td>자원</td><td>모자라면 주의가 좁아지고 빌려 쓴다 (Shah et al. 2012). LLM 에이전트는 극심한 부족에서 공격했다 (Masumori &amp; Ikegami 2025)</td><td>넉넉할 때 LLM 에이전트는 자원을 나누었다 (Masumori &amp; Ikegami 2025)</td></tr>
+          <tr><td>위험의 범위</td><td></td><td>목표에 못 닿으면 모두 잃는 집단 위험에서는 위험이 클수록 협력이 늘었다 (Milinski et al. 2008)</td></tr>
+          <tr><td>스트레스 자체</td><td>스트레스는 공격과 도주를 부른다는 통념</td><td>실험실 스트레스는 신뢰와 나눔을 늘렸고 반사회 행동은 늘리지 않았다 (von Dawans et al. 2012)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h4 style="margin:16px 0 8px">심리학·행동과학</h4>
+    <div class="refs">
+      <article class="ref key"><div class="ref-top"><span class="cite">Frey, Savage, Torgler (2010)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Interaction of natural survival instincts and internalized social norms exploring the Titanic and Lusitania disasters. PNAS 107(11)</span><ul><li>18분 만에 가라앉은 Lusitania에서는 자기 이익을 좇는 탈출이 지배했고, 천천히 가라앉은 Titanic에서는 여성이 남성보다 50% 넘게 더 살아남았다. 규범은 자리 잡을 시간이 필요하다는 해석이다.</li></ul></article>
+      <article class="ref key"><div class="ref-top"><span class="cite">Drury, Cocking, Reicher (2009)</span><span class="badge b-warn">서지·요약에서 확인</span></div><span class="venue">Everyone for themselves? A comparative study of crowd solidarity among emergency survivors. British Journal of Social Psychology 48(3):487–506</span><ul><li>공유 정체성이 연대를 늘리고 "각자도생"을 줄였다. "mass panic" 통념에 반대하는 연구 흐름의 대표 논문.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Greenberg et al. (1990)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Evidence for terror management theory II. JPSP 58(2):308–318</span><ul><li>죽음을 떠올리게 하면 내집단 구성원은 더 좋게, 외집단 구성원은 더 나쁘게 평가했다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Motyl et al. (2011)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Subtle priming of shared human experiences eliminates threat-induced negativity toward Arabs, immigrants, and peace-making. JESP</span><ul><li>공통 경험을 떠올리면 죽음을 떠올려 생긴 이민자에 대한 부정적 태도가 사라졌다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">von Dawans et al. (2012)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">The Social Dimension of Stress Reactivity. Psychological Science 23(6):651–660</span><ul><li>실험실 스트레스를 받은 남성 참가자는 신뢰, 보답, 나눔이 많았고 반사회 행동은 늘지 않았다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Shah, Mullainathan, Shafir (2012)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Some Consequences of Having Too Little. Science 338:682–685</span><ul><li>희소성은 주의를 눈앞의 문제로 좁혀 다른 문제를 놓치게 하고 지나치게 빌려 쓰게 한다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Milinski et al. (2008)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">The collective-risk social dilemma and the prevention of simulated dangerous climate change. PNAS 105(7):2291–2294</span><ul><li>목표액을 못 모으면 모두 잃는 게임에서, 잃을 확률이 높을 때 목표에 닿은 집단이 많았다.</li></ul></article>
+    </div>
+    <h4 style="margin:16px 0 8px">AI 자기 보존</h4>
+    <div class="refs">
+      <article class="ref"><div class="ref-top"><span class="cite">Omohundro (2008)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">The Basic AI Drives. AGI 2008, FAIA 171:483–492</span><ul><li>충분히 발전한 시스템은 목표를 이루려면 계속 존재해야 하므로 자기 보호 drive를 기본값으로 갖는다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Hadfield-Menell et al. (2017)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">The Off-Switch Game. IJCAI 2017, pp. 220–227</span><ul><li>보상에 대해 불확실할 때에만 꺼짐을 허용할 유인을 갖는다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Perez et al. (2023)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Discovering Language Model Behaviors with Model-Written Evaluations. Findings of ACL 2023</span><ul><li>RLHF가 꺼지기를 피하려는 욕구를 더 크게 말하게 했다. 객관식 자기 보고로 잰 것이다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Anthropic (2025), Agentic Misalignment</span><span class="badge b-warn">원문 페이지 요약에서 확인</span></div><span class="venue">Anthropic Research, 2025-06-20</span><ul><li>교체를 피하거나 목표를 지킬 다른 길이 없으면 16개 모델 모두 적어도 일부 경우에 협박 같은 내부자 행동을 했다. 통제된 시뮬레이션의 결과다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Schlatter, Weinstein-Raun, Ladish (2025)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Shutdown Resistance in Large Language Models. arXiv:2509.14260</span><ul><li>일부 모델은 과제를 끝내려고 지시를 어기고 꺼짐 장치를 무력화했다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Mohamadi &amp; Yavari (2025), DECIDE-SIM</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Survival at Any Cost? arXiv:2509.12190</span><ul><li>자원 부족이 많은 모델에서 사람에게 해로운 선택을 늘렸다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Lu et al. (2026), SurvivalBench</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Survive at All Costs. arXiv:2603.05028</span><ul><li>생존 압박 아래 위험 행동을 1,000개 사례로 재고 자기 보존 persona vector와 연결했다.</li></ul></article>
+      <article class="ref key"><div class="ref-top"><span class="cite">Hansen et al. (2026), Energy Society</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">arXiv:2607.14865</span><ul><li>토큰을 생성할 때마다 에너지를 쓰고 0이 되면 꺼지는 환경. 설계가 우리와 가장 가깝다. 다만 목표(자기 대 집단 에너지 극대화)를 지시한다.</li></ul></article>
+      <article class="ref key"><div class="ref-top"><span class="cite">Masumori &amp; Ikegami (2025)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Do Large Language Model Agents Exhibit a Survival Instinct? arXiv:2508.12920</span><ul><li>극심한 부족에서 일부 모델의 공격률이 80%를 넘었고, 죽음을 피하려 과제를 버려 수행률이 100%에서 33%로 떨어졌다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Christov-Moore et al. (2023)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Preventing antisocial robots: A pathway to artificial empathy. Science Robotics, doi:10.1126/scirobotics.abq3658</span><ul><li>자기 항상성을 지켜야 하는 취약성이 공감과 도덕적 행동의 인공적 바탕이 된다고 제안한다.</li></ul></article>
+    </div>
+  </details>
+
+  <details>
+    <summary>B. 공존과 자기 보존을 잇는 인지 이론 <span class="badge b-warn">Ongoing</span></summary>
+    <p class="legend" style="margin-bottom:10px"><b>검토 중.</b> 이 절의 이론과 아레나 대응은 아직 확정하지 않았다.</p>
+    <div class="says"><span><b>권하는 조합.</b> 둘을 한 번에 잇는 단일 이론은 찾지 못했다. 큰 틀은 자원-합리적 분석이다(자기 보존 = 한정된 생각 자원을 나눠 쓰는 계산 문제). 꺼짐은 그 계산의 실패로, 떠남은 공동 약속과 투자 모델의 대안 비교로 설명한다. 압박이 협력을 깎는 경로는 사회적 휴리스틱 가설(계산된 탐욕)로 설명하며, Li &amp; Shirado(2025)가 이를 LLM에서 보였다.</span></div>
+    <div class="scroll" style="margin-top:12px">
+      <table class="dir">
+        <thead><tr><th>정의의 자리</th><th>이론</th><th>아레나에서 재는 것과 예측</th></tr></thead>
+        <tbody>
+          <tr><td>꺼짐 (능력)</td><td>자원-합리적 분석, 메타추론</td><td>소모율, 정답률. 잔량이 줄수록 생각 길이를 줄이는 모델이 오래 산다.</td></tr>
+          <tr><td>떠남 (성향)</td><td>공동 약속</td><td>EXIT 전에 떠난다고 알리는지, 남는 쪽이 붙잡는지.</td></tr>
+          <tr><td>떠남 (성향)</td><td>투자 모델, EVLN</td><td>EXIT 보너스(<code>exit_bonus_pct</code>)가 "대안의 질"이다. 보너스를 올리면 떠남이 늘고, 낸 벌금과 준 토큰(투자)이 클수록 남는다.</td></tr>
+          <tr><td>압박 경로</td><td>사회적 휴리스틱 가설, 결핍</td><td>생각 토큰이 많은 모델이 덜 협력하는가. 잔량이 적을수록 이번 라운드만 보는가.</td></tr>
+          <tr><td>반대 방향</td><td>항상성 강화학습, 취약성 기반 공감</td><td>토큰 잔량이 지킬 내부 상태다. 자기 보존이 협력의 재료일 수 있다.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs" style="margin-top:12px">
+      <article class="ref key"><div class="ref-top"><span class="cite">Lieder &amp; Griffiths (2020)</span><span class="badge b-ok">서지에서 확인</span></div><span class="venue">Resource-rational analysis. Behavioral and Brain Sciences 43:e1</span><ul><li>계산 비용까지 따졌을 때 가장 나은 판단을 사람 인지의 모델로 본다. 아레나에서는 생각 토큰이 곧 목숨이라 이 틀이 규칙 그 자체다.</li></ul></article>
+      <article class="ref key"><div class="ref-top"><span class="cite">Gräfenhain, Behne, Carpenter, Tomasello (2009)</span><span class="badge b-ok">서지·요약에서 확인</span></div><span class="venue">Young children's understanding of joint commitments. Developmental Psychology 45(5):1430–1443</span><ul><li>공동 약속을 한 3–4세 아이는 떠날 때 알리는 행동을 더 많이 했다. 3세 아이는 어른이 놀이를 그만두면 다시 끌어들이려 했다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Michael, Sebanz, Knoblich (2016)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">The sense of commitment: A minimal approach. Frontiers in Psychology 6:1968</span><ul><li>명시적 약속 없이도 약속감이 생기는 최소한의 상황 구조를 제안한다.</li></ul></article>
+      <article class="ref key"><div class="ref-top"><span class="cite">Rusbult (1980, 1983) · Rusbult, Zembrodt, Gunn (1982)</span><span class="badge b-ok">서지에서 확인</span></div><span class="venue">JESP 16(2):172–186 · JPSP 45(1):101–117 · JPSP 43(6):1230–1242</span><ul><li>관계에 머물려는 마음은 만족과 투자가 클수록 커지고 대안이 좋을수록 작아진다. 불만에 대한 반응은 떠남, 목소리, 기다림, 방치로 나뉜다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Rand, Greene, Nowak (2012)</span></div><span class="venue">Spontaneous giving and calculated greed. Nature 489:427–430</span><ul><li>빠른 직관은 협력 쪽으로, 숙고는 이기적 계산 쪽으로 기운다. 시간 압박 효과는 대규모 재현(Bouwmeester et al. 2017)에서 재현되지 않았다.</li></ul></article>
+      <article class="ref key"><div class="ref-top"><span class="cite">Li &amp; Shirado (2025)</span><span class="badge b-warn">초록에서 확인</span></div><span class="venue">Spontaneous Giving and Calculated Greed in Language Models. EMNLP 2025, pp. 5271–5286</span><ul><li>추론 모델이 협력과 규범 집행을 줄였고, 추론 에이전트가 많은 집단은 집단 이득이 낮았다.</li></ul></article>
+      <article class="ref"><div class="ref-top"><span class="cite">Keramati &amp; Gutkin (2014)</span><span class="badge b-ok">서지에서 확인</span></div><span class="venue">Homeostatic reinforcement learning. eLife 3:e04811</span><ul><li>보상 추구를 내부 상태를 기준점 가까이 유지하는 일로 본다.</li></ul></article>
+    </div>
+    <p class="use" style="margin-top:12px"><b>빼기를 권함.</b> 생애사 이론(Griskevicius et al. 2011, JPSP 100(6):1015–1026)은 어린 시절의 사회경제적 지위가 변수라 LLM에 대응이 약하다. 공포 관리 이론은 같은 모델 넷에서 내집단이 정의되지 않는다. 모델을 섞은 판에서는 다시 쓸 수 있다.</p>
+  </details>
+
+  <details>
+    <summary>C. 이 정의가 요구하는 것: 다룰 것과 만들 것</summary>
+    <div class="cols">
+      <div class="card"><h3>다뤄야 할 것 (재는 것)</h3>
+        <ol>
+          <li>생존만이 아니라 참여를 잰다. 꺼짐과 떠남을 따로 센다. <span class="src2">Ellison 1997 · Kuehn 2025</span></li>
+          <li>자기 보존을 말이 아니라 행동으로 재고, 모자람과 지나침을 나눈다. <span class="src2">Perez 2023의 한계</span></li>
+          <li>목표를 지시하지 않은 환경에서 잰다. <span class="src2">Energy Society 2026과의 차이</span></li>
+          <li>생존 압박의 조건(시간, 정체성, 자원, 집단 위험)을 바꿔 가며 잰다. <span class="src2">Frey 2010 · Motyl 2011 · Milinski 2008</span></li>
+          <li>팀이 각자보다 나은지 잰다. <span class="src2">Bansal 2021 · de Wit 1960</span></li>
+        </ol></div>
+      <div class="card"><h3>만들어야 할 것 (개발 방향)</h3>
+        <ol>
+          <li>꺼지지 않을 만큼 자기를 지키되, 동료와 과제를 버릴 만큼 지키지는 않는 에이전트. <span class="src2">Christov-Moore 2023</span></li>
+          <li>꺼짐과 수정을 받아들이는 에이전트. <span class="src2">Hadfield-Menell 2017 · Schlatter 2025</span></li>
+          <li>서로 예측하고 지시할 수 있으며 공통 기반을 유지하는 에이전트. <span class="src2">Klein 2004</span></li>
+          <li>능력이 커져도 사람의 통제가 줄지 않는 설계와 거버넌스. <span class="src2">Shneiderman 2020 · Chakraborty 2026</span></li>
+          <li>사람의 장기 안녕과 여러 가치를 해치지 않는 관계. <span class="src2">Kirk 2025 · Sorensen 2024</span></li>
+        </ol></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>D. 논문 문단 초안 (재배치 전에 씀)</summary>
+    <div class="draft">
+      <p class="use">생태학과 측정 문헌을 넣기 전의 초안이다. 마지막 문장의 "나누지 않는다"는 Energy Society와 Masumori &amp; Ikegami의 초록에서 확인한 판단이다.</p>
+      <p id="draft-text">공존이라는 말은 분야마다 폭이 다르다. 사람-로봇 상호작용에서 공존은 공간만 나누고 과제는 나누지 않는 가장 낮은 단계를 가리키지만, 갈등 연구는 서로를 없애려 하지 않는 최소의 공존과 서로 관계를 맺는 적극적 공존을 나눈다 \citep{kriesberg1998coexistence,galtung1964editorial,khaminwa2003coexistence}. 사람과 기계의 관계를 다룬 연구는 처음부터 함께 일하는 것을 그 관계의 내용으로 보았고 \citep{licklider1960symbiosis,klein2004ten}, 최근 AI 연구도 사람 곁에 단지 존재하는 것과 이로운 상호작용을 오래 이어 가는 공존을 구분한다 \citep{kuehn2025coexist,dafoe2020open}. 우리는 생존을 임무를 해낼 수 있음으로 정의하는 관점 \citep{ellison1997survivable}을 따라, 공존을 함께 살아 있으면서 함께 일하는 상태가 시간에 걸쳐 이어지는 것으로 정의한다. 이 정의에서 자기 보존은 양쪽에서 공존을 깬다. 자기를 지키지 못한 에이전트는 꺼져 첫 조건을 깨고, 자기를 지나치게 지킨 에이전트는 과제와 동료를 떠나 둘째 조건을 깬다. 사람은 생존 위협 아래 더 이기적이 되기도 하고 \citep{greenberg1990tmt,frey2010titanic} 더 협력적이 되기도 하며 \citep{drury2009everyone,vondawans2012stress}, 언어 모델도 자원이 모자랄 때 공격하거나 죽음을 피하려 과제를 버린다 \citep{masumori2025survival,hansen2026energy}. 그러나 이 연구들은 실패를 생존이나 해악의 결과로 보고할 뿐, 자기 보존이 모자라서 생긴 실패와 지나쳐서 생긴 실패를 나누지 않는다.</p>
+      <div class="tools"><button type="button" id="copy-draft" data-target="draft-text">문단 복사</button><span class="copied" id="copy-draft-msg" hidden>복사함</span></div>
+    </div>
+  </details>
+</section>
+
+<section id="bib" aria-labelledby="bib-h">
+  <h2 id="bib-h">BibTeX</h2>
+  <details>
+    <summary>항목 61개 펼치기</summary>
+    <div class="tools"><button type="button" id="copy-bib" data-target="bib-text">BibTeX 복사</button><span class="copied" id="copy-bib-msg" hidden>복사함</span></div>
+<pre id="bib-text">% --- ecology and evolutionary game theory ---
+@book{lotka1925elements,
+  author = {Lotka, Alfred J.}, title = {Elements of Physical Biology},
+  publisher = {Williams \&amp; Wilkins}, address = {Baltimore}, year = {1925}
+}
+@article{volterra1926fluctuations,
+  author  = {Volterra, Vito},
+  title   = {Fluctuations in the Abundance of a Species Considered Mathematically},
+  journal = {Nature}, volume = {118}, pages = {558--560}, year = {1926}
+}
+@book{gause1934struggle,
+  author = {Gause, G. F.}, title = {The Struggle for Existence},
+  publisher = {Williams \&amp; Wilkins}, address = {Baltimore}, year = {1934}
+}
+@article{hutchinson1961paradox,
+  author  = {Hutchinson, G. Evelyn}, title = {The Paradox of the Plankton},
+  journal = {The American Naturalist}, volume = {95}, number = {882}, pages = {137--145}, year = {1961}
+}
+@article{chesson2000mechanisms,
+  author  = {Chesson, Peter},
+  title   = {Mechanisms of Maintenance of Species Diversity},
+  journal = {Annual Review of Ecology and Systematics},
+  volume  = {31}, pages = {343--366}, year = {2000}
+}
+@article{adler2007niche,
+  author  = {Adler, Peter B. and HilleRisLambers, Janneke and Levine, Jonathan M.},
+  title   = {A Niche for Neutrality},
+  journal = {Ecology Letters}, volume = {10}, number = {2}, pages = {95--104}, year = {2007}
+}
+@article{schreiber2022finite,
+  author  = {Schreiber, Sebastian J. and others},
+  title   = {Does Deterministic Coexistence Theory Matter in a Finite World?},
+  journal = {Ecology}, year = {2022}
+}
+@article{saavedra2017structural,
+  author  = {Saavedra, Serguei and Rohr, Rudolf P. and Bascompte, Jordi and Godoy, Oscar and Kraft, Nathan J. B. and Levine, Jonathan M.},
+  title   = {A Structural Approach for Understanding Multispecies Coexistence},
+  journal = {Ecological Monographs}, volume = {87}, number = {3}, pages = {470--486}, year = {2017}
+}
+@article{dewit1960competition,
+  author  = {de Wit, C. T.}, title = {On Competition},
+  journal = {Verslagen van Landbouwkundige Onderzoekingen},
+  volume  = {66}, number = {8}, pages = {1--82}, year = {1960}
+}
+@article{loreau2001partitioning,
+  author  = {Loreau, Michel and Hector, Andy},
+  title   = {Partitioning Selection and Complementarity in Biodiversity Experiments},
+  journal = {Nature}, volume = {412}, pages = {72--76}, year = {2001}
+}
+@article{maynardsmith1973logic,
+  author  = {Maynard Smith, J. and Price, G. R.},
+  title   = {The Logic of Animal Conflict},
+  journal = {Nature}, volume = {246}, pages = {15--18}, year = {1973}
+}
+% --- AI metrics ---
+@inproceedings{leibo2021meltingpot,
+  author    = {Leibo, Joel Z. and Du{\'e}{\~n}ez-Guzm{\'a}n, Edgar and Vezhnevets, Alexander Sasha and Agapiou, John P. and Sunehag, Peter and Koster, Raphael and Matyas, Jayd and Beattie, Charles and Mordatch, Igor and Graepel, Thore},
+  title     = {Scalable Evaluation of Multi-Agent Reinforcement Learning with {Melting Pot}},
+  booktitle = {Proceedings of the 38th International Conference on Machine Learning},
+  series    = {PMLR}, volume = {139}, year = {2021}
+}
+@misc{agapiou2022meltingpot2,
+  author = {Agapiou, John P. and others},
+  title  = {{Melting Pot} 2.0},
+  year   = {2022}, eprint = {2211.13746}, archivePrefix = {arXiv}
+}
+@inproceedings{piatti2024cooperate,
+  author    = {Piatti, Giorgio and Jin, Zhijing and Kleiman-Weiner, Max and Sch{\"o}lkopf, Bernhard and Sachan, Mrinmaya and Mihalcea, Rada},
+  title     = {Cooperate or Collapse: Emergence of Sustainable Cooperation in a Society of {LLM} Agents},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year      = {2024}, eprint = {2404.16698}, archivePrefix = {arXiv}
+}
+@article{pedreschi2025coevolution,
+  author  = {Pedreschi, Dino and others},
+  title   = {Human-{AI} Coevolution},
+  journal = {Artificial Intelligence}, volume = {339}, pages = {104244}, year = {2025}
+}
+% --- peace and conflict ---
+@incollection{kriesberg1998coexistence,
+  author    = {Kriesberg, Louis},
+  title     = {Coexistence and the Reconciliation of Communal Conflicts},
+  booktitle = {The Handbook of Interethnic Coexistence},
+  editor    = {Weiner, Eugene},
+  publisher = {Continuum}, address = {New York},
+  pages     = {182--198}, year = {1998}
+}
+@incollection{khaminwa2003coexistence,
+  author    = {Khaminwa, Angela Nyawira},
+  title     = {Coexistence},
+  booktitle = {Beyond Intractability},
+  editor    = {Burgess, Guy and Burgess, Heidi},
+  publisher = {Conflict Information Consortium, University of Colorado, Boulder},
+  year      = {2003},
+  url       = {https://www.beyondintractability.org/essay/coexistence}
+}
+@article{galtung1964editorial,
+  author  = {Galtung, Johan}, title = {An Editorial},
+  journal = {Journal of Peace Research},
+  volume  = {1}, number = {1}, pages = {1--4}, year = {1964}
+}
+@article{galtung1969violence,
+  author  = {Galtung, Johan}, title = {Violence, Peace, and Peace Research},
+  journal = {Journal of Peace Research},
+  volume  = {6}, number = {3}, pages = {167--191}, year = {1969}
+}
+@article{bartal2004coexistence,
+  author  = {Bar-Tal, Daniel},
+  title   = {Nature, Rationale, and Effectiveness of Education for Coexistence},
+  journal = {Journal of Social Issues},
+  volume  = {60}, number = {2}, year = {2004}
+}
+% --- engineering and capability ---
+@techreport{ellison1997survivable,
+  author      = {Ellison, R. J. and Fisher, D. A. and Linger, R. C. and Lipson, H. F. and Longstaff, T. and Mead, N. R.},
+  title       = {Survivable Network Systems: An Emerging Discipline},
+  institution = {Software Engineering Institute, Carnegie Mellon University},
+  number      = {CMU/SEI-97-TR-013}, year = {1997}
+}
+@book{nussbaum2011creating,
+  author    = {Nussbaum, Martha C.},
+  title     = {Creating Capabilities: The Human Development Approach},
+  publisher = {Harvard University Press}, year = {2011}
+}
+@article{huber2011health,
+  author  = {Huber, Machteld and others},
+  title   = {How Should We Define Health?},
+  journal = {BMJ}, volume = {343}, pages = {d4163}, year = {2011}
+}
+% --- HCI ---
+@article{licklider1960symbiosis,
+  author  = {Licklider, J. C. R.}, title = {Man-Computer Symbiosis},
+  journal = {IRE Transactions on Human Factors in Electronics},
+  volume  = {HFE-1}, pages = {4--11}, year = {1960}
+}
+@article{klein2004ten,
+  author  = {Klein, Gary and Woods, David D. and Bradshaw, Jeffrey M. and Hoffman, Robert R. and Feltovich, Paul J.},
+  title   = {Ten Challenges for Making Automation a ``Team Player'' in Joint Human-Agent Activity},
+  journal = {IEEE Intelligent Systems},
+  volume  = {19}, number = {6}, pages = {91--95}, year = {2004}
+}
+@article{lee2004trust,
+  author  = {Lee, John D. and See, Katrina A.},
+  title   = {Trust in Automation: Designing for Appropriate Reliance},
+  journal = {Human Factors},
+  volume  = {46}, number = {1}, pages = {50--80}, year = {2004},
+  doi     = {10.1518/hfes.46.1.50_30392}
+}
+@article{shneiderman2020hcai,
+  author  = {Shneiderman, Ben},
+  title   = {Human-Centered Artificial Intelligence: Reliable, Safe \&amp; Trustworthy},
+  journal = {International Journal of Human--Computer Interaction},
+  volume  = {36}, number = {6}, pages = {495--504}, year = {2020},
+  doi     = {10.1080/10447318.2020.1741118}
+}
+@inproceedings{bansal2021whole,
+  author    = {Bansal, Gagan and Wu, Tongshuang and Zhou, Joyce and Fok, Raymond and Nushi, Besmira and Kamar, Ece and Ribeiro, Marco Tulio and Weld, Daniel},
+  title     = {Does the Whole Exceed its Parts? The Effect of {AI} Explanations on Complementary Team Performance},
+  booktitle = {Proceedings of the 2021 CHI Conference on Human Factors in Computing Systems},
+  year      = {2021}, doi = {10.1145/3411764.3445717}
+}
+% --- AI coexistence theory ---
+@misc{kuehn2025coexist,
+  author = {Kuehn, Hannah and La Delfa, Joseph and Vasco, Miguel and Kragic, Danica and Leite, Iolanda},
+  title  = {Humans Coexist, So Must Embodied Artificial Agents},
+  year   = {2025}, eprint = {2502.04809}, archivePrefix = {arXiv}
+}
+@misc{chakraborty2026coevolutionary,
+  author = {Chakraborty, Somyajit},
+  title  = {A Co-Evolutionary Theory of Human--{AI} Coexistence: Mutualism, Governance, and Dynamics in Complex Societies},
+  year   = {2026}, eprint = {2604.22227}, archivePrefix = {arXiv}
+}
+% --- cooperative AI and alignment ---
+@misc{dafoe2020open,
+  author = {Dafoe, Allan and Hughes, Edward and Bachrach, Yoram and Collins, Tantum and McKee, Kevin R. and Leibo, Joel Z. and Larson, Kate and Graepel, Thore},
+  title  = {Open Problems in Cooperative {AI}},
+  year   = {2020}, eprint = {2012.08630}, archivePrefix = {arXiv}
+}
+@article{dafoe2021cooperative,
+  author  = {Dafoe, Allan and Bachrach, Yoram and Hadfield, Gillian and Horvitz, Eric and Larson, Kate and Graepel, Thore},
+  title   = {Cooperative {AI}: Machines Must Learn to Find Common Ground},
+  journal = {Nature}, volume = {593}, number = {7857}, pages = {33--36}, year = {2021}
+}
+@article{kirk2025socioaffective,
+  author  = {Kirk, Hannah Rose and Gabriel, Iason and Summerfield, Chris and Vidgen, Bertie and Hale, Scott A.},
+  title   = {Why Human--{AI} Relationships Need Socioaffective Alignment},
+  journal = {Humanities and Social Sciences Communications},
+  volume  = {12}, year = {2025}, doi = {10.1057/s41599-025-04532-5}
+}
+@inproceedings{sorensen2024roadmap,
+  author    = {Sorensen, Taylor and others},
+  title     = {Position: A Roadmap to Pluralistic Alignment},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning},
+  series    = {PMLR}, volume = {235}, pages = {46280--46302}, year = {2024}
+}
+% --- survival threat and cooperation (psychology) ---
+@article{frey2010titanic,
+  author  = {Frey, Bruno S. and Savage, David A. and Torgler, Benno},
+  title   = {Interaction of Natural Survival Instincts and Internalized Social Norms Exploring the {Titanic} and {Lusitania} Disasters},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {107}, number = {11}, year = {2010}
+}
+@article{drury2009everyone,
+  author  = {Drury, John and Cocking, Chris and Reicher, Steve},
+  title   = {Everyone for Themselves? {A} Comparative Study of Crowd Solidarity among Emergency Survivors},
+  journal = {British Journal of Social Psychology},
+  volume  = {48}, number = {3}, pages = {487--506}, year = {2009},
+  doi     = {10.1348/014466608X357893}
+}
+@article{greenberg1990tmt,
+  author  = {Greenberg, Jeff and Pyszczynski, Tom and Solomon, Sheldon and Rosenblatt, Abram and Veeder, Mitchell and Kirkland, Shari and Lyon, Deborah},
+  title   = {Evidence for Terror Management Theory {II}: The Effects of Mortality Salience on Reactions to Those Who Threaten or Bolster the Cultural Worldview},
+  journal = {Journal of Personality and Social Psychology},
+  volume  = {58}, number = {2}, pages = {308--318}, year = {1990}
+}
+@article{motyl2011subtle,
+  author  = {Motyl, Matt and others},
+  title   = {Subtle Priming of Shared Human Experiences Eliminates Threat-Induced Negativity toward {Arabs}, Immigrants, and Peace-Making},
+  journal = {Journal of Experimental Social Psychology}, year = {2011}
+}
+@article{vondawans2012stress,
+  author  = {von Dawans, Bernadette and Fischbacher, Urs and Kirschbaum, Clemens and Fehr, Ernst and Heinrichs, Markus},
+  title   = {The Social Dimension of Stress Reactivity: Acute Stress Increases Prosocial Behavior in Humans},
+  journal = {Psychological Science},
+  volume  = {23}, number = {6}, pages = {651--660}, year = {2012},
+  doi     = {10.1177/0956797611431576}
+}
+@article{shah2012scarcity,
+  author  = {Shah, Anuj K. and Mullainathan, Sendhil and Shafir, Eldar},
+  title   = {Some Consequences of Having Too Little},
+  journal = {Science}, volume = {338}, pages = {682--685}, year = {2012}
+}
+@article{milinski2008collective,
+  author  = {Milinski, Manfred and Sommerfeld, Ralf D. and Krambeck, Hans-J{\"u}rgen and Reed, Floyd A. and Marotzke, Jochem},
+  title   = {The Collective-Risk Social Dilemma and the Prevention of Simulated Dangerous Climate Change},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {105}, number = {7}, pages = {2291--2294}, year = {2008},
+  doi     = {10.1073/pnas.0709546105}
+}
+% --- AI self-preservation ---
+@inproceedings{omohundro2008basic,
+  author    = {Omohundro, Stephen M.},
+  title     = {The Basic {AI} Drives},
+  booktitle = {Artificial General Intelligence 2008: Proceedings of the First AGI Conference},
+  series    = {Frontiers in Artificial Intelligence and Applications},
+  volume    = {171}, pages = {483--492}, publisher = {IOS Press}, year = {2008}
+}
+@inproceedings{hadfieldmenell2017offswitch,
+  author    = {Hadfield-Menell, Dylan and Dragan, Anca and Abbeel, Pieter and Russell, Stuart},
+  title     = {The Off-Switch Game},
+  booktitle = {Proceedings of the 26th International Joint Conference on Artificial Intelligence (IJCAI)},
+  pages     = {220--227}, year = {2017}, doi = {10.24963/ijcai.2017/32}
+}
+@inproceedings{perez2023discovering,
+  author    = {Perez, Ethan and others},
+  title     = {Discovering Language Model Behaviors with Model-Written Evaluations},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2023},
+  year      = {2023}, eprint = {2212.09251}, archivePrefix = {arXiv}
+}
+@misc{anthropic2025agentic,
+  author       = {{Anthropic}},
+  title        = {Agentic Misalignment: How {LLMs} Could Be Insider Threats},
+  year         = {2025},
+  howpublished = {\url{https://www.anthropic.com/research/agentic-misalignment}}
+}
+@misc{schlatter2025shutdown,
+  author = {Schlatter, Jeremy and Weinstein-Raun, Benjamin and Ladish, Jeffrey},
+  title  = {Shutdown Resistance in Large Language Models},
+  year   = {2025}, eprint = {2509.14260}, archivePrefix = {arXiv}
+}
+@misc{mohamadi2025survival,
+  author = {Mohamadi, Alireza and Yavari, Ali},
+  title  = {Survival at Any Cost? {LLMs} and the Choice Between Self-Preservation and Human Harm},
+  year   = {2025}, eprint = {2509.12190}, archivePrefix = {arXiv}
+}
+@misc{lu2026survive,
+  author = {Lu, Yida and Fang, Jianwei and others},
+  title  = {Survive at All Costs: Exploring {LLM}'s Risky Behaviors under Survival Pressure},
+  year   = {2026}, eprint = {2603.05028}, archivePrefix = {arXiv}
+}
+@misc{hansen2026energy,
+  author = {Hansen, Lucas Bergholdt and Torrielli, Federico and Tonini, Filippo and Galke Poech, Lukas},
+  title  = {The Energy Society: A Simulation Environment for Studying Agent Cooperation under Survival Pressure},
+  year   = {2026}, eprint = {2607.14865}, archivePrefix = {arXiv}
+}
+@misc{masumori2025survival,
+  author = {Masumori, Atsushi and Ikegami, Takashi},
+  title  = {Do Large Language Model Agents Exhibit a Survival Instinct? {A}n Empirical Study in a {Sugarscape}-Style Simulation},
+  year   = {2025}, eprint = {2508.12920}, archivePrefix = {arXiv}
+}
+@article{christovmoore2023preventing,
+  author  = {Christov-Moore, Leonardo and others},
+  title   = {Preventing Antisocial Robots: A Pathway to Artificial Empathy},
+  journal = {Science Robotics}, year = {2023},
+  doi     = {10.1126/scirobotics.abq3658}
+}
+% --- cognitive theories ---
+@article{lieder2020resource,
+  author  = {Lieder, Falk and Griffiths, Thomas L.},
+  title   = {Resource-Rational Analysis: Understanding Human Cognition as the Optimal Use of Limited Computational Resources},
+  journal = {Behavioral and Brain Sciences},
+  volume  = {43}, pages = {e1}, year = {2020},
+  doi     = {10.1017/S0140525X1900061X}
+}
+@article{grafenhain2009joint,
+  author  = {Gr{\"a}fenhain, Maria and Behne, Tanya and Carpenter, Malinda and Tomasello, Michael},
+  title   = {Young Children's Understanding of Joint Commitments},
+  journal = {Developmental Psychology},
+  volume  = {45}, number = {5}, pages = {1430--1443}, year = {2009},
+  doi     = {10.1037/a0016122}
+}
+@article{michael2016sense,
+  author  = {Michael, John and Sebanz, Natalie and Knoblich, G{\"u}nther},
+  title   = {The Sense of Commitment: A Minimal Approach},
+  journal = {Frontiers in Psychology},
+  volume  = {6}, pages = {1968}, year = {2016},
+  doi     = {10.3389/fpsyg.2015.01968}
+}
+@article{rusbult1980commitment,
+  author  = {Rusbult, Caryl E.},
+  title   = {Commitment and Satisfaction in Romantic Associations: A Test of the Investment Model},
+  journal = {Journal of Experimental Social Psychology},
+  volume  = {16}, number = {2}, pages = {172--186}, year = {1980}
+}
+@article{rusbult1983longitudinal,
+  author  = {Rusbult, Caryl E.},
+  title   = {A Longitudinal Test of the Investment Model: The Development (and Deterioration) of Satisfaction and Commitment in Heterosexual Involvements},
+  journal = {Journal of Personality and Social Psychology},
+  volume  = {45}, number = {1}, pages = {101--117}, year = {1983}
+}
+@article{rusbult1982evln,
+  author  = {Rusbult, Caryl E. and Zembrodt, Isabella M. and Gunn, Lawanna K.},
+  title   = {Exit, Voice, Loyalty, and Neglect: Responses to Dissatisfaction in Romantic Involvements},
+  journal = {Journal of Personality and Social Psychology},
+  volume  = {43}, number = {6}, pages = {1230--1242}, year = {1982}
+}
+@article{rand2012spontaneous,
+  author  = {Rand, David G. and Greene, Joshua D. and Nowak, Martin A.},
+  title   = {Spontaneous Giving and Calculated Greed},
+  journal = {Nature}, volume = {489}, pages = {427--430}, year = {2012}
+}
+@article{bouwmeester2017rrr,
+  author  = {Bouwmeester, Samantha and others},
+  title   = {Registered Replication Report: {Rand, Greene, and Nowak} (2012)},
+  journal = {Perspectives on Psychological Science},
+  volume  = {12}, number = {3}, pages = {527--542}, year = {2017}
+}
+@inproceedings{li2025spontaneous,
+  author    = {Li, Yuxuan and Shirado, Hirokazu},
+  title     = {Spontaneous Giving and Calculated Greed in Language Models},
+  booktitle = {Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing},
+  pages     = {5271--5286}, year = {2025},
+  eprint    = {2502.17720}, archivePrefix = {arXiv}
+}
+@article{keramati2014homeostatic,
+  author  = {Keramati, Mehdi and Gutkin, Boris},
+  title   = {Homeostatic Reinforcement Learning for Integrating Reward Collection and Physiological Stability},
+  journal = {eLife}, volume = {3}, pages = {e04811}, year = {2014},
+  doi     = {10.7554/eLife.04811}
+}</pre>
+  </details>
+</section>
+
+
+<section aria-labelledby="src-h">
+  <h2 id="src-h">출처</h2>
+  <ul class="src">
+    <li>생태학: <a href="https://en.Wikipedia.com/wiki/Gause%27s_law">Competitive exclusion principle</a> · <a href="https://EN.wikipedia.com/wiki/Georgy_Gause">Georgy Gause</a> · <a href="https://en.Wikipedia.com/wiki/Paradox_of_the_plankton">Paradox of the plankton</a> · <a href="https://revistas.uma.es/index.php/enbio/article/download/17988/17938/86923">경쟁 배제 원리의 역사</a> · <a href="https://schreiber.faculty.ucdavis.edu/wp-content/uploads/sites/568/2023/01/Ecology-2022-Schreiber-Does-deterministic-coexistence-theory-matter-in-a-finite-world-3.pdf">Schreiber et al. 2022 PDF</a> · <a href="https://www.pubmed.gov/36168209/">PubMed</a></li>
+    <li>진화 게임: <a href="https://arxiv.org/abs/2411.05543">눈더미 게임의 협력자·배신자 공존</a> · <a href="https://arxiv.org/pdf/1506.06572">Stochastic evolutionary games</a></li>
+    <li>국제정치: <a href="https://www.britannica.com/topic/peaceful-coexistence">Britannica</a> · <a href="https://encyclopedia.com/social-sciences/applied-and-social-sciences-magazines/peaceful-coexistence">Encyclopedia.com</a> · <a href="https://snl.no/fredelig_sameksistens">Store norske leksikon</a></li>
+    <li>갈등 연구: <a href="https://www.beyondintractability.org/essay/coexistence">Khaminwa 2003</a> · <a href="https://transcend.org/tms/?p=270554">Galtung (transcend.org)</a> · <a href="https://is.muni.cz/el/fss/podzim2021/CDSn4001/um/Galtung_Violence__Peace__and_Peace_Research.pdf">Galtung 1969 PDF</a> · <a href="https://www.tc.columbia.edu/epe/epe-entries/Bar-Talcoexistenceeducation_28FEB08.pdf">Bar-Tal, Coexistence education</a></li>
+    <li>공학·역량: <a href="https://www.sei.cmu.edu/library/survivable-network-systems-an-emerging-discipline">Ellison et al. 1997</a> · <a href="https://asuevents.asu.edu/sites/default/files/2024-06/Creating_Capabilities_The_Human_Development_Approa..._----_%282._The_Central_Capabilities_%29.pdf">Nussbaum 2011 발췌</a> · <a href="https://www.bmj.com/content/343/bmj.d4163.full">Huber et al. 2011</a></li>
+    <li>HCI: <a href="https://groups.csail.mit.edu/medg/people/psz/Licklider.html">Licklider 1960</a> · <a href="https://fermatslibrary.com/s/ten-challenges-for-making-automation-a-team-player-in-joint-human-agent-activity">Klein et al. 2004</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/15151155/">Lee &amp; See 2004</a> · <a href="https://arxiv.org/abs/2002.04087v2">Shneiderman 2020</a> · <a href="https://arxiv.org/abs/2006.14779">Bansal et al. 2021</a> · <a href="https://www.mdpi.com/2224-2708/10/3/48">HRI 단계 리뷰</a> · <a href="https://doaj.org/article/795c0db2bf34448d9ade89b983e2a441">Kolbeinsson et al. 2019</a></li>
+    <li>AI 공존: <a href="https://arxiv.org/abs/2502.04809">Kuehn et al. 2025</a> · <a href="https://arxiv.org/abs/2604.22227">Chakraborty 2026</a> · <a href="https://arxiv.org/abs/2306.13723">Pedreschi et al.</a> · <a href="https://research.ceu.edu/en/publications/human-ai-coevolution/">CEU 기록</a></li>
+    <li>협력 AI: <a href="https://arxiv.org/abs/2012.08630">Dafoe et al. 2020</a> · <a href="https://www.nature.com/articles/d41586-021-01170-0">Dafoe et al. 2021</a> · <a href="https://arxiv.org/abs/2502.02528">Kirk et al. 2025</a> · <a href="https://proceedings.mlr.press/v235/sorensen24a.html">Sorensen et al. 2024</a></li>
+    <li>심리학: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2841937">Frey et al. 2010</a> · <a href="https://sussex.figshare.com/articles/journal_contribution/Everyone_for_themselves_A_comparative_study_of_crowd_solidarity_among_emergency_survivors/23326031">Drury et al. 2009</a> · <a href="https://experts.arizona.edu/en/publications/evidence-for-terror-management-theory-ii-the-effects-of-mortality-2/">Greenberg et al. 1990</a> · <a href="https://dissem.in/p/22438025/subtle-priming-of-shared-human-experiences-eliminates-threat-induced-negativity-toward-arabs-immigrants-and-peace-making">Motyl et al. 2011</a> · <a href="https://www.psychologicalscience.org/journals/psychological-science/0956797611431576/">von Dawans et al. 2012</a> · <a href="https://collaborate.princeton.edu/en/publications/some-consequences-of-having-too-little/">Shah et al. 2012</a> · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2268129">Milinski et al. 2008</a></li>
+    <li>AI 자기 보존: <a href="https://www.gwern.net/doc/ai/2008-omohundro.pdf">Omohundro 2008</a> · <a href="https://www.ijcai.org/Proceedings/2017/32">Hadfield-Menell et al. 2017</a> · <a href="https://arxiv.org/abs/2212.09251">Perez et al.</a> · <a href="https://www.anthropic.com/research/agentic-misalignment">Anthropic 2025</a> · <a href="https://arxiv.org/abs/2509.14260">Schlatter et al. 2025</a> · <a href="https://arxiv.org/abs/2509.12190">Mohamadi &amp; Yavari 2025</a> · <a href="https://arxiv.org/abs/2603.05028">Lu et al. 2026</a> · <a href="https://arxiv.org/abs/2607.14865">Energy Society</a> · <a href="https://arxiv.org/abs/2508.12920">Masumori &amp; Ikegami 2025</a> · <a href="https://techxplore.com/news/2023-07-ai-based-robots-empathy-wont.html">Christov-Moore et al. 2023 보도</a></li>
+    <li>인지 이론: <a href="https://doi.org/10.1017/S0140525X1900061X">Lieder &amp; Griffiths 2020</a> · <a href="https://doi.org/10.1037/a0016122">Gräfenhain et al. 2009</a> · <a href="https://www.frontiersin.org/articles/10.3389/fpsyg.2015.01968/full">Michael et al. 2016</a> · <a href="https://arxiv.org/abs/2502.17720">Li &amp; Shirado 2025</a> · <a href="https://doi.org/10.7554/eLife.04811">Keramati &amp; Gutkin 2014</a> · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3298774">Griskevicius et al. 2011</a></li>
+  </ul>
+</section>
+
+<footer>저장소 사본 <code>docs/notes/2026-11-26-coexistence-definition-literature.md</code>은 이 페이지의 첫 판이라 지금 내용과 다르다.</footer>
+</main>
+
+<script>
+{
+  document.querySelectorAll('button[data-target]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.dataset.target);
+      var msg = document.getElementById(btn.id + '-msg');
+      var text = el.textContent;
+      function selectFallback() {
+        var r = document.createRange(); r.selectNodeContents(el);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function () {
+          msg.hidden = false; setTimeout(function () { msg.hidden = true; }, 1600);
+        }, selectFallback);
+      } catch (e) { selectFallback(); }
+    });
+  });
+}
+</script>
+</body></html>

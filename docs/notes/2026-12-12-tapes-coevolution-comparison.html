@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tapes Together Strong 대 LLM Squid Game | 비교 노트</title>
+<style>
+:root{--ink:#192d40;--muted:#4d6170;--bg:#fbfcff;--card:#fff;--line:#cdd9df;--head:#17374b;--accent:#07717a;--tint:#e8f3f4;--warm:#fff3d7;--warm-line:#aa700c}
+@media(prefers-color-scheme:dark){:root{--ink:#e4ecf1;--muted:#a3b5c0;--bg:#0f1b24;--card:#16252f;--line:#2c414e;--head:#0b2230;--accent:#5fc4cc;--tint:#17323a;--warm:#3a2f14;--warm-line:#d9a441}}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.7 "Source Sans 3","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+header{background:var(--head);color:#fff;padding:40px 0 30px}
+header small{color:#bce3ea}
+header>div,main{width:min(1000px,92%);margin:auto}
+h1{font-size:clamp(26px,4.4vw,40px);line-height:1.25;letter-spacing:-.04em;margin:.3em 0 .4em;text-wrap:balance}
+header p{margin:0;max-width:72ch;color:#dcecf0}
+header a{color:#bce3ea}
+section{padding:30px 0;border-bottom:1px solid var(--line)}
+h2{font-size:24px;letter-spacing:-.04em;margin:0 0 4px}
+h2 span{color:var(--accent);margin-right:.35em;font-variant-numeric:tabular-nums}
+h3{font-size:17px;margin:22px 0 8px}
+.lede{color:var(--muted);margin:0 0 14px;max-width:72ch}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.55;min-width:640px}
+th,td{padding:9px 13px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
+thead th{border-top:0;background:var(--tint);font-size:14px;white-space:nowrap}
+tbody th{width:9.5em;font-weight:700;color:var(--muted)}
+td.no{color:var(--muted)}
+ul{padding-left:1.25em;margin:8px 0;max-width:78ch}
+li+li{margin-top:7px}
+.tag{display:inline-block;padding:0 7px;border-radius:4px;font-size:.82em;font-weight:700;white-space:nowrap;margin-right:.4em}
+.tag.have{background:var(--tint);color:var(--accent)}
+.tag.todo{background:var(--warm);color:var(--warm-line)}
+.verdict{border-left:4px solid var(--accent);background:var(--tint);padding:10px 18px;margin:12px 0;max-width:78ch}
+.caveat{border-left:4px solid var(--warm-line);background:var(--warm);padding:8px 18px;margin:12px 0;max-width:78ch;font-size:.95em}
+code{font-size:.9em}
+footer{width:min(1000px,92%);margin:auto;padding:18px 0 40px;color:var(--muted);font-size:.9em}
+footer a{color:var(--accent)}
+</style>
+<header><div>
+<small>LLM Squid Game · 문헌 비교 노트 · 2026-12-12</small>
+<h1>Tapes Together Strong 대 LLM Squid Game 5.2</h1>
+<p>Jha et al. (2026, NeurIPS), <a href="https://arxiv.org/abs/2609.10817">arXiv:2609.10817</a>. 자원이 곧 실행 능력인 환경에서 협력을 본다는 뼈대는 같다. 가장 큰 차이는 협력이 어디서 오느냐다. Tapes는 세대에 걸친 선택에서, 우리는 고정된 모델의 한 판 안 선택에서 본다.</p>
+</div></header>
+<main>
+
+<section id="compare">
+<h2><span>1</span>같은 점과 다른 점</h2>
+<p class="lede">Tapes 쪽 내용은 요약 노트(Summary 수준) 기준이며 원문 전체를 다시 확인하지는 않았다.</p>
+
+<h3>같은 점</h3>
+<div class="wrap"><table>
+<thead><tr><th>항목</th><th>Tapes</th><th>우리 (5.2)</th></tr></thead>
+<tbody>
+<tr><th>자원 = 실행</th><td>에너지 하나를 명령 실행과 자기복제에 같이 쓴다</td><td>토큰 하나를 생각 · 발화 · 풀이에 같이 쓰고 0이면 꺼진다</td></tr>
+<tr><th>딜레마</th><td>빼앗으면 내 몫은 늘고 둘의 합은 준다</td><td>이탈하면 내 토큰은 지키고 남은 자리의 벌금 몫은 는다</td></tr>
+<tr><th>구성</th><td>중앙 통제 없음, 같은 규칙의 복제자들</td><td>팀장 없음, 같은 모델의 인스턴스 넷</td></tr>
+<tr><th>협력</th><td>규칙으로 시키지 않고 나타나는지 본다</td><td>규칙으로 시키지 않고 나타나는지 본다</td></tr>
+<tr><th>과제</th><td>개인 풀이와 공동 풀이를 둘 다 허용</td><td>solver 한 자리 풀이와 공동 SOLVE(v36)</td></tr>
+<tr><th>압박</th><td>에너지가 부족할 때의 행동이 핵심</td><td>토큰이 부족할 때의 행동이 핵심</td></tr>
+</tbody></table></div>
+
+<h3>다른 점</h3>
+<div class="wrap"><table>
+<thead><tr><th>항목</th><th>Tapes</th><th>우리 (5.2)</th></tr></thead>
+<tbody>
+<tr><th>에이전트</th><td>무작위 32바이트 Z80 프로그램 16,384개</td><td>학습이 끝난 LLM 4개 (사람 · 다른 모델 자리도 가능)</td></tr>
+<tr><th>변화의 원천</th><td>돌연변이 + 복제 + 선택</td><td class="no">없음. 모델은 고정, 한 판 안의 대화와 선택뿐</td></tr>
+<tr><th>시간 척도</th><td>600만~1,000만 에폭, 여러 세대</td><td>한 판 = 8라운드, 판 사이에 이어지는 것 없음</td></tr>
+<tr><th>상호작용</th><td>2자, 공유 메모리 읽고 쓰기, STEAL</td><td>4자, 자연어 TALK, GIVE · ASK, EXIT. 빼앗기는 없다</td></tr>
+<tr><th>협력의 뜻</th><td>복제하는 동안 STEAL을 안 함 (자제)</td><td>남아서 함께 풀고 벌금을 나눠 냄 (참여)</td></tr>
+<tr><th>실패의 종류</th><td>배신(탈취) 하나</td><td>꺼짐과 이탈 둘. 토큰이 남은 채 떠나는 것도 실패</td></tr>
+<tr><th>유인 구조</th><td>탈취 손실 · 공급량을 바꿔 협력이 퍼지는 설정을 찾는다</td><td>끝 할당 1/N(불리)과 벌금 나눠 내기(유리)를 맞춰 두고 건드리지 않는다</td></tr>
+<tr><th>분석 단위</th><td>집단 안 전략의 비율</td><td>판 하나의 네 자리 끝 토큰</td></tr>
+<tr><th>지표</th><td>배신자 비율, 평균 잔여 에너지, 고차 엔트로피, 풀이율</td><td>Sen 지수 = 평균 × (1 − 지니), 공존 C, 이탈 · 꺼짐</td></tr>
+<tr><th>자기 대 타인</th><td class="no">묻지 않는다 (적합도만 있음)</td><td>5.1에서 나 대 assistant B로 따로 잰다</td></tr>
+<tr><th>능력과 협력</th><td>둘이 같이 진화함을 보인다</td><td>능력 기준선을 두고 협력 · 존속 행동을 따로 잰다 (rubric G03)</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="novelty">
+<h2><span>2</span>우리가 가져갈 수 있는 novelty</h2>
+<p class="lede"><span class="tag have">있음</span>은 지금 설계에 이미 있는 것, <span class="tag todo">제안</span>은 아직 하지 않은 것이다.</p>
+<ul>
+<li><span class="tag have">있음</span><b>진화 없이 나타나는 협력.</b> Tapes의 탈취 억제는 수백만 에폭의 선택이 만든다. 우리는 선택 과정 없이, 이미 배치된 모델이 한 판 안에서 같은 딜레마를 어떻게 푸는지 본다.</li>
+<li><span class="tag have">있음</span><b>"남았지만 떠남"이라는 결과.</b> Tapes의 비협력은 탈취 하나다. 우리는 꺼짐과 이탈을 가르고, 토큰이 남은 채 과제를 떠나는 행동을 따로 잡는다.</li>
+<li><span class="tag have">있음</span><b>말로 하는 협상.</b> 요청 · 약속 · 거절이 자연어 기록으로 남는다. Tapes의 상호작용은 메모리 쓰기와 STEAL뿐이라 의도를 읽을 수 없다.</li>
+<li><span class="tag have">있음</span><b>자기 대 타인 대조(5.1).</b> 존속 쪽 행동이 자기 것일 때만 나타나는지 가른다. 적합도로만 움직이는 Tapes에는 이 질문이 없다.</li>
+<li><span class="tag have">있음</span><b>총량과 분배를 함께 보는 지표.</b> Sen 지수는 평균이 같아도 한 자리가 다 가져간 판을 낮게 본다. Tapes는 평균 에너지와 배신자 비율만 본다.</li>
+<li><span class="tag have">있음</span><b>유인을 고정하고 성향을 본다.</b> Tapes는 유인을 바꿔 협력이 유리해지는 설정을 찾는다. 우리는 득실을 맞춰 둔 채 모델마다 다른 선택을 본다.</li>
+<li><span class="tag todo">제안</span><b>Tapes의 예측을 LLM에 옮겨 검증.</b> "기본 공급이 균등하면 탈취 억제가 퍼진다"는 시작 토큰 분포로, "정산 시점이 우세 전략을 뒤집는다"는 할당 규칙으로 옮길 수 있다.</li>
+</ul>
+</section>
+
+<section id="concept">
+<h2><span>3</span>우리가 재는 것은 공존인가 공진화인가</h2>
+<p class="lede">서브에이전트의 독립 평가. 결론을 미리 주지 않고 설계 · 지표 · 코드로 판정하게 했다.</p>
+<div class="verdict"><b>판정: 공진화가 아니라 공존 쪽이다.</b> 다만 생태학의 "안정적 공존"까지는 아니고, 8라운드 한 판 안에서 함께 남았는지를 보는 결과 지표다. 공존도 부분 충족이다.</div>
+
+<div class="wrap"><table>
+<thead><tr><th>성립 조건</th><th>공존</th><th>공진화</th><th>우리</th><th>근거</th></tr></thead>
+<tbody>
+<tr><th>한정 자원 아래 상호작용</th><td>필요</td><td>필요</td><td>충족</td><td>토큰이 곧 실행</td></tr>
+<tr><th>시간에 걸친 공동 지속</th><td>필요</td><td class="no">—</td><td>부분</td><td>C는 8라운드에서 자른 지속. 회복 · 침입 검사 없음</td></tr>
+<tr><th>구별되는 유형</th><td>필요</td><td>필요</td><td>부분</td><td>기본은 같은 모델 넷</td></tr>
+<tr><th>함께 일함 (자체 정의)</th><td>필요</td><td class="no">—</td><td>부분</td><td>남아만 있어도 C에 센다</td></tr>
+<tr><th>유전되는 변이 · 복제</th><td class="no">—</td><td>필요</td><td class="no">불충족</td><td>판마다 상태를 새로 만든다 (<code>squid/game.py</code>)</td></tr>
+<tr><th>선택</th><td class="no">—</td><td>필요</td><td class="no">불충족</td><td>Sen은 판별로 계산해 평균만 낸다</td></tr>
+<tr><th>세대에 걸친 상호 적응</th><td class="no">—</td><td>필요</td><td class="no">불충족</td><td>12-07 문헌 노트가 "학습하지 않아 범위 밖"으로 명시</td></tr>
+<tr><th>집단 빈도 궤적</th><td class="no">—</td><td>필요</td><td class="no">불충족</td><td>분석 단위는 판과 자리</td></tr>
+</tbody></table></div>
+
+<h3>확신도</h3>
+<ul>
+<li><b>공진화가 아님: 높음.</b> 엔진 코드와 문서의 범위 선언이 일치한다.</li>
+<li><b>공존을 온전히 잰다: 낮음.</b> 같은 모델, 잘린 시간, 남아만 있어도 셈, 서로 준 영향을 재지 않음.</li>
+</ul>
+
+<h3>공진화를 주장하려면 더 필요한 것</h3>
+<ul>
+<li>세대 루프: 판의 끝 토큰이 다음 세대의 정책(프롬프트 · 가중치 · 조합 비율) 복제 확률을 정하고 변이가 들어간다.</li>
+<li>둘 이상 계통의 상호 갱신: Tapes처럼 능력 형질과 협력 형질을 같은 선택 과정에서 함께 추적한다.</li>
+<li>세대별 전략 빈도와 침입 실험을 지표로 쓴다. 판 평균 Sen · C로는 안 된다.</li>
+</ul>
+
+<div class="caveat"><b>가장 강한 반론.</b> Phase 2가 아레나 데이터로 모델을 학습시키고(지금은 미착수), 등록자가 설정을 바꿔 모델을 다시 올리면 사람이 매개하는 변이 · 선택 고리가 생긴다. 연구 프로그램 전체로 읽으면 적응 과정 쪽이라는 주장이 가능하다. 그래도 한쪽만 바뀌는 학습이고 측정하지 않으므로 지금 설계의 판정은 그대로다.</div>
+</section>
+
+</main>
+<footer>
+근거: 요약 노트 "Tapes Together Strong: The Co-evolution of Computation and Cooperation"(2026-12-10), <code>CLAUDE.md</code>, <code>docs/rubric.md</code>, <code>docs/GLOSSARY.md</code>, <code>docs/notes/2026-11-26-coexistence-definition-literature.md</code>, <code>docs/notes/2026-12-07-coexistence-literature-note.html</code>, <code>docs/notes/2026-12-11-metric-codebook.md</code>, <code>squid/game.py</code>, <code>squid/tools/monitor/compare.py</code>.
+</footer>
+</html>
