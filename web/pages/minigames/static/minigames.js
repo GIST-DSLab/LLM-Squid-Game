@@ -12,8 +12,27 @@
     // The game's animation starts its round again (one paused for reduced motion keeps its still frame).
     const anim = known && document.querySelector("#mg-" + game + " iframe").contentDocument;
     if (anim) anim.getAnimations().forEach((a) => { if (a.playState === "running") a.currentTime = 0; });
+    if (known) fit();
     return known;
   }
+
+  // On a one-window screen the open panel has a fixed height: its text takes the largest size, 14 to 21px, at which it
+  // still fits the panel (it scrolls inside the panel at 14px when even that is too long).
+  const oneWindow = window.matchMedia("(min-width: 1000px)");
+  function fit() {
+    const d = document.querySelector(".mg-detail:not([hidden])");
+    if (!d) return;
+    d.style.removeProperty("--mg-fs");
+    if (!document.body.classList.contains("one-screen") || !oneWindow.matches) return;
+    let fs = 21;
+    for (; fs > 14; fs -= 0.5) {
+      d.style.setProperty("--mg-fs", fs + "px");
+      if (d.scrollHeight <= d.clientHeight) break;
+    }
+    d.style.setProperty("--mg-fs", fs + "px");
+  }
+  let fitTimer = 0;
+  window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 120); });
 
   // An animation file that is not there (the page it loads has no picture) leaves the still picture under it.
   document.querySelectorAll(".mg-anim iframe").forEach((f) => f.addEventListener("load", () => {

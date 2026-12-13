@@ -56,8 +56,11 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
   .one-screen .mg-page .mg-sunburst { height: clamp(96px, calc(9vw / var(--z, 1)), 140px); }
   .one-screen .mg-page .mg-dalgona { height: clamp(56px, calc(5vw / var(--z, 1)), 80px); }
   .one-screen .mg-page .mg-card .mg-name { padding: 8px 11px 9px; font-size: 14.5px; }
-  .one-screen .mg-page .mg-detail { grid-template-columns: minmax(220px, 0.6fr) 1.4fr; gap: 22px; padding-top: 16px; padding-bottom: 16px; }
-  .one-screen .mg-page .mg-body h2 { font-size: 22px; margin-bottom: 6px; }
-  .one-screen .mg-page .mg-body h3 { margin: 10px 0 3px; }
-  .one-screen .mg-page .mg-body p, .one-screen .mg-page .mg-body li { font-size: 14px; line-height: 1.5; }
+  /* --mg-fs: the panel's text size, the largest (14-21px) at which the open game's text fits the panel (minigames.js fit) */
+  .one-screen .mg-page .mg-detail { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.15fr); gap: 28px; padding-top: 18px; padding-bottom: 18px; }
+  .one-screen .mg-page .mg-body h2 { font-size: calc(var(--mg-fs, 14px) * 1.6); margin-bottom: 6px; }
+  .one-screen .mg-page .mg-body h3 { font-size: calc(var(--mg-fs, 14px) * 0.85); margin: 0.75em 0 0.25em; }
+  .one-screen .mg-page .mg-body p, .one-screen .mg-page .mg-body li { font-size: var(--mg-fs, 14px); line-height: 1.5; }
+  .one-screen .mg-page .mg-body code { font-size: 0.9em; }
+  .one-screen .mg-page .mg-one { font-size: var(--mg-fs, 14px); }
 }
