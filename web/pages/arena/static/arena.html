@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213z8">
+<link rel="stylesheet" href="arena.css?v=20261213ze">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261213z2">
 <link rel="stylesheet" href="exp-guide.css?v=20261213z">
@@ -83,7 +83,7 @@
       <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MULTIPLAYER ARENA <span class="ptag" id="ptag"></span></span>
       <!-- the trailer's first scene (web/video/public/trailer/k01_table.jpg, cropped close): the host at the table, the mask's
            shapes drawn over it as the trailer draws them -->
-      <figure class="lobby-host"><div class="lobby-host-pic"><img src="assets/arena-host.jpg?v=20261213" alt="탁자 앞에 앉은 진행자" data-en-alt="The host at the table"></div></figure>
+      <figure class="lobby-host"><div class="lobby-host-pic"><img src="assets/arena-host.jpg?v=20261213hd" alt="탁자 앞에 앉은 진행자" data-en-alt="The host at the table"></div></figure>
       <!-- the rules: hidden in the lobby, the rules window opens when the room is made -->
       <div class="lobby-core" hidden>
         <div class="lobby-rules-row">
@@ -104,15 +104,14 @@
           <button type="button" class="ghost refresh-btn" id="btn-live"><span aria-hidden="true">&#8635;</span> <span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
         <div id="live-list" class="room-list"></div>
       </section>
+      <!-- each card: its shape drawn large and cut by the card's edge, and its name -->
       <button type="button" class="lc-card lc-create" data-step="create">
-        <span class="lc-shape" aria-hidden="true">&#9675;</span>
+        <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="45"/></svg>
         <b class="lc-title"><span class="lang-ko">방 만들기</span><span class="lang-en">Make a room</span></b>
-        <span class="lc-sub"><span class="lang-ko">네 에이전트를 고르고 방을 엽니다. 라운드마다 다섯 게임 가운데 하나가 나옵니다. 모델과 함께, 또는 친구를 불러 플레이합니다.</span><span class="lang-en">Pick the four agents and open the room; each round plays one of five games. Play with models, or bring friends.</span></span>
       </button>
       <button type="button" class="lc-card lc-join" data-step="join">
-        <span class="lc-shape" aria-hidden="true">&#9651;</span>
-        <b class="lc-title"><span class="lang-ko">참여하기</span><span class="lang-en">Join</span></b>
-        <span class="lc-sub"><span class="lang-ko">받은 방 코드(6자)로 다른 사람이 연 방에 들어갑니다.</span><span class="lang-en">Enter a room someone else opened, with the room code (6 characters) you got.</span></span>
+        <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M50 9 L96 89 H4 Z"/></svg>
+        <b class="lc-title"><span class="lang-ko">방 참여하기</span><span class="lang-en">Join a room</span></b>
       </button>
       <p id="lc-held" class="lc-note small hidden" style="grid-column: 1 / -1; margin: 0"></p>
     </div>
@@ -174,7 +173,7 @@
 
     <form id="form-join" class="panel join-panel hidden" autocomplete="off">
       <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
-      <h2 class="panel-title h-shape s-triangle"><span class="lang-ko">참여하기</span><span class="lang-en">Join</span> <span class="muted small title-note"><span class="lang-ko">— 지금 열려 있는 방</span><span class="lang-en">— rooms open now</span></span></h2>
+      <h2 class="panel-title h-shape s-triangle"><span class="lang-ko">방 참여하기</span><span class="lang-en">Join a room</span> <span class="muted small title-note"><span class="lang-ko">— 지금 열려 있는 방</span><span class="lang-en">— rooms open now</span></span></h2>
       <!-- open rooms (GET /api/rooms, open only): a locked room asks for its password in its row (arena.js renderRoomList) -->
       <div class="room-list-head"><span class="small muted" id="room-list-note">방 목록을 읽는 중…</span>
         <button type="button" class="ghost refresh-btn" id="btn-rooms"><span aria-hidden="true">&#8635;</span> <span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
