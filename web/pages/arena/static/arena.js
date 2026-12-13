@@ -199,7 +199,6 @@
   // (no bot or empty choice in the lobby; a human seat nobody took still gets a bot at the start. The
   // maker's own seat is not picked: it is drawn at random each time the lobby opens, shown with the maker's name.)
   const PLAYER_IMG = ["stand_blue", "stand_orange", "stand_purple", "stand_green"];  // seat colours --a0..--a3
-  const WHO = [["human", ["사람 (코드로 참가)", "Human (joins by code)"]], ["model", ["모델", "Model"]]];
   const drawSeat = () => { const r = new Uint32Array(1); crypto.getRandomValues(r); return r[0] % 4; };
   let meAt = drawSeat(), playerName = "";
   const PROVIDERS = [["claude_cli", "Claude Code"], ["codex_cli", "Codex"], ["ollama", "Ollama API"]];
@@ -252,16 +251,23 @@
     const note = cur && !cur.ready ? `<span class="small warn-text sr-note">${esc(cur.why)}</span>` : "";  // only why a model can't be called
     return pick("kind", "provider", provs) + pick("model", tx("모델", "model"), models) + pick("think", tx("생각 수준 think", "think level"), thinks) + note;
   }
+  // a seat card: who sits there (a switch between a person who joins by code and an agent, across the card), and its
+  // state before the start: an agent is ready, a person's seat waits for someone to join; my own seat is marked
   function seatRowHTML(x, i) {
-    const chips = x.who === "me" ? "" : WHO.map(([w, label]) => `<button type="button" class="sr-chip${x.who === w ? " on" : ""}" data-who="${w}" data-i="${i}">${tx(...label)}</button>`).join("");
-    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span><span class="small muted">${tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
-      : x.who === "human" ? `<span class="small muted">${tx("방 코드로 들어온 사람이 앉습니다. 시작할 때 비어 있으면 봇이 앉습니다.", "A person who joins with the room code sits here. If it is still empty at the start, a bot sits here.")}</span>`
-      : PICK_MODELS ? modelDetailHTML(x, i)
-      : `<span class="small muted">${tx("동료 모델이 앉습니다. 어떤 모델인지는 난이도가 정하고, 알려 주지 않습니다.", "A peer model sits here. The difficulty sets which model it is, and it is not shown.")}</span>`;
+    const agent = x.who === "model";
+    const sw = x.who === "me" ? "" : `<button type="button" class="sr-switch" role="switch" aria-checked="${agent}" data-who="${agent ? "human" : "model"}" data-i="${i}" ` +
+      `aria-label="${tx(`${agentTitle(i)}: 에이전트가 앉음`, `${agentTitle(i)}: an agent sits here`)}">` +
+      `<span class="sw-h">${tx("사람", "Person")}</span><span class="sw-a">${tx("에이전트", "Agent")}</span></button>`;
+    const state = (ok, ko, en) => `<span class="sr-state ${ok ? "ready" : "wait"}"><i aria-hidden="true"></i>${tx(ko, en)}</span>`;
+    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
+      : x.who === "human" ? state(false, "대기 중", "Waiting") + `<span class="small muted">${tx("방 코드로 들어온 사람이 앉습니다. 시작할 때 비어 있으면 봇이 앉습니다.", "A person who joins with the room code sits here. If it is still empty at the start, a bot sits here.")}</span>`
+      : PICK_MODELS ? state(true, "준비됨", "Ready") + modelDetailHTML(x, i)
+      : state(true, "준비됨", "Ready");
     return `<div class="seat-row${x.who === "me" ? " is-me" : ""}" style="--c:var(--a${i})">` +
+      (x.who === "me" ? `<span class="sr-mine" aria-hidden="true">${tx("내 자리", "MY SEAT")}</span>` : "") +
       `<div class="sr-pic"><img src="assets/players/${PLAYER_IMG[i]}.png" alt="" width="54" height="120"></div>` +
       `<div class="sr-body"><div class="sr-head"><b>${agentTitle(i)}</b>${x.who === "me" ? ` <span class="tag ok">${tx("나", "me")}</span>` : ""}</div>` +
-      (chips ? `<div class="sr-chips" role="group" aria-label="${tx(`${agentTitle(i)}을 맡을 쪽`, `Who plays ${agentTitle(i)}`)}">${chips}</div>` : "") + `<div class="sr-detail">${detail}</div></div></div>`;
+      sw + `<div class="sr-detail">${detail}</div></div></div>`;
   }
   function renderSeatRows() {
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");

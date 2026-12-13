@@ -1831,3 +1831,34 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 @keyframes sp-in { from { opacity: 0; transform: translateY(14px) scale(.86); } }
 @media (max-width: 560px) { .splash.round .sp-card b { font-size: 40px; } .splash.step .sp-card b { font-size: 20px; } }
 @media (prefers-reduced-motion: reduce) { .splash .sp-card { animation: none; } .splash.out .sp-card { transition: none; } }
+
+/* create form: a choice with many options (an admin's check difficulties) wraps to more rows and its text wraps in
+   the button, never past the box */
+.seg-pick { flex-wrap: wrap; }
+.seg-pick button { flex: 1 1 96px; }
+.seg-pick button b, .seg-pick button small { overflow-wrap: anywhere; white-space: normal; }
+.seg-pick button .pips { letter-spacing: 2px; overflow-wrap: anywhere; }
+
+/* seat cards: a person / agent switch across the card, the seat's state, and my own seat marked */
+.seat-row { position: relative; }
+.web5 .sr-switch { all: unset; box-sizing: border-box; position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%; height: 36px;
+  border-radius: 999px; background: var(--panel); border: 1px solid var(--line-2, var(--border)); cursor: pointer; overflow: hidden; }
+.web5 .sr-switch::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px;
+  background: var(--c, var(--accent)); box-shadow: 0 2px 8px color-mix(in srgb, var(--c, var(--accent)) 45%, transparent); transition: transform .22s cubic-bezier(.3, .8, .3, 1); }
+.web5 .sr-switch[aria-checked="true"]::before { transform: translateX(100%); }
+.web5 .sr-switch span { position: relative; z-index: 1; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--text-dim); transition: color .2s; }
+.web5 .sr-switch[aria-checked="false"] .sw-h, .web5 .sr-switch[aria-checked="true"] .sw-a { color: #fff; }
+.web5 .sr-switch:hover { border-color: var(--text-dim); }
+.web5 .sr-switch:focus-visible { outline: 2px solid var(--teal-bright); outline-offset: 2px; }
+.sr-state { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.sr-state i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.sr-state.ready { color: #3fcf8e; background: rgba(63, 207, 142, .12); }
+.sr-state.wait { color: #f2b84b; background: rgba(242, 184, 75, .12); }
+.sr-state.wait i { animation: sr-wait 1.2s ease-in-out infinite; }
+@keyframes sr-wait { 50% { opacity: .25; } }
+.seat-row.is-me { box-shadow: 0 0 0 2px var(--c), 0 0 22px color-mix(in srgb, var(--c) 35%, transparent); }
+.sr-mine { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); z-index: 2; padding: 3px 12px; border-radius: 999px;
+  background: var(--c); color: #fff; font: 800 11px var(--font-display, sans-serif); letter-spacing: .08em; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.sr-mine::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top-color: var(--c); }
+@media (prefers-reduced-motion: reduce) { .web5 .sr-switch::before, .sr-state.wait i { transition: none; animation: none; } }
