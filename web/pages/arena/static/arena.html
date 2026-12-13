@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213u">
+<link rel="stylesheet" href="arena.css?v=20261213x">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261213z">
 <link rel="stylesheet" href="maze.css?v=20261213x">
@@ -129,6 +129,14 @@
           <button id="btn-copy" class="ghost" type="button"><span class="lang-ko">링크 복사</span><span class="lang-en">Copy link</span></button>
         </div>
         <p class="small muted"><span class="lang-ko">다른 사람은 이 코드나 링크로 들어옵니다. 시작할 때 비어 있는 사람 자리에는 봇이 앉습니다.</span><span class="lang-en">Others join with this code or link. A person's seat still empty at the start gets a bot.</span></p>
+      </div>
+      <div id="room-chat" class="room-chat hidden">
+        <div class="kicker"><span class="lang-ko">대기실 채팅</span><span class="lang-en">Waiting-room chat</span> <span class="small muted"><span class="lang-ko">· 사람끼리만 보입니다</span><span class="lang-en">· only people read it</span></span></div>
+        <div id="rc-list" class="rc-list" aria-live="polite"></div>
+        <div class="row rc-row">
+          <input id="rc-in" maxlength="300" autocomplete="off" placeholder="메시지 입력 · Enter로 보내기">
+          <button id="rc-send" class="ghost" type="button"><span class="lang-ko">보내기</span><span class="lang-en">Send</span></button>
+        </div>
       </div>
       <div class="presets" role="group" aria-label="사람 자리" data-en-aria-label="People's seats">
         <span class="small muted"><span class="lang-ko">사람 자리</span><span class="lang-en">People's seats</span> <b class="mono" id="human-count">1 / 4</b></span>
@@ -422,6 +430,6 @@
 <script src="vplayer.js?v=20261208"></script>
 <script src="tutorial.js?v=20261213x"></script>
 <script src="invite.js?v=20261213r"></script>
-<script src="arena.js?v=20261213u"></script>
+<script src="arena.js?v=20261213x"></script>
 </body>
 </html>

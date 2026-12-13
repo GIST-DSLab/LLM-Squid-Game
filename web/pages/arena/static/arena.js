@@ -116,6 +116,7 @@
   let st = null;                  // the last state JSON
   let offset = 0;                 // server time - client time (s)
   let pollTimer = null, tickTimer = null, polling = false;
+  let chatDrawn = "";  // the waiting-room chat as last drawn (renderLobbyChat)
   let shownKey = null;            // the screen the decision area currently holds
   let watching = false;           // a seat that is out chose to keep watching
   let endRendered = false;
@@ -244,6 +245,7 @@
     const free = people.filter((i) => !(inRoom() && st.seats[i] && st.seats[i].kind === "human"));  // a joined person keeps the seat
     if (how === "remove" && free.length) plan[free[free.length - 1]] = modelSeat();
     renderSeatRows();
+    if (how === "add") openForPeople();
   }
   function modelDetailHTML(x, i) {
     const pick = (k, label, opts) => `<label class="f sr-${k}"><span>${label}</span><select data-k="${k}" data-i="${i}">${opts}</select></label>`;
@@ -293,7 +295,6 @@
   }
   function renderSeatRows() {
     if (inRoom() && !st.is_host) return renderRoomSeats();
-    if (!sess && plan.some((x) => x.who === "human")) openRoom();
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
     diffFaces();
     const people = plan.filter((x) => x.who !== "model").length;
@@ -308,6 +309,7 @@
     const i = Number(b.dataset.i), w = b.dataset.who;
     plan[i] = w === "model" ? modelSeat() : { who: w };
     renderSeatRows();
+    if (w === "human") openForPeople();
   });
   $("seat-rows").addEventListener("change", (ev) => {
     const el = ev.target, i = el.dataset.i, k = el.dataset.k;
@@ -455,6 +457,8 @@
 
   function initLobby(prefill) {
     $("form-create").classList.remove("in-room", "room-open");
+    show("room-chat", false);
+    chatDrawn = "";
     autoStart = false;
     show("room-code-box", false);
     $("room-note").textContent = "";
@@ -661,6 +665,7 @@
   }
   // the room opens as soon as the host adds a person's seat (its code to pass on); "Start game" without one opens it then
   let opening = false;
+  const openForPeople = () => { if (!sess && plan.some((x) => x.who === "human")) openRoom(); };
   async function openRoom() {
     if (opening || sess || planProblem() || blockedByUnfinished()) return false;
     opening = true;
@@ -809,6 +814,7 @@
       const s = await api("GET", `/rooms/${encodeURIComponent(sess.code)}/state?${tq()}`);
       offset = s.server_time - Date.now() / 1000;
       if (s.kicked) { leaveRoom(tx("방장이 이 방에서 내보냈습니다.", "The host removed you from this room.")); return; }
+      if (s.status === "stopped" && st && st.status === "lobby") { leaveRoom(tx("방장이 방을 닫았습니다.", "The host closed the room.")); return; }
       if (!s.you) { leaveRoom(tx("이 방의 참가 정보가 맞지 않습니다(토큰 없음). 다시 참가하세요.", "Your entry for this room does not match (no token). Join again.")); return; }
       st = s;
       render();
@@ -924,6 +930,8 @@
       segSync(f);
     }
     show("room-code-box", true);
+    show("room-chat", true);
+    renderLobbyChat();
     $("room-code").textContent = st.code;
     const link = `${location.origin}${location.pathname}?room=${st.code}`;
     if ($("room-link").value !== link) $("room-link").value = link;
@@ -936,6 +944,27 @@
       if (!rulesSeen(st.code)) { markRulesSeen(st.code); openRules(); } else { autoStart = false; startRoom(); }
     }
   }
+  // the waiting room's chat: redrawn only when a message came in, kept scrolled to the newest unless I scrolled up
+  function renderLobbyChat() {
+    const msgs = st.chat || [], key = msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].t : "");
+    if (key === chatDrawn) return;
+    chatDrawn = key;
+    const box = $("rc-list"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    box.innerHTML = msgs.length ? msgs.map((m) => `<div class="rc-m${m.agent === (st.you || {}).agent ? " me" : ""}"><b>${esc(m.name)}</b>${esc(m.text)}</div>`).join("")
+      : `<div class="small muted">${tx("아직 메시지가 없습니다.", "No messages yet.")}</div>`;
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  async function sendChat() {
+    const input = $("rc-in"), text = input.value.trim();
+    if (!text || !inRoom()) return;
+    input.value = "";
+    try { await api("POST", `/rooms/${encodeURIComponent(sess.code)}/chat?${tq()}`, { text }); poll(); }
+    catch (e) { input.value = text; flash(tx(`메시지를 보내지 못했습니다: ${e.message}`, `Could not send the message: ${e.message}`)); }
+  }
+  $("rc-send").addEventListener("click", sendChat);
+  $("rc-in").addEventListener("keydown", (ev) => {  // Enter sends the message; it does not start the game
+    if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); sendChat(); }
+  });
   // the room's seats as the create page's cards: a person's seat waits until someone joins it; the host may send a
   // person out before the start (POST /kick), which opens that seat again
   function renderRoomSeats() {
@@ -988,7 +1017,14 @@
     shownKey = null;
     poll();
   });
-  $("btn-leave").addEventListener("click", () => {
+  $("btn-leave").addEventListener("click", async () => {
+    if (st && st.status === "lobby" && st.is_host) {  // the host leaving the waiting room closes it: nobody can start it after
+      const others = (st.seats || []).some((x) => x.kind === "human" && !x.is_you);
+      if (others && !confirm(tx("방장이 나가면 이 방이 닫히고, 들어온 사람도 방에서 나가게 됩니다. 나갈까요?",
+        "If the host leaves, this room closes and the people in it leave too. Leave?"))) return;
+      try { await api("POST", `/rooms/${encodeURIComponent(sess.code)}/stop?${tq()}`); } catch { /* gone already */ }
+      return leaveRoom("", false);
+    }
     const going = st && (st.status === "running" || st.status === "lobby");
     if (st && st.status === "running" && !confirm(tx("방에서 나가도 게임은 계속됩니다. 에이전트는 세션에 남고, 결정 화면은 제한 시간이 지나면 빈 답으로 처리됩니다. " +
       "아레나 첫 화면 위쪽에서 다시 들어오거나 끝낼 수 있습니다. 나갈까요?", "The game goes on after you leave the room. Your agent stays in the game, and each decision screen counts as an empty reply when its time runs out. " +

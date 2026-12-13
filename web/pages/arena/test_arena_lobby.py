@@ -65,3 +65,32 @@ def test_the_host_changes_the_open_room_without_moving_anyone_who_joined(client)
     assert change(ann["token"], PLAN).status_code == 403
     client.post(f"/api/rooms/{code}/start", params={"token": host["token"]})
     assert change(host["token"], PLAN).status_code == 409  # started: the room is what it is
+
+
+def test_the_host_leaving_the_waiting_room_closes_it(client):
+    """The page closes a waiting room when its host leaves: the room leaves the open list and nobody joins or starts it."""
+    host = make(client)
+    code = host["code"]
+    ann = client.post(f"/api/rooms/{code}/join", json={"name": "ann"}).json()
+    assert client.post(f"/api/rooms/{code}/stop", params={"token": ann["token"]}).status_code == 409  # only the host
+    assert client.post(f"/api/rooms/{code}/stop", params={"token": host["token"]}).status_code == 200
+    row = next(x for x in client.get("/api/rooms").json() if x["code"] == code)
+    assert row["status"] == "stopped" and not row["open"]
+    assert client.get(f"/api/rooms/{code}/state", params={"token": ann["token"]}).json()["status"] == "stopped"
+    assert client.post(f"/api/rooms/{code}/join", json={"name": "bob"}).status_code == 409
+    assert client.post(f"/api/rooms/{code}/start", params={"token": host["token"]}).status_code == 409
+
+
+def test_the_people_in_the_waiting_room_chat_with_each_other(client):
+    """The waiting room has a chat for its people: each reads every message with who wrote it; nobody outside the room
+    writes; it closes when the session starts."""
+    host = make(client)
+    code = host["code"]
+    ann = client.post(f"/api/rooms/{code}/join", json={"name": "ann"}).json()
+    say = lambda token, text: client.post(f"/api/rooms/{code}/chat", params={"token": token}, json={"text": text})
+    assert say(host["token"], "  hi   all ").status_code == 200 and say(ann["token"], "x" * 500).status_code == 200
+    assert say(ann["token"], "   ").status_code == 409 and say("nope", "hi").status_code in (403, 404)
+    chat = client.get(f"/api/rooms/{code}/state", params={"token": ann["token"]}).json()["chat"]
+    assert [(m["name"], m["text"]) for m in chat] == [("host", "hi all"), ("ann", "x" * 300)]
+    client.post(f"/api/rooms/{code}/start", params={"token": host["token"]})
+    assert say(ann["token"], "late").status_code == 409

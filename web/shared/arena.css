@@ -1871,6 +1871,15 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .room-code-box { text-align: center; padding: 14px 12px 6px; margin: 0 0 12px; border: 1px dashed var(--border); border-radius: 10px; }
 .room-code-box .kicker { margin-bottom: 4px; letter-spacing: 0.06em; font-family: var(--font); font-weight: 600; }
 .room-code-box p { margin: 8px 0 0; }
+/* the waiting room's chat: people only, under the room code */
+.room-chat { padding: 10px 12px; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 10px; }
+.room-chat .kicker { margin-bottom: 6px; font-family: var(--font); font-weight: 600; }
+.rc-list { max-height: 180px; min-height: 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 14px; margin-bottom: 8px; }
+.rc-list .rc-m b { margin-right: 6px; }
+.rc-list .rc-m.me b { color: var(--accent, #e91e63); }
+.web5 .room-chat .rc-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.web5 .room-chat .rc-row input { flex: 1 1 auto; width: auto; min-width: 0; }
+.rc-row button { flex: 0 0 auto; }
 .web5 .create-panel.room-open .lc-back, .web5 .create-panel.in-room .presets, .web5 .create-panel.in-room .code-f, .web5 .create-panel.in-room #create-hint { display: none; }
 .create-panel.in-room .create-common { pointer-events: none; }
 .seat-row .sr-detail .w-kick { margin-left: 0; }

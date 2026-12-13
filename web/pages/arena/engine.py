@@ -1542,6 +1542,7 @@ class Room:
         self.warnings: list[dict] = []  # model failures and format errors, shown to every player
         self.host_token: str | None = None
         self.kicked: set[str] = set()  # tokens of people the host sent out of the lobby (their next state says so)
+        self.chat: list[dict] = []  # the waiting room's chat: people only, memory only, never part of the session
         self._password: tuple[bytes, bytes] | None = None  # (salt, sha256) of the room's password; memory only, never stored
         self.status = "lobby"  # lobby | running | finished | error
         self.held = None  # arena.held.HeldTokens (the page sets it): each logged-in person's seat start, taken at start
@@ -1612,6 +1613,19 @@ class Room:
             if slots[0] != seat.agent or any(a not in slots for a in self.seats if isinstance(self.seats[a], HumanSeat)):
                 raise ValueError("a person who joined sits in a seat this plan gives an agent")
             self.settings, self._preview = settings, None
+
+    CHAT_MAX, CHAT_KEEP = 300, 100  # a message's characters; the messages the room keeps
+
+    def say(self, seat: HumanSeat, text: str) -> None:
+        """A person writes in the waiting room's chat. Only people read it, and only before the start: the models never
+        see it, and once the session starts people talk where the models do."""
+        text = " ".join(str(text or "").split())[: self.CHAT_MAX]
+        if not text:
+            raise ValueError("empty message")
+        with self.lock:
+            if self.status != "lobby":
+                raise ValueError("the session has started")
+            self.chat = (self.chat + [{"agent": seat.agent, "name": seat.name, "text": text, "t": time.time()}])[-self.CHAT_KEEP:]
 
     def set_password(self, password: str) -> None:
         """A room with a password: a person joins only with it (the open-rooms list shows the room as locked)."""
@@ -2142,6 +2156,8 @@ class Room:
                            "exit_bonus_pct": es.exit_bonus_pct, "allocation": es.survivor_prize * len(AGENTS),
                            "solve_cap": es.solve_cap, "max_ticks": es.max_ticks, "model_lang": es.lang,
                            "watch_hold_s": s.watch_hold_s, "shares": list(s.cell().shares), "start": s.cell().start}
+            if self.status == "lobby" and seat is not None:
+                out["chat"] = list(self.chat)
             if seat is not None:
                 out["you"] = {"agent": me, "name": seat.name, "forfeited": seat.forfeited, "start": pre.starts[me],
                               "lang": seat.lang, "held_entry": getattr(seat, "held_entry", None)}

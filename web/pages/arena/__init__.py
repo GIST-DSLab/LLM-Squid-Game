@@ -258,6 +258,16 @@ def mount(app: FastAPI, site: Site) -> None:
         st.update_room(room.code, settings=room.state(None)["settings"] | {"rounds": settings.rounds})
         return {"ok": True}
 
+    @app.post("/api/rooms/{code}/chat")
+    def chat(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
+        """A person in the waiting room writes to the other people in it (arena.engine Room.say)."""
+        room = room_of(code)
+        try:
+            room.say(seat_of(room, token), str(body.get("text") or ""))
+        except ValueError as err:
+            raise HTTPException(409, str(err)) from err
+        return {"ok": True}
+
     @app.post("/api/rooms/{code}/kick")
     def kick(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
         """The host sends a person out of the waiting room (lobby only); that seat is open again."""
@@ -332,13 +342,15 @@ def mount(app: FastAPI, site: Site) -> None:
     @app.post("/api/rooms/{code}/stop")
     def stop(code: str, token: str = Query("")) -> dict:
         """End the room (status "stopped") instead of watching the rest: only a seat that is out (shut down, EXITed or
-        given up) and only when no other person still takes part."""
+        given up) and only when no other person still takes part. A room in the lobby: its host closes it on leaving."""
         room = room_of(code)
         seat = seat_of(room, token)
         try:
             room.stop(seat)
         except ValueError as err:
             raise HTTPException(409, str(err)) from err
+        if room.status == "stopped":  # a lobby room the host closed (on leaving it) ends now
+            st.update_room(room.code, status="stopped")
         return {"ok": True}
 
     @app.post("/api/rooms/{code}/force-stop")
