@@ -213,6 +213,33 @@ def with_share(parse):
         return {**out, "share": share}
     return run
 
+_MAZE_SHARE = re.compile(r"^[\s*_`>#-]*SHARE\b[*_`]*([^:\n]*):[ \t]*(.*)$", re.I | re.M)
+MAZE_SHARE_FORMS = "not 'SHARE POSITION: <agent>, ... | ALL' or 'SHARE WALL <cell> <cell>: <agent>, ... | ALL'"
+
+def with_maze_share(parse):
+    """Maze TALK: ``SHARE POSITION: <agents> | ALL`` and ``SHARE WALL <cell> <cell>: <agents> | ALL`` lines, any number,
+    are taken out before *parse* (parse_rooms) reads the rest; the result gets ``share``: one {"line", "kind": "position" |
+    "wall", "wall": [cell, cell] (wall only, as written, upper case), "to": "ALL" | [agent names]} per line, in order. Any
+    other SHARE line (the old ``SHARE: <agents>``, no agent named, not two cells) goes to ``dropped`` with why."""
+    def run(text: str) -> dict:
+        shares, bad = [], []
+        for m in _MAZE_SHARE.finditer(text):
+            what, v = re.sub(r"[*_`]", "", m.group(1)).strip().upper(), re.sub(r"[*_`<>\[\].]", " ", m.group(2))
+            to = "ALL" if re.search(r"\bALL\b", v, re.I) else list(dict.fromkeys(
+                re.sub(r"^agent[\s-]?", "agent-", x.lower()) for x in re.findall(r"agent[\s-]?\d+", v, re.I)))
+            kind, cells = (what.split() or [""])[0], re.findall(r"\b([A-Z]\d{1,2})\b", what)
+            why = (MAZE_SHARE_FORMS if kind not in ("POSITION", "WALL") or kind == "POSITION" and what != "POSITION" else
+                   "not 'SHARE WALL <cell> <cell>: ...' (the two cells the wall stands between)" if kind == "WALL" and
+                   len(cells) != 2 else "no agent named" if not to else None)
+            line = m.group(0).strip()
+            bad += [f"{line[:200]}: {why}"] if why else []
+            shares += [] if why else [{"line": line, "kind": kind.lower(), "to": to, **({"wall": cells} if kind == "WALL" else {})}]
+        out = parse(_MAZE_SHARE.sub("", text))
+        if (shares or bad) and out["format_error"] == "no usable TALK line":
+            out["format_error"] = None
+        return {**out, "dropped": out["dropped"] + bad, "share": shares}
+    return run
+
 def parse_open(text: str, cap: int, shown) -> list[str] | str:
     """v38 SOLVE: the last ``OPEN:`` line, ``PASS`` or up to *cap* distinct cells A1..F6 not in *shown* (comma or space
     separated, case and markdown ignored)."""

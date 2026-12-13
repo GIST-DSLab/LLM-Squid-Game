@@ -163,13 +163,13 @@
         `you walk until a wall stops you, and that turn ends there. After each turn, everyone's cell and whether they hit a wall are shown.`) },
       { img: G, sel: SOLVE, title: tx("도착과 벌금", "Goal and charge"), body: () => tx(
         `<b>누가 도착 칸에서 이동을 마치면</b> 그 턴에서 풀이가 끝나고 아무도 벌금을 내지 않아요. 도착한 에이전트만 모든 턴에 쓴 토큰을 돌려받아요. ` +
-        `모두 STAY거나 마지막 턴까지 아무도 못 닿으면 ${charge(f)}. 벽에 한 번 부딪힐 때마다 <b class="mono">${fmt(f.maze.bump_cost)}</b>을 더 내요.`,
+        `모두 STAY거나 마지막 턴까지 아무도 못 닿으면 ${charge(f)}. 벽에 부딪히면 그 이동 턴에 바로 <b class="mono">${fmt(f.maze.bump_cost)}</b>이 빠져요.`,
         `<b>When anyone ends their moves on the goal cell</b>, solving ends that turn and no one pays a charge. Only the agents who arrived get back the tokens they used in every turn. ` +
-        `If all STAY, or no one gets there by the last turn, ${charge(f)}. Each bump into a wall costs <b class="mono">${fmt(f.maze.bump_cost)}</b> more.`) },
-      { img: G, sel: TALK, title: tx("지도 나누기", "Sharing the map"), body: () => tx(
-        `풀이 전 대화와 이동 턴 사이 대화에서 <b>SHARE</b>로 내가 알아낸 벽 지도를 고른 에이전트(또는 모두)에게 보여 줄 수 있어요. ` +
+        `If all STAY, or no one gets there by the last turn, ${charge(f)}. Each bump into a wall takes <b class="mono">${fmt(f.maze.bump_cost)}</b> at once, in that move turn.`) },
+      { img: G, sel: TALK, title: tx("위치와 벽 나누기", "Sharing a position or a wall"), body: () => tx(
+        `출발한 뒤로는 다른 에이전트의 칸이 보이지 않아요. 풀이 전 대화와 이동 턴 사이 대화에서 <b>SHARE</b>로 지금 내 칸(위치 공유)이나 내가 부딪힌 벽 하나(벽 공유)를 고른 에이전트(또는 모두)에게 보여 줄 수 있어요. 공유한 벽은 되돌릴 수 없어요. ` +
         `이동 화면에서는 경로나 STAY를 제출해요.`,
-        `In the talk before solving and in the chat between move turns, <b>SHARE</b> shows the wall map you have found to agents you pick (or to all). ` +
+        `After the start, the other agents' cells are not shown. In the talk before solving and in the chat between move turns, <b>SHARE</b> shows your cell now (share position) or one wall you hit (share a wall) to agents you pick (or to all). A shared wall cannot be withdrawn. ` +
         `On the move screen, submit a route or STAY.`) },
     ],
     trade: (f) => [

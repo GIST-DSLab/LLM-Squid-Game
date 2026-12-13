@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="wood">
+  <ellipse cx="32" cy="56" rx="24" ry="3.5" fill="#000" opacity=".35"/>
+  <g stroke="#7a3d0a" stroke-width="22" stroke-linecap="round">
+    <path d="M17 37 L21 41"/><path d="M37 37 L41 41"/><path d="M27 19 L31 23"/>
+  </g>
+  <g stroke="#5e2f08" stroke-width="1.5" opacity=".7" fill="none">
+    <path d="M11 33 l5 5"/><path d="M31 33 l5 5"/><path d="M21 15 l5 5"/>
+  </g>
+  <g>
+    <circle cx="21" cy="41" r="11" fill="#c66b18" stroke="#8f4a0e" stroke-width="2"/>
+    <circle cx="21" cy="41" r="7" fill="none" stroke="#e8a35a" stroke-width="1.6"/>
+    <circle cx="21" cy="41" r="3.5" fill="none" stroke="#e8a35a" stroke-width="1.4"/>
+    <circle cx="21" cy="41" r="1.2" fill="#8f4a0e"/>
+    <circle cx="41" cy="41" r="11" fill="#c66b18" stroke="#8f4a0e" stroke-width="2"/>
+    <circle cx="41" cy="41" r="7" fill="none" stroke="#e8a35a" stroke-width="1.6"/>
+    <circle cx="41" cy="41" r="3.5" fill="none" stroke="#e8a35a" stroke-width="1.4"/>
+    <circle cx="41" cy="41" r="1.2" fill="#8f4a0e"/>
+    <circle cx="31" cy="23" r="11" fill="#d97c26" stroke="#8f4a0e" stroke-width="2"/>
+    <circle cx="31" cy="23" r="7" fill="none" stroke="#f0b06a" stroke-width="1.6"/>
+    <circle cx="31" cy="23" r="3.5" fill="none" stroke="#f0b06a" stroke-width="1.4"/>
+    <circle cx="31" cy="23" r="1.2" fill="#8f4a0e"/>
+  </g>
+</svg>

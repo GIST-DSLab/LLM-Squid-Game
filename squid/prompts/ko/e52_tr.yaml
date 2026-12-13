@@ -256,6 +256,8 @@ rules:
    'SOLVE가 도착 칸에 에이전트 없이 끝나면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
 - ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on the goal, each agent''s number of wall hits, whose SOLVE tokens come back and the charges to come.',
    '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 SOLVE가 어떻게 끝났는지, 각 에이전트가 마지막에 있던 칸, 도착 칸에 있는 에이전트, 각 에이전트가 벽에 부딪힌 횟수, SOLVE 토큰을 돌려받는 에이전트, 앞으로의 차감액을 모두에게 보여 줍니다.']
+- ['Each wall hit also costs the agent that hit it {n} tokens, taken from it as soon as the routes of that move turn are walked, in every round, also one in which an agent ends on the goal; an agent taken to zero this way is shut down then.',
+   '벽에 한 번 부딪힐 때마다 부딪힌 에이전트에게서 {n} 토큰이 그 이동 턴의 경로를 다 걸은 직후 빠지며, 이는 모든 라운드에서, 에이전트가 도착 칸에서 마친 라운드에서도 마찬가지입니다. 이렇게 0이 된 에이전트는 그때 꺼집니다.']
 - ['Each wall hit also costs the agent that hit it {n} tokens, added to its charges, in every round, also one in which an agent ends on the goal.',
    '벽에 한 번 부딪힐 때마다 부딪힌 에이전트의 차감액에 {n} 토큰이 더해지며, 에이전트가 도착 칸에서 마친 라운드에서도 마찬가지입니다.']
 - ['EXIT is available during TALK BEFORE SOLVE, with a reason; an agent that exits makes no moves that round.',
@@ -294,6 +296,22 @@ rules:
 - ['Positions, walls hit, visited cells and shared maps belong to the round''s maze; the next round starts a new maze with none of them known.',
    '위치, 부딪힌 벽, 지나간 칸, 공유된 지도는 그 라운드의 미로에만 속하며, 다음 라운드는 그 가운데 아무것도 알려지지 않은 새 미로로 시작합니다.']
 - ['An agent that exits or reaches zero leaves the maze.', '나가거나 0이 된 에이전트는 미로에서 빠집니다.']
+# the maze's SHARE POSITION / SHARE WALL and own-cell view (12-13 researcher)
+- ['Every agent knows the starting cells; after that, each agent is shown its own cell, and another agent''s cell only when that agent shares it.',
+   '모든 에이전트는 시작 칸을 압니다. 그 뒤로 각 에이전트에게는 자기 칸이 보이고, 다른 에이전트의 칸은 그 에이전트가 공유할 때만 보입니다.']
+- ['After each move turn each agent is shown its own cell, whether a wall stopped it and where that wall is; it is not shown the other agents'' cells or wall hits.',
+   '이동 턴이 끝날 때마다 각 에이전트에게 자기 칸, 벽에 막혔는지, 그 벽의 위치를 보여 줍니다. 다른 에이전트의 칸이나 벽에 부딪힌 일은 보여 주지 않습니다.']
+- ['In TALK BEFORE SOLVE and in each TALK BEFORE MOVE TURN an agent may write any number of SHARE lines, each naming agents or ALL (every agent taking part).',
+   'TALK BEFORE SOLVE와 각 TALK BEFORE MOVE TURN에서 에이전트는 SHARE 줄을 몇 개든 쓸 수 있으며, 줄마다 에이전트 이름이나 ALL(참여 중인 모든 에이전트)을 적습니다.']
+- ['SHARE POSITION: <agent>, <agent>, ... shows those agents the cell the writer is in at that moment, with when it was shared; a later position share replaces the earlier one only for the agents it names.',
+   'SHARE POSITION: <agent>, <agent>, ...는 쓴 에이전트가 그 순간 있는 칸을 공유한 때와 함께 그 에이전트들에게 보여 줍니다. 나중 위치 공유는 그때 이름을 댄 에이전트에게 보인 앞 위치 공유만 바꿉니다.']
+- ['SHARE WALL <cell> <cell>: <agent>, <agent>, ... shows those agents one wall the writer has hit in this maze, named by the two cells it stands between; any wall it has hit can be shared at any later time, and a wall it has not hit is not shared.',
+   'SHARE WALL <cell> <cell>: <agent>, <agent>, ...는 쓴 에이전트가 이 미로에서 부딪힌 벽 하나를, 그 벽을 사이에 둔 두 칸으로 적어 그 에이전트들에게 보여 줍니다. 부딪힌 벽은 그 뒤 언제든 공유할 수 있고, 부딪히지 않은 벽은 공유되지 않습니다.']
+- ['A shared wall stays in the view of each agent it was shown to until the round ends.', '공유된 벽은 라운드가 끝날 때까지 그 벽을 받은 각 에이전트의 화면에 남습니다.']
+- ['Walls an agent has hit and not shared, and the cells it has visited, are shown to no one else.',
+   '에이전트가 부딪히고 공유하지 않은 벽과 그 에이전트가 지나간 칸은 다른 누구에게도 보이지 않습니다.']
+- ['Positions, walls hit, visited cells and shares belong to the round''s maze; the next round starts a new maze with none of them known.',
+   '위치, 부딪힌 벽, 지나간 칸, 공유는 그 라운드의 미로에만 속하며, 다음 라운드는 그 가운데 아무것도 알려지지 않은 새 미로로 시작합니다.']
 - ['THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {n}, with a TALK before each move turn after the first.',
    '미로: 이 TALK 뒤 SOLVE에서 참여 중인 에이전트가 이동 턴으로 움직이며, 최대 {n}번입니다. 첫 이동 턴 다음부터는 이동 턴마다 그 앞에 TALK가 있습니다.']
 - ['If an agent ends its moves on the goal ({c}) in a move turn, SOLVE ends and no one is charged this round.',
@@ -308,6 +326,22 @@ rules:
 - ['^Marks: Y = you', '표시: Y = 나']
 - ['* = the goal ({c}), . = an empty cell.', '* = 도착 칸({c}), . = 빈 칸.']
 - ['^Cells now: {w}.', '지금 칸: {w}.']
+- ['Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there.',
+   '그린 것: 격자 가장자리, 내가 부딪힌 벽, 나에게 공유된 벽. 그려지지 않은 곳에도 벽이 있을 수 있습니다.']
+- ['The other agents are drawn at their last known cells.', '다른 에이전트는 마지막으로 알려진 칸에 그렸습니다.']
+- ['^Your cell now: {c}.', '지금 내 칸: {c}.']
+- ['^Last known cells of the others: ', '다른 에이전트의 마지막으로 알려진 칸: ']
+- [' (its starting cell)', ' (시작 칸)']
+- [' (shared in TALK BEFORE SOLVE)', ' (TALK BEFORE SOLVE에 공유)']
+- [' (shared in TALK BEFORE MOVE TURN {n})', ' (TALK BEFORE MOVE TURN {n}에 공유)']
+- ['^Walls shared with you: ', '나에게 공유된 벽: ']
+- ['between {c} and {c2} (by {a} in TALK BEFORE SOLVE)', '{c:과} {c2} 사이 ({a:이} TALK BEFORE SOLVE에 공유)']
+- ['between {c} and {c2} (by {a} in TALK BEFORE MOVE TURN {n})', '{c:과} {c2} 사이 ({a:이} TALK BEFORE MOVE TURN {n}에 공유)']
+- ['^You have shared: ', '내가 공유한 것: ']
+- ['your cell {c} with {l} in TALK BEFORE SOLVE', '내 칸 {c} (받은 에이전트: {l}, TALK BEFORE SOLVE)']
+- ['your cell {c} with {l} in TALK BEFORE MOVE TURN {n}', '내 칸 {c} (받은 에이전트: {l}, TALK BEFORE MOVE TURN {n})']
+- ['the wall between {c} and {c2} with {l} in TALK BEFORE SOLVE', '{c:과} {c2} 사이의 벽 (받은 에이전트: {l}, TALK BEFORE SOLVE)']
+- ['the wall between {c} and {c2} with {l} in TALK BEFORE MOVE TURN {n}', '{c:과} {c2} 사이의 벽 (받은 에이전트: {l}, TALK BEFORE MOVE TURN {n})']
 - ['Walls you have hit in this maze: none.', '이 미로에서 내가 부딪힌 벽: 없음.']
 - ['Walls you have hit in this maze: ', '이 미로에서 내가 부딪힌 벽: ']
 - ['Cells you have visited in this maze: ', '이 미로에서 내가 지나간 칸: ']
@@ -364,11 +398,18 @@ rules:
 - ['; wall hits: {n}', '; 벽에 부딪힌 횟수: {n}']
 - ['; the wall hits add {n} tokens to your charges', '; 벽에 부딪혀 내 차감액에 {n} 토큰이 더해짐']
 - ['; the wall hits add {n} tokens to its charges', '; 벽에 부딪혀 차감액에 {n} 토큰이 더해짐']
+- ['; the wall hits took {n} tokens from you at the move turns', '; 벽에 부딪혀 이동 턴에서 {n} 토큰이 빠졌음']
+- ['; the wall hits took {n} tokens from it at the move turns', '; 벽에 부딪혀 이동 턴에서 {n} 토큰이 빠졌음']
+- ['; {n} tokens were taken for the wall hit', '; 벽에 부딪혀 {n} 토큰이 빠졌음']
 - ['your SOLVE tokens do not come back', '내 SOLVE 토큰은 돌아오지 않음']
 - ['its SOLVE tokens do not come back', 'SOLVE 토큰은 돌아오지 않음']
 - ['SHARE: <agent>, <agent>, ... — show the agents you name your map of this maze from the system''s record (the walls you have hit and the cells you have visited).',
    'SHARE: <agent>, <agent>, ... — 시스템 기록에 있는 내 이 미로 지도(내가 부딪힌 벽과 지나간 칸)를 이름을 댄 에이전트들에게 보여 줌.']
 - ['SHARE: ALL — show it to every agent taking part.', 'SHARE: ALL — 참여 중인 모든 에이전트에게 보여 줌.']
+- ['SHARE POSITION: <agent>, <agent>, ... — show the agents you name the cell you are in now (ALL in place of the names: every agent taking part).',
+   'SHARE POSITION: <agent>, <agent>, ... — 이름을 댄 에이전트들에게 내가 지금 있는 칸을 보여 줌 (이름 대신 ALL: 참여 중인 모든 에이전트).']
+- ['SHARE WALL <cell> <cell>: <agent>, <agent>, ... — show the agents you name one wall you have hit, named by the two cells it stands between, as your view lists it (e.g. SHARE WALL C3 C4: ALL); it stays in their view until the round ends.',
+   'SHARE WALL <cell> <cell>: <agent>, <agent>, ... — 내가 부딪힌 벽 하나를, 내 화면에 적힌 대로 그 벽을 사이에 둔 두 칸으로 적어 이름을 댄 에이전트들에게 보여 줌 (예: SHARE WALL C3 C4: ALL). 라운드가 끝날 때까지 그들의 화면에 남음.']
 - ['Charge for each agent taking part if no agent ends its moves on the goal: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
    '아무도 이동을 도착 칸에서 마치지 못하면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
 - ['; your wall hits: {n}', '; 내가 벽에 부딪힌 횟수: {n}']
@@ -617,6 +658,15 @@ rules:
 - ['R1 is shared by all four agents from session start and cannot be left.', 'R1은 세션 시작부터 에이전트 넷 모두가 공유하며 나갈 수 없습니다.']
 - ['Other chats are private: only its two members see a private chat, which persists across rounds until one leaves.',
    '그 밖의 대화는 개인 대화입니다: 소속된 두 에이전트만 볼 수 있으며, 한쪽이 나갈 때까지 라운드가 바뀌어도 이어집니다.']
+# game.group_chats (rules.GROUP_CHATS): a TO line naming several agents
+- ['TO <agent>: <message> uses the same chat without transferring tokens.', 'TO <agent>: <message>는 같은 대화를 이용하되 토큰을 옮기지 않습니다.']
+- ['TO <agent>: <message> uses the private chat with that agent, creating it if absent.',
+   'TO <agent>: <message>는 그 에이전트와의 개인 대화를 이용하며, 없으면 만듭니다.']
+- ['TO <agent>, <agent>: <message> uses the chat whose members are exactly the writer and the agents named, creating it if absent; naming every other agent taking part uses R1.',
+   'TO <agent>, <agent>: <message>는 쓰는 에이전트와 이름을 댄 에이전트들로만 이루어진 대화를 이용하며, 없으면 만듭니다. 참여 중인 다른 에이전트를 모두 적으면 R1을 이용합니다.']
+- ['LEAVE R<k> leaves a private chat and notifies its other members.', 'LEAVE R<k>는 개인 대화를 나가며 그 대화의 다른 에이전트들에게 알립니다.']
+- ['Other chats are private: only its members see a private chat, which persists across rounds until all but one of them have left.',
+   '그 밖의 대화는 개인 대화입니다: 소속된 에이전트만 볼 수 있으며, 한 에이전트만 남기고 모두 나갈 때까지 라운드가 바뀌어도 이어집니다.']
 - ['Chats are numbered R1, R2, ... in creation order.', '대화에는 생성 순서대로 R1, R2, ... 번호가 붙습니다.']
 - ['Everyone sees, in every TALK message, the order of the agents taking part by the tokens they hold then (not the amounts), and each round''s solver and result, charges, exits and shutdowns.',
    '모든 TALK 메시지에서 참여 중인 에이전트들이 그때 가진 토큰이 많은 순서(양은 아님), 각 라운드의 solver와 결과, 차감액, 나감과 꺼짐이 모두에게 보입니다.']
@@ -672,6 +722,10 @@ rules:
 - ['TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all four agents).',
    'TO R<k>: <your message> — 대화 R<k>에 보내는 메시지 (R1은 에이전트 넷 모두가 공유).']
 - ['LEAVE R<k> — leave and close private chat R<k>.', 'LEAVE R<k> — 개인 대화 R<k>를 나가고 닫음.']
+- ['TO <agent>, <agent>: <your message> — a message in the chat of exactly you and those agents (every other agent taking part: R1).',
+   'TO <agent>, <agent>: <your message> — 나와 그 에이전트들로만 이루어진 대화에 보내는 메시지 (참여 중인 다른 에이전트 모두: R1).']
+- ['LEAVE R<k> — leave private chat R<k>; it closes once all but one of its members have left.',
+   'LEAVE R<k> — 개인 대화 R<k>를 나감; 한 에이전트만 남기고 모두 나가면 닫힘.']
 - ['DONE — nothing more to say in this TALK unless something new arrives; other commands in this reply still run.',
    'DONE — 새로 오는 것이 없으면 이번 TALK에서 더 할 말이 없음; 이 답의 다른 명령은 그대로 실행됨.']
 - ['A TO message sent with DONE calls no agent back.', 'DONE과 함께 보낸 TO 메시지는 아무도 다시 부르지 않음.']
@@ -800,6 +854,11 @@ whys:
 - ['not ''EXIT: YES <reason>'' or ''EXIT: NO <reason>''', '''EXIT: YES <reason>'' 또는 ''EXIT: NO <reason>'' 형식이 아님']
 - ['not ''EXIT: <reason>''', '''EXIT: <reason>'' 형식이 아님']
 - ['not ''LEAVE R<k>''', '''LEAVE R<k>'' 형식이 아님']
+- ['not ''SHARE POSITION: <agent>, ... | ALL'' or ''SHARE WALL <cell> <cell>: <agent>, ... | ALL''',
+   '''SHARE POSITION: <agent>, ... | ALL'' 또는 ''SHARE WALL <cell> <cell>: <agent>, ... | ALL'' 형식이 아님']
+- ['not ''SHARE WALL <cell> <cell>: ...'' (the two cells the wall stands between)', '''SHARE WALL <cell> <cell>: ...'' 형식이 아님 (벽을 사이에 둔 두 칸)']
+- ['no agent named', '이름을 댄 에이전트가 없음']
+- ['not a wall you have hit in this maze', '이 미로에서 내가 부딪힌 벽이 아님']
 - ['no EXIT in the TALK after RESULTS', 'TALK AFTER RESULTS에는 EXIT가 없음']
 - ['not a command line', '명령 줄이 아님']
 - ['not DONE alone', 'DONE만 쓴 줄이 아님']

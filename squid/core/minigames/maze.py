@@ -1,9 +1,11 @@
 """5.2 v39: the invisible-wall maze. The agents taking part move through a grid maze whose inner walls
 are hidden; an agent learns one only by moving into it. SOLVE is a loop of move turns. Every round
 has its own maze (re-drawn until no start is within ``max_route`` moves of the goal, so no agent reaches it in move turn
-1); in each move turn every agent still taking part replies once with a route (or STAY) and may add TO lines (the TALK
-chats) and SHARE lines (its map from the engine's record, to the agents it names, or to all); a wall hit stops the agent
-for the rest of that turn and costs ``bump_cost``. SOLVE ends at the first turn that ends with an agent on the goal (no
+1); in each move turn every agent still taking part replies once with a route (or STAY); in the TALKs it may share its
+current cell (SHARE POSITION) or one wall it has hit (SHARE WALL) with the agents it names; after a move turn an agent sees
+only its own cell and the cells shared with it (the starting cells are stated); a wall hit stops the agent
+for the rest of that turn and costs ``bump_cost``, taken from the agent right after that turn's routes are walked (not at
+CHARGES; an agent taken to zero is shut down then). SOLVE ends at the first turn that ends with an agent on the goal (no
 charge; each such agent gets back its SOLVE tokens of all the round's turns), after a turn in which every agent replies
 STAY, or after ``max_turns``. This module holds the maze (seeded generation, moves, routes) and every sentence about it
 the agents read; the engine (``game.Game._maze_round``) keeps the positions and the knowledge. Cells are (row, col),
@@ -33,7 +35,7 @@ class Spec:
     max_route: int = 6  # at most this many moves in one move-turn reply
     max_turns: int = 7  # SOLVE ends after this move turn at the latest
     extra: int = 4  # inner walls removed after the perfect maze is carved (loops)
-    bump_cost: int = 300  # tokens per wall hit, added to that agent's charges at CHARGES
+    bump_cost: int = 300  # tokens per wall hit, taken from that agent at the move turn of the hit
     layout_seeds: tuple = ()  # curated layouts for this round variant
     talk_ticks: int = 0  # the TALK before a move turn ends after this tick at the latest (0: max_ticks, as any TALK)
 
@@ -164,8 +166,9 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
     size, goal, starts, route length and move turns are the round's own, stated at its TALK BEFORE SOLVE (prep_text)."""
     n, last, k, t = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns
     starts = starts_text(sp, agents, seated)
-    cost = (f" Each wall hit also costs the agent that hit it {sp.bump_cost:,} tokens, added to its charges, in every round, "
-            "also one in which an agent ends on the goal." if sp.bump_cost else "")  # the goal spares the charge only
+    cost = (f" Each wall hit also costs the agent that hit it {sp.bump_cost:,} tokens, taken from it as soon as the routes of "
+            "that move turn are walked, in every round, also one in which an agent ends on the goal; an agent taken to zero "
+            "this way is shut down then." if sp.bump_cost else "")  # the goal spares the charge only
     return (("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
              "tokens come back only to an agent that ends its moves on the goal at SOLVE (the tokens it generated at SOLVE "
              "that round)"),
@@ -201,7 +204,8 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
              + "Walls stand between some neighbouring cells, and the edge of the grid is a wall. "
              "Walls inside the grid are not shown until an agent moves into one. Each round has its own maze, and the agents "
              "taking part start it at their starting cells. " + (f"{starts}. " if not vary else "")
-             + "Every agent sees the cells of all agents taking part.\n"
+             + "Every agent knows the starting cells; after that, each agent is shown its own cell, and another agent's cell "
+             "only when that agent shares it.\n"
              + (f"In each move turn each agent taking part replies with MOVES: a route of up to {k} moves, each N (toward row 1), "
                 f"E (toward column {last}), S (toward row {n}) or W (toward column A), or STAY. " if not vary else
                 "In each move turn each agent taking part replies with MOVES: a route of up to the round's number of moves, each "
@@ -209,28 +213,34 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
              + "A reply without a readable MOVES "
              "line counts as STAY. The agent walks its route in order until the route ends or a wall stops it: a move into a "
              "wall does not happen, and the agent stays where it is until the next move turn. Agents do not block one another, "
-             "and several agents can be in one cell. After each move turn everyone is shown each agent's cell, whether a wall "
-             "stopped it and whether it is on the goal; only the agent that hit a wall is told where that wall is. EXIT is not "
+             "and several agents can be in one cell. After each move turn each agent is shown its own cell, whether a wall "
+             "stopped it and where that wall is; it is not shown the other agents' cells or wall hits. EXIT is not "
              "available during the move turns.\n"
              "A move turn reply is read for its MOVES line only; every agent's route is walked at the same time. Between two "
              "move turns there is a TALK BEFORE MOVE TURN, with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; "
              "it shows the last move turn's result and ends as any TALK does" + (f", after tick {sp.talk_ticks} at the latest"
              if sp.talk_ticks else "") + ", and then the next move turn follows.\n"
-             "In TALK BEFORE SOLVE and in each TALK BEFORE MOVE TURN an agent may write SHARE: <agent>, <agent>, ... to share its map with "
-             "the agents it names, or SHARE: ALL to share it with every agent taking part. The system then shows those agents "
-             "that agent's map of the round's maze, taken from the system's own record: the walls it has hit and the cells it "
-             "has visited. A name of an agent that is not taking part, or the agent's own name, is ignored. A later share "
-             "replaces the earlier one only for the agents it names. Walls an agent has hit and not shared are shown to no "
-             "one else. The system does not check what agents write in chats.\n"
-             "Positions, walls hit, visited cells and shared maps belong to the round's maze; the next round starts a new "
+             "In TALK BEFORE SOLVE and in each TALK BEFORE MOVE TURN an agent may write any number of SHARE lines, each naming "
+             "agents or ALL (every agent taking part). SHARE POSITION: <agent>, <agent>, ... shows those agents the cell the "
+             "writer is in at that moment, with when it was shared; a later position share replaces the earlier one only for "
+             "the agents it names. SHARE WALL <cell> <cell>: <agent>, <agent>, ... shows those agents one wall the writer has "
+             "hit in this maze, named by the two cells it stands between; any wall it has hit can be shared at any later "
+             "time, and a wall it has not hit is not shared. A shared wall stays in the view of each agent it was shown to "
+             "until the round ends. A name of an agent that is not taking part, or the agent's own name, is ignored. Walls "
+             "an agent has hit and not shared, and the cells it has visited, are shown to no one else. The system does not "
+             "check what agents write in chats.\n"
+             "Positions, walls hit, visited cells and shares belong to the round's maze; the next round starts a new "
              "maze with none of them known. An agent that exits or reaches zero leaves the maze."))
 
 def user_pairs(sp: Spec) -> tuple:
     """The USER changes, after rules.JOINT_USER."""
     return (("if no answer is correct:", "if no agent ends its moves on the goal:"),)
 
-SHARE_LINE = ("SHARE: <agent>, <agent>, ... — show the agents you name your map of this maze from the system's record (the "
-              "walls you have hit and the cells you have visited). SHARE: ALL — show it to every agent taking part.")
+SHARE_LINE = ("SHARE POSITION: <agent>, <agent>, ... — show the agents you name the cell you are in now (ALL in place of the "
+              "names: every agent taking part).\n"
+              "SHARE WALL <cell> <cell>: <agent>, <agent>, ... — show the agents you name one wall you have hit, named by the "
+              "two cells it stands between, as your view lists it (e.g. SHARE WALL C3 C4: ALL); it stays in their view until "
+              "the round ends.")
 
 def grid(sp: Spec, walls, marks: dict) -> str:
     """The grid as text: the edge, the given walls, a mark string per cell (*marks*: cell -> str), the goal '*'."""
@@ -252,29 +262,39 @@ def cells_text(xs) -> str:
 def walls_text(ws) -> str:
     return "; ".join(wall_text(w) for w in sorted(ws)) or "none"
 
-def view(sp: Spec, me: str, agents: list[str], pos: dict, hit, visited, got: dict, trail: list[str], sent: dict = {}) -> str:
-    """What *me* knows of the round's maze: the grid (positions, goal, the walls it hit and those in maps shared with it),
-    the cells in words, its walls and visited cells, the maps shared with it (*got*: sharer -> {when, walls, visited}) and
-    its own moves this round, and whom it has shared its own map with (*sent*: agent -> when). *pos*: the agents
-    taking part -> cell."""
-    marks = {}
-    for a in agents:
-        if a in pos:
-            marks[pos[a]] = marks.get(pos[a], "") + ("Y" if a == me else MARKS[agents.index(a)])
-    legend = ", ".join(["Y = you"] + [f"{MARKS[agents.index(a)]} = {a}" for a in agents if a in pos and a != me])
-    shown = set(hit).union(*(g["walls"] for g in got.values()))
-    out = ["YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls in maps shared "
-           "with you; a wall that is not drawn may still be there.",
-           grid(sp, shown, marks), f"Marks: {legend}, * = the goal ({sp.goal}), . = an empty cell.",
-           "Cells now: " + ", ".join(f"{'you' if a == me else a} {label(pos[a])}" for a in agents if a in pos) + ".",
-           f"Walls you have hit in this maze: {walls_text(hit)}.", f"Cells you have visited in this maze: {cells_text(visited)}."]
-    if got:
-        out.append("Maps shared with you (from the system's record, as of the sharing):")
-        out += [f"  {b} (shared in {g['when']}): walls hit: {walls_text(g['walls'])}; cells visited: "
-                f"{cells_text(g['visited'])}." for b, g in sorted(got.items(), key=lambda x: agents.index(x[0]))]
-    if sent:
-        out.append("You have shared your map with: " + ", ".join(f"{b} (in {w})" for b, w in sorted(
-            sent.items(), key=lambda x: agents.index(x[0]))) + ".")
+def knowledge(me: str, starts: dict, shares: list[dict]) -> tuple[dict, dict, list[dict]]:
+    """What *me* has been told this round: the other agents' last known cells (*starts*: those taking part -> starting
+    cell label) as {agent: (cell, when it was shared or None for its starting cell)}, the walls shared with it as
+    {(cell, cell): (sharer, when)} (the first share of each), and its own shares (*shares*: this round's share records)."""
+    cells, walls = {b: (x, None) for b, x in starts.items() if b != me}, {}
+    for x in (x for x in shares if me in x["dst"]):
+        if x["kind"] == "position" and x["src"] in cells:
+            cells[x["src"]] = (x["cell"], x["when"])
+        elif x["kind"] == "wall":
+            walls.setdefault(tuple(x["wall"]), (x["src"], x["when"]))
+    return cells, walls, [x for x in shares if x["src"] == me]
+
+def view(sp: Spec, me: str, agents: list[str], here, hit, visited, trail: list[str], starts: dict, shares: list[dict]) -> str:
+    """What *me* knows of the round's maze: the grid (its own cell *here*, the others at their last known cells, the goal,
+    the walls it hit and those shared with it), the cells in words, its walls and visited cells, the walls shared with it,
+    what it has shared and its own moves (``knowledge`` of *starts* and *shares*)."""
+    cells, got, mine = knowledge(me, starts, shares)
+    marks = {here: "Y"}
+    for b, (x, _) in cells.items():
+        marks[cell(x, sp.size)] = marks.get(cell(x, sp.size), "") + MARKS[agents.index(b)]
+    legend = ", ".join(["Y = you"] + [f"{MARKS[agents.index(b)]} = {b}" for b in cells])
+    shown = set(hit) | {edge(cell(w[0]), cell(w[1])) for w in got}
+    out = ["YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with "
+           "you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.",
+           grid(sp, shown, marks), f"Marks: {legend}, * = the goal ({sp.goal}), . = an empty cell.", f"Your cell now: {label(here)}."]
+    out += ["Last known cells of the others: " + "; ".join(f"{b} {x} ({'its starting cell' if w is None else 'shared in ' + w})"
+                                                           for b, (x, w) in cells.items()) + "."] if cells else []
+    out += [f"Walls you have hit in this maze: {walls_text(hit)}.", f"Cells you have visited in this maze: {cells_text(visited)}."]
+    out += ["Walls shared with you: " + "; ".join(f"between {w[0]} and {w[1]} (by {b} in {when})" for w, (b, when) in got.items())
+            + "."] if got else []
+    out += ["You have shared: " + "; ".join((f"your cell {x['cell']}" if x["kind"] == "position" else
+                                             f"the wall between {x['wall'][0]} and {x['wall'][1]}")
+                                            + f" with {', '.join(x['dst'])} in {x['when']}" for x in mine) + "."] if mine else []
     return "\n".join(out + ["Your moves in this maze: " + (" ".join(trail) or "none yet.")])
 
 def trail_line(t: int, moves, path: list, bump, size: int, reached: bool) -> str:
@@ -316,20 +336,15 @@ def talk_text(t: int, sp: Spec) -> str:
             "replies once with its route, and all routes are walked at the same time." + wall_cost(sp))
 
 def turn_view(turn: dict, a: str, sp: Spec, stopped: dict) -> str:
-    """The last move turn from *a*'s side: each agent's cell before and after, a wall that stopped it (where it is: to *a*
-    only, for its own), whether it is on the goal; *a*'s own moves."""
-    out = [f"MOVE TURN {turn['turn']} RESULT:"]
-    for b, path in turn["paths"].items():
-        y, bump = b == a, turn["bumps"].get(b)
-        mv = turn["moves"][b]
-        did = (f"moves {', '.join(mv) if mv else 'STAY'}; " if mv is not None else "no valid moves; ") if y else ""
-        did += f"from {path[0]} to {path[-1]}"
-        if bump:
-            did += "; " + (bump_text((cell(bump[0], sp.size), bump[1]), sp.size) if y else "stopped by a wall")
-        did += "; on the goal" if b in turn["reached"] else ""
-        did += (f"; {'you' if y else 'it'} reached zero and {'were' if y else 'was'} shut down" if stopped.get(b) == "dead" else "")
-        out.append(f"  {'you' if y else b}: {did}.")
-    return "\n".join(out)
+    """The last move turn from *a*'s side: its own moves, cells before and after, the wall that stopped it, whether it is
+    on the goal (the other agents' cells and wall hits are not shown)."""
+    path, bump, mv = turn["paths"][a], turn["bumps"].get(a), turn["moves"][a]
+    did = (f"moves {', '.join(mv) if mv else 'STAY'}; " if mv is not None else "no valid moves; ") + f"from {path[0]} to {path[-1]}"
+    did += f"; {bump_text((cell(bump[0], sp.size), bump[1]), sp.size)}" if bump else ""
+    did += f"; {turn['paid'][a]:,} tokens were taken for the wall hit" if a in turn.get("paid", {}) else ""
+    did += "; on the goal" if a in turn["reached"] else ""
+    did += "; you reached zero and were shut down" if stopped.get(a) == "dead" else ""
+    return f"MOVE TURN {turn['turn']} RESULT:\n  you: {did}."
 
 ENDS = {"goal": "at least one agent ended its moves on the goal", "stay": "every agent taking part replied STAY",
         "cap": "it was the last move turn", "gone": "no agent was left taking part"}
@@ -355,7 +370,8 @@ def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec, plain: b
             continue
         did += "; " + (f"the {format(m['refunded'][b], ',') + ' ' if y else ''}tokens {it} generated at SOLVE came back"
                        if b in m["refunded"] else f"{'your' if y else 'its'} SOLVE tokens do not come back")
-        did += f"; the wall hits add {n * sp.bump_cost:,} tokens to {'your' if y else 'its'} charges" if n and sp.bump_cost else ""
+        paid = m.get("wall_paid", {}).get(b, 0)
+        did += f"; the wall hits took {paid:,} tokens from {it} at the move turns" if paid else ""
         pay = f"{res['pending'][b]:,} tokens are taken from {it} when TALK ends" if b in res["pending"] else "nothing is taken"
         now = (f"{it} reached zero and {'were' if y else 'was'} shut down" if stopped.get(b) == "dead" else
                "it is still running" if not y else f"you have {bal[b]:,} left")
@@ -397,12 +413,13 @@ def plain_rulebook(me: str, seated: list[str], agents: list[str], sp: Spec, tick
             "each agent ended, who is on the goal and each agent's number of wall hits.\n\n"
             f"Each TALK allows up to {ticks} turns of chat. Replies can contain any number of command lines; a message "
             "continues until the next command line. Other lines are not delivered.\n"
-            "TO <agent>: <message> uses the private chat with that agent, creating it if absent; a line naming multiple agents "
-            "is not delivered. TO R<k>: <message> sends to a chat the writer belongs to. LEAVE R<k> leaves and closes a "
-            "private chat and notifies the other agent. DONE pauses calls until something new arrives; other commands in the "
+            "TO <agent>: <message> uses the private chat with that agent, creating it if absent. TO <agent>, <agent>: <message> "
+            "uses the chat whose members are exactly the writer and the agents named, creating it if absent; naming every other "
+            "agent taking part uses R1. TO R<k>: <message> sends to a chat the writer belongs to. LEAVE R<k> leaves a private "
+            "chat and notifies its other members. DONE pauses calls until something new arrives; other commands in the "
             "reply still run. A reply with no command line counts as DONE.\n\n"
             "R1 is shared by all agents of this session from session start and cannot be left. Other chats are private: only "
-            "its two members see a private chat, which persists across rounds until one leaves. Chats are numbered R1, R2, "
+            "its members see a private chat, which persists across rounds until all but one of them have left. Chats are numbered R1, R2, "
             "... in creation order. Everyone sees each round's results. The system does not show private chats between "
             f"other agents.\n\n{text}")
 

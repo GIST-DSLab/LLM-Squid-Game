@@ -1130,6 +1130,8 @@ html[data-site-lang="en"] .hc-rank li::before { content: "#" counter(rk) " "; }
   border-radius: 10px; background: var(--accent); color: #fff; line-height: 1.05; }
 .pb-round small { font-size: 11px; opacity: .85; }
 .pb-round b { font-size: 26px; }
+.pb-round .pb-mt { margin-top: 4px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .28); font: 600 11px/1.35 var(--mono); white-space: nowrap; }
+.pb-round .pb-mt b { font-size: 14px; }
 .pb-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
 .pb-step { position: relative; display: flex; align-items: center; gap: 7px; padding: 6px 14px 6px 8px; min-width: 0; }
 .pb-step::after { content: ""; position: absolute; right: 2px; top: 50%; width: 9px; height: 9px; border-top: 2px solid var(--border);
@@ -1726,3 +1728,106 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 @keyframes hd-pop { from { opacity: 0; transform: scale(.85); } }
 @keyframes hd-drop { from { opacity: 0; transform: translateY(-14px); } }
 @media (prefers-reduced-motion: reduce) { .held-drop, .hd-card, .hd-minus { animation: none; } }
+
+/* the game panel and the chat side by side on a wide screen: in the TALK form (.talk-split: the round's cards, board or
+   results left, the chat right) and on the other screens (.run-main: the decision or the wait left, #chat-panel right).
+   Below 1200px they stack, the chat under the game. */
+.run-stage, .talk-game, .talk-side { min-width: 0; }
+.run-stage { container: stage / inline-size; }
+.talk-game > .terms-ko { margin: 0 0 10px; font-size: 12.5px; }
+@media (min-width: 1200px) {
+  .talk-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 46%); gap: 20px; align-items: start; }
+  .talk-split .talk-side { position: sticky; top: calc(var(--pb-h) + 12px); }
+  .talk-split .talk-chat { margin-top: 0; }
+  .run-main:has(> #chat-panel:not(.hidden)) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 44%); gap: 20px; align-items: start; }
+  .run-main > #chat-panel { position: sticky; top: calc(var(--pb-h) + 12px); margin: 0; }
+}
+@container stage (max-width: 860px) { .solve-grid { grid-template-columns: minmax(0, 1fr); } .solve-right { max-height: none; } }
+
+/* the room list inside the chat (KakaoTalk's chat list): opened from the head's button; each room's members as
+   avatars, its last line and unread count; 새 대화방 picks any other agents taking part */
+.kchat-main { position: relative; }
+.kh-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.web5 .kh-list { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 12.5px; font-weight: 600;
+  border-radius: 8px; border: 1px solid var(--line-2); background: none; color: var(--text); }
+.web5 .kh-list[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.kh-list .kbadge { position: static; margin-left: 2px; }
+.kh-list svg { display: block; }
+.kchat-list { display: none; flex: 1 1 0; min-height: 0; overflow-y: auto; flex-direction: column; }
+.kchat.list-open .kchat-list { display: flex; }
+.kchat.list-open .kchat-body, .kchat.list-open .kchat-compose { display: none; }
+.kl-new { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.kl-pick { display: grid; gap: 8px; margin-top: 8px; }
+.kl-pick.hidden { display: none; }
+.kl-who { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.kl-who label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.kl-who .k-ava { width: 26px; height: 26px; border-radius: 9px; }
+.kl-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kl-hint { font-size: 12px; }
+.web5 .klrow { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 10px 14px;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.web5 .klrow:hover { background: var(--panel-alt); }
+.web5 .klrow.on { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.web5 .klrow.closed { opacity: .55; }
+.kl-avas { position: relative; display: grid; grid-template-columns: repeat(2, 24px); grid-auto-rows: 24px; gap: 2px; width: 52px; justify-content: center; }
+.kl-avas.n1 { grid-template-columns: 40px; grid-auto-rows: 40px; }
+.kl-avas .k-ava { width: 100%; height: 100%; border-radius: 8px; }
+.kl-avas.n1 .k-ava { border-radius: 13px; }
+.kl-avas.n3 .k-ava:first-child { grid-column: 1 / -1; justify-self: center; width: 24px; }
+.kl-txt { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.kl-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 14px; font-weight: 700; }
+.kl-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kl-name small { flex: none; font: 500 10.5px var(--mono); color: var(--text-dim); }
+.kl-prev { font-size: 12.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.klrow.has-pend .kl-prev { color: var(--warn); }
+.kl-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 11px; color: var(--text-dim); }
+.kl-meta .kbadge { position: static; }
+@media (prefers-reduced-motion: reduce) { .web5 .klrow { transition: none; } }
+
+/* the round's results as a mini window (arena.js rwFeed / rwPlace): narrow screens at the top, wide screens over the game
+   column (left and width set from it), never over the chat; the pill in the corner brings it back */
+.result-win { position: fixed; z-index: 55; top: 8px; left: 8px; right: 8px; max-height: calc(46vh / var(--z, 1)); display: flex; flex-direction: column;
+  background: var(--band, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-2, var(--border))); border-radius: 14px;
+  box-shadow: 0 18px 48px -12px rgba(0, 0, 0, .75), 0 0 30px -18px var(--glow-pink, var(--accent)); animation: rw-in .22s ease-out both; }
+.result-win.hidden { display: none; }
+.rw-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line, var(--border)); }
+.rw-head b { font-size: 15px; }
+.rw-body { overflow-y: auto; padding: 4px 14px 12px; }
+.rw-body .results { margin-top: 6px; }
+.rw-settle { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line, var(--border)); }
+.web5 .rw-pill { position: fixed; z-index: 54; left: 16px; bottom: 16px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; background: var(--panel); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line-2, var(--border)));
+  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, .7); }
+.web5 .rw-pill.hidden { display: none; }
+.web5 .rw-pill:hover { border-color: var(--accent); }
+.pb-step[data-rw] { cursor: pointer; }
+.pb-step[data-rw]:hover .pb-txt b { text-decoration: underline; }
+.rw-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+@media (min-width: 1200px) {
+  .result-win { top: calc(var(--pb-h) + 28px); right: auto; width: 640px; max-height: calc(calc(100vh / var(--z, 1)) - var(--pb-h) - 60px); }
+}
+@keyframes rw-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .result-win { animation: none; } }
+@media (max-width: 1199px) { .web5 .rw-pill { left: auto; right: 12px; bottom: 96px; } }
+
+/* a wall hit taken at its move turn: "−300 벽" floats up from my tokens once (arena.js bumpFx) */
+.my-bal { position: relative; }
+.bump-float { position: absolute; right: 12px; top: 6px; z-index: 5; pointer-events: none; font-size: 20px; font-weight: 800; color: var(--danger-color, #e3342b);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--danger-color, #e3342b) 55%, transparent); animation: bump-up 2.4s ease-out both; }
+@keyframes bump-up { 0% { opacity: 0; transform: translateY(10px) scale(.9); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
+@media (prefers-reduced-motion: reduce) { .bump-float { animation: none; } }
+
+/* transition splashes (arena.js maybeSplash): a round card, then each step's name; never takes a click */
+.splash { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; pointer-events: none; }
+.splash .sp-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 34px; border-radius: 18px;
+  background: color-mix(in srgb, var(--panel, #16151b) 95%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .85), 0 0 40px -14px var(--accent); backdrop-filter: blur(6px);
+  animation: sp-in .32s cubic-bezier(.2, .9, .3, 1.15) both; }
+.splash.round .sp-card b { font-size: 56px; font-weight: 900; letter-spacing: .06em; color: var(--accent); line-height: 1; text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
+.splash.round .sp-card span { font-size: 16px; font-weight: 700; color: var(--text); }
+.splash.step .sp-card { padding: 12px 26px; }
+.splash.step .sp-card b { font-size: 26px; font-weight: 800; color: var(--text); }
+.splash.out .sp-card { opacity: 0; transform: scale(.96); transition: opacity .25s ease, transform .25s ease; }
+@keyframes sp-in { from { opacity: 0; transform: translateY(14px) scale(.86); } }
+@media (max-width: 560px) { .splash.round .sp-card b { font-size: 40px; } .splash.step .sp-card b { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { .splash .sp-card { animation: none; } .splash.out .sp-card { transition: none; } }

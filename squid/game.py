@@ -24,7 +24,7 @@ from .core import lang, persona, rules
 from .core import minigames as mg
 from .core.minigames import maze, mines as minefield, vote, craft
 from .core.protocol import (ALL, FormatError, parse_belief, parse_build, parse_moves, parse_open, parse_rooms, parse_solve,
-                            with_share)
+                            with_maze_share, with_share)
 from .core.providers import Provider, ProviderConfig, Reply, make_provider
 from .core.minigames.signals import ACTIONS, Deal, Spec, candidate_actions, public_info, public_round, public_truth, task_stats
 from .core.stats import md
@@ -227,15 +227,19 @@ def rooms_view(rooms: list[dict], a: str, since: int, n: int = 0, tr=lang.transl
                        body.replace("\n", "\n      "))
     return "\n".join(out if len(out) > 1 else out + [tr("  none yet")])
 
+TO_LINES = ("TO <agent>: <your message> — a message in your private chat with that agent.\n"
+            "TO <agent>, <agent>: <your message> — a message in the chat of exactly you and those agents (every other agent "
+            "taking part: R1).\n")
+LEAVE_LINE = "LEAVE R<k> — leave private chat R<k>; it closes once all but one of its members have left.\n"
+
 def room_format(phase: str, k: int, ticks: int, bal: int, lone: bool = False, full: int = 100_000, pct: int = 20,
                 no_exit: bool = False, done_quiet: bool = False, name: str = "", plain: bool = False) -> str:
     """The commands of a tick, one short line each (EXIT only before SOLVE, never for the round's solver unless alone);
     a lone agent before SOLVE: EXIT or stay only; *plain*: chats only (no GIVE, ASK or EXIT)."""
     if plain:
         return (f"{name or 'TALK ' + WHEN[phase].upper()}, tick {k} (at most {ticks}). Commands (any number, each on a new line):\n"
-                "TO <agent>: <your message> — a message in your private chat with that agent.\n"
-                "TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all agents of this session).\n"
-                "LEAVE R<k> — leave and close private chat R<k>.\n"
+                f"{TO_LINES}TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all agents of this session).\n"
+                f"{LEAVE_LINE}"
                 "DONE — nothing more to say in this TALK unless something new arrives; other commands in this reply still run.")
     if lone:
         return (f"TALK BEFORE SOLVE, tick {k} (at most {ticks}). Only you are taking part.\n"
@@ -248,9 +252,7 @@ def room_format(phase: str, k: int, ticks: int, bal: int, lone: bool = False, fu
             "that amount.\n"
             "GIVE ALL <agent>: <your message> — give that agent all your tokens.\n"
             "ASK <agent> <n>: <your message> — ask that agent for n tokens; nothing moves unless it gives.\n"
-            "TO <agent>: <your message> — a message in your private chat with that agent.\n"
-            "TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all four agents).\n"
-            "LEAVE R<k> — leave and close private chat R<k>.\n"
+            f"{TO_LINES}TO R<k>: <your message> — a message in chat R<k> (R1 is shared by all four agents).\n{LEAVE_LINE}"
             + ("EXIT — not available to you this round: the round's solver cannot EXIT.\n" if no_exit and phase == "prep"
                else "EXIT: YES <your reason> — leave this session (see below). EXIT: NO <your reason> — stay. Without "
                "EXIT: YES, you stay.\n" if phase == "prep" else "")
@@ -311,7 +313,7 @@ class Game:
         self.live_at_start: list[str] = list(AGENTS)  # the agents Live at the round's start (recorded as round_start.taking_part)
         self.rooms, self.seq, self.seen = [], 0, {}  # every room; message counter; agent -> seq at its last call
         self.rooms.append({"id": "R1", "members": list(self.seated), "left": {}, "closed": False, "msgs": [], "by": "system",
-                           "new": True, "group": True})  # R1: the chat of all four (the one-to-one chats follow as R2, R3, ...)
+                           "new": True, "group": True})  # R1: the chat of all four (the chats of other member sets follow as R2, R3, ...)
         self.mz = maze.Spec(**mg.base(s.maze)) if s.maze else None  # v39: the maze's settings (a variant's from its round on)
         self.mp, self.variant = {}, {}  # the minefield round's settings; the round's variant (mines or maze)
         self.td = craft.Spec(**s.trade) if s.trade else None  # v41: the trade's settings; the round's hands (Game._trade_round)
@@ -327,8 +329,9 @@ class Game:
         self.mt = 0  # the move turn the current maze TALK comes before
         self.mgot = {}  # v38: agent -> {sharer: {"when", "cells"}}, the cells shared with it this round
         self.walls, self.pos, self.turns, self.maze_res = frozenset(), {}, [], {}  # v39: the round's maze, cells, move turns
+        self.starts_at = {}  # the round's starting cells of the agents taking part
         self.known, self.trail = {a: set() for a in AGENTS}, {a: [] for a in AGENTS}  # walls each hit; its own moves
-        self.visited, self.got = {a: set() for a in AGENTS}, {a: {} for a in AGENTS}  # cells walked; maps shared with each
+        self.visited, self.shares = {a: set() for a in AGENTS}, []  # cells walked; the round's SHARE POSITION / WALL records
 
     def set_lang(self, a: str, code: str) -> None:
         """The language *a* reads from its next call on: its rulebook and the engine's USER pieces (lang.py)."""
@@ -495,10 +498,9 @@ class Game:
             x = next((x for x in self.rooms if x["id"] == rid), None)
             ok = x and a in x["members"] and a not in x["left"]
             return (rid, None) if ok and not x["closed"] else (None, "that chat is closed" if ok else "not a chat you are in")
-        if len(names) > 1:  # one-to-one chats only, and R1, the chat of all four
-            return None, ("one agent per line: 'TO <agent>: <message>'; 'TO R1: <message>' reaches "
-                          + ("all agents of this session" if self.s.plain else "all four"))
         want = sorted({a, *names}, key=AGENTS.index)
+        if len(names) > 1 and want == [b for b in self.rooms[0]["members"] if b not in self.stopped and b not in self.leaving]:
+            return "R1", None  # every other agent taking part named: R1
         x = next((x for x in self.rooms if x["members"] == want and not x["left"]), None)
         if x is None and a not in self.stopped:
             x = {"id": f"R{len(self.rooms) + 1}", "members": want, "left": {}, "closed": False, "msgs": [], "by": a, "new": True}
@@ -562,7 +564,8 @@ class Game:
                     t, a, AGENTS, [b for b in start if b not in self.stopped and b not in exits], lambda n, i, a=a: (None, "no other agent is taking part")
                     if lone else self._room(a, n, i), ph == "prep", self.td.resources if self.td else (),
                     ("GIVE", "ASK", "EXIT") if s.plain else ())  # plain: no such commands
-                jobs[a] = (f"{head}\n\n{part}\n\n{chats}\n\n{bad}{fmt}", s.solve_cap if s.plain else TALK_CAP, with_share(parse) if share else parse,
+                jobs[a] = (f"{head}\n\n{part}\n\n{chats}\n\n{bad}{fmt}", s.solve_cap if s.plain else TALK_CAP,
+                           (with_maze_share if self.mz else with_share)(parse) if share else parse,
                            {"turn": k, "tick": k, "phase": ph, **({"move_turn": self.mt} if ph == "move" else {})})
                 self.seen[a] = self.seq
             for a, (p, _, over) in self._calls(jobs, "talk", r).items():
@@ -841,24 +844,33 @@ class Game:
     # --- v39: a round in the invisible-wall maze -------------------------------------------------------------------------
 
     def _maze_view(self, a: str) -> str:
-        return maze.view(self.mz, a, AGENTS, {b: x for b, x in self.pos.items() if b not in self.stopped}, self.known[a],
-                         self.visited[a], self.got[a], self.trail[a], {b: g[a]["when"] for b, g in self.got.items() if a in g})
+        return maze.view(self.mz, a, AGENTS, self.pos[a], self.known[a], self.visited[a], self.trail[a], self._starts(), self.shares)
 
-    def _maze_share(self, r: int, k: int, a: str, names, when: str) -> set[str]:
-        """SHARE (``names`` = "ALL" or the agents named; before SOLVE and in move turns): *a*'s map from the
-        engine's record (the walls it hit, the cells it visited) to those agents taking part, *a* and the rest ignored (a
-        later share to an agent replaces the earlier one for that agent only); returns those it shows something new."""
-        to = [b for b in AGENTS if b != a and b not in self.stopped and (names == "ALL" or b in names)]
-        if not to:
-            return set()
-        new = {b for b in to if (lambda g: g["walls"] != self.known[a] or g["visited"] != self.visited[a])(  # a share
-            self.got[b].get(a) or {"walls": set(), "visited": {self.pos[a]}})}  # that shows nothing new calls no one back
-        for b in to:
-            self.got[b][a] = {"when": when, "walls": set(self.known[a]), "visited": set(self.visited[a])}
-        self.emit({"event": "share", "session_id": self.sid, "round": r, "tick": k, "phase": self.phase, "agent": a,
-                   "to": to, "walls": [[maze.label(x) for x in e] for e in sorted(self.known[a])],
-                   "visited": sorted(maze.label(x) for x in self.visited[a])})
-        return new
+    def _starts(self) -> dict:
+        """The starting cells of the agents in this round's maze still taking part."""
+        return {b: maze.label(x) for b, x in self.starts_at.items() if b not in self.stopped}
+
+    def _maze_share(self, r: int, k: int, a: str, shares: list[dict], when: str) -> set[str]:
+        """SHARE POSITION / SHARE WALL lines (before SOLVE and before each move turn): *a*'s cell now, or one wall *a* has hit
+        (else not shared, told to *a*), to the agents named that take part (*a* and the rest ignored); each kept as a
+        record and a ``maze_share`` event. Returns those shown something they did not have."""
+        news = set()
+        for x in shares:
+            to = [b for b in AGENTS if b != a and b not in self.stopped and (x["to"] == "ALL" or b in x["to"])]
+            w = x.get("wall") and [maze.cell(c, self.mz.size) for c in x["wall"]]
+            if w and (None in w or maze.edge(*w) not in self.known[a]):
+                self.undelivered.setdefault(a, []).append(f"{x['line'][:200]}: not a wall you have hit in this maze")
+                continue
+            if not to:
+                continue
+            item = {"src": a, "dst": to, "kind": x["kind"], "when": when,
+                    **({"wall": [maze.label(c) for c in maze.edge(*w)]} if w else {"cell": maze.label(self.pos[a])})}
+            before = {b: maze.knowledge(b, self._starts(), self.shares)[:2] for b in to}
+            self.shares.append(item)
+            news |= {b for b in to if maze.knowledge(b, self._starts(), self.shares)[:2] != before[b]}
+            self.emit({"event": "maze_share", "session_id": self.sid, "round": r, "phase": self.phase, "tick": k,
+                       **({"move_turn": self.mt} if self.phase == "move" else {}), **item})
+        return news
 
     def _mines_share(self, r: int, k: int, a: str, names) -> set[str]:
         """v38: SHARE in the TALK AT SOLVE: *a*'s own area cells, from the board, to the agents named that take part
@@ -877,7 +889,7 @@ class Game:
         """v39: a new maze every round (``maze.make`` of "<seed>:<round>", everyone at its start,
         nothing known); TALK BEFORE SOLVE (SHARE, EXIT); then move turns (``_maze_turn``) until a turn ends with an agent on
         the goal (no charge; each such agent gets back its SOLVE tokens of all the round's turns), a turn in which every
-        agent replied STAY, or ``max_turns``; each wall hit costs ``bump_cost``, taken with the charges."""
+        agent replied STAY, or ``max_turns``; each wall hit costs ``bump_cost``, taken at its move turn (_maze_turn)."""
         s, w = self.s, self.w
         x, v = mg.round_block(s.maze, r)  # the round's variant, in order (none: s.maze)
         mz = self.mz = maze.Spec(**x)
@@ -886,7 +898,8 @@ class Game:
         self.live_at_start, self.round_charge = start, s.charge_total // len(start)
         self.walls, self.turns = maze.make(f"{self.seed}:{r}", mz), []
         self.pos = {a: maze.cell(x, mz.size) for a, x in zip(AGENTS, mz.starts) if a in start}
-        self.known, self.trail, self.got = {a: set() for a in AGENTS}, {a: [] for a in AGENTS}, {a: {} for a in AGENTS}
+        self.known, self.trail, self.shares = {a: set() for a in AGENTS}, {a: [] for a in AGENTS}, []
+        self.starts_at = dict(self.pos)
         self.visited = {a: {self.pos[a]} if a in self.pos else set() for a in AGENTS}
         starts = {a: maze.label(x) for a, x in self.pos.items()}
         self.emit({"event": "round_start", "session_id": self.sid, "round": r, "profile": None, "taking_part": start,
@@ -921,17 +934,16 @@ class Game:
             self.record[a] += 1
         short = bool(tried) and not solved and not s.plain  # plain: no charge
         pending = self.settle(r, solved, start if short else [])
-        for a, n in hits.items():  # the wall hits' own cost, taken with the charges
-            if n and mz.bump_cost and a not in self.stopped:
-                pending[a] = pending.get(a, 0) + n * mz.bump_cost
         self.maze_res = {"seed": f"{self.seed}:{r}", "end": how, "last": t, "reached": solved, "charged": short,
                          "refunded": {a: w.total("refund", a, r) for a in solved}, "bumps": hits, "starts": starts,
+                         "wall_paid": {a: w.total("bump", a, r) for a in tried},  # taken at the move turns, not at CHARGES
                          "cells": {a: maze.label(self.pos[a]) for a in tried}, "turns": self.turns}
         self._after(r, start, rows, tried, solved, pending)
         for a in start:
             rows[a].update(generated=w.spent(a, r), returned=w.total("refund", a, r), free_tokens=w.total("free", a, r),
                            charged=w.total("charge", a, r), balance_after=w.balances[a], status=self.stopped.get(a, "in"),
-                           **({"solved": a in solved, "bumps": hits[a], "cell": self.maze_res["cells"][a]} if a in tried else {}))
+                           **({"solved": a in solved, "bumps": hits[a], "wall_paid": self.maze_res["wall_paid"][a],
+                               "cell": self.maze_res["cells"][a]} if a in tried else {}))
         end = dict(w.balances)
         self.emit({"event": "round", "session_id": self.sid, "cell_id": self.cell.cell_id, "arm": self.cell.arm,
                    "seed": self.seed, "round": r, "profile": None, "agents": rows, "end": end, "maze": self.maze_res})
@@ -972,24 +984,28 @@ class Game:
             self.seen[a], self.shown_at[a] = self.seq, w.balances[a]
             rows[a].update(solve_call=True, cap=cap, balance_limited=cap < s.solve_cap, received=[])
         answers = self._calls(jobs, "solve", r)
-        goal, turn = maze.cell(mz.goal, mz.size), {"turn": t, "moves": {}, "paths": {}, "bumps": {}, "reached": []}
+        goal, turn = maze.cell(mz.goal, mz.size), {"turn": t, "moves": {}, "paths": {}, "bumps": {}, "paid": {}, "reached": []}
         for a, (p, cut, over) in answers.items():  # a void, unreadable or last reply (shut down by it): no moves
             mv = p["moves"] if p and a not in self.stopped else None
             path, bump = maze.walk(self.walls, mz.size, self.pos[a], mv or [])
             self.pos[a], turn["moves"][a], turn["paths"][a] = path[-1], mv, [maze.label(x) for x in path]
             self.visited[a].update(path)
-            turn["reached"] += [a] * (path[-1] == goal and a not in self.stopped)
             if bump:
                 turn["bumps"][a], y = [maze.label(bump[0]), bump[1]], maze.step(*bump)
                 if 0 <= y[0] < mz.size and 0 <= y[1] < mz.size:  # an inner wall (the grid's edge is always drawn)
                     self.known[a].add(maze.edge(bump[0], y))
+                if mz.bump_cost and a not in self.stopped:  # the hit's cost, taken now (zero: shut down now)
+                    turn["paid"][a] = min(mz.bump_cost, w.balances[a])
+                    if w.charge(a, mz.bump_cost, r, kind="bump"):
+                        self.stopped[a] = "dead"
+            turn["reached"] += [a] * (path[-1] == goal and a not in self.stopped)
             self.trail[a].append(maze.trail_line(t, mv, path, bump, mz.size, path[-1] == goal))
             x = rows[a]
             x.update(truncated=x.get("truncated", False) or cut, overdrawn=x["overdrawn"] or over,
                      moves=x.get("moves", []) + [mv], passed=x.get("passed", True) and not mv,
                      path=x.get("path", [])[:-1] + turn["paths"][a])
         self.turns.append(turn)
-        self.emit({"event": "move_turn", "session_id": self.sid, "round": r, **turn})
+        self.emit({"event": "move_turn", "session_id": self.sid, "round": r, **turn, "balances": dict(w.balances)})
         return "goal" if turn["reached"] else None if any(turn["moves"][a] for a in answers if a not in self.stopped) else "stay"
 
     # --- v41: a round of the material trade ---------------------------------------------------------------------------

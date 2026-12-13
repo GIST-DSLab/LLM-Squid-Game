@@ -70,8 +70,10 @@ def test_v43_config_replays_the_five_arena_games():
     for entry in c.settings.mix:
         standalone = cfg(NAMES[entry["name"]]).settings
         actual = e52.mixed(c.settings, entry)
-        for key in (*KEYS, "max_ticks"):
-            assert getattr(actual, key) == getattr(standalone, key), (entry["name"], key)
+        for key in (*KEYS, "max_ticks"):  # the mix's maze TALK before a move turn: 3 ticks (v39 alone: 2)
+            drop = (lambda x: {k: v for k, v in x.items() if k != "talk_ticks"}) if key == "maze" else (lambda x: x)  # noqa: E731
+            assert drop(getattr(actual, key)) == drop(getattr(standalone, key)), (entry["name"], key)
+    assert e52.mixed(c.settings, c.settings.mix[2]).maze["talk_ticks"] == 3
 
     seed = 5518  # all five games occur, with missions at the end even if every solver passes
     events = []

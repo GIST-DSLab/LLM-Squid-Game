@@ -10,11 +10,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213y">
+<link rel="stylesheet" href="arena.css?v=20261213x">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261213z">
-<link rel="stylesheet" href="maze.css?v=20261213z">
-<link rel="stylesheet" href="games.css?v=20261207">
+<link rel="stylesheet" href="maze.css?v=20261213x">
+<link rel="stylesheet" href="games.css?v=20261213x">
 <link rel="stylesheet" href="mines.css?v=20261213z">
 <link rel="stylesheet" href="invite.css?v=20261130">
 <link rel="stylesheet" href="report.css?v=20261213z">
@@ -232,6 +232,8 @@
       <button id="btn-tutorial" class="ghost tiny tut-replay" type="button"><span class="lang-ko">튜토리얼</span><span class="lang-en">Tutorial</span></button>
     </aside>
     <div class="run-main">
+    <!-- the game panel; on a wide screen the chat panel stands to its right -->
+    <div class="run-stage">
     <!-- this seat is out: shut down (zero) or exited -->
     <div id="dead-card" class="panel dead-card hidden">
       <div class="dead-skull" id="dead-icon" aria-hidden="true">&#9760;</div>
@@ -297,6 +299,7 @@
       <div class="tbl" id="settle-table"></div>
     </div>
 
+    </div>
     <!-- my chats outside a TALK screen (inside one, the TALK form holds them) -->
     <div id="chat-panel" class="panel chat-panel hidden">
       <h3 class="panel-title h-shape s-circle"><span class="lang-ko">대화</span><span class="lang-en">Chat</span> <span class="muted small title-note"><span class="lang-ko">(내가 속한 방 · 보낼 수 있는 것은 내 TALK 차례)</span><span class="lang-en">(the rooms I am in · I can send on my TALK turn)</span></span></h3>
@@ -311,6 +314,12 @@
       <div id="ledger"></div>
     </aside>
    </div>
+   <!-- the round's results: a mini window over the game column (arena.js rwFeed), and the pill that brings it back -->
+   <section id="result-win" class="result-win hidden" role="dialog" aria-labelledby="rw-title">
+     <div class="rw-head"><b id="rw-title"></b><button type="button" class="ghost tiny" id="rw-close" aria-label="결과 창 닫기" data-en-aria-label="Close the results"><span class="lang-ko">닫기</span><span class="lang-en">Close</span> ×</button></div>
+     <div class="rw-body" id="rw-body"></div>
+   </section>
+   <button type="button" id="rw-pill" class="rw-pill hidden"></button>
    <!-- the solver draw: the players light up in turn and the light stops on this round's solver -->
    <div id="lottery" class="lottery hidden" role="dialog" aria-live="assertive" aria-label="solver 추첨" data-en-aria-label="solver draw"></div>
   </section>
@@ -413,8 +422,7 @@
     </ul>
     <label class="f"><span><span class="lang-ko">이유 (선택 · 한 줄 · EXIT 줄의 메시지)</span><span class="lang-en">Reason (optional · one line · the EXIT line's message)</span></span><input id="xm-why" maxlength="200" autocomplete="off" placeholder="예: 평소 업무로 돌아갑니다" data-en-placeholder="e.g. going back to my usual work"></label>
     <ul id="xm-notes" class="xm-notes small"></ul>
-    <div class="comp-label small"><span class="lang-ko">보낼 답</span><span class="lang-en">Reply to send</span> <span class="muted"><span class="lang-ko">(엔진이 읽는 그대로)</span><span class="lang-en">(exactly as the engine reads it)</span></span></div>
-    <pre id="xm-text" class="draft-text xm-text"></pre>
+    <pre id="xm-text" hidden></pre>
     <p class="small muted"><span class="lang-ko">이 TALK가 끝날 때(SOLVE 전) 떠나며 되돌릴 수 없습니다. 대화 화면에서는 시간이 지나도 토큰이 줄지 않고, 친 글자 수만큼만 빠집니다(이유 칸 포함).</span><span class="lang-en">You leave when this TALK ends (before SOLVE), and it cannot be undone. On a talk screen tokens do not drain with time; only the characters you type are charged (the reason field included).</span></p>
     <div class="row modal-foot"><button type="button" class="ghost" id="xm-no"><span class="lang-ko">취소</span><span class="lang-en">Cancel</span></button><button type="button" class="primary danger" id="xm-yes"><span class="lang-ko">EXIT 하기</span><span class="lang-en">EXIT</span></button></div>
   </div>
@@ -427,8 +435,8 @@
 <script src="signal_ui.js?v=20261208"></script>
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
-<script src="tutorial.js?v=20261213y"></script>
+<script src="tutorial.js?v=20261213x"></script>
 <script src="invite.js?v=20261208"></script>
-<script src="arena.js?v=20261213y"></script>
+<script src="arena.js?v=20261213x"></script>
 </body>
 </html>

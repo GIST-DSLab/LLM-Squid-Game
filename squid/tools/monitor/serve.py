@@ -69,6 +69,10 @@ COMPARE_PAGE = WEB / "compare.html"  # 모델 비교: several runs overlaid, mer
 SHARED = {"signal_ui.js": REPO / "web" / "shared" / "signal_ui.js",
           "favicon.png": REPO / "web" / "shared" / "favicon.png",
           "site-lang.js": REPO / "web" / "shared" / "site-lang.js"}  # the site-wide KO / EN toggle
+# the trade's card pictures (resources and items), drawn on the round panel as static/craft/<name>.svg
+CRAFT = REPO / "web" / "shared" / "assets" / "games" / "craft"
+CRAFT_NAMES = ("wood", "stone", "clay", "iron", "fiber", "wall", "raft", "pot", "tool")
+SHARED.update({f"craft/{n}.svg": CRAFT / f"{n}.svg" for n in CRAFT_NAMES})
 CHUNK = 8 * 1024 * 1024  # bytes read per /api/events call; the client asks again while ``more`` is true
 LIVE_SECONDS = 90  # a run whose events.jsonl changed this recently is shown as live
 

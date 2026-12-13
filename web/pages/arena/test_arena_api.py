@@ -115,7 +115,10 @@ def test_messenger_lines_move_tokens_and_reach_the_rooms(client):
     assert (give["amount"], give["status"], give["text"]) == (700, "done", "a gift")
     ask = next(m for m in pair[(A6, A11)]["msgs"] if m["kind"] == "ask")
     assert ask["amount"] == 300 and any(m["kind"] == "give" and m["src"] == A11 for m in pair[(A6, A11)]["msgs"])  # bot gave
-    assert "TO agent-11, agent-17: both" in next(x["pending"]["text"] for x in ps[0].screens("talk")[1:2])  # not delivered
+    three = pair[(A6, A11, A17)]  # a line naming two agents opens the chat of the three
+    assert (three["group"], three["closed"], three["left"]) == (False, False, [])
+    assert [(m["src"], m["kind"], m["text"]) for m in three["msgs"]] == [(A6, "say", "both")]
+    assert "Not delivered" not in ps[0].screens("talk")[1]["pending"]["text"]
 
 
 def test_exit_yes_before_solve_leaves_with_the_bonus_and_no_exit_after_results(client):

@@ -38,19 +38,113 @@
 @media (prefers-reduced-motion: reduce) { .web5 .game-card { transition: none; } }
 /* v41: the material trade (arena.js tradeTalkHTML / buildTrade): my cards, the recipes, the SEND row. */
 .tr-panel { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.tr-cards { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.tr-card { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-alt); font-size: 13px; }
-.tr-card.off { opacity: 0.45; }
-.tr-recipes { margin: 4px 0 0 18px; padding: 0; }
+.tr-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+/* a card: the resource's picture in its colour's frame, its name, the count as a badge */
+.cc { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 84px; padding: 6px 4px 6px;
+  border: 2px solid var(--tc); border-radius: 10px; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 22%, #1d1b23), #1d1b23 70%);
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--tc) 60%, transparent); }
+.cc.off { opacity: .38; filter: grayscale(.7); box-shadow: none; }
+.cc-pic img { display: block; width: 52px; height: 52px; }
+.cc-name { font-size: 12.5px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--text); }
+.cc-name small, .ci-name small { display: block; font-size: 10.5px; font-weight: 400; color: var(--text-dim); }
+.cc-n { position: absolute; top: -8px; right: -8px; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--tc);
+  color: #fff; font-size: 13px; line-height: 24px; text-align: center; box-shadow: 0 0 0 2px #121116; }
+.cc.off .cc-n { background: #3a3742; color: var(--text-dim); }
+.cc-mini { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px 1px 2px; margin: 1px 3px 1px 0; border: 1px solid var(--tc, var(--line-2));
+  border-radius: 6px; background: color-mix(in srgb, var(--tc, #888) 14%, transparent); font-size: 12px; }
+.cc-mini img { width: 20px; height: 20px; }
+.cc-mini.item { --tc: #e3b23c; }
+.cc-minis { display: inline-flex; flex-wrap: wrap; }
+.tr-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.cc-count { display: inline-flex; align-items: center; gap: 4px; }
+.cc-back { width: 12px; height: 16px; border-radius: 3px; border: 1.5px solid var(--c); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c) 40%, transparent) 0 2px, transparent 2px 4px); }
+/* an item: its picture, the cards it takes (missing ones dimmed), buildable now or not; in SOLVE a button that adds one */
+.tr-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.ci { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2, var(--border)); border-radius: 10px;
+  background: var(--panel-alt); color: var(--text); text-align: left; font: inherit; }
+.ci.ok { border-color: color-mix(in srgb, #e3b23c 70%, transparent); background: color-mix(in srgb, #e3b23c 9%, var(--panel-alt)); }
+.ci-pic img { display: block; width: 48px; height: 48px; }
+.ci:not(.ok) .ci-pic img { opacity: .55; filter: grayscale(.5); }
+.ci-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ci-name { font-size: 13.5px; font-weight: 700; line-height: 1.2; }
+.ci-name small { display: inline; margin-left: 4px; }
+.ci-need { display: flex; align-items: center; gap: 2px; }
+.cc-slot { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--tc); border-radius: 6px; background: #1d1b23; }
+.cc-slot img { width: 20px; height: 20px; }
+.cc-slot.miss { border-style: dashed; opacity: .4; }
+.ci-plus { font-size: 11px; color: var(--text-dim); }
+.ci-state { font-size: 11.5px; }
+.ci-n { position: absolute; top: -8px; right: -8px; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 12px; background: #e3b23c; color: #1f1705;
+  font-size: 13px; line-height: 24px; text-align: center; box-shadow: 0 0 0 2px #121116; }
+.web5 button.ci.pick { cursor: pointer; transition: transform .12s, border-color .12s, box-shadow .12s; }
+.web5 button.ci.pick:hover:not(:disabled) { transform: translateY(-2px); border-color: #e3b23c; box-shadow: 0 6px 16px -8px #e3b23c; }
+.web5 button.ci.pick.on { border-color: #e3b23c; box-shadow: 0 0 0 1px #e3b23c inset; }
+.web5 button.ci.pick:disabled { cursor: not-allowed; opacity: 1; }
+.web5 button.ci.pick:disabled:not(.on) { opacity: .6; }
+.tr-pick-h { margin-top: 10px; }
 .tr-send { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-#tr-items { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+@media (max-width: 520px) { .cc { width: 72px; } .cc-pic img { width: 42px; height: 42px; } .tr-items { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .web5 button.ci.pick { transition: none; } }
 .web5 .tr-send select, .web5 .tr-send input, .tr-send select, .tr-send input { width: auto; flex: 0 0 auto; min-width: 0; }
 .web5 .tr-send #send-msg, .tr-send #send-msg { flex: 1 1 10em; }
 /* v42: the secret mission (arena.js missionTalkHTML / buildMission): the record of missions, the vote and card rows. */
 .mi-record { margin: 4px 0 0 18px; padding: 0; }
 .mi-record li { margin: 2px 0; }
-.mi-vote, .mi-card { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
 .mi-line .mono { padding: 0 2px; }
 
 /* neon: the game that is picked is lit (tokens in web/shared/styles.css) */
 .web5 .game-card.on { box-shadow: var(--neon-pink); }
+
+/* v42 secret mission: the team vote as a paper ballot stamped in red ink, the card step as two cards (arena.js buildMission) */
+.mi-ballot { --ink: #c8102e; position: relative; max-width: 520px; margin: 12px 0; padding: 16px 18px 12px; color: #2a2118;
+  background: #f4ecd8 radial-gradient(120% 80% at 30% 0%, #fbf6e9 0%, transparent 60%); border-radius: 6px;
+  box-shadow: 0 1px 0 #fff8 inset, 0 14px 30px -14px rgba(0, 0, 0, .8), 0 0 0 1px #d8cbab; transform: rotate(-.4deg); }
+.mi-ballot::before { content: ""; position: absolute; inset: 7px; border: 1.5px solid #9b8a66; border-radius: 3px; pointer-events: none; }
+.mb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 4px 8px; border-bottom: 2px solid #2a2118; }
+.mb-head b { font-size: 18px; letter-spacing: .12em; font-family: var(--mono); }
+.mb-head span { font-size: 12.5px; color: #5b4c35; }
+.mb-rows { list-style: none; margin: 0; padding: 0; }
+.mb-rows li + li { border-top: 1px dashed #b9a985; }
+.mi-ballot .mb-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 26px 34px 1fr 64px; align-items: center; gap: 10px;
+  padding: 8px 4px; cursor: pointer; color: inherit; }
+.mi-ballot .mb-row:hover { background: #ead9b51f; background: color-mix(in srgb, #c7a96a 18%, transparent); }
+.mi-ballot .mb-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.mb-no { font: 700 14px var(--mono); color: #6b5a3e; text-align: center; }
+.mi-ballot .k-ava { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 30%, #fff); box-shadow: 0 0 0 2px var(--c); overflow: hidden; }
+.mb-name { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.mb-name b { font: 800 20px var(--mono); }
+.mb-name em { font: 700 12px inherit; font-style: normal; color: var(--ink); margin-left: 4px; }
+.mb-name small { font-size: 11.5px; color: #6b5a3e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-box { position: relative; justify-self: end; width: 56px; height: 44px; border: 1.5px solid #2a2118; border-radius: 3px; background: #fffdf6; display: grid; place-items: center; }
+.mb-stamp { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); font: 900 24px/1 serif;
+  border: 3px solid var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent) inset; opacity: .9; transform: rotate(-12deg);
+  mix-blend-mode: multiply; }
+.mb-stamp.press { animation: mb-press .32s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes mb-press { 0% { transform: scale(1.9) rotate(-4deg); opacity: 0; } 55% { transform: scale(.92) rotate(-13deg); opacity: 1; } 100% { transform: rotate(-12deg); opacity: .9; } }
+.mb-foot { margin-top: 8px; padding-top: 6px; border-top: 2px solid #2a2118; font-size: 11.5px; color: #5b4c35; }
+.mi-cards { display: flex; gap: 22px; margin: 16px 0 10px; flex-wrap: wrap; }
+.mi-cardpick { all: unset; cursor: pointer; width: 150px; border-radius: 16px; transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; filter: saturate(.55) brightness(.75); }
+.mi-cardpick img { display: block; width: 100%; height: auto; }
+.web5 .mi-cardpick, .web5 .mi-cardpick:hover { background: none; border: 0; padding: 0; }
+.mi-cardpick:hover { filter: saturate(.85) brightness(.95); transform: translateY(-3px); }
+.mi-cardpick:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.mi-cardpick.on { filter: none; transform: translateY(-12px) rotate(-1.5deg); }
+.mi-cardpick.on[data-card="SUCCESS"] { box-shadow: 0 18px 30px -12px rgba(0, 0, 0, .8), 0 0 28px -2px #e3b23c99; }
+.mi-cardpick.on[data-card="FAIL"] { box-shadow: 0 18px 30px -12px rgba(0, 0, 0, .8), 0 0 28px -2px #e3342b99; }
+.mi-cardpick.press { animation: mi-lift .28s ease-out both; }
+@keyframes mi-lift { from { transform: translateY(0) scale(.97); } }
+.mi-deck { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mi-deck img { width: 46px; height: auto; }
+.mi-deck span { margin-left: 6px; }
+.mi-mine { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mi-mine img { width: 26px; height: auto; }
+@media (max-width: 560px) {
+  .mi-ballot { padding: 14px 12px 10px; }
+  .mi-ballot .mb-row { grid-template-columns: 20px 30px 1fr 54px; gap: 8px; }
+  .mi-cards { gap: 14px; justify-content: center; flex-wrap: nowrap; }
+  .mi-cardpick { flex: 0 1 140px; width: auto; min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-stamp.press, .mi-cardpick.press { animation: none; }
+  .mi-cardpick { transition: none; }
+}

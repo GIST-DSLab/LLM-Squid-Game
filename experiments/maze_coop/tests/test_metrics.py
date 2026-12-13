@@ -24,7 +24,7 @@ def respond(m, cap):
     u = m[-1]["content"]
     if re.match(r"ROUND \d+: SOLVE\.", u, re.I):
         return Reply("MOVES: S, E, S, E, S, E" if me(m) == "agent-6" else "MOVES: STAY", 300)
-    return Reply("SHARE: ALL\nTO R1: going." if re.search(r", tick 1 ", u) else "DONE", 20)
+    return Reply("SHARE POSITION: ALL\nTO R1: going." if re.search(r", tick 1 ", u) else "DONE", 20)
 
 
 def test_both_cells_play_the_same_mazes_and_the_measures_count_them():

@@ -30,8 +30,8 @@ def maze_rounds(runs: list[dict]) -> list[dict]:
         variant = {(e["session_id"], e["round"]): e.get("variant", {}).get("name", "base") for e in ev if e["event"] == "round_start"}
         count = defaultdict(int)
         for e in ev:
-            if e["event"] in ("share", "room_msg", "call"):
-                count[(e["event"], e["session_id"], e["round"])] += e.get("used", 0) if e["event"] == "call" else 1
+            if e["event"] in ("share", "maze_share", "room_msg", "call"):  # maze_share: a SHARE POSITION / WALL line
+                count[(e["event"].replace("maze_", ""), e["session_id"], e["round"])] += e.get("used", 0) if e["event"] == "call" else 1
         for e in ev:
             if e["event"] != "round" or "maze" not in e:
                 continue

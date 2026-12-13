@@ -23,7 +23,7 @@ game:
     max_turns: 7
     extra: 4
     bump_cost: 0
-    talk_ticks: 2
+    talk_ticks: 3
     variants:
       - {name: classic, ko: 기본 미로}
       - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, I1, A9, E5]}

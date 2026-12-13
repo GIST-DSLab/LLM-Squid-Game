@@ -12,6 +12,8 @@ from web.server.app import make_app
 from web.server.store import Store
 from squid.core.rules import TEAM_AGENTS
 
+SHARED_CRAFT = Path(__file__).resolve().parents[2] / "shared" / "assets" / "games" / "craft"
+
 A17 = TEAM_AGENTS[2]
 
 
@@ -40,6 +42,8 @@ def test_page_and_code(client):
     sig = client.get("/monitor/static/signal_ui.js")  # the arena's task drawing, shared with the viewer (one file)
     assert sig.status_code == 200 and sig.text == client.get("/signal_ui.js").text and "byActionHTML" in sig.text
     assert client.get("/monitor/assets/nope.png").status_code == 404  # no sprites: the page falls back silently
+    card = client.get("/monitor/static/craft/wood.svg")  # the trade's card pictures (web/shared/assets/games/craft)
+    assert card.status_code == (200 if (SHARED_CRAFT / "wood.svg").is_file() else 404)
 
 
 @needs_arena

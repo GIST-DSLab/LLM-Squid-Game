@@ -71,3 +71,16 @@
   .mz-solve .mz-pad { grid-template: 44px / repeat(4, 48px); }
   .mz-solve .mz-pad .mz-arrow { grid-area: auto; }
 }
+/* SHARE POSITION / SHARE WALL: the wall picked to share is lit (teal); another agent drawn at a cell it shared (or its start) is
+   faded with a dashed ring, since it may have moved since */
+.mz-c.wN-sel { border-top: 5px solid var(--teal-bright); } .mz-c.wS-sel { border-bottom: 5px solid var(--teal-bright); }
+.mz-c.wE-sel { border-right: 5px solid var(--teal-bright); } .mz-c.wW-sel { border-left: 5px solid var(--teal-bright); }
+.mz-c:is(.wN-sel, .wS-sel, .wE-sel, .wW-sel) { background: color-mix(in srgb, var(--teal-bright) 18%, transparent); }
+.mz-p.ghost { background: color-mix(in srgb, var(--c) 30%, transparent); color: var(--text); outline: 1.5px dashed var(--c); opacity: .8; }
+.web5 .mz-share { line-height: 1.6; }
+.mzs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.mzs-walls { display: grid; gap: 2px; margin: 6px 0 0 4px; padding: 6px 8px; border-left: 2px solid var(--teal-bright); }
+.mzs-walls.hidden { display: none; }
+.mzs-queue { margin: 6px 0 0; padding-left: 18px; }
+.mzs-queue:empty { display: none; }
+.web5 .mzs-queue .kc-rm { padding: 0 6px; font-size: 15px; background: none; border: 0; color: var(--text-dim); }

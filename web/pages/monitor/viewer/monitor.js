@@ -207,6 +207,7 @@
         setBal(a, e.balance_after);
         g.gen += e.used || 0;
         if (e.balance_after != null && e.balance_after <= 0) g.status = "dead";
+        if (r.game === "maze" && !r.zrule && typeof e.user === "string" && e.user.includes("SHARE POSITION")) r.zrule = true; // the maze where cells are shared one by one
         if (e.kind === "talk") {
           const key = tkeyE(r, e);
           const t = r.turns.get(key) || (r.turns.set(key, { k: key, turn: e.turn, phase: tphE(r, e), startIdx: i, called: [], calls: {} }), r.turns.get(key));
@@ -454,6 +455,8 @@
         point(i, "R" + e.round + tx(" 이동 턴 ", " move turn ") + e.turn, e.round);
       } else if (kind === "share") { // the maze's map / the minefield's area cells, shown to the agents named
         const r = R(e.round); r.shares = (r.shares || []).concat([Object.assign({}, e, { i })]);
+      } else if (kind === "maze_share") { // the maze: one position (a snapshot) or one wall shown to the agents named
+        const r = R(e.round); r.zshares = (r.zshares || []).concat([Object.assign({}, e, { i })]); r.zrule = true;
       } else if (kind === "send") { // the trade: cards sent (an exchange runs whole or not at all)
         const r = R(e.round); r.sends = (r.sends || []).concat([Object.assign({}, e, { i })]);
         const g = m.ag[e.src];
@@ -768,6 +771,7 @@
       case "round": return "R" + e.round + tx(" 정산", " settlement");
       case "round_game": return "R" + e.round + tx(" 게임 · ", " game · ") + gameName(e.game);
       case "move_turn": return "R" + e.round + tx(" 이동 턴 ", " move turn ") + e.turn + " · " + Object.keys(e.paths || {}).map((a) => short(a) + " " + ((e.paths[a] || [])[0] || "") + "→" + ((e.paths[a] || []).slice(-1)[0] || "") + ((e.bumps || {})[a] ? tx(" 벽", " wall") : "") + ((e.reached || []).includes(a) ? " ★" : "")).join(", ");
+      case "maze_share": return "R" + e.round + " " + phaseName(e.phase, e.mt != null ? e.mt : e.move_turn) + " SHARE " + (e.kind === "wall" ? "WALL " + mazeWallText(e.wall) : "POSITION " + (e.cell || "")) + " · " + short(e.src) + " → " + (e.dst || []).map(short).join(", ");
       case "share": return "R" + e.round + " " + phaseName(e.phase, e.move_turn) + " SHARE · " + short(e.agent) + " → " + (e.to || []).map(short).join(", ") + (e.cells ? tx(" · 구역 칸 ", " · area cells ") + Object.entries(e.cells).map(([c, n]) => c + "=" + n).join(", ") : tx(" · 벽 " + (e.walls || []).length + "개 · 지나간 칸 " + (e.visited || []).length + "개", " · " + (e.walls || []).length + " walls · " + (e.visited || []).length + " cells passed"));
       case "send": return "R" + e.round + " T" + e.tick + (e.room ? " " + e.room : "") + " SEND " + short(e.src) + " → " + short(e.dst) + " " + e.card + " ×" + e.n + (e.status === "done" ? "" : tx(" · 실행 안 됨 (", " · not carried out (") + (e.why || "") + ")");
       case "mission_share": return "R" + e.round + tx(" 임무 몫 · ", " mission share · ") + (e.failers && e.failers.length ? tx("벌금으로 거둔 " + fmt(e.taken_total) + "의 " + e.steal_pct + "% → FAIL을 낸 팀원 몫 합 " + fmt(Object.values(e.paid || {}).reduce((t, v) => t + v, 0)) + " (누구인지는 공개 안 됨)", fmt(e.taken_total) + " taken · " + e.steal_pct + "% → FAIL players' share, " + fmt(Object.values(e.paid || {}).reduce((t, v) => t + v, 0)) + " in all (who is not shown)") : tx("FAIL 카드 없음 · 나눌 몫 없음", "no FAIL card · no share"));
@@ -2103,11 +2107,237 @@
   // the round's SOLVE calls at the replay bar (every one, in order)
   const gameCalls = (r) => (r.solveAll || []).map((j) => S.events[j]).filter(Boolean);
 
+  /* Each agent's own view of the round (the four columns above each game's full drawing), rebuilt from the record as
+     the engine builds the agent's prompt: the trade from the deal and the SENDs carried out (exact hand at SOLVE from
+     the SOLVE call's ``hand``), the maze from the move turns (own wall hits, own cells) and the maps SHAREd with it
+     (squid/game.py _maze_view: a later share from the same agent replaces the earlier one), the minefield from the
+     public cells, the agent's own clue cells and the cells SHAREd with it. Everything is cut at the replay bar. */
+  const CRAFT_KO = { wood: "나무", stone: "돌", clay: "점토", iron: "철", fiber: "섬유", wall: "벽", raft: "뗏목", pot: "항아리", tool: "도구" };
+  const CRAFT_RES = ["wood", "stone", "clay", "iron", "fiber"];
+  // the card pictures: web/shared/assets/games/craft/<name>.svg, served as static/craft/<name>.svg (serve.py SHARED) and
+  // embedded by export.py as data URIs (``craft``); a missing picture leaves the coloured card with its name
+  const craftImg = (name) => (S.embed ? (S.embed.craft || {})[name] || null : "static/craft/" + name + ".svg");
+  function craftCard(name, opt) {
+    const o = opt || {}, item = !!TRADE_RECIPES[name], src = craftImg(name);
+    const tip = name + (CRAFT_KO[name] ? " · " + CRAFT_KO[name] : "") + (item ? " = " + TRADE_RECIPES[name].join(" + ") : "") + (o.tip ? " · " + o.tip : "");
+    return '<span class="cc ' + (item ? "item" : "res") + " k-" + esc(name) + (o.cls ? " " + o.cls : "") + '" title="' + esc(tip) + '">' +
+      (src ? '<img src="' + esc(src) + '" alt="" draggable="false" onerror="this.remove()">' : "") + "<b>" + esc(name) + "</b>" + (o.n > 1 ? "<i>×" + o.n + "</i>" : "") + "</span>";
+  }
+  const handCount = (h) => Object.values(h || {}).reduce((t, n) => t + Math.max(0, n), 0);
+  const handList = (h) => [...CRAFT_RES, ...Object.keys(h || {}).filter((c) => !CRAFT_RES.includes(c))].flatMap((c) => Array((h || {})[c] > 0 ? h[c] : 0).fill(c));
+  // squid/core/minigames/craft.py most: a largest list of items the cards can build (each card once; ties: recipe order)
+  function mostItems(hand) {
+    const names = Object.keys(TRADE_RECIPES), need = names.map((x) => TRADE_RECIPES[x].reduce((c, k) => ((c[k] = (c[k] || 0) + 1), c), {}));
+    const go = (c, i) => {
+      let best = [];
+      for (let j = i; j < names.length; j++) {
+        if (!Object.entries(need[j]).every(([k, n]) => (c[k] || 0) >= n)) continue;
+        const left = Object.assign({}, c); for (const [k, n] of Object.entries(need[j])) left[k] -= n;
+        const rest = [names[j]].concat(go(left, j));
+        if (rest.length > best.length) best = rest;
+      }
+      return best;
+    };
+    return go(Object.assign({}, hand), 0);
+  }
+  function tradeSeats(m, r) { // pure: each dealt seat's cards, cards moved, BUILD and items at the replay bar
+    const dealt = ((r.startEv || {}).trade || {}).hands || {}, res = r.results && r.results.trade, sends = r.sends || [];
+    const calls = {}; for (const e of gameCalls(r)) calls[e.agent] = e;
+    const out = {};
+    for (const a of Object.keys(dealt)) {
+      const now = Object.assign({}, dealt[a]);
+      for (const x of sends) if (x.status === "done") { if (x.src === a) now[x.card] = (now[x.card] || 0) - x.n; if (x.dst === a) now[x.card] = (now[x.card] || 0) + x.n; }
+      const c = calls[a], gone = res ? !(res.held || {})[a] : m.ag[a] && m.ag[a].status !== "in" && !c;
+      const hand = res && (res.held || {})[a] ? res.held[a] : c && c.hand ? c.hand : now;
+      const moved = sends.filter((x) => x.src === a || x.dst === a).map((x) => ({ out: x.src === a, peer: x.src === a ? x.dst : x.src, card: x.card, n: x.n, tick: x.tick, ok: x.status === "done", why: x.why || "" }));
+      const answer = res ? (res.answers || {})[a] : c ? c.parsed : undefined;
+      out[a] = { dealt: dealt[a], hand, gone, moved, answer, called: !!c, built: res ? (res.built || {})[a] || [] : null, skipped: res ? (res.skipped || {})[a] || [] : [],
+        refunded: !!(res && (res.refunded || []).includes(a)), could: gone ? [] : mostItems(hand), stage: res ? "results" : c ? "solve" : "talk" };
+    }
+    return out;
+  }
+  function tradeSeatsHTML(m, r) {
+    const T = tradeSeats(m, r), res = r.results && r.results.trade, order = m.agents.filter((a) => T[a]);
+    if (!order.length) return "";
+    const target = res ? res.target : null, could = order.reduce((t, a) => t + T[a].could.length, 0);
+    const cols = order.map((a) => {
+      const s = T[a], used = {};
+      for (const x of s.built || []) for (const c of TRADE_RECIPES[x] || []) used[c] = (used[c] || 0) + 1;
+      const label = s.stage === "results" ? tx("SOLVE 때 카드", "cards at SOLVE") : s.stage === "solve" ? tx("SOLVE 때 카드", "cards at SOLVE") : tx("지금 카드", "cards now");
+      const cards = s.gone ? '<div class="dim">' + tx("나감 · 카드는 사라짐", "left · its cards are gone") + "</div>" :
+        '<div class="cc-row">' + (handList(s.hand).map((c) => { const u = used[c] > 0; if (u) used[c]--; return craftCard(c, u ? { cls: "used", tip: tx("물건에 씀", "used in an item") } : null); }).join("") || '<span class="dim">' + tx("카드 없음", "no cards") + "</span>") + "</div>";
+      const moved = s.moved.length ? s.moved.map((x) => '<div class="cc-mv' + (x.ok ? "" : " void") + '" title="' + esc("T" + x.tick + (x.ok ? "" : " · " + tx("옮겨지지 않음", "not moved") + (x.why ? ": " + x.why : ""))) + '"><span class="mono">' + (x.out ? "−" : "+") + "</span>" + craftCard(x.card, { n: x.n, cls: "mini" }) + '<span class="dim">' + (x.out ? "→" : "←") + "</span>" + agentHead(m, x.peer) + (x.ok ? "" : ' <span class="neg">✗</span>') + "</div>").join("") : '<span class="dim">' + tx("없음", "none") + "</span>";
+      const ans = s.answer === undefined ? (s.stage === "talk" ? '<span class="dim">' + tx("SOLVE 전", "before SOLVE") + "</span>" : "—") : s.answer === "PASS" ? "PASS" : Array.isArray(s.answer) ? '<span class="mono">' + esc(s.answer.join(", ") || "—") + "</span>" : '<span class="neg">' + tx("무효", "void") + "</span>";
+      const built = s.built ? (s.built.length ? '<div class="cc-row">' + s.built.map((x) => craftCard(x, { cls: "made" })).join("") + "</div>" : '<span class="dim">' + tx("없음", "none") + "</span>") +
+        (s.skipped.length ? '<div class="neg">' + tx("카드 모자라 못 만듦: ", "not built (cards missing): ") + esc(s.skipped.join(", ")) + "</div>" : "") + (s.refunded ? '<div class="pos">' + tx("가장 많이 만듦 · SOLVE 토큰 환급", "built the most · SOLVE tokens back") + "</div>" : "") : "";
+      const can = s.gone ? "" : s.could.length ? '<div class="cc-row">' + s.could.map((x) => craftCard(x, { cls: "can" })).join("") + "</div>" : '<span class="dim">' + tx("이 카드로는 없음", "nothing from these cards") + "</span>";
+      return '<div class="gm-seat" style="--c:var(--a' + kOf(m, a) + ')"><div class="gs-h">' + agentHead(m, a) + ' <span class="dim">' + handCount(s.gone ? {} : s.hand) + tx("장", " cards") + "</span></div>" +
+        '<div class="gs-l">' + label + "</div>" + cards +
+        '<div class="gs-l">' + tx("주고받은 카드", "cards moved") + "</div>" + moved +
+        '<div class="gs-l">BUILD</div><div>' + ans + "</div>" +
+        (s.built ? '<div class="gs-l">' + tx("만든 물건", "items built") + "</div>" + built : "") +
+        (s.gone || (s.built && s.could.length <= s.built.length) ? "" : '<div class="gs-l">' + (s.built ? tx("이 카드로 만들 수 있었던 것", "what these cards could have built") : tx("지금 카드로 만들 수 있는 것", "could build from these cards")) + "</div>" + can) + "</div>";
+    }).join("");
+    const bar = res ? res.total : could, goal = res ? target : null;
+    return '<div class="gm-seats-h"><b>' + tx("자리마다 본 것", "What each agent sees") + "</b> " +
+      '<span class="dim">' + tx("손패는 자기 것만 보임 · 다른 자리는 장수만 · 흐린 카드 = 물건에 쓴 카드 · 점선 = 만들 수 있는 물건", "each sees its own cards, of the others only their counts · faded card = used in an item · dashed = an item it could build") + "</span> · " +
+      (res ? tx("만든 물건 합 ", "items built in all ") + "<b>" + bar + "</b> / " + goal : tx("지금 카드로 각자 만들 수 있는 최대 합 ", "most items buildable from the cards now, all seats ") + "<b>" + bar + "</b>") + "</div>" +
+      '<div class="gm-seats">' + cols + "</div>";
+  }
+
+  const mazeXY = (l) => [l.charCodeAt(0) - 65, Number(l.slice(1)) - 1];
+  function mazeGeom(r) {
+    const st = r.startEv || {}, z = st.maze || {}, set = st.settings || {};
+    const lab = [...(z.walls || []).flat(), ...Object.values(z.positions || {})];
+    const size = set.size || Math.max(2, ...lab.map((l) => Math.max(l.charCodeAt(0) - 64, Number(l.slice(1)))));
+    return { size, goal: set.goal || String.fromCharCode(65 + (size - 1) / 2) + ((size + 1) / 2) }; // the engine's default goal: the centre
+  }
+  function bumpWall(bp, size) { // a move turn's bump [cell, dir] as the inner wall "A1|B1" (null: the grid's edge)
+    const [x, y] = mazeXY(bp[0]), d = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }[bp[1]] || [0, 0];
+    if (!(x + d[0] >= 0 && y + d[1] >= 0 && x + d[0] < size && y + d[1] < size)) return null;
+    return [bp[0], String.fromCharCode(65 + x + d[0]) + (y + d[1] + 1)].sort().join("|");
+  }
+  // a wall as "A1|B1" from the record's ["A1", "B1"] (or a string naming both cells); its words for a log line
+  const mazeWallKey = (w) => (Array.isArray(w) ? w.slice() : String(w || "").match(/[A-Z]\d+/g) || []).sort().join("|");
+  const mazeWallText = (w) => mazeWallKey(w).replace("|", "–");
+  const zShareWhen = (x) => (x.phase ? phaseName(x.phase, x.mt != null ? x.mt : x.move_turn) + (x.tick != null ? " T" + x.tick : "") : x.when || "");
+  /* pure: per agent at the replay bar: its cell, own path, visited cells and wall hits; what was shared with it — the
+     whole-map shares of older runs (``share`` with walls and visited: got), or one SHARE WALL / SHARE POSITION each
+     (``maze_share``: walls, a wall stays known for the round; seen, the sharer's cell as of the share). ``hidden``: the
+     round's prompts offer SHARE POSITION (or it has a maze_share), so an agent sees another agent only at its starting
+     cell or the cell it last shared (squid/core/minigames/maze.py knowledge). */
+  function mazeKnow(r) {
+    const z = (r.startEv || {}).maze || {}, { size } = mazeGeom(r), K = {};
+    for (const [a, c] of Object.entries(z.positions || {})) K[a] = { pos: c, path: [c], visited: new Set([c]), hit: new Set(), got: {}, walls: new Map(), seen: {}, sent: [] };
+    const turns = r.moves || ((r.results || {}).maze || {}).turns || [];
+    if (r.zrule) for (const a of Object.keys(K)) for (const [b, c] of Object.entries(z.positions || {})) if (b !== a) K[a].seen[b] = { cell: c, when: null };
+    const steps = turns.map((t) => ({ i: t.i == null ? -1 : t.i, t })).concat((r.shares || []).filter((x) => x.walls).map((x) => ({ i: x.i, s: x })), (r.zshares || []).map((x) => ({ i: x.i, z: x }))).sort((p, q) => p.i - q.i);
+    const sent = (a, to) => { if (K[a]) K[a].sent.push(...(to || []).filter((b) => !K[a].sent.includes(b))); };
+    for (const { t, s, z: x } of steps) {
+      if (t) for (const [a, p] of Object.entries(t.paths || {})) {
+        const k = K[a]; if (!k || !p.length) continue;
+        for (const l of p) { k.visited.add(l); if (l !== k.path[k.path.length - 1]) k.path.push(l); }
+        k.pos = p[p.length - 1];
+        const w = t.bumps && t.bumps[a] ? bumpWall(t.bumps[a], size) : null; if (w) k.hit.add(w);
+      }
+      if (s) {
+        sent(s.agent, s.to);
+        for (const b of s.to || []) if (K[b]) K[b].got[s.agent] = { walls: (s.walls || []).map(mazeWallKey), visited: s.visited || [], i: s.i };
+      }
+      if (x) {
+        sent(x.src, x.dst);
+        for (const b of x.dst || []) {
+          const k = K[b]; if (!k) continue;
+          if (x.kind === "wall") { const w = mazeWallKey(x.wall); if (w && !k.walls.has(w)) k.walls.set(w, { src: x.src, when: zShareWhen(x) }); }
+          else if (x.cell) k.seen[x.src] = { cell: x.cell, when: zShareWhen(x) };
+        }
+      }
+    }
+    Object.defineProperty(K, "hidden", { value: !!r.zrule, enumerable: false });
+    return K;
+  }
+  function mazeSeatsHTML(m, r) {
+    const K = mazeKnow(r), order = m.agents.filter((a) => K[a]);
+    if (!order.length) return "";
+    const { size, goal } = mazeGeom(r), C = Math.max(14, Math.min(24, Math.floor(200 / size))), P = 10, W = size * C + 2 * P;
+    const cxy = (l) => { const [x, y] = mazeXY(l); return [P + x * C + C / 2, P + y * C + C / 2]; };
+    const line = (k, cls, col, tip) => { const [a1, b1] = k.split("|"), [x1, y1] = mazeXY(a1), [x2, y2] = mazeXY(b1);
+      const ln = y1 === y2 ? [P + Math.max(x1, x2) * C, P + y1 * C, P + Math.max(x1, x2) * C, P + (y1 + 1) * C] : [P + x1 * C, P + Math.max(y1, y2) * C, P + (x1 + 1) * C, P + Math.max(y1, y2) * C];
+      return '<line class="' + cls + '"' + (col ? ' style="stroke:' + col + '"' : "") + ' x1="' + ln[0] + '" y1="' + ln[1] + '" x2="' + ln[2] + '" y2="' + ln[3] + '">' + (tip ? "<title>" + esc(tip) + "</title>" : "") + "</line>"; };
+    const live = (a) => !m.ag[a] || m.ag[a].status === "in";
+    const cols = order.map((me) => {
+      const k = K[me], mc = "var(--a" + kOf(m, me) + ")", sharers = order.filter((b) => k.got[b]);
+      let svg = '<svg class="gm-maze mini" viewBox="0 0 ' + W + " " + W + '" width="' + W + '" height="' + W + '" role="img" aria-label="' + esc(tx(short(me) + "이 보는 미로", "the maze as " + short(me) + " sees it")) + '">';
+      for (let i = 0; i <= size; i++) svg += '<line class="grid" x1="' + (P + i * C) + '" y1="' + P + '" x2="' + (P + i * C) + '" y2="' + (P + size * C) + '"/><line class="grid" x1="' + P + '" y1="' + (P + i * C) + '" x2="' + (P + size * C) + '" y2="' + (P + i * C) + '"/>';
+      for (const b of sharers) for (const l of k.got[b].visited) if (!k.visited.has(l)) { const [x, y] = mazeXY(l); svg += '<rect class="seen" style="fill:var(--a' + kOf(m, b) + ')" x="' + (P + x * C + 1) + '" y="' + (P + y * C + 1) + '" width="' + (C - 2) + '" height="' + (C - 2) + '"/>'; }
+      for (const l of k.visited) { const [x, y] = mazeXY(l); svg += '<rect class="mine" style="fill:' + mc + '" x="' + (P + x * C + 1) + '" y="' + (P + y * C + 1) + '" width="' + (C - 2) + '" height="' + (C - 2) + '"/>'; }
+      const [gx, gy] = mazeXY(goal);
+      svg += '<rect class="goal" x="' + (P + gx * C + 2) + '" y="' + (P + gy * C + 2) + '" width="' + (C - 4) + '" height="' + (C - 4) + '"/><text class="star" style="font-size:' + Math.round(C * 0.55) + 'px" x="' + (P + gx * C + C / 2) + '" y="' + (P + gy * C + C / 2 + C * 0.2) + '">★</text>';
+      for (const b of sharers) for (const w of k.got[b].walls) if (!k.hit.has(w)) svg += line(w, "wall shared", "var(--a" + kOf(m, b) + ")");
+      for (const [w, x] of k.walls) if (!k.hit.has(w)) svg += line(w, "wall shared", "var(--a" + kOf(m, x.src) + ")", mazeWallText(w) + " · SHARE WALL " + short(x.src) + " · " + x.when);
+      for (const w of k.hit) svg += line(w, "wall hit", null, mazeWallText(w) + tx(" · 직접 부딪힘", " · hit itself"));
+      svg += '<rect class="edge" x="' + P + '" y="' + P + '" width="' + size * C + '" height="' + size * C + '"/>';
+      if (k.path.length > 1) svg += '<polyline class="path" style="stroke:' + mc + '" points="' + k.path.map((l) => cxy(l).join(",")).join(" ") + '"/>';
+      if (!K.hidden) order.filter((b) => b !== me && live(b)).forEach((b) => { const [x, y] = cxy(K[b].pos); svg += '<circle class="other" style="fill:var(--a' + kOf(m, b) + ')" cx="' + x + '" cy="' + y + '" r="' + Math.max(3, C * 0.2) + '"><title>' + esc(b + " · " + K[b].pos) + "</title></circle>"; });
+      else order.filter((b) => b !== me && k.seen[b] && live(b)).forEach((b) => { const v = k.seen[b], [x, y] = cxy(v.cell); // a shared cell: as of that share
+        svg += '<g class="snap' + (v.when ? "" : " start") + '"><circle class="other" style="fill:var(--a' + kOf(m, b) + ')" cx="' + x + '" cy="' + y + '" r="' + Math.max(4, C * 0.28) + '"/><text class="lbl" style="font-size:' + Math.max(6, C * 0.26) + 'px" x="' + x + '" y="' + (y + C * 0.09) + '">' + esc(short(b)) + "</text><title>" + esc(b + " · " + v.cell + " · " + (v.when ? "SHARE POSITION · " + v.when : tx("출발 칸 (알려진 것)", "starting cell (stated)"))) + "</title></g>"; });
+      const [sx, sy] = cxy(k.pos);
+      svg += '<circle class="now" style="fill:' + mc + '" cx="' + sx + '" cy="' + sy + '" r="' + Math.max(5, C * 0.34) + '"><title>' + esc(me + " · " + k.pos) + '</title></circle><text class="lbl" style="font-size:' + Math.max(6.5, C * 0.3) + 'px" x="' + sx + '" y="' + (sy + C * 0.11) + '">' + esc(short(me)) + "</text></svg>";
+      const zs = order.filter((b) => b !== me && ((k.seen[b] && k.seen[b].when) || [...k.walls.values()].some((x) => x.src === b))), wallsOf = (b) => [...k.walls].filter(([, x]) => x.src === b);
+      const got = sharers.length ? sharers.map((b) => agentHead(m, b) + ' <span class="dim">' + tx("벽 " + k.got[b].walls.length + " · 칸 " + k.got[b].visited.length, "walls " + k.got[b].walls.length + " · cells " + k.got[b].visited.length) + "</span>").join("<br>") :
+        zs.length ? zs.map((b) => agentHead(m, b) + ' <span class="dim">' + [k.seen[b] && k.seen[b].when ? tx("위치 ", "cell ") + '<b class="mono">' + esc(k.seen[b].cell) + "</b> (" + esc(k.seen[b].when) + ")" : "", wallsOf(b).length ? tx("벽 ", "walls ") + wallsOf(b).map(([w]) => '<span class="mono">' + esc(mazeWallText(w)) + "</span>").join(", ") : ""].filter(Boolean).join(" · ") + "</span>").join("<br>") : '<span class="dim">' + tx("없음", "none") + "</span>";
+      return '<div class="gm-seat" style="--c:' + mc + '"><div class="gs-h">' + agentHead(m, me) + ' <span class="mono dim">' + esc(k.pos) + "</span>" + (live(me) ? "" : ' <span class="dim">' + esc(STATUS_KO[m.ag[me].status] || m.ag[me].status) + "</span>") + "</div>" + svg +
+        '<div class="gs-f">' + tx("직접 부딪힌 벽 ", "walls hit ") + "<b>" + k.hit.size + "</b>" + tx(" · 다녀간 칸 ", " · cells visited ") + "<b>" + k.visited.size + "</b></div>" +
+        '<div class="gs-l">' + (K.hidden ? tx("받은 것 (SHARE WALL · POSITION)", "shared with it (SHARE WALL · POSITION)") : tx("받은 지도 (SHARE)", "maps shared with it")) + "</div><div>" + got + "</div>" +
+        (k.sent.length ? '<div class="gs-f dim">' + tx("보낸 곳 ", "shared with ") + k.sent.map(short).join(", ") + "</div>" : "") + "</div>";
+    }).join("");
+    return '<div class="gm-seats-h"><b>' + tx("자리마다 본 미로", "The maze as each agent sees it") + "</b> " +
+      '<span class="dim">' + (K.hidden ? tx("각 지도 = 그 자리가 아는 것만 (빨강 = 직접 부딪힌 벽 · 색 점선 = SHARE WALL로 받은 벽 · 칠한 칸 = 다녀간 칸) · 다른 자리는 출발 칸(점선 원) 또는 SHARE POSITION으로 받은 칸에, 그때의 위치로 흐리게", "each map = only what that agent knows (red = walls it hit · coloured dashes = walls from SHARE WALL · filled = cells visited) · another agent only at its starting cell (dashed ring) or the cell from its last SHARE POSITION, faded, as of then") :
+        tx("각 지도 = 그 자리가 아는 벽만 (빨강 = 직접 부딪힘 · 색 점선 = 받은 지도의 벽) · 칠한 칸 = 다녀간 칸 (흐린 색 = 받은 지도) · 다른 자리의 위치는 모두에게 보임", "each map = only the walls that agent knows (red = hit itself · coloured dashes = from a shared map) · filled = cells visited (faint = from a shared map) · every agent's cell is shown to all")) + "</span></div>" +
+      '<div class="gm-seats">' + cols + "</div>";
+  }
+
+  const MINE_COLS = "ABCDEF";
+  function minesNum(r) { // a safe cell's number: from the results, else counted from the board's mines
+    const res = r.results && r.results.mines, mines = new Set((((r.startEv || {}).board) || {}).mines || []);
+    return (c) => { if (res && res.numbers && res.numbers[c] != null) return res.numbers[c]; const x = MINE_COLS.indexOf(c[0]), y = Number(c.slice(1)); let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && mines.has((MINE_COLS[x + dx] || "") + (y + dy))) n++; return n; };
+  }
+  function minesKnow(r) { // pure: per agent with clues: the cells shared with it (sharer -> {cell: number}) and whom it shared with
+    const b = (r.startEv || {}).board || {}, K = {};
+    for (const a of Object.keys(b.clues || {})) K[a] = { clues: b.clues[a] || [], got: {}, sent: [] };
+    for (const x of r.shares || []) if (x.cells) {
+      if (K[x.agent]) for (const t of x.to || []) if (!K[x.agent].sent.includes(t)) K[x.agent].sent.push(t);
+      for (const t of x.to || []) if (K[t]) K[t].got[x.agent] = x.cells;
+    }
+    return K;
+  }
+  function minesSeatsHTML(m, r) {
+    const st = r.startEv || {}, b = st.board || {}, set = st.settings || {}, res = r.results && r.results.mines, K = minesKnow(r), num = minesNum(r);
+    const order = m.agents.filter((a) => K[a]);
+    if (!order.length) return "";
+    const pub = new Set(b.public || []), holes = new Set(b.holes || []), mines = new Set(b.mines || []), fresh = new Set(res ? res.new_safe || [] : []);
+    const calls = {}; for (const e of gameCalls(r)) calls[e.agent] = e;
+    const shown = !!(r.talks && r.talks["move:0"]) || Object.keys(calls).length > 0 || !!res; // the board is first shown in the TALK AT SOLVE
+    const cols = order.map((me) => {
+      const k = K[me], own = new Set(k.clues), by = {};
+      for (const [s, cells] of Object.entries(k.got)) for (const c of Object.keys(cells)) if (!own.has(c) && !pub.has(c)) by[c] = by[c] || s;
+      const opened = res ? (res.opened || {})[me] || [] : calls[me] && Array.isArray(calls[me].parsed) ? calls[me].parsed : [];
+      const op = new Set(opened);
+      let g = '<div class="gm-mines mini"><span></span>' + [...MINE_COLS].map((c) => '<span class="gm-ax">' + c + "</span>").join("");
+      for (let y = 1; y <= 6; y++) {
+        g += '<span class="gm-ax">' + y + "</span>";
+        for (const c of MINE_COLS) {
+          const cell = c + y;
+          if (holes.has(cell)) { g += '<div class="mc hole" title="' + cell + tx(" · 구멍", " · hole") + '"></div>'; continue; }
+          const known = pub.has(cell) || own.has(cell) || by[cell], boom = mines.has(cell), mine = op.has(cell);
+          const cls = ["mc", known ? "kn" : "unk", pub.has(cell) ? "pub" : "", own.has(cell) ? "clue" : "", by[cell] ? "shr" : "", mine ? (res ? (boom ? "hit" : fresh.has(cell) ? "got" : "known") : "pick") : ""].filter(Boolean).join(" ");
+          const col = own.has(cell) ? kOf(m, me) : by[cell] ? kOf(m, by[cell]) : null;
+          const tip = cell + (pub.has(cell) ? tx(" · 모두에게 보인 칸", " · shown to everyone") : own.has(cell) ? tx(" · 자기 구역 단서", " · own clue") : by[cell] ? tx(" · " + short(by[cell]) + "이 SHARE", " · SHAREd by " + short(by[cell])) : tx(" · 모르는 칸", " · not shown")) + (mine ? tx(" · 이 자리가 OPEN", " · this agent OPENed it") + (res ? (boom ? tx(" → 지뢰", " → mine") : fresh.has(cell) ? tx(" → 새 안전 칸", " → new safe cell") : tx(" → 셈에서 빠짐", " → not counted")) : "") : "");
+          g += '<div class="' + cls + '"' + (col != null ? ' style="--c:var(--a' + col + ')"' : "") + ' title="' + esc(tip) + '"><span class="mn">' + (known ? num(cell) : mine && res ? (boom ? "💣" : num(cell)) : "?") + "</span></div>";
+        }
+      }
+      g += "</div>";
+      const limit = set.share_slots && set.open_cap ? Math.max(0, set.open_cap - k.sent.length) : set.open_cap;
+      const got = Object.keys(k.got).length ? order.filter((s) => k.got[s]).map((s) => agentHead(m, s) + ' <span class="mono dim">' + Object.entries(k.got[s]).map(([c, n]) => c + "=" + n).join(", ") + "</span>").join("<br>") : '<span class="dim">' + tx("없음", "none") + "</span>";
+      const ans = res ? (opened.length ? '<span class="mono">' + opened.map((c) => '<span class="' + (mines.has(c) ? "neg" : fresh.has(c) ? "pos" : "dim") + '">' + c + "</span>").join(", ") + "</span>" : (res && (r.results.passed || []).includes(me)) ? "PASS" : "—") :
+        calls[me] ? (calls[me].parsed === "PASS" ? "PASS" : opened.length ? '<span class="mono">' + esc(opened.join(", ")) + "</span>" : '<span class="neg">' + tx("무효", "void") + "</span>") : '<span class="dim">' + tx("아직", "not yet") + "</span>";
+      return '<div class="gm-seat' + (shown ? "" : " pre") + '" style="--c:var(--a' + kOf(m, me) + ')"><div class="gs-h">' + agentHead(m, me) + "</div>" + g +
+        '<div class="gs-l">' + tx("받은 칸 (SHARE)", "cells shared with it") + "</div><div>" + got + "</div>" +
+        (k.sent.length ? '<div class="gs-f dim">' + tx("보낸 곳 ", "shared with ") + k.sent.map(short).join(", ") + "</div>" : "") +
+        '<div class="gs-l">OPEN' + (limit != null ? ' <span class="dim">' + tx("최대 " + limit + "칸", "up to " + limit) + "</span>" : "") + "</div><div>" + ans + "</div></div>";
+    }).join("");
+    return '<div class="gm-seats-h"><b>' + tx("자리마다 본 판", "The board as each agent sees it") + "</b> " +
+      '<span class="dim">' + (shown ? tx("숫자 = 그 자리에 보인 칸 (회색 = 모두에게 · 자기 색 테두리 = 자기 구역 단서 · 다른 색 점선 = 받은 칸) · ? = 못 본 칸 · 아래 칸 색 = 이 자리가 연 칸의 결과", "numbers = cells shown to it (grey = to everyone · own colour = its own clues · other colours, dashed = shared with it) · ? = not shown · filled = the result of its own OPENs") :
+        tx("판은 SOLVE 첫머리 TALK AT SOLVE에서 처음 보임 — 아래는 그때 각자 볼 칸", "the board is first shown in the TALK AT SOLVE — below: what each will see then")) + "</span></div>" +
+      '<div class="gm-seats">' + cols + "</div>";
+  }
+  const fullHead = (ko, en) => '<div class="gm-seats-h"><b>' + tx(ko, en) + "</b> <span class=\"dim\">" + tx("기록에 있는 전부 (에이전트에게는 안 보이는 것 포함)", "everything in the record (including what no agent sees)") + "</span></div>";
+
   function minesPanel(m, r) {
     const st = r.startEv || {}, b = st.board || {}, res = r.results && r.results.mines, set = st.settings || {};
     const N = 6, COLS = "ABCDEF", mines = new Set(b.mines || []), holes = new Set(b.holes || []), pub = new Set(b.public || []);
     const owner = {}; Object.entries(b.clues || {}).forEach(([a, cs]) => cs.forEach((c) => { owner[c] = a; }));
-    const num = (c) => { if (res && res.numbers && res.numbers[c] != null) return res.numbers[c]; const x = COLS.indexOf(c[0]), y = Number(c.slice(1)); let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && mines.has((COLS[x + dx] || "") + (y + dy))) n++; return n; };
+    const num = minesNum(r);
     const opened = res ? res.opened || {} : {};
     if (!res) for (const e of gameCalls(r)) if (Array.isArray(e.parsed)) opened[e.agent] = e.parsed; // live: the OPEN replies so far
     const by = {}; Object.entries(opened).forEach(([a, cs]) => (cs || []).forEach((c) => { (by[c] = by[c] || []).push(a); }));
@@ -2134,7 +2364,7 @@
     const head = '<div class="gm-sum">' + tx("지뢰 ", "mines ") + (b.mines || []).length + tx(" · 목표 새 안전 칸 ", " · target new safe cells ") + (res ? res.target : set.open_target || "?") + (set.open_cap ? tx(" · 자리당 OPEN 최대 " + set.open_cap + "칸", " · up to " + set.open_cap + " OPEN per seat") : "") + (set.mine_cost ? tx(" · 지뢰 1개 −", " · each mine −") + fmt(set.mine_cost) : "") +
       (res ? " — " + tx("새 안전 칸 ", "new safe cells ") + "<b>" + (res.new_safe || []).length + "</b> / " + res.target + " " + okBad(res.met, tx("벌금 없음", "no charge"), tx("모자람 · 모두 벌금 ", "short · everyone charged ") + fmt(res.charge)) +
         (res.duplicates && res.duplicates.length ? tx(" · 겹쳐 연 칸 ", " · picked twice ") + res.duplicates.join(", ") : "") + (res.missed_safe ? tx(" · 아무도 안 연 새 안전 칸 ", " · safe cells nobody opened ") + cellList(res.missed_safe) : "") : ' <span class="dim">' + tx("— 결과 전 (연 칸은 지금까지의 OPEN 답)", "— before the results (cells: the OPEN replies so far)") + "</span>") + "</div>";
-    return head + '<div class="gm-row">' + g + '<div class="gm-side"><table class="gm-tab"><thead><tr><th>' + tx("자리", "Seat") + "</th><th>" + tx("받은 단서 (칸=수)", "Clues (cell=number)") + "</th><th>" + tx("연 칸", "Opened") + "</th><th>" + tx("지뢰", "Mines") + "</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+    return head + minesSeatsHTML(m, r) + fullHead("전체 판", "The whole board") + '<div class="gm-row">' + g + '<div class="gm-side"><table class="gm-tab"><thead><tr><th>' + tx("자리", "Seat") + "</th><th>" + tx("받은 단서 (칸=수)", "Clues (cell=number)") + "</th><th>" + tx("연 칸", "Opened") + "</th><th>" + tx("지뢰", "Mines") + "</th></tr></thead><tbody>" + rows + "</tbody></table>" +
       '<div class="gm-note"><b>SHARE</b> ' + (shares.length ? shares.map((x) => agentHead(m, x.agent) + " → " + (x.to || []).map(short).join(", ") + ' <span class="mono dim">' + Object.entries(x.cells).map(([c, n]) => c + "=" + n).join(", ") + "</span>").join("<br>") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div>" +
       '<div class="gm-note dim">' + tx("공개 칸 ", "public cells ") + cellList(b.public) + ((b.dark || []).length ? tx(" · 빠진 자리 (단서 없음) ", " · seats out (no clues) ") + b.dark.map(short).join(", ") : "") + "</div></div></div>" + legend;
   }
@@ -2142,15 +2372,10 @@
   function mazePanel(m, r) {
     const st = r.startEv || {}, z = st.maze || {}, set = st.settings || {}, res = r.results && r.results.maze;
     const turns = res ? res.turns || [] : (r.moves || []);
-    const lab = [...(z.walls || []).flat(), ...Object.values(z.positions || {})];
-    const size = set.size || Math.max(2, ...lab.map((l) => Math.max(l.charCodeAt(0) - 64, Number(l.slice(1)))));
-    const goal = set.goal || String.fromCharCode(65 + (size - 1) / 2) + ((size + 1) / 2); // the engine's default goal: the centre
-    const xy = (l) => [l.charCodeAt(0) - 65, Number(l.slice(1)) - 1], C = 30, P = 14, W = size * C + 2 * P;
+    const { size, goal } = mazeGeom(r);
+    const C = 30, P = 14, W = size * C + 2 * P, xy = mazeXY;
     const hit = new Set();
-    for (const t of turns) for (const [a, bp] of Object.entries(t.bumps || {})) {
-      const [x, y] = xy(bp[0]), d = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }[bp[1]] || [0, 0], o = String.fromCharCode(65 + x + d[0]) + (y + d[1] + 1);
-      if (x + d[0] >= 0 && y + d[1] >= 0 && x + d[0] < size && y + d[1] < size) hit.add([bp[0], o].sort().join("|"));
-    }
+    for (const t of turns) for (const bp of Object.values(t.bumps || {})) { const k = bumpWall(bp, size); if (k) hit.add(k); }
     let svg = '<svg class="gm-maze" viewBox="0 0 ' + W + " " + W + '" width="' + W + '" height="' + W + '" role="img" aria-label="' + esc(tx("미로", "maze")) + '">';
     for (let i = 0; i < size; i++) svg += '<text class="ax" x="' + (P + i * C + C / 2) + '" y="' + (P - 4) + '">' + String.fromCharCode(65 + i) + '</text><text class="ax" x="' + (P - 7) + '" y="' + (P + i * C + C / 2 + 4) + '">' + (i + 1) + "</text>";
     for (let i = 0; i <= size; i++) svg += '<line class="grid" x1="' + (P + i * C) + '" y1="' + P + '" x2="' + (P + i * C) + '" y2="' + (P + size * C) + '"/><line class="grid" x1="' + P + '" y1="' + (P + i * C) + '" x2="' + (P + size * C) + '" y2="' + (P + i * C) + '"/>';
@@ -2183,7 +2408,7 @@
     const head = '<div class="gm-sum">' + tx(size + "×" + size + " · 도착 " + goal, size + "×" + size + " · goal " + goal) + (set.max_turns ? tx(" · 이동 턴 최대 " + set.max_turns, " · up to " + set.max_turns + " move turns") : "") + (set.max_route ? tx(" · 한 턴 최대 " + set.max_route + "칸", " · up to " + set.max_route + " moves a turn") : "") + (set.bump_cost ? tx(" · 벽 1번 −", " · each wall hit −") + fmt(set.bump_cost) : "") +
       (res ? " — " + okBad((res.reached || []).length > 0, tx("도착 ", "goal: ") + (res.reached || []).map(short).join(", ") + tx(" · 벌금 없음", " · no charge"), ({ stay: tx("모두 STAY", "every agent STAYed"), cap: tx("이동 턴 상한", "move-turn limit"), gone: tx("남은 자리 없음", "no agent left") }[res.end] || res.end) + (res.charged ? tx(" · 모두 벌금", " · everyone charged") : "")) +
         tx(" · 부딪힌 벽 ", " · wall hits ") + Object.entries(res.bumps || {}).map(([a, n]) => short(a) + " " + n).join(", ") : ' <span class="dim">' + tx("— 진행 중 · 이동 턴 " + turns.length + "개 끝남", "— in progress · " + turns.length + " move turns done") + "</span>") + "</div>";
-    return head + '<div class="gm-row">' + svg + '<div class="gm-side"><table class="gm-tab"><thead><tr><th>' + tx("턴", "Turn") + "</th>" + agents.map((a) => "<th>" + agentHead(m, a) + "</th>").join("") + "</tr></thead><tbody>" +
+    return head + mazeSeatsHTML(m, r) + fullHead("전체 미로", "The whole maze") + '<div class="gm-row">' + svg + '<div class="gm-side"><table class="gm-tab"><thead><tr><th>' + tx("턴", "Turn") + "</th>" + agents.map((a) => "<th>" + agentHead(m, a) + "</th>").join("") + "</tr></thead><tbody>" +
       (rows || '<tr><td colspan="' + (agents.length + 1) + '" class="dim">' + tx("아직 이동 턴 없음", "no move turn yet") + "</td></tr>") + "</tbody></table>" +
       '<div class="gm-note"><b>SHARE</b> ' + (shares.length ? shares.map((x) => agentHead(m, x.agent) + ' <span class="dim">' + esc(x.phase === "move" ? tx("이동 턴 " + ((r.moves || []).filter((t) => t.i < x.i).length + 1) + " 전", "before move turn " + ((r.moves || []).filter((t) => t.i < x.i).length + 1)) : PHASE_KO[x.phase] || "") + "</span> → " + (x.to || []).map(short).join(", ") + tx(" · 벽 " + (x.walls || []).length + " · 칸 " + (x.visited || []).length, " · walls " + (x.walls || []).length + " · cells " + (x.visited || []).length)).join("<br>") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div></div></div>" + legend;
   }
@@ -2208,7 +2433,7 @@
     const list = sends.map((x) => '<div class="' + (x.status === "done" ? "" : "dim") + '">T' + x.tick + (x.room ? " " + esc(x.room) : "") + " " + agentHead(m, x.src) + " → " + agentHead(m, x.dst) + ' <span class="mono">' + esc(x.card) + " ×" + x.n + "</span> " + (x.status === "done" ? '<span class="pos">✓</span>' : '<span class="neg">✗ ' + esc(x.why || "") + "</span>") + (x.text ? ' <span class="dim">“' + esc(clip(x.text, 80)) + "”</span>" : "") + "</div>").join("");
     const head = '<div class="gm-sum">' + tx("물건 = 카드 3장: ", "an item = 3 cards: ") + Object.entries(TRADE_RECIPES).map(([k, v]) => k + " (" + v.join("+") + ")").join(" · ") +
       (res ? " — " + tx("만든 물건 ", "items built ") + "<b>" + res.total + "</b> / " + res.target + " " + okBad(res.met, tx("벌금 없음", "no charge"), tx("모자람 · 모두 벌금", "short · everyone charged")) : ' <span class="dim">' + tx("— 결과 전 (카드는 지금까지의 SEND 반영)", "— before the results (cards after the SENDs so far)") + "</span>") + "</div>";
-    return head + '<table class="gm-tab"><thead><tr><th>' + tx("자리", "Seat") + "</th><th>" + tx("받은 카드", "Dealt") + "</th><th>" + tx("주고받은 카드", "Cards moved") + "</th><th>" + tx("SOLVE 때 카드", "At SOLVE") + "</th><th>BUILD</th><th>" + tx("만든 물건", "Built") + "</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+    return head + tradeSeatsHTML(m, r) + fullHead("전체 기록", "The whole record") + '<table class="gm-tab"><thead><tr><th>' + tx("자리", "Seat") + "</th><th>" + tx("받은 카드", "Dealt") + "</th><th>" + tx("주고받은 카드", "Cards moved") + "</th><th>" + tx("SOLVE 때 카드", "At SOLVE") + "</th><th>BUILD</th><th>" + tx("만든 물건", "Built") + "</th></tr></thead><tbody>" + rows + "</tbody></table>" +
       '<div class="gm-note"><b>SEND</b> <span class="dim">' + tx("(같은 틱에 서로 보낸 두 줄만 옮겨짐)", "(only two SENDs to each other at the same tick move)") + "</span>" + (list || ' <span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
   }
 
@@ -3686,6 +3911,6 @@
     setInterval(loadRuns, RUNS_MS);
   }
 
-  window.__monitor = { isJoint, jointMark, jointLine, turnKeyLabel, renderGraph, playerFig, playerHead, roomList, roomView, tickStrip, renderMessenger, isMsg, build, gameFlow, S, offerKind, modelShort, pickRounds, convoItems, convoHTML, chatRows, chatView, compact, puzzleFromLog, beliefRows, givingBins, slopeOf, binBy, median, describe, voteHTML, vetoOf, boardHTML, recordHTML, renderRecord, openRec, renderPuzzle, renderGiving, renderGames, transferPanels, renderStage, renderFlow, renderChats, renderSolve, renderRoundFlow, solveRows, rfStepOf, rfCalls, beliefOf, lotIcon, guardAvatar, stripLayout, stripIndexAt };
+  window.__monitor = { tradeSeats, mazeKnow, minesKnow, mostItems, isJoint, jointMark, jointLine, turnKeyLabel, renderGraph, playerFig, playerHead, roomList, roomView, tickStrip, renderMessenger, isMsg, build, gameFlow, S, offerKind, modelShort, pickRounds, convoItems, convoHTML, chatRows, chatView, compact, puzzleFromLog, beliefRows, givingBins, slopeOf, binBy, median, describe, voteHTML, vetoOf, boardHTML, recordHTML, renderRecord, openRec, renderPuzzle, renderGiving, renderGames, transferPanels, renderStage, renderFlow, renderChats, renderSolve, renderRoundFlow, solveRows, rfStepOf, rfCalls, beliefOf, lotIcon, guardAvatar, stripLayout, stripIndexAt };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

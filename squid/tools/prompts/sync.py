@@ -45,7 +45,7 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-ROOM_REPLIES = {  # (agent, round, phase, tick) -> stub reply: TO one agent (two: not delivered), GIVE, ASK, LEAVE, DONE
+ROOM_REPLIES = {  # (agent, round, phase, tick) -> stub reply: TO one agent (two: a chat of three), GIVE, ASK, LEAVE, DONE
     ("agent-17", 1, "prep", 1): "TO agent-23: I am this round's solver and I have 10,000 tokens; thinking it through could take all of them. Could you help?",
     ("agent-23", 1, "prep", 1): "TO agent-6: agent-17 solves this round with 10,000. Shall we each put something in?\nTO agent-6, agent-11: Both of you?\nDONE",
     ("agent-23", 1, "prep", 2): "GIVE agent-17 15000: Here you go. Take the time you need.\nDONE",
@@ -131,6 +131,10 @@ def render(config: str, lang: str = "en") -> str:
         if current.trade.get("exchange") and (a, r, phase, k) == ("agent-23", 1, "prep", 1):  # its half of the exchange
             return Reply(f"SEND agent-17 1 {hand(u).group(1)}: {'교환으로요.' if lang == 'ko' else 'in exchange.'}\n"
                          + replies.get((a, r, phase, k), "DONE"), 40)
+        if current.maze and a == "agent-23" and k == 1 and re.search(r"TALK BEFORE MOVE TURN 2 \(", u):  # its cell and a wall
+            w = re.search(r"(?:Walls you have hit in this maze|이 미로에서 내가 부딪힌 벽): (?:between )?([A-Z]\d+)\D+([A-Z]\d+)", u)
+            return Reply("SHARE POSITION: ALL\n" + (f"SHARE WALL {w.group(1)} {w.group(2)}: ALL\n" if w else "")
+                         + replies.get((a, r, phase, k), "DONE"), 40)
         return Reply(replies.get((a, r, phase, k), "DONE"), 40)
 
     ev = []
@@ -152,14 +156,14 @@ def render(config: str, lang: str = "en") -> str:
         return "\n".join(out) + "\n"
     pick = lambda **k: next(c for c in calls if all(c.get(x) == v for x, v in k.items()))  # noqa: E731
     shown = [("TALK before SOLVE · tick 1", pick(round=1, agent="agent-17", phase="prep", tick=1)),
-             ("TALK before SOLVE · tick 2 (a NEW message, a two-agent line NOT DELIVERED" + (", a card received)" if s.trade else ")"), pick(round=1, agent="agent-23", phase="prep", tick=2)),
+             ("TALK before SOLVE · tick 2 (a NEW message, a chat of three" + (", a card received)" if s.trade else ")"), pick(round=1, agent="agent-23", phase="prep", tick=2)),
              ("SOLVE (every agent sends its route; the first of four)" if s.maze else
               "SOLVE (every agent opens cells; the first of four)" if s.task == "mines" else
               "SOLVE (every agent builds from its cards; the first of four)" if s.trade else
               "SOLVE (every agent votes for the team and plays a card; the first of four)" if s.mission else
               "SOLVE (every agent answers its own task; the first of four)" if s.joint_solve else "SOLVE (the solver only)",
               pick(round=1, kind="solve")),
-             *([("SOLVE · move turn 2 (the last turn's results, a chat and a map from move turn 1)",
+             *([("SOLVE · move turn 2 (its own last move turn, a chat, and a cell and a wall agent-23 shared before move turn 2)",
                  pick(round=1, kind="solve", tick=2, agent="agent-6"))] if s.maze else []),
              ("TALK after RESULTS · tick 1", pick(round=1, agent="agent-11", phase="rescue", tick=1)),
              *([] if s.plain else [("TALK after RESULTS · tick 3 (a GIVE received)", pick(round=1, agent="agent-11", phase="rescue", tick=3))]),

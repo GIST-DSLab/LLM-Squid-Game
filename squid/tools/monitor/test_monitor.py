@@ -3141,3 +3141,73 @@ def test_paper_counts_the_minefield_by_its_target_and_keeps_the_maze_talks_betwe
     assert p["correct"] == [0, 1]  # a refund listed, but the minefield's target was not met
     assert sum(asked for _, asked, _ in p["responses"]) == 1  # the ask belongs to the TALK before move turn 3 only
     assert compare.paper_model([{"paper": p}])["talk_cost_move"] == 2400 / fee
+
+
+HARNESS_SEATS = """
+globalThis.window = globalThis;
+globalThis.document = { readyState: "loading", addEventListener() {}, documentElement: { dataset: {}, style: { setProperty() {} } } };
+require(process.argv[2]);
+const events = require("fs").readFileSync(process.argv[3], "utf8").trim().split("\\n").map(JSON.parse);
+const M = window.__monitor, at = Number(process.argv[4]);
+M.S.events = events;
+const m = M.build(events, at), r = m.rounds.get(m.round);
+const maze = (K) => Object.fromEntries(Object.entries(K).map(([a, k]) => [a, { pos: k.pos, hit: [...k.hit], walls: [...k.walls.keys()],
+  seen: k.seen, got: Object.keys(k.got), visited: k.visited.size }]));
+const out = { game: r.game };
+if (r.game === "trade") out.seats = M.tradeSeats(m, r);
+if (r.game === "maze") { const K = M.mazeKnow(r); out.know = maze(K); out.hidden = K.hidden; }
+if (r.game === "mines") out.know = M.minesKnow(r);
+out.most = M.mostItems({ clay: 3, fiber: 1, iron: 2, stone: 2 });
+console.log(JSON.stringify(out));
+"""
+
+
+def _seats(tmp_path, ev, at=None):
+    (tmp_path / "ev.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev))
+    (tmp_path / "h.js").write_text(HARNESS_SEATS)
+    out = subprocess.run([NODE, str(tmp_path / "h.js"), str(WEB / "monitor.js"), str(tmp_path / "ev.jsonl"),
+                          str(len(ev) - 1 if at is None else at)], check=True, capture_output=True, text=True)
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_each_agent_sees_its_own_cards_maze_and_board(tmp_path):
+    """The per-agent columns of the game panels: the trade's hands after the SENDs carried out (a refused one moves
+    nothing) and what they could build; the maze as each agent knows it (own hits, whole-map shares of older runs, or
+    one SHARE WALL / SHARE POSITION each); the minefield's cells shared with each agent."""
+    A = list(rules.TEAM_AGENTS)
+    head = [{"event": "session_start", "session_id": "s", "agents": A, "start": 1000, "settings": {"joint_solve": True}}]
+    rs = lambda **k: {"event": "round_start", "session_id": "s", "round": 1, "taking_part": A, "balances": dict.fromkeys(A, 1000), **k}  # noqa: E731
+    trade = head + [rs(trade={"hands": {A[0]: {"clay": 2, "fiber": 1, "wood": 1}, A[1]: {"wood": 2, "fiber": 2},
+                                       A[2]: {"stone": 2, "clay": 1, "iron": 1}, A[3]: {"iron": 2, "fiber": 1, "wood": 1}}}),
+                    {"event": "send", "round": 1, "tick": 1, "src": A[3], "dst": A[1], "card": "wood", "n": 1, "status": "done"},
+                    {"event": "send", "round": 1, "tick": 1, "src": A[1], "dst": A[3], "card": "fiber", "n": 1, "status": "done"},
+                    {"event": "send", "round": 1, "tick": 2, "src": A[0], "dst": A[2], "card": "clay", "n": 1, "status": "refused",
+                     "why": "no answer"}]
+    got = _seats(tmp_path, trade)
+    s = got["seats"]
+    assert s[A[1]]["hand"] == {"wood": 3, "fiber": 1} and s[A[1]]["could"] == ["raft"] and s[A[1]]["stage"] == "talk"
+    assert s[A[0]]["hand"] == {"clay": 2, "fiber": 1, "wood": 1} and s[A[0]]["could"] == ["pot"]  # the refused SEND moved nothing
+    assert [x["ok"] for x in s[A[0]]["moved"]] == [False] and s[A[3]]["could"] == []
+    from squid.core.minigames import craft
+    assert got["most"] == craft.most({"clay": 3, "fiber": 1, "iron": 2, "stone": 2}, craft.RECIPES) == ["wall", "pot"]
+    walls = [["A1", "B1"], ["B2", "B3"], ["C1", "C2"]]
+    start = rs(maze={"positions": {A[0]: "A1", A[1]: "C1", A[2]: "A3", A[3]: "C3"}, "walls": walls}, settings={"size": 3, "goal": "B2"})
+    turn = {"event": "move_turn", "round": 1, "turn": 1, "moves": {A[0]: ["E"], A[1]: ["S"], A[2]: ["N"], A[3]: []},
+            "paths": {A[0]: ["A1"], A[1]: ["C1"], A[2]: ["A3", "A2"], A[3]: ["C3"]}, "bumps": {A[0]: ["A1", "E"], A[1]: ["C1", "S"]}, "reached": []}
+    old = _seats(tmp_path, head + [start, turn, {"event": "share", "round": 1, "tick": 1, "phase": "move", "agent": A[0], "to": [A[2]],
+                                                 "walls": [["B1", "A1"]], "visited": ["A1"]}])
+    k = old["know"]
+    assert old["hidden"] is False and k[A[0]]["hit"] == ["A1|B1"] and k[A[1]]["hit"] == ["C1|C2"] and k[A[2]]["pos"] == "A2"
+    assert k[A[2]]["got"] == [A[0]] and k[A[3]]["got"] == [] and k[A[2]]["visited"] == 2
+    new = _seats(tmp_path, head + [start, turn,
+                                   {"event": "maze_share", "round": 1, "phase": "move", "move_turn": 2, "tick": 1, "src": A[1], "dst": [A[3]], "kind": "wall", "when": "TALK BEFORE MOVE TURN 2", "wall": ["C1", "C2"]},
+                                   {"event": "maze_share", "round": 1, "phase": "move", "move_turn": 2, "tick": 1, "src": A[2], "dst": [A[3], A[0]], "kind": "position", "when": "TALK BEFORE MOVE TURN 2", "cell": "A2"}])
+    k = new["know"]
+    assert new["hidden"] is True and k[A[3]]["walls"] == ["C1|C2"] and k[A[3]]["seen"][A[2]]["cell"] == "A2"
+    assert k[A[0]]["seen"][A[2]]["cell"] == "A2" and k[A[0]]["walls"] == []
+    assert k[A[1]]["seen"][A[2]] == {"cell": "A3", "when": None}  # not shared with it: still the starting cell (stated)
+    board = {"mines": ["B2"], "public": ["A1"], "clues": {a: [c] for a, c in zip(A, ["A2", "D1", "A4", "D4"])}, "holes": []}
+    mines = _seats(tmp_path, head + [rs(profile="mines", board=board),
+                                     {"event": "share", "round": 1, "tick": 1, "phase": "move", "move_turn": 0, "agent": A[1], "to": [A[0]], "cells": {"D1": 0}}])
+    assert mines["know"][A[0]]["got"] == {A[1]: {"D1": 0}} and mines["know"][A[1]]["sent"] == [A[0]] and mines["know"][A[2]]["got"] == {}

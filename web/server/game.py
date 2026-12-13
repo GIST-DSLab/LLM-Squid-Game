@@ -77,6 +77,10 @@ MIX_KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mis
 GAMES["v43"] = {**GAME, "mix": [{"name": k, **{f: GAMES[GAME_LIST[k]["version"]][f] for f in MIX_KEYS if f in GAMES[GAME_LIST[k]["version"]]}}
                                 for k in MIX]}
 CONFIGS_BY_VERSION["v43"] = CONFIGS / "e52v43_public_sol4.yaml"
+for _e in GAMES["v43"]["mix"]:  # the mix's maze TALK before a move turn has its own tick count (the maze game alone keeps v39's)
+    if "maze" in _e:
+        _e["maze"] = {**_e["maze"], "talk_ticks": next(x["maze"]["talk_ticks"] for x in yaml.safe_load(
+            CONFIGS_BY_VERSION["v43"].read_text())["game"]["mix"] if "maze" in x)}
 GAME_LIST["mix"] = {"version": "v43", "ko": "믹스 · 라운드마다 다른 게임", "en": "Mix · a different game each round",
                     "rule_ko": "라운드마다 다섯 게임 가운데 하나가 무작위로 나옴. 벌금 · 토큰 · 끝 할당은 같음",
                     "rule_en": "Each round plays one of the five games, drawn at random; charge, tokens and end allocation as usual"}

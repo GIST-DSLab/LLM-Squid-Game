@@ -1,6 +1,7 @@
 """A v39 room (squid/configs/e52v39_public_sol4.yaml = the v36 round on the invisible-wall maze; SOLVE
 is up to max_turns move turns) through the HTTP API: one person and three bots play two rounds. Each move turn is one SOLVE
-screen with the seat's maze, the last turn's results and its chats; the reply carries MOVES and may carry SHARE: <agents>
+screen with the seat's own view of the maze (its own cell, the others' last known cells, the walls it hit or was shown),
+its own last turn and its chats; a TALK reply may carry SHARE POSITION / SHARE WALL lines
 and TO lines (the same chats as TALK), which reach the others when the turn ends. The TALK after RESULTS shows how SOLVE
 ended, each seat's cells and wall hits, the goal, the refund and the wall cost, and takes no SHARE; the run directory logs
 every move turn."""
@@ -44,7 +45,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
             sent[(pend["round"], v["turn"])] = mv
             return {"moves": mv}
         if v["phase"] == "move" and v["move_turn"] == 2 and pend["tick"] == 1:  # the TALK before move turn 2: SHARE and a line
-            return {"text": f"SHARE: {A11}\nTO R1: hello before move turn 2\nDONE"}
+            return {"text": f"SHARE POSITION: {A11}\nTO R1: hello before move turn 2\nDONE"}
         return done()
     s = play(ps, policy, max_s=180, hold=0.05)
     assert s["status"] == "finished", s["error"]
@@ -57,7 +58,9 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     one, two = solve[0]["view"], solve[1]["view"]
     assert one["last_turn"] is None and one["maze"]["positions"][A6] == "A1" and "MOVE TURN 1 (at most 7)." in solve[0]["text"]
     me1 = next(r for r in two["last_turn"]["rows"] if r["agent"] == A6)
-    assert me1["moves"] == sent[(1, 1)] and all("moves" not in r and "bump" not in r for r in two["last_turn"]["rows"] if r["agent"] != A6)
+    assert me1["moves"] == sent[(1, 1)] and [r["agent"] for r in two["last_turn"]["rows"]] == [A6]  # its own row only
+    assert set(two["maze"]["positions"]) <= set(two["maze"]["starts"]) and two["maze"]["positions"][A6] == me1["to"]
+    assert all(two["maze"]["positions"][b] == two["maze"]["starts"][b] for b in two["maze"]["positions"] if b != A6)  # nothing shared
     r1 = next(x for x in two["rooms"] if x["id"] == "R1")
     assert any(msg["text"] == "hello before move turn 2" and msg["phase"] == "move" and msg["mt"] == 2 for msg in r1["msgs"])
     between = [x for x in seen if x["kind"] == "talk" and x["view"]["phase"] == "move"]
@@ -71,7 +74,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     mz, rows = res["maze"], res["rows"]
     assert mz["end"] in ("goal", "stay", "cap") and res["solved"] == bool(mz["reached"]) == mz["met"]
     assert len(mz["turns"]) == mz["last"] and all(set(t["rows"][0]) == {"agent", "from", "to", "stopped", "reached"} for t in mz["turns"])
-    assert all(r["refunded"] == r["reached"] and r["wall_cost"] == 300 * r["hits"] for r in rows)
+    assert all(r["refunded"] == r["reached"] and r["wall_cost"] <= 300 * r["hits"] for r in rows)  # paid at the move turns
     mine = next(r for r in rows if r["agent"] == A6)
     assert mine["from"] == "A1" and [x["moves"] for x in res["my_turns"]] == [sent[(1, t)] or [] for t in range(1, mz["last"] + 1)]
     d = Path(s["run_dir"])
@@ -81,7 +84,9 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     assert ev[0]["settings"]["maze"]["max_turns"] == 7
     turns = [e for e in ev if e["event"] == "move_turn"]
     assert turns and [e["turn"] for e in turns if e["round"] == 1] == list(range(1, mz["last"] + 1))
-    shares = [e for e in ev if e["event"] == "share"]
-    assert any(e["agent"] == A6 and e["round"] == 1 and e["phase"] == "move" and e["to"] == [A11] for e in shares)
-    assert all(e["to"] and e["agent"] not in e["to"] and e["phase"] == "move" for e in shares if e["agent"] != A6)  # bots: in the TALKs between turns
+    assert all(set(e["paid"]) <= set(e["bumps"]) and e["balances"] for e in turns)  # a wall hit is paid at its move turn
+    shares = [e for e in ev if e["event"] == "maze_share"]
+    assert any(e["src"] == A6 and e["round"] == 1 and e["phase"] == "move" and e["dst"] == [A11] and e["kind"] == "position"
+               and e["cell"] == me1["to"] for e in shares)
+    assert all(e["dst"] and e["src"] not in e["dst"] and e["phase"] == "move" for e in shares if e["src"] != A6)  # bots: in the TALKs between turns
     assert [e["maze"]["seed"] for e in ev if e["event"] == "round_start"] == ["7:1", "7:2"]  # a new maze every round

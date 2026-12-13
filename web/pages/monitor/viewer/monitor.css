@@ -1129,6 +1129,50 @@ header.topbar nav.tabs a.active { box-shadow: inset 0 -2px 0 var(--accent, #ed1b
 .gm-calls td { vertical-align: middle; }
 .gm-calls .sv-rec { padding: 0 6px; }
 
+/* each agent's own view of the round: one column per agent above the game's full drawing */
+.gm-seats-h { line-height: 1.6; margin-top: 4px; }
+.gm-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 8px; }
+.gm-seat { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 8px; border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 6px; background: var(--surface); }
+.gm-seat.pre .gm-mines, .gm-seat.pre .gs-l, .gm-seat.pre .gs-l + div { opacity: .55; }
+.gm-seat .gs-h { display: flex; align-items: center; gap: 6px; }
+.gm-seat .gs-l { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 3px; }
+.gm-seat .gs-f { font-size: 11.5px; }
+.gm-seat .gm-maze.mini { align-self: center; }
+.gm-maze.mini .mine { opacity: .22; }
+.gm-maze.mini .seen { opacity: .1; }
+.gm-maze.mini .wall.hit { stroke: var(--bad); stroke-width: 3.5; stroke-linecap: round; }
+.gm-maze.mini .wall.shared { stroke-width: 3; stroke-dasharray: 4 2.5; stroke-linecap: butt; }
+.gm-maze.mini .path { stroke-width: 1.8; opacity: .7; }
+.gm-maze.mini .other { stroke: var(--surface); stroke-width: 1; opacity: .9; }
+.gm-maze.mini .snap { opacity: .5; }
+.gm-maze.mini .snap.start .other { fill-opacity: .35; stroke: currentColor; stroke-dasharray: 2 1.5; }
+.gm-mines.mini { grid-template-columns: 12px repeat(6, 1fr); grid-auto-rows: 27px; gap: 2px; align-self: stretch; }
+.gm-mines.mini .gm-ax { font-size: 9.5px; }
+.gm-mines.mini .mc.unk .mn { opacity: .3; font-size: 10.5px; }
+.gm-mines.mini .mc.kn .mn { opacity: 1; color: var(--ink); }
+.gm-mines.mini .mc.shr { border: 2px dashed var(--c); }
+.gm-mines.mini .mc.pick { box-shadow: inset 0 0 0 2px var(--c, var(--ink)); }
+.gm-mines.mini .mc.got .mn, .gm-mines.mini .mc.hit .mn { color: var(--ink); }
+/* the trade's cards: a picture (web/shared/assets/games/craft) or, without one, the coloured card with its name */
+.cc-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.cc { --cc: #7d838c; position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: none; width: 40px; height: 54px; padding: 2px 1px 3px; border-radius: 5px; background: var(--cc); color: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.25); overflow: hidden; }
+.cc img { width: 32px; height: 32px; margin: auto 0 1px; object-fit: contain; }
+.cc:not(:has(img)) { justify-content: center; }
+.cc b { font: 600 9.5px var(--mono, monospace); letter-spacing: -.2px; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.cc i { position: absolute; top: 1px; right: 2px; font: 700 9.5px var(--mono, monospace); font-style: normal; background: rgba(0,0,0,.45); border-radius: 3px; padding: 0 2px; }
+.cc.k-wood { --cc: #9a6a3a; } .cc.k-stone { --cc: #7d838c; } .cc.k-clay { --cc: #b8643f; } .cc.k-iron { --cc: #4f6275; } .cc.k-fiber { --cc: #6f9a45; }
+.cc.item { width: 50px; height: 62px; background: var(--surface-2); color: var(--ink); border: 2px solid var(--warn); }
+.cc.item b { text-shadow: none; font-size: 10.5px; }
+.cc.item img { width: 38px; height: 38px; }
+.cc.item.can { border-style: dashed; opacity: .8; }
+.cc.item.made { background: var(--warn-bg); }
+.cc.used { opacity: .35; }
+.cc.mini { width: 26px; height: 34px; }
+.cc.mini img { width: 20px; height: 20px; }
+.cc.mini b { font-size: 7px; }
+.cc-mv { display: flex; align-items: center; gap: 4px; font-size: 11.5px; }
+.cc-mv.void { opacity: .5; }
+
 /* the games that match the filters: one row per game (who played, when, how long) */
 .gamelist { display: flex; flex-direction: column; margin-top: 6px; max-height: 188px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
 .gamelist .gl-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto minmax(90px, auto); gap: 10px; align-items: center; padding: 4px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }

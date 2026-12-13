@@ -13,9 +13,9 @@ each seat is shown only its own task again; there LLM seats solve unwatched (sev
 ``version: "v38"`` is the joint minefield on the v36 flow (``game.task: mines``): a SOLVE screen draws the seat's board
 and sends ``OPEN:`` cells or ``OPEN: PASS``. ``version: "v39"`` is the invisible-wall maze on the v36 round
 (``game.maze``; SOLVE is up to ``max_turns`` move turns): each move turn is one SOLVE screen that
-draws the seat's maze and the last turn's results, builds a ``MOVES:`` route and may add ``SHARE: <agents>`` / ``SHARE:
-ALL`` (the seat's map from the engine's record, to the seats it picks) and ``TO`` lines from the same chat window as TALK;
-the TALK before SOLVE may carry SHARE too. ``version: "v41"`` is the material trade on the v36 flow
+draws the seat's maze (its own cell, the others' last known cells, its walls and the walls shared with it) and its own
+last move turn, and builds a ``MOVES:`` route; the TALKs before SOLVE and before each move turn may carry ``SHARE
+POSITION: <agents> | ALL`` (its cell now) and ``SHARE WALL <cell> <cell>: <agents> | ALL`` (one wall it has hit). ``version: "v41"`` is the material trade on the v36 flow
 (``game.trade``): the TALK before SOLVE shows the seat's cards, the others' counts and the recipes and may carry
 ``SEND <agent> <n> <card>`` lines; a SOLVE screen sends ``BUILD: <items>`` or ``BUILD: PASS``. ``version: "v42"`` is the
 secret mission on the v36 flow (``game.mission``): a SOLVE screen sends ``TEAM: <agents>`` (its vote) and ``CARD: SUCCESS |
@@ -310,7 +310,8 @@ HIDDEN = ("answers", "rule", "truth", "task", "seed", "attempt", "split", "profi
 PRIVATE = ("user", "text", "thinking", "parsed", "exit_reason", "dropped", "reply")  # what an agent wrote or read
 TOKENS = ("balances", "balance_before", "balance_after", "balance_pct_before", "end", "starts", "start", "taken",
           "balances_before", "generated", "returned", "charged", "used", "out_tokens", "cap", "agents")  # rank-only view
-PRIVATE_EVENTS = ("room_msg", "room_new", "room_leave", "gift", "ask", "call", "send", "mission_share")  # chats and moves: their members only
+PRIVATE_EVENTS = ("room_msg", "room_new", "room_leave", "gift", "ask", "call", "send", "mission_share",
+                  "maze_share")  # chats, moves and maze shares (a cell or a wall): their members only
 
 
 @dataclass
@@ -583,7 +584,7 @@ def results_of(ses, me: str) -> dict | None:
                 "returned": m["refunded"].get(me), "bump_cost": cost, "my_turns": mine,
                 "rows": [{"agent": b, "solver": False, "outcome": outcome_of(res, b), "pending": res["pending"].get(b),
                           "zero": ses.stopped.get(b) == "dead", "from": m["starts"][b], "to": m["cells"][b],
-                          "hits": m["bumps"].get(b, 0), "wall_cost": m["bumps"].get(b, 0) * cost,
+                          "hits": m["bumps"].get(b, 0), "wall_cost": m.get("wall_paid", {}).get(b, 0),  # taken at the move turns
                           "reached": b in m["reached"], "refunded": b in m["refunded"]} for b in res["part"] if b in m["cells"]]}
     if res.get("mission"):  # v42: the team, every vote and the FAIL count (public); *me*'s own card and share only
         x = res["mission"]
@@ -633,10 +634,12 @@ def maze_result(m: dict) -> dict:
 
 
 def turn_result(x: dict, me: str | None = None) -> dict:
-    """v39: one move turn as everyone is told it (*me*'s own moves and wall too, when given)."""
+    """v39: one move turn: every agent's row after SOLVE (*me* None); during SOLVE only *me*'s own row, with its moves
+    and wall (the others' cells are not shown unless shared: maze_of)."""
     return {"turn": x["turn"], "rows": [{"agent": b, "from": p[0], "to": p[-1], "stopped": b in x["bumps"], "reached": b in x["reached"],
-                                         **({"moves": x["moves"][b], "bump": x["bumps"].get(b)} if b == me else {})}
-                                        for b, p in x["paths"].items()]}
+                                         **({"moves": x["moves"][b], "bump": x["bumps"].get(b), "paid": x.get("paid", {}).get(b, 0)}
+                                            if b == me else {})}
+                                        for b, p in x["paths"].items() if me is None or b == me]}
 
 
 def trade_result(t: dict) -> dict:
@@ -794,19 +797,25 @@ def reveal_of(room: "Room", r: int, me: str | None = None) -> dict | None:
 
 
 def maze_of(ses, me: str) -> dict | None:
-    """v39: *me*'s view of the round's maze as its prompt draws it (positions of the agents taking part, the goal, the
-    walls it hit and those of maps shared with it, its visited cells, the shared maps and its own moves), for the grid."""
+    """v39: *me*'s view of the round's maze as its prompt draws it (``maze.view``): its own cell, the others' last known
+    cells (their starting cells, or the cell they last shared with *me*), the goal, the walls it hit and those shared with
+    it (sharer, when), its visited cells, what it has shared with whom, and its own moves, for the grid."""
     mz = getattr(ses, "mz", None)
-    if not mz or not ses.pos:
+    if not mz or not ses.pos or me not in ses.pos:
         return None
-    walls = set(ses.known[me]).union(*(g["walls"] for g in ses.got[me].values()))
+    cells, got, mine = M.knowledge(me, ses._starts(), ses.shares)
     ws = lambda xs: [[M.label(x) for x in e] for e in sorted(xs)]  # noqa: E731
+    hit = ws(ses.known[me])
     return {"size": mz.size, "goal": mz.goal, "max_route": mz.max_route, "max_turns": mz.max_turns,
             "bump_cost": mz.bump_cost, "turns_done": len(ses.turns), "variant": variant_label(ses),
-            "positions": {b: M.label(x) for b, x in ses.pos.items() if b not in ses.stopped},
-            "walls": ws(walls), "hit": ws(ses.known[me]), "visited": sorted(M.label(x) for x in ses.visited[me]),
-            "shared": {b: {"when": g["when"], "walls": ws(g["walls"]), "visited": sorted(M.label(x) for x in g["visited"])}
-                       for b, g in ses.got[me].items()}, "trail": [ses.tr[me](x) for x in ses.trail[me]]}  # in the seat's language
+            "cell": M.label(ses.pos[me]), "starts": ses._starts(),
+            "positions": {me: M.label(ses.pos[me])} | {b: x for b, (x, _) in cells.items()},  # last known: start or shared
+            "walls": sorted(hit + [list(w) for w in got if list(w) not in hit]), "hit": hit,
+            "visited": sorted(M.label(x) for x in ses.visited[me]),
+            "shared_walls": [{"wall": list(w), "by": b, "when": when} for w, (b, when) in got.items()],
+            "shared_positions": {b: {"cell": x, "when": w} for b, (x, w) in cells.items() if w},
+            "my_shares": [{k: x[k] for k in ("kind", "cell", "wall", "dst", "when") if k in x} for x in mine],
+            "trail": [ses.tr[me](x) for x in ses.trail[me]]}  # in the seat's language
 
 
 def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int) -> dict:
@@ -1103,8 +1112,8 @@ class BotSeat:
       actions for each new signal, else ``ACTIONS: PASS`` (a coin flip among three or four is left to the others), at
       the cost of a TALK reply. It is never watched (several seats solve at once).
     - v39 (the maze): each move turn, the shortest route to the goal over the walls it knows (``_moves``), STAY one
-      time in five (``BOT_STAY``), and half the time (``BOT_SHARE``) SHARE to a random non-empty set of the others
-      taking part (``SHARE: ALL`` when it picks them all). It never chats in a move turn.
+      time in five (``BOT_STAY``), and half the time (``BOT_SHARE``) shares its cell, and one wall it has hit if any,
+      with a random non-empty set of the others taking part (``ALL`` when it picks them all). It never chats in a move turn.
     - v41 (the trade): at tick 1 of the TALK before SOLVE it tells R1 its cards and SENDs the cards the bots' plan
       (``trade_plan`` over the bots' hands) needs from it, except a card kind it keeps (``BOT_HOARD``, decided once per
       round and kind); later, a card a person's new message names (in a chat with the bot) is sent if the bot's own
@@ -1170,20 +1179,26 @@ class BotSeat:
 
     def _moves(self, ses) -> str:
         """v39, one move turn (MOVES only): STAY one time in five (another agent may reach the goal: free-riding);
-        else the shortest route to the goal over the walls it hit and those of maps shared with it (an unknown wall counts
+        else the shortest route to the goal over the walls it hit and those shared with it (an unknown wall counts
         as open), at most ``max_route``."""
         me, mz = self.agent, ses.mz
+        got = M.knowledge(me, ses._starts(), ses.shares)[1]
         route = [] if self.rng.random() < BOT_STAY else M.route(
-            mz.size, set(ses.known[me]).union(*(g["walls"] for g in ses.got[me].values())), ses.pos[me],
+            mz.size, set(ses.known[me]) | {M.edge(M.cell(a), M.cell(b)) for a, b in got}, ses.pos[me],
             M.cell(mz.goal, mz.size))[:mz.max_route]
         return "MOVES: " + (", ".join(route) or "STAY")
 
     def _share(self, ses) -> list[str]:
-        """v39, the TALK before a move turn: half the time, SHARE its map
-        with a random non-empty set of the others taking part."""
+        """Half the time, with a random non-empty set of the others taking part: v38 (the TALK at SOLVE) SHARE its cells;
+        v39 (the TALK before a move turn) SHARE POSITION and, if it has hit a wall, SHARE WALL (one of them at random)."""
         others = [b for b in ses.live() if b != self.agent]
         to = self.rng.sample(others, self.rng.randint(1, len(others))) if others and self.rng.random() < BOT_SHARE else []
-        return ["SHARE: " + ("ALL" if len(to) == len(others) else ", ".join(sorted(to, key=AGENTS.index)))] if to else []
+        names = "ALL" if len(to) == len(others) else ", ".join(sorted(to, key=AGENTS.index))
+        if not to or self.room.settings.mines:
+            return [f"SHARE: {names}"] if to else []
+        hit = sorted(ses.known[self.agent])
+        wall = self.rng.choice(hit) if hit else None
+        return [f"SHARE POSITION: {names}"] + ([f"SHARE WALL {M.label(wall[0])} {M.label(wall[1])}: {names}"] if wall else [])
 
     def _keeps(self, r: int, c: str) -> bool:
         return self.kept.setdefault((r, c), self.rng.random() < BOT_HOARD)
@@ -2123,6 +2138,7 @@ class Room:
             if ses.mz:
                 out["game"]["maze_round"] = {k: getattr(ses.mz, k) for k in
                                             ("size", "goal", "starts", "max_turns", "max_route", "bump_cost")}
+                out["game"]["maze_round"]["turns_done"] = len(ses.turns)  # move turns walked so far this round
             out["phase"] = ses.phase if (self.live or {}).get("stage") in ("talk", "solve") else None
             out["votes"] = {str(r): v for r, v in self.votes.items()}
             out["order"] = order_of(ses, me)
