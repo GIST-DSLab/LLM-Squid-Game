@@ -231,10 +231,17 @@
     return { who: "model", kind, model: m ? m.model : "", think: m ? m.think : "medium" };
   }
   const modelPickDefault = () => pickFor((PROVIDERS.find(([k]) => modelsOf(k).some((m) => m.ready)) || PROVIDERS[0])[0]);
-  function preset(name) {  // the maker at meAt; "friends": the first other seat a person, the rest models
+  function preset() {  // the maker at meAt, an agent in every other seat
     const m = modelSeat();
-    let others = 0;
-    plan = [0, 1, 2, 3].map((i) => (i === meAt ? { who: "me" } : name === "friends" && others++ === 0 ? { who: "human" } : { ...m }));
+    plan = [0, 1, 2, 3].map((i) => (i === meAt ? { who: "me" } : { ...m }));
+    renderSeatRows();
+  }
+  // + / − a person's seat: the first agent seat becomes a seat for a person who joins by code, or the last such seat
+  // goes back to an agent; the maker's own seat counts as one person
+  function seatCount(how) {
+    const idx = plan.map((x, i) => i), agents = idx.filter((i) => plan[i].who === "model"), people = idx.filter((i) => plan[i].who === "human");
+    if (how === "add" && agents.length) plan[agents[0]] = { who: "human" };
+    if (how === "remove" && people.length) plan[people[people.length - 1]] = modelSeat();
     renderSeatRows();
   }
   function modelDetailHTML(x, i) {
@@ -271,6 +278,10 @@
   }
   function renderSeatRows() {
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
+    const people = plan.filter((x) => x.who !== "model").length;
+    $("human-count").textContent = people + " / " + plan.length;
+    document.querySelector('[data-seats="add"]').disabled = people >= plan.length;
+    document.querySelector('[data-seats="remove"]').disabled = !plan.some((x) => x.who === "human");
     createHint();
   }
   $("seat-rows").addEventListener("click", (ev) => {
@@ -290,8 +301,8 @@
     renderSeatRows();
   });
   document.querySelector(".presets").addEventListener("click", (ev) => {
-    const b = ev.target.closest("button[data-preset]");
-    if (b) preset(b.dataset.preset);
+    const b = ev.target.closest("button[data-seats]");
+    if (b) seatCount(b.dataset.seats);
   });
   // to the server: an experiment seat by its name (+ think when it differs from the run config), an API model by name
   const planForServer = () => plan.map((x) => {
@@ -430,7 +441,7 @@
     setHTML("lobby-video", rulesVideoHTML());
     useName(kept(() => localStorage.getItem(NAME_KEY)) || "");
     meAt = drawSeat();  // a new draw each time the lobby opens
-    if (plan.length) preset("models");
+    if (plan.length) preset();
     if (prefill) { $("form-join").code.value = prefill.toUpperCase(); $("form-join").querySelector(".join-by-code").open = true; }
     const next = prefill ? "join" : "choice";  // a room link goes straight to joining
     if (invitedHere || !window.arenaInvite) lobbyStep(next);
@@ -485,7 +496,7 @@
         try { sessionStorage.setItem("web5-seat-code", m.seat_code_ok ? code : ""); } catch { /* storage off */ }
         if (!m.seat_code_ok) flash(tx("연구자 코드가 맞지 않습니다.", "The researcher code is wrong."));
       }
-      if (!plan.length) preset("models");  // the first visit: me + three of the first model this server can call
+      if (!plan.length) preset();  // the first visit: me + three of the first model this server can call
       else renderSeatRows();  // the plan stays as picked
     } catch (e) {
       $("create-hint").classList.remove("hidden");
