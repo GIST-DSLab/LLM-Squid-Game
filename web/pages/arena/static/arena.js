@@ -884,8 +884,7 @@
     if (s.model_lang) f.lang.value = s.model_lang;
     f.difficulty.value = s.difficulty == null ? "" : String(s.difficulty);
     segSync(f);
-    const people = s.plan ? s.plan.filter((x) => x.who !== "model").length : s.humans;
-    show("room-code-box", people > 1);
+    show("room-code-box", true);
     $("room-code").textContent = st.code;
     const link = `${location.origin}${location.pathname}?room=${st.code}`;
     if ($("room-link").value !== link) $("room-link").value = link;
