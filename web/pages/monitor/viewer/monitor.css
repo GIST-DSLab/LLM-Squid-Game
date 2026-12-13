@@ -88,13 +88,12 @@ button { font: inherit; color: inherit; }
 
 /* ---------- header */
 #top { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); padding: 8px 16px 6px; box-shadow: var(--shadow); }
-.bar1, .bar2, .bar3 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bar1, .bar2 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bar2 { margin-top: 6px; }
 .barf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
 .barf .fl { color: var(--ink-3); font-weight: 600; }
 .barf .pick select { min-width: 90px; max-width: 220px; }
 body.embedded .barf { display: none; }
-.bar3 { margin-top: 4px; font-size: 12px; color: var(--ink-2); gap: 16px; }
 .brand { font-size: 15px; font-weight: 700; white-space: nowrap; }
 .brand .sub { color: var(--muted); font-size: 11px; }
 .pick { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); min-width: 0; }
@@ -152,7 +151,6 @@ a.btn { color: inherit; text-decoration: none; }
 .ts-cur::before { content: ""; position: absolute; top: -1px; left: -4px; border: 5.5px solid transparent; border-top: 6px solid var(--accent, #ed1b76); }
 .follow input { accent-color: var(--accent, var(--ink)); }
 .follow { font-size: 12px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.scrubLabel b { font-family: var(--mono, monospace); }
 #banners { padding: 0 16px; }
 .banner { margin: 8px 0 0; padding: 6px 10px; border-radius: 4px; font-size: 13px; border: 1px solid var(--line); }
 .banner.ok { background: var(--ok-bg); }
@@ -642,22 +640,7 @@ body.embedded .follow { display: none; }
 .givesvg .gpt circle, .givesvg .gpt path { stroke-width: 1.6; }
 .glegend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 .glegend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 4px; vertical-align: -1px; }
-.gsum td, .gsum th { white-space: nowrap; }
-/* per-model panels: bins (rate bars + ratio dots), the two cooperation charts side by side */
-.givesvg .gbar { fill: var(--a0); opacity: .55; }
-.givesvg .gratio { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
-/* 나눔: three small panels (all / voluntary / asked), one colour, area ∝ amount, the weighted centre */
-.tpanels { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-.tpwrap { flex: 1 1 250px; min-width: 0; max-width: 430px; }
-.tpfig { position: relative; }
-.tpanel .tdot { fill: var(--pt-fill); stroke: var(--pt); stroke-width: 1.2; }
-.tpanel .tcen circle { fill: none; stroke: var(--ink); stroke-width: 2.4; }
-.tpanel .tcen path { stroke: var(--ink); stroke-width: 2; }
-.tpcen { font-size: 12px; color: var(--ink-2); }
-.tdot-k { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--pt-fill); border: 1.2px solid var(--pt); margin-right: 4px; vertical-align: -1px; }
-.tpnote { margin-top: 6px; line-height: 1.5; }
 .gscope { font-size: 12px; }
-.coopgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
 /* 모델 비교 page (compare.html): run picker, one card per question, model-coloured marks */
 .cmp-top { position: static; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; }
 .cmp-top .row1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -801,23 +784,17 @@ body.embedded .follow { display: none; }
 .phead { position: relative; display: inline-block; flex: none; border-radius: 30%; background: color-mix(in srgb, var(--c) 22%, var(--surface)); line-height: 0; vertical-align: middle; }
 .phead img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .phnum { position: absolute; right: -3px; top: -3px; padding: 1px 2px; border-radius: 6px; background: var(--c); color: #fff; font: 700 8.5px/1 var(--mono, monospace); }
-/* ---------- v22 messenger: tick strip, room list (left), the open room (right); KakaoTalk-like */
-.ticks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
-.tsrow { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--surface); min-width: 0; }
+/* ---------- v22 messenger: the round's steps, room list (left), the open room (right); KakaoTalk-like */
+.ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tsrow { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px 3px 11px; background: var(--surface); min-width: 0; font-size: 12px; white-space: nowrap; }
 .tsrow.ph-prep { box-shadow: inset 3px 0 0 var(--k-tokex); }
 .tsrow.ph-rescue { box-shadow: inset 3px 0 0 var(--k-gift); }
-.tshead { font-size: 12.5px; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
-.tscells { display: flex; flex-wrap: wrap; gap: 4px; }
-.tsc { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); min-width: 42px; font-size: 11px; }
-.tsc.tsend { justify-content: center; color: var(--muted); border-style: dashed; background: transparent; }
-.tsn { font: 600 11px var(--mono, monospace); }
-.tsavs { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; max-width: 120px; }
+.tsavs { display: inline-flex; gap: 3px; }
 .tsa { position: relative; display: inline-flex; }
 .tsa i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 10px; line-height: 1; }
-.tsa.wait { opacity: .3; filter: grayscale(1); }
-.tsa.woke .phead { outline: 2px solid var(--warn); outline-offset: 0; border-radius: 4px; }
-.tsw { font-size: 10px; margin-left: -2px; }
-.tsk { font: 10px var(--mono, monospace); color: var(--muted); min-height: 12px; white-space: nowrap; }
+.tsk { font: 10.5px var(--mono, monospace); color: var(--muted); }
+.tsr { font: 600 12px var(--mono, monospace); }
+.tse { font-size: 11px; color: var(--muted); }
 .mviews { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .mviews button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
 .mviews button.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
@@ -976,11 +953,12 @@ body.embedded .follow { display: none; }
 .mgrow .ogsvg { max-height: 460px; }
 .mgrow:not(.solo) .msgr-in { grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); }
 @media (max-width: 1100px) { .mgrow { grid-template-columns: minmax(0, 1fr); } }
-/* 모델 분석: the arena's per-game measures, one row per game of the run */
-.games { margin-bottom: 10px; }
+/* the seat analysis and the result: one row per seat of this game */
+.pntab.gtab { max-width: none; }
+.stype { font-family: var(--mono, monospace); letter-spacing: .14em; margin-right: 2px; }
+.res-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 2px 0 10px; font-size: 14px; }
 .gtab td, .gtab th { white-space: nowrap; }
 .gtab th[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
-.gtab tr.cur td { background: color-mix(in srgb, var(--accent, #ed1b76) 10%, var(--surface)); font-weight: 600; }
 
 /* ==== one flat pass, to sit with the site's pages (web/shared/arena.css): no drop shadows, one
    hairline per panel, table heads as quiet labels, buttons that press. Tokens only, so light and dark both follow. */
@@ -1215,4 +1193,54 @@ body.embedded .gamelist { display: none; }
   body:has(> main.mon) .mon-main { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   body:has(> main.mon) .mtabs { top: 0; margin-top: 0; padding-top: 0; }
   body:has(> main.mon) .gamelist { max-height: 120px; }
+}
+
+/* ==== The stage column has no heading. The agent's name sits over its character on a dark plate, in the seat's colour;
+   the model shares the badges' line; the bubble takes the height the seat has left, its short lines side by side. ==== */
+.mon-side .stage-panel { padding: 8px; }
+.seat-name { position: relative; z-index: 2; align-self: stretch; display: flex; align-items: center; justify-content: center; padding: 3px 2px; background: #10151b;
+  color: color-mix(in srgb, var(--c) 68%, #fff); font-size: 12px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.seat-name .sw { width: 9px; height: 9px; margin-right: 4px; background: currentColor; }
+.mon-side .seat { grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-items: start; }
+.mon-side .seat .spot { width: 84px; grid-row: 1 / -1; flex-direction: column; align-items: center; justify-content: space-between; min-height: 0; padding-bottom: 3px; }
+.mon-side .seat .sprite.gen { flex: 1 1 0; min-height: 0; padding-top: 3px; }
+.mon-side .seat .sprite.gen .pfig { height: 100%; max-height: 92px; }
+.mon-side .seat .sprite.gen img { height: 100%; width: auto; }
+.mon-side .seat .card-info { padding: 4px 0 2px; }
+.mon-side .seat .who .model { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-side .seat .say { align-self: stretch; flex-direction: column; align-items: stretch; min-height: 0; padding: 0 3px 4px 0; overflow: hidden; }
+.mon-side .seat .bubble { flex: 0 1 auto; min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 12px; padding: 2px 8px; }
+.mon-side .seat .bubble .bl { min-width: 0; max-width: 100%; }
+
+/* ==== The chat tab: the chat window (whose screen, the room list, the open room) starts at the panel's top-left and the
+   round's steps sit right of the screen buttons. #msgr's own box is dropped so its two parts are placed here. ==== */
+.mon-main > .msg-panel:not([hidden]):not(.tab-off) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.msg-panel .msgr { display: contents; }
+.msg-panel .mviews { grid-area: 1 / 1; margin: 0; }
+.msg-panel .ticks { grid-area: 1 / 2; justify-content: flex-end; }
+.msg-panel .msgr-in { grid-area: 2 / 1 / 3 / -1; align-self: stretch; }
+@media (max-width: 900px) {
+  .mon-main > .msg-panel:not([hidden]):not(.tab-off) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .msg-panel .ticks { grid-area: 2 / 1 / 3 / -1; justify-content: flex-start; }
+  .msg-panel .msgr-in { grid-row: 3; }
+}
+
+/* ==== Token transfers: the legend runs across the panel's width, its two groups side by side. ==== */
+.ograph .ogside .oglegend { grid-column: 1 / -1; gap: 4px 18px; }
+.ograph .oglegend .ogl-h { flex-basis: auto; margin-top: 0; }
+.ograph .oglegend .ogl ~ .ogl-h { margin-left: 14px; }
+
+/* ==== One window: the four seats share the stage's height (never under 88px each: below that the column scrolls), the
+   chat fills its tab down to the window's foot with the lists scrolling inside, and the two transfer figures are as
+   tall as leaves their legend in view. ==== */
+@media (min-width: 1101px) {
+  body:has(> main.mon) .mon-side .stage-panel { box-sizing: border-box; height: 100%; min-height: 392px; display: flex; flex-direction: column; }
+  body:has(> main.mon) .mon-side .stage { flex: 1 1 0; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
+  body:has(> main.mon) .mon-main { display: flex; flex-direction: column; }
+  body:has(> main.mon) .mon-main > * { flex: none; }
+  body:has(> main.mon) .mon-main > .msg-panel { flex: 1 1 0; min-height: 320px; margin-bottom: 0; }
+  body:has(> main.mon) .msg-panel .msgr-in { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  body:has(> main.mon) .msg-panel :is(.rlist, .rpb) { max-height: none; min-height: 0; }
+  body:has(> main.mon) .msg-panel .rpb { flex: 1 1 0; }
+  body:has(> main.mon) .graph-panel .ogsvg { max-height: clamp(180px, calc(100vh - var(--top-h, 230px) - 365px), 560px); }
 }

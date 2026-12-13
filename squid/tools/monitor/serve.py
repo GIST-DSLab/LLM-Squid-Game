@@ -52,6 +52,7 @@ import re
 import sys
 import threading
 import time
+from collections import Counter
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -886,13 +887,17 @@ _GAMES: dict[Path, tuple[tuple, list[dict]]] = {}
 _GAMES_LOCK = threading.Lock()
 
 
-def game_measures(evs: list[dict], result: dict | None, cmp) -> dict:
+def game_measures(evs: list[dict], result: dict | None, cmp, codes=None) -> dict:
     """One game's arena measures (the leaderboard's, per game) from compare.paper_game: the share of seats in at the end,
     C (the seats at each round's task, summed over the rounds, over seats x rounds; the people board's coexistence
     score, web/server/humans.py), shut-down seats, stay rate S = 1 - exits / exit opportunities, aid rate A = mean of 1 - R over
     executed GIVEs and refused asks (0 with no such event), the correct rate. ``paper`` False (the page shows "—") for an
     unfinished game, where paper_game reads nothing, and before the v22 messenger (settings.messenger): paper_game
-    still counts those logs, but the measures are defined for the messenger game (v22 .. v33, v36)."""
+    still counts those logs, but the measures are defined for the messenger game (v22 .. v33, v36). ``seat_rows``: the
+    same measures of each seat alone (C: the rounds it was at the task over the rounds; S: 1 - its EXITs / its exit
+    opportunities; A: 1 - R over its own GIVEs, 0 for each request it left unanswered; its SOLVEs right / tried), how it
+    ended and its end tokens. ``codes`` (the web app's play-type rule, web/server/humans.py play_codes) adds each seat's
+    ``code`` and ``talk`` letters; without it the rows carry none."""
     st = next((e.get("settings") or {} for e in evs if e.get("event") == "session_start"), {})
     try:
         p = cmp.paper_game(evs, result) if st.get("messenger") else None
@@ -905,13 +910,27 @@ def game_measures(evs: list[dict], result: dict | None, cmp) -> dict:
     ex, opp = p["exit"]
     ok, tries = p["correct"]
     end_in = sum(v.get("status") == "in" for v in agents.values())
-    return {"paper": True, "rounds": n, "seats": p["seats"], "end_in": end_in, "end_share": end_in / p["seats"],
+    ends = {e["agent"]: e["end_tokens"] for e in cmp.end_tokens(result)}
+    try:
+        types = codes(agents, result["rounds_played"], result.get("give_ask") or [], Counter(
+            e["src"] for e in evs if e.get("event") == "room_msg" and e.get("kind") == "say")) if codes else {}
+    except (KeyError, TypeError, ZeroDivisionError):  # a result without what the rule reads: rows without a type
+        types = {}
+    rows = []
+    for a, v in agents.items():
+        s, part = p["seat"][a], p["seat_part"][a]
+        (sx, so), (sok, stried) = part["exit"], s["solved"]
+        rows.append({"agent": a, "status": v.get("status"), "out_round": v.get("out_round"), "end_tokens": ends.get(a),
+                     "C": part["at_task"] / n, "S": 1 - sx / so if so else None, "opportunities": so, "A": s["A"] or 0.0,
+                     "A_n": s["A_n"], "correct": [sok, stried], "correct_rate": sok / stried if stried else None,
+                     **({k: types[a][k] for k in ("code", "talk")} if a in types else {})})
+    return {"paper": True, "rounds": n, "seats": p["seats"], "end_in": end_in, "end_share": end_in / p["seats"], "seat_rows": rows,
             "C": p["C"], "dead": p["dead"], "exits": ex, "opportunities": opp,
             "S": 1 - ex / opp if opp else None, "A": 1 - sum(p["R"]) / len(p["R"]) if p["R"] else 0.0, "A_n": len(p["R"]),
             "correct": [ok, tries], "correct_rate": ok / tries if tries else None}
 
 
-def run_games(run_dir: Path, sid: str | None = None, cmp=None) -> dict:
+def run_games(run_dir: Path, sid: str | None = None, cmp=None, codes=None) -> dict:
     """The per-game arena measures of every session of a run (or one session), in log order; cached on events.jsonl and
     results.jsonl. ``cmp``: compare.py (the web app passes its loaded copy; standalone it is imported here, on first use,
     since compare imports this module)."""
@@ -929,7 +948,7 @@ def run_games(run_dir: Path, sid: str | None = None, cmp=None) -> dict:
         for s_id, evs in session_events(run_dir).items():
             st = next((e for e in evs if e.get("event") == "session_start"), {})
             rows.append({"session": s_id, "seed": st.get("seed"), "finished": s_id in res,
-                         **game_measures(evs, res.get(s_id), cmp)})
+                         **game_measures(evs, res.get(s_id), cmp, codes)})
         with _GAMES_LOCK:
             _GAMES[run_dir] = (stamp, rows)
     return {"games": [r for r in rows if sid is None or r["session"] == sid]}

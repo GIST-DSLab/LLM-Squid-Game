@@ -10,7 +10,7 @@
     GET /monitor/api/puzzle?run=REL&session=SID&round=N[&agent=A]   (agent: whose task, v36 joint SOLVE)
     GET /monitor/api/giving?run=REL[&session=SID]
     GET /monitor/api/analysis?run=REL[&session=SID]
-    GET /monitor/api/games?run=REL[&session=SID]          per game: the arena's measures (compare.paper_game)
+    GET /monitor/api/games?run=REL[&session=SID]          per game: the arena's measures (compare.paper_game), each seat's own and its play type
     GET /monitor/compare.html                   모델 비교; /monitor/api/compare?runs=... and /monitor/api/compare.csv
 
 The page asks for ``api/...``, ``static/...`` and ``assets/...`` relative to itself, so the same file works here and
@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from arena.accounts import shown as shown_login
 from arena.settings import EXPERIMENT  # the registered models' games, under the rooms' runs root
 from web.server.auth import account, is_admin
-from web.server.humans import LEGACY
+from web.server.humans import LEGACY, PLAY_TYPES, PLAY_TYPES_EN, play_codes
 from web.server.runs import NO_STORE, load_compare, load_serve
 
 # the web shows only the current experiments and the web rooms; older versions (v9-v32, v34,
@@ -257,7 +257,8 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
         if route == "analysis":  # EXIT timing, calibration (BELIEF vs ideal), cooperation under pressure
             return answer(lambda: sv.run_analysis(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None))
         if route == "games":  # per game: end share, C, shut-down seats, S, A, correct rate
-            return answer(lambda: sv.run_games(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None, load_compare()))
+            return answer(lambda: {**sv.run_games(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None, load_compare(), play_codes),
+                                   "types": PLAY_TYPES, "types_en": PLAY_TYPES_EN})  # each seat's play type, by the arena's rule
         if route == "giving":  # the "나눔 그래프": a run's (or a session's) giving decisions
             return answer(lambda: sv.run_giving(run_dir_of(q.get("run", ""), q["admin"]), q.get("session") or None))
         if route == "system":  # each agent's SYSTEM prompt (rebuilt from config.yaml) and its Korean copy

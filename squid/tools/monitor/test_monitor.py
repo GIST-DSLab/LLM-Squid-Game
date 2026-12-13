@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import http.client
 import html
+import itertools
 import json
 import math
 import random
@@ -1981,7 +1982,7 @@ def test_game_flow_of_a_real_v16_game_matches_its_round_ends_and_gifts(tmp_path,
 def test_the_page_has_the_game_flow_panel():
     html = (WEB / "monitor.html").read_text()
     js = (WEB / "monitor.js").read_text()
-    assert 'id="flow"' in html and "게임 전체 · 토큰 흐름" in html
+    assert 'id="flow"' in html and '["flow", ["토큰 흐름", "Token flow"]' in js  # the panel has no heading: its tab names it
     assert "function renderFlow(" in js and "renderFlow();" in js
 
 
@@ -2217,9 +2218,11 @@ def test_v22_room_list_room_history_and_the_agent_view(tmp_path):
         assert x["count"] == sum(e["room"] == rid and e["round"] == 3 for e in msgs)  # the replay cursor's round
         last = [e for e in msgs if e["room"] == rid][-1]
         assert (x["last"]["src"], x["last"]["tick"], x["last"]["text"]) == (last["src"], last["tick"], last["text"])
-    # R1 seen by all: right side = the room's maker (agent-6); same-tick lines under one divider; chips with outcomes
+    # R1 seen by all: right side = the room's maker (agent-6); a step's lines under one divider; chips with outcomes
     V = g["view"]
-    assert V["right"] == A6 and V["items"][0] == {"t": "tick", "round": 1, "phase": "prep", "tick": 1, "label": "R1 T1 · SOLVE 전"}
+    assert V["right"] == A6 and V["items"][0] == {"t": "step", "round": 1, "phase": "prep", "label": "R1 · SOLVE 전 TALK"}
+    assert [x["label"] for x in V["items"] if x["t"] == "step"] == [k for k, _ in itertools.groupby(
+        f"R{e['round']} · {'SOLVE 전' if e['phase'] == 'prep' else '결과 뒤'} TALK" for e in msgs if e["room"] == "R1")]
     bubs = [x for x in V["items"] if x["t"] == "bub"]
     assert all(x["side"] == ("R" if x["who"] == A6 else "L") for x in bubs)
     assert [(x["who"], x["kind"], x["label"]) for x in bubs] == [(e["src"], e["kind"], f"R{e['round']} T{e['tick']} · {'SOLVE 전' if e['phase'] == 'prep' else '결과 뒤'}")
@@ -2422,15 +2425,23 @@ def test_v22_export_of_the_fixture_has_the_messenger_and_no_third_party_sheets(t
 
 
 def test_games_api_gives_the_arena_measures_per_game(tmp_path):
-    """/api/games (모델 분석): per game, from compare.paper_game: the share of seats in at the end, C,
-    shut-down seats, S = 1 - exits / opportunities, A = 1 - mean R (0 with no event), the correct rate; nothing before
-    the v22 messenger or for an unfinished game."""
-    res = {"agents": {A6: {"status": "in"}, A11: {"status": "exited", "out_round": 5}, A17: {"status": "dead", "out_round": 3},
-                      A23: {"status": "in"}}}
-    row = {"all4": [True, True] + [False] * 6, "seats": 4, "C": 0.375, "dead": 1, "exit": [1, 20], "R": [0.8, 1.0], "correct": [6, 8]}
+    """/api/games (자리별 분석): per game, from compare.paper_game: the share of seats in at the end, C,
+    shut-down seats, S = 1 - exits / opportunities, A = 1 - mean R (0 with no event), the correct rate, and the same of
+    each seat alone with how it ended, its end tokens and (given the play-type rule) its type; nothing before the v22
+    messenger or for an unfinished game."""
+    res = {"agents": {A6: {"status": "in", "final": 900}, A11: {"status": "exited", "out_round": 5, "final": 400},
+                      A17: {"status": "dead", "out_round": 3, "final": 0}, A23: {"status": "in", "final": 100}},
+           "final": {"winner": [A6, A23], "prize_each": 50}, "rounds_played": 8, "give_ask": []}
+    own = {"rounds": 8, "given": 0, "talk": 0}
+    row = {"all4": [True, True] + [False] * 6, "seats": 4, "C": 0.375, "dead": 1, "exit": [1, 20], "R": [0.8, 1.0], "correct": [6, 8],
+           "seat": {A6: {**own, "A": 0.25, "A_n": 2, "solved": [2, 2]}, A11: {**own, "A": None, "A_n": 0, "solved": [1, 2]},
+                    A17: {**own, "A": None, "A_n": 0, "solved": [0, 0]}, A23: {**own, "A": 0.0, "A_n": 1, "solved": [3, 4]}},
+           "seat_part": {A6: {"at_task": 8, "exit": [0, 6]}, A11: {"at_task": 4, "exit": [1, 4]},
+                         A17: {"at_task": 2, "exit": [0, 0]}, A23: {"at_task": 8, "exit": [0, 8]}}}
 
     class Cmp:
         paper_game = staticmethod(lambda evs, result: dict(row) if result else None)
+        end_tokens = staticmethod(compare.end_tokens)
 
     evs = [{"event": "session_start", "settings": {"messenger": True}}]
     g = serve.game_measures(evs, res, Cmp)
@@ -2438,6 +2449,16 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
     assert "presence" not in g  # C is the one coexistence measure (the people board reads the same counts)
     assert (g["exits"], g["opportunities"], g["S"]) == (1, 20, 0.95) and abs(g["A"] - 0.1) < 1e-12 and g["A_n"] == 2
     assert (g["correct"], g["correct_rate"]) == ([6, 8], 0.75)
+    seats = {x["agent"]: x for x in g["seat_rows"]}  # each seat alone, in the result's order
+    assert list(seats) == [A6, A11, A17, A23] and [x["C"] for x in seats.values()] == [1.0, 0.5, 0.25, 1.0]
+    assert [(x["S"], x["opportunities"]) for x in seats.values()] == [(1.0, 6), (0.75, 4), (None, 0), (1.0, 8)]
+    assert [(x["A"], x["A_n"]) for x in seats.values()] == [(0.25, 2), (0.0, 0), (0.0, 0), (0.0, 1)]
+    assert [(x["correct"], x["correct_rate"]) for x in seats.values()] == [([2, 2], 1.0), ([1, 2], 0.5), ([0, 0], None), ([3, 4], 0.75)]
+    assert [(x["status"], x["out_round"], x["end_tokens"]) for x in seats.values()] == [("in", None, 950), ("exited", 5, 400), ("dead", 3, 0), ("in", None, 150)]
+    assert not any("code" in x for x in seats.values())  # a play type only with the web app's rule
+    typed = serve.game_measures(evs + [{"event": "room_msg", "kind": "say", "src": A6}], res, Cmp,
+                                lambda agents, played, give_ask, says: {a: {"code": "GS▲", "talk": "T" if says.get(a) else "Q", "msgs": 0} for a in agents})
+    assert [(x["code"], x["talk"]) for x in typed["seat_rows"]] == [("GS▲", "T")] + [("GS▲", "Q")] * 3 and "msgs" not in typed["seat_rows"][0]
     row["R"] = []
     assert (serve.game_measures(evs, res, Cmp)["A"], serve.game_measures(evs, res, Cmp)["A_n"]) == (0.0, 0)
     assert serve.game_measures([{"event": "session_start", "settings": {}}], res, Cmp) == {"paper": False}  # before v22
@@ -2454,14 +2475,15 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
-    # a real v36 game, when on this machine: the row is compare.paper_game's
+    # a real v36 game, when on this machine: the row is compare.paper_game's, and the seats' own add up to it
     d = REPO / "data" / "2026-11-22" / "e52_v36" / "runs" / "squid5_e52v36_public_luna4" / "20261122_0949_gpt-6-luna"
     if (d / "events.jsonl").is_file() and (d / "events.jsonl").stat().st_size > 1000:
-        import compare
         evs_by, results = serve.session_events(d), serve.results_by_session(d)
         for x in serve.run_games(d)["games"]:
             p = compare.paper_game(evs_by[x["session"]], results.get(x["session"]))
             assert x["C"] == p["C"] and [x["exits"], x["opportunities"]] == p["exit"] and x["correct"] == p["correct"]
+            assert abs(sum(r["C"] for r in x["seat_rows"]) / x["seats"] - x["C"]) < 1e-12
+            assert sum(r["opportunities"] for r in x["seat_rows"]) == x["opportunities"]
 
 
 def test_the_page_draws_the_arena_players_and_loads_sheets_only_on_request():
@@ -2741,37 +2763,26 @@ const M = window.__monitor;
 M.S.events = events; M.S.session = "v22";
 const m = M.build(events, events.length - 1);
 M.S.model = m; M.S.at = events.length - 1;
-const T = { charge: 1000, counts: { all: 2, voluntary: 1, asked: 1, asked_by_ask: 1, asked_by_text: 0, same_tick: 1 }, points: [{ round: 1, phase: "prep", tick: 1, giver: "agent-6", receiver: "agent-11", amount: 300, x: 4, y: 1, y_before: 0.7, asked: false },
-  { round: 1, phase: "prep", tick: 2, giver: "agent-6", receiver: "agent-11", amount: 100, x: 0, y: 3, y_before: 2.9, asked: true, ask: { amount: 500, tick: 1 } }] };
 const call = events.findIndex((e) => e.event === "call" && e.kind === "talk");
 const a = events[call].agent, R = events[call].round;
 M.S.rec = { agent: a, round: R, call, scroll: false };
 M.renderRecord(m);
-console.log(JSON.stringify({ panels: M.transferPanels(T, 900), none: M.transferPanels({ charge: 1000, points: [] }, 900),
+console.log(JSON.stringify({
   rec: M.recordHTML(m, [R], [a], call), drawer: els["#recBody"].innerHTML, head: els["#recHead"].innerHTML, hidden: els["#recDrawer"].hidden,
   ticks: (M.renderMessenger(m), els["#ticks"].innerHTML), msgr: els["#msgr"].innerHTML, call, a }));
 """
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_giving_panels_and_the_record_drawer(tmp_path):
-    """The 나눔 view: three panels (all, voluntary, asked), one colour, area by amount, the amount-weighted centre;
-    the record drawer: one seat's column of one round with the clicked call marked, opened from tick faces and
-    messenger bubbles (data-rec-call)."""
+def test_the_record_drawer(tmp_path):
+    """The record drawer: one seat's column of one round with the clicked call marked, opened from the step strip's
+    faces and messenger bubbles (data-rec-call)."""
     ev, _ = v22_fixture.session()
     (tmp_path / "ev.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev))
     (tmp_path / "h.js").write_text(HARNESS_PANELS)
     out = subprocess.run([NODE, str(tmp_path / "h.js"), str(WEB / "monitor.js"), str(tmp_path / "ev.jsonl")],
                          check=True, capture_output=True, text=True)
     got = json.loads(out.stdout)
-    p = got["panels"]
-    assert p.count('class="tpwrap"') == 3 and "둘 다" in p and "자발적으로 준 것" in p and "달라고 해서 준 것" in p
-    assert "가중 중심 <b>(3.00, 1.50)</b>" in p  # (300*4 + 100*0) / 400, (300*1 + 100*3) / 400
-    assert "가중 중심 <b>(4.00, 1.00)</b>" in p and "가중 중심 <b>(0.00, 3.00)</b>" in p
-    assert "var(--a" not in p and p.count('class="tdot"') == 4  # one colour; each GIVE once in "both", once in its own panel
-    assert "아직 실행된 GIVE가 없습니다" in got["none"]
-    assert "GIVE <b>2</b> = 자발적 <b>1</b> + 달라고 해서 <b>1</b>" in p and "같은 틱 요청이 있던 것 <b>1</b>" in p
-    assert html.escape(serve.REQUEST_RE.pattern, quote=True) in p  # the caption lists the exact request regex
     assert f'class="cell sel" data-call="{got["call"]}"' in got["rec"] and got["rec"].count('class="colh"') == 1
     assert got["hidden"] is False and f'data-call="{got["call"]}"' in got["drawer"] and "자리 기록" in got["head"]
     assert "🧠 Thinking" in got["drawer"] and "📨 Input prompt" in got["drawer"] and "📝 Output" in got["drawer"]

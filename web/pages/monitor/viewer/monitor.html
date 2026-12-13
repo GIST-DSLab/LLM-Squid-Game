@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&family=Silkscreen&display=swap">
 <link rel="stylesheet" href="static/site-theme.css">
-<link rel="stylesheet" href="static/monitor.css?v=20261213q">
+<link rel="stylesheet" href="static/monitor.css?v=20261213r">
 <script src="static/site-lang.js"></script>
 <script src="../config.js"></script>
 </head>
@@ -65,26 +65,25 @@
     <label class="follow"><input id="follow" type="checkbox" checked> <span class="lang-ko">실시간 따라가기</span><span class="lang-en">Follow live</span></label>
     <button id="theme" class="btn ghost" title="테마 바꾸기" data-en-title="Change the theme">🖥 <span class="lang-ko">자동</span><span class="lang-en">Auto</span></button>
   </div>
-  <div class="bar3"><span id="scrubLabel" class="scrubLabel"></span></div>
 </header>
 <div id="banners"></div>
 <main class="mon">
   <!-- the stage stays on the left; the other panels share the right side, one tab at a time (monitor.js layout) -->
   <aside class="mon-side">
     <section class="panel stage-panel">
-      <h2 title="막대 = 잔액 ÷ 세션 시작 잔액 · 눈금 = 그 자리의 시작 잔액 · 빨간 테두리 = 이번 라운드 solver · 자리를 누르면 그 자리의 기록" data-en-title="Bar = balance ÷ the session's starting balance · tick = that seat's starting balance · red border = this round's solver · click a seat for its record"><span class="lang-ko">무대</span><span class="lang-en">Stage</span></h2>
       <div id="stage" class="stage"></div>
     </section>
   </aside>
   <div class="mon-main">
     <nav id="mtabs" class="mtabs" role="tablist" aria-label="기록 보기" data-en-aria-label="Record views"></nav>
+    <section class="panel result-panel" id="resultPanel" data-tab="result" hidden>
+      <div id="result" class="result"></div>
+    </section>
     <section class="panel msg-panel" id="msgPanel" data-tab="msg" hidden>
-      <h2 title="💤 DONE · ⏰ DONE 뒤 새로 받아 다시 불림 · 흐린 얼굴 = 대기 · 얼굴이나 말풍선을 누르면 그 호출의 기록" data-en-title="💤 DONE · ⏰ called again after DONE by something new · faint face = waiting · click a face or a bubble for that call's record"><span class="lang-ko">메신저 · 틱</span><span class="lang-en">Messenger · ticks</span></h2>
       <div id="ticks" class="ticks"></div>
       <div id="msgr" class="msgr"></div>
     </section>
     <section class="panel solve-panel" id="solvePanel" data-tab="solve">
-      <h2><span class="lang-ko">SOLVE 답</span><span class="lang-en">SOLVE answers</span></h2>
       <div id="solveBox" class="solvebox"></div>
     </section>
     <section class="panel puzzle-panel" data-tab="solve">
@@ -93,27 +92,20 @@
       <div id="puzzle" class="puzzle"></div>
     </section>
     <section class="panel rflow-panel" id="rflowPanel" data-tab="rflow" hidden>
-      <h2 title="굵은 테두리 = 지금 단계 · 상자를 누르면 그 단계의 USER 프롬프트" data-en-title="Bold border = the current step · click a box for that step's USER prompt"><span class="lang-ko">라운드 흐름</span><span class="lang-en">Round flow</span></h2>
       <div id="rflow" class="rflow"></div>
       <div id="sup" class="sup"></div>
     </section>
     <section class="panel graph-panel" data-tab="graph">
-      <h2 title="라운드마다 SOLVE 전 · 후 TALK 하나씩 · 화살표 = 주는 쪽 → 받는 쪽 · 색 = 종류 · 선 모양 = 상태" data-en-title="One per TALK of the round (before · after SOLVE) · arrow = giver → receiver · colour = kind · line style = status"><span class="lang-ko">토큰 전달</span><span class="lang-en">Token transfers</span></h2>
       <div id="ographCtl" class="ogctl"></div>
       <div id="ograph" class="ograph"></div>
     </section>
     <section class="panel flow-panel" data-tab="flow">
-      <h2 title="계단 선 = 단계마다의 잔액 · 화살표 = 자리 사이 토큰 이동 · 막대 = 그 라운드에 잔액을 바꾼 것 · 더블클릭 = 그 시점으로" data-en-title="Step line = the balance at each step · arrow = tokens moved between seats · bar = what changed the balance that round · double-click = go to that point"><span class="lang-ko">게임 전체 · 토큰 흐름</span><span class="lang-en">Whole game · token flow</span></h2>
       <div id="flow" class="flow"></div>
     </section>
     <section class="panel give-panel" data-tab="give">
-      <h2><span class="lang-ko">모델 분석</span><span class="lang-en">Model analysis</span></h2>
-      <div id="games" class="games"></div>
-      <div id="giveCtl" class="ogctl"></div>
-      <div id="give" class="give"></div>
+      <div id="seats" class="seats"></div>
     </section>
     <section class="panel" id="chatPanel" data-tab="chat" hidden>
-      <h2><span class="lang-ko">대화 일정과 대화록</span><span class="lang-en">Chat schedule and transcripts</span></h2>
       <div id="chats" class="chats"></div>
     </section>
   </div>
@@ -125,6 +117,6 @@
 <!--EMBED-->
 <script src="static/signal_ui.js"></script>
 <script src="static/prompt_ko.js"></script>
-<script src="static/monitor.js?v=20261213p"></script>
+<script src="static/monitor.js?v=20261213q"></script>
 </body>
 </html>

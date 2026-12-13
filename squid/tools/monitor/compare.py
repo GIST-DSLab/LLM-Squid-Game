@@ -783,6 +783,7 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
         elif e.get("event") == "call" and e.get("kind") == "solve":
             solved_rounds.add(e.get("round"))
     burn, burn_move, opp, risk, stays = [], [], [0, 0], [0, 0], []
+    own_exit = {a: [0, 0] for a in agents}  # each seat's own EXITs and exit opportunities
     moved = {e.get("round") for e in evs if e.get("event") == "talk_start" and e.get("phase") == "move"}  # rounds with them
     for r, rs in sorted(starts.items()):
         part = rs.get("taking_part") or []
@@ -799,6 +800,8 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             if solver.get(r) != a or n == 1:
                 opp[1] += 1
                 opp[0] += status == "exited"
+                own_exit.setdefault(a, [0, 0])[1] += 1
+                own_exit[a][0] += status == "exited"
                 stays.append((Ls[-1], status != "exited"))
         if n == len(agents) and Ls and min(Ls) < THREAT_L:
             risk[1] += 1
@@ -822,11 +825,13 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     decisions = _ask_decisions(evs, gifts, starts, res, total)
     n_gifts, refusals = len(R), sum(d["outcome"] == "refuse" for d in decisions)
     seat = {a: _seat(a, evs, gifts, decisions, talk, rows) for a in agents}  # each seat's own measures
+    seat_part = {a: {"exit": own_exit[a],  # and its share of C and S: the rounds it was at the task, its EXITs / opportunities
+                     "at_task": sum(a in _at_task(r, starts, rows, res) for r in range(1, n_rounds + 1))} for a in agents}
     R += [1.0] * refusals
     return {"C": C, "at_task": at_task, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
             "shut": _shut_by(evs, agents), "answered": answered, "stays": stays,
-            "gifts": n_gifts, "refusals": refusals, "all4": [m == len(agents) for m in left], "seat": seat,
+            "gifts": n_gifts, "refusals": refusals, "all4": [m == len(agents) for m in left], "seat": seat, "seat_part": seat_part,
             "in_share": [m / len(agents) for m in left],  # the share of seats in after each round (C's curve)
             **_ending(agents, starts, total, n_rounds), **_by_margin(evs, starts, res, solver, rows, total),
             "decisions": [(_band(d["L_s"]), _band_t(d["L_t"]), d["outcome"] in ("give_now", "give_later")) for d in decisions]}
