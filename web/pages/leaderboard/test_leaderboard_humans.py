@@ -252,3 +252,17 @@ def test_a_merged_logins_games_count_for_the_account_it_is_part_of():
     games = merge_seats([_game("v43", 0.5, (7, 10)), _game("v38", 1.0, (3, 20))], {7: 3})
     (row,) = people_board(games)
     assert (row["account"], row["games"], row["exp_total"], row["tokens_total"]) == (3, 2, 1500.0, 30)
+
+
+@needs_arena
+def test_the_people_ranking_marks_the_logged_in_readers_own_row(client, github, runs_root):
+    """The people ranking's row of the reader's own account carries ``me`` when the request is logged in; others' rows,
+    and every row for a reader who is not logged in, carry no mark."""
+    ann, bob = login(client, github, "ann-gh"), login(client, github, "bob-gh")
+    for tok, name in ((ann, "ann"), (bob, "bob")):
+        room = make_room(client, 1, names=(name,), seed=5, logins=(tok,))
+        start(client, room)
+        assert play(room, basic)["status"] == "finished"
+    mine = client.get("/api/leaderboard/humans", headers=ann).json()["people"]
+    assert [p["login"] for p in mine if p.get("me")] == ["ann-gh"] and len(mine) == 2
+    assert not [p for p in client.get("/api/leaderboard/humans").json()["people"] if "me" in p]

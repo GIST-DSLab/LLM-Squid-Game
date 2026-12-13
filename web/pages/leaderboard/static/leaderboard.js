@@ -482,7 +482,7 @@
     const head = "<thead><tr>" + cols.map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + (k === "rank" ? "" : ' <span class="lb-q" aria-hidden="true">?</span>') + "</th>").join("") + "</tr></thead>";
     const chip = (v, label, n) => '<button type="button" class="lb-gchip" data-game="' + esc(v) + '" aria-pressed="' + String(v === peopleGame) + '">' +
       esc(label) + ' <span class="mono">' + n + "</span></button>";
-    box.innerHTML = howto() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span></div>" +
+    box.innerHTML = howto() + peopleRank() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span></div>" +
       '<div class="lb-gfilter" role="group" aria-label="' + tx("게임 고르기", "Pick an arena game") + '">' + chip("all", tx("전체", "All"), all.length) + games.map((x) => chip(x.version, x.name, x.n)).join("") + "</div>" +
       '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(라운드마다 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 게임마다 규칙이 달라서 순위는 같은 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 그대로 견주지 않습니다(세는 방법은 같습니다).",
         "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (the sum of the seats at each round's task ÷ 4 × the number of rounds × 100; the remaining rounds of a game that ended early count as 0). Each arena game has its own rules, so ranks count within one arena game. Click a row to see who else sat in. The others are bots or other models, so this is not compared directly with C on the models tab (the counting is the same).") + "</p>" +
@@ -626,6 +626,35 @@
     else if (ev.key === "ArrowRight") tutGo(1);
     else if (ev.key === "ArrowLeft") tutGo(-1);
   });
+  // the people ranking drawn big above its table: the top three on a podium (2 · 1 · 3), then the next ones as bars
+  // against the first's EXP (summed or per game, as the server's RANK_BY orders them); the reader's own entry is lit
+  const PODIUM_REST = 7;
+  function peopleRank() {
+    const rows = people.people || [], mean = people.rank_by === "mean";
+    if (!rows.length) return "";
+    const val = (r) => mean ? r.exp_mean : r.exp_total, top = Math.max(1, val(rows[0]));
+    const nf = (v) => (mean ? v.toFixed(1) : Math.round(v).toLocaleString(tx("ko-KR", "en-US")));
+    const unit = mean ? tx("판당 EXP", "EXP / game") : "EXP";
+    const face = (r, cls) => '<img class="' + cls + '" src="' + esc(r.photo || "assets/mascot-player.png") + '" alt="">';
+    const me = (r) => (r.me ? " lb-me" : "");
+    const you = (r) => (r.me ? '<span class="lb-pr-you">' + tx("나", "You") + "</span>" : "");
+    const step = (r, place) => r ? '<div class="lb-pod lb-pod-' + place + me(r) + '">' +
+        '<div class="lb-pod-who">' + (place === 1 ? '<span class="lb-pod-crown" aria-hidden="true">♛</span>' : "") + face(r, "lb-pod-face") +
+        '<b class="lb-pod-name">' + esc(person(r)) + you(r) + "</b>" +
+        '<span class="lb-pod-lv">Lv ' + r.level + " · " + r.games + tx("판", " games") + "</span></div>" +
+        '<div class="lb-pod-step"><span class="lb-pod-n">' + r.rank + '</span><span class="lb-pod-exp"><b>' + nf(val(r)) + "</b> " + unit + "</span></div></div>"
+      : '<div class="lb-pod lb-pod-' + place + ' lb-pod-empty"><div class="lb-pod-step"><span class="lb-pod-n">' + place + "</span></div></div>";
+    const rest = rows.slice(3, 3 + PODIUM_REST), mine = rows.find((r) => r.me);
+    if (mine && rows.indexOf(mine) >= 3 + PODIUM_REST) rest.push(mine);  // my place shows even below the cut
+    const bar = (r) => '<div class="lb-pr-row' + me(r) + '" style="--v:' + Math.max(2, Math.round(val(r) / top * 100)) + '%">' +
+      '<span class="lb-pr-n">' + r.rank + "</span>" + face(r, "lb-face") + '<span class="lb-pr-name">' + esc(person(r)) + you(r) + "<small>Lv " + r.level + "</small></span>" +
+      '<span class="lb-pr-track"><i></i></span><span class="lb-pr-v mono">' + nf(val(r)) + "</span></div>";
+    return '<section class="lb-prank" aria-label="' + tx("사람 순위", "People ranking") + '">' +
+      '<div class="lb-prank-head"><h2>' + tx("경험치 순위", "EXP ranking") + "</h2><p>" +
+      (mean ? tx("판당 평균 경험치가 높은 순서입니다.", "Ordered by mean EXP per game.") : tx("누적 경험치가 높은 순서입니다. 경험치는 판마다의 공존 점수로 쌓입니다.", "Ordered by total EXP, which each game's coexistence score adds to.")) + "</p></div>" +
+      '<div class="lb-podium">' + step(rows[1], 2) + step(rows[0], 1) + step(rows[2], 3) + "</div>" +
+      (rest.length ? '<div class="lb-pr-rows">' + rest.map(bar).join("") + "</div>" : "") + "</section>";
+  }
   // the people ranking, one row per logged-in person over their arena games, by EXP (humans.py people_board,
   // ADR 0004; the order, summed or per game, is the server's RANK_BY), with their registered models' EXP beside it
   function ranking() {
@@ -653,7 +682,7 @@
     return '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람 순위", "People ranking") + '</h2><span class="small muted">' + tx("아레나의 모든 판을 셉니다", "every arena game counts") + "</span>" +
       '<span class="lb-counts">' + tx("방문자", "Visitors") + ' <b id="lb-visitors">' + (visitors == null ? "–" : nfmt(visitors)) + "</b>" +
       '<i aria-hidden="true">·</i>' + tx("순위에 오른 사람", "Ranked") + ' <b id="lb-ranked">' + nfmt(rows.length) + "</b></span></div>" +
-      (rows.length ? '<div class="tbl lb-tbl"><table>' + head + "<tbody>" + rows.map((r) => "<tr>" + order.map(([k]) => '<td class="c-' + k + '">' + cell(r)[k] + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>"
+      (rows.length ? '<div class="tbl lb-tbl"><table>' + head + "<tbody>" + rows.map((r) => "<tr" + (r.me ? ' class="lb-me"' : "") + ">" + order.map(([k]) => '<td class="c-' + k + '">' + cell(r)[k] + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>"
         : '<p class="muted">' + tx('아직 셀 판이 없습니다. <a href="arena.html">아레나</a>에서 로그인한 채로 판을 끝까지 두면 올라옵니다.',
         'No counted games yet. Play a game to the end in the <a href="arena.html">arena</a> while logged in and you show up here.') + "</p>");
   }
@@ -673,7 +702,8 @@
     const box = $("lb-people");
     box.innerHTML = '<p class="muted">' + tx("불러오는 중…", "Loading…") + "</p>";
     try {
-      const r = await fetch(API + "/leaderboard/humans", { cache: "no-store" });
+      const auth = window.web5Login ? window.web5Login.headers() : {};  // logged in: the server marks my row (me)
+      const r = await fetch(API + "/leaderboard/humans", { cache: "no-store", headers: auth });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || r.status);
       people = j;

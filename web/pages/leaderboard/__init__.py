@@ -11,10 +11,10 @@ import re
 import threading
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Query
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 
 from arena import lineups, settings
-from web.server.auth import require_account
+from web.server.auth import account, require_account
 from web.server.game import GAME_LIST, GAMES, VERSIONS
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
@@ -72,11 +72,13 @@ def mount(app: FastAPI, site: Site) -> None:
         return {**board, "rows": [{**r, "seats": [named(s) for s in r["seats"]]} for r in board["rows"]]}
 
     @app.get("/api/leaderboard/humans")
-    def leaderboard_humans() -> dict:
+    def leaderboard_humans(request: Request) -> dict:
         """The people tab: every finished arena room with a person in it, one row per game, tagged with its arena game
-        (v33 ... v42; the page filters by game), best presence first within a game, and the people ranking by EXP (web/server/humans.py)."""
+        (v33 ... v42; the page filters by game), best presence first within a game, and the people ranking by EXP (web/server/humans.py).
+        A logged-in reader's own ranking row carries ``me``."""
+        acct = account(request)
         try:
-            return board()
+            return board(me=acct["id"] if acct else None)
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
 
@@ -128,10 +130,10 @@ def mount(app: FastAPI, site: Site) -> None:
                 out[owner] = out.get(owner, 0.0) + r["C"] * r["games"] * 100 * settings.EXP_PER_SCORE
         return out
 
-    def board(account: int | None = None) -> dict:
+    def board(account: int | None = None, me: int | None = None) -> dict:
         return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()},
                             {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account,
-                            site.accounts.names, site.accounts.photos, agent_exp(), site.accounts.merged())
+                            site.accounts.names, site.accounts.photos, agent_exp(), site.accounts.merged(), me)
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it
         threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered), daemon=True, name="v33-board-warm").start()

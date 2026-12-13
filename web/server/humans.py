@@ -329,7 +329,7 @@ def _person(account, logins: dict, shown_names: dict, photos: dict | None = None
 
 def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
                  logins=None, account: int | None = None, shown_names=None, photos=None,
-                 agent_exp: dict | None = None, merged: dict | None = None) -> dict:
+                 agent_exp: dict | None = None, merged: dict | None = None, me: int | None = None) -> dict:
     """Every finished game with a logged-in person, best presence first (ties: the people's end tokens, then the newest);
     the rank counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order
     (*names*: version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena
@@ -355,7 +355,8 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
     display = (shown_names or (lambda _: {}))(ids)
     games = [_named(g, known, display) for g in games]
     pics = (photos or (lambda _: {}))([r["account"] for r in ranked if not isinstance(r["account"], tuple)])
-    people = [{k: v for k, v in r.items() if k != "account"} | _person(r["account"], known, display, pics) for r in ranked]
+    people = [{k: v for k, v in r.items() if k != "account"} | _person(r["account"], known, display, pics)
+              | ({"me": True} if me is not None and r["account"] == me else {}) for r in ranked]  # *me*: the reader's row
     return {"rows": games, "games": [{"version": v, "name": (names or {}).get(v, v),
                                       "n": sum(g["version"] == v for g in games)} for v in versions],
             "people": people, "rank_by": RANK_BY, "counted": [(names or {}).get(v, v) for v in COUNTED],
