@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213z">
+<link rel="stylesheet" href="arena.css?v=20261213y">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261213z">
 <link rel="stylesheet" href="maze.css?v=20261213z">
@@ -134,7 +134,7 @@
         <div class="f"><span id="lang-pick-h"><span class="lang-ko">언어</span><span class="lang-en">Language</span> <small class="muted"><span class="lang-ko">나와 모델이 같은 언어로 읽음</span><span class="lang-en">you and the models read the same one</span></small></span>
           <input type="hidden" name="lang" value="ko">
           <div class="seg-pick" data-for="lang" role="radiogroup" aria-labelledby="lang-pick-h">
-            <button type="button" role="radio" data-v="ko"><b>한국어</b></button>
+            <button type="button" role="radio" data-v="ko"><b>한국어</b><small><span class="lang-ko">한국어 번역</span><span class="lang-en">the Korean translation</span></small></button>
             <button type="button" role="radio" data-v="en"><b>English</b><small><span class="lang-ko">실험 원문</span><span class="lang-en">the original wording</span></small></button></div></div>
         <div class="f" id="difficulty-box"><span id="diff-pick-h"><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> <small class="muted"><span class="lang-ko">동료 모델을 정함 · 어떤 모델인지는 공개하지 않음</span><span class="lang-en">sets the peer models · which ones is not shown</span></small></span>
           <input type="hidden" name="difficulty" value="">
@@ -219,9 +219,9 @@
    </div>
    <div class="run-layout">
     <!-- left: the chats. The room of all four, then the four players in token order: a player's card opens my 1:1 with them -->
-    <aside class="seat-rail" aria-label="대화방과 토큰 순서" data-en-aria-label="Rooms and token order">
+    <aside class="seat-rail" aria-label="대화방과 이번 라운드 시작 토큰 순서" data-en-aria-label="Rooms and the token order at this round's start">
       <div id="rail-rooms" class="rail-rooms"></div>
-      <div class="rail-head"><b><span class="lang-ko">토큰 순서</span><span class="lang-en">Token order</span></b> <span class="muted small"><span class="lang-ko">위일수록 많음 · 양은 비공개</span><span class="lang-en">higher = more · amounts hidden</span></span></div>
+      <div class="rail-head"><b><span class="lang-ko">이번 라운드 시작 토큰</span><span class="lang-en">Tokens at this round's start</span></b> <span class="muted small"><span class="lang-ko">위일수록 많음 · 양은 비공개</span><span class="lang-en">higher = more · amounts hidden</span></span></div>
       <div class="rail-board">
         <div class="dg-col" aria-hidden="true"></div>
         <div id="rail-list" class="rail-list"></div>
@@ -427,8 +427,8 @@
 <script src="signal_ui.js?v=20261208"></script>
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
-<script src="tutorial.js?v=20261213z"></script>
+<script src="tutorial.js?v=20261213y"></script>
 <script src="invite.js?v=20261208"></script>
-<script src="arena.js?v=20261213z"></script>
+<script src="arena.js?v=20261213y"></script>
 </body>
 </html>

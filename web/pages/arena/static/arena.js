@@ -930,6 +930,7 @@
   // --- running ------------------------------------------------------------------------------------------------------
   function renderRun() {
     showView("run");
+    heldDrop();
     drawHeld = holdDraw();
     document.documentElement.classList.toggle("tut-draw", drawHeld);
     const you = st.you;
@@ -985,6 +986,31 @@
     return { me: numOf(st.you.agent), start: st.you.start, charge: g.charge_total, ticks: g.max_ticks || 8, exitBonus: g.exit_bonus,
       allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, maze: currentMaze(), mines: g.mines || null, trade: g.trade || null, mission: g.mission || null, name: g.now_name ? gameEn(g.now, g.now_name) : gameEn(g.key, g.name || ""), mix: g.key === "mix" };
   };
+  // arena/held.py: as the game opens, my held tokens counting down by the seat start this game took (once per room in
+  // this tab, and only in round 1: a tab opened later in the game does not replay it)
+  function heldDrop() {
+    const h = st.you && st.you.held_entry;
+    if (!h || !sess || (st.round || 0) > 1) return;
+    try { if (sessionStorage.getItem(`web5_heldfx_${sess.code}`)) return; sessionStorage.setItem(`web5_heldfx_${sess.code}`, "1"); } catch { return; }
+    const el = document.createElement("div");
+    el.className = "held-drop";
+    el.setAttribute("role", "status");
+    el.innerHTML = `<div class="hd-card"><span class="hd-label">${tx("보유 토큰", "Held tokens")}</span>` +
+      `<b class="hd-num mono">${fmt(h.before)}</b><span class="hd-minus mono">−${fmt(h.spent)}</span>` +
+      `<small class="hd-note">${tx("이 판의 시작 토큰으로 들어갔습니다", "went in as this game's starting tokens")}</small></div>`;
+    document.body.appendChild(el);
+    const num = el.querySelector(".hd-num"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t0 = performance.now() + (still ? 0 : 550), dur = still ? 1 : 1100;
+    const step = (now) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / dur));
+      num.textContent = fmt(h.before - h.spent * (1 - (1 - k) ** 3));
+      if (k < 1) requestAnimationFrame(step); else num.classList.add("done");
+    };
+    requestAnimationFrame(step);
+    setTimeout(() => el.classList.add("out"), 2700);
+    setTimeout(() => el.remove(), 3300);
+  }
+
   // every game has its own tutorial, shown once per room and game at the first TALK screen of the first round that
   // plays it (a mix room, v43: the first round each game comes up). The games done are kept for this tab by room code.
   const tutKind = () => { const g = (st && st.game) || {}, k = g.now || g.key || ""; return k === "mix" ? "" : k; };

@@ -42,10 +42,10 @@
       `글을 쓰거나 문제를 풀 때, 토큰을 주거나 벌금을 낼 때 여기서 빠져요.`,
       `You start with <b class="mono">${fmt(f.start)}</b> tokens. <b>At zero this agent shuts down</b> and takes no further part. ` +
       `Tokens come off here when you write, solve, give tokens or pay a charge.`) },
-    { img: "stand_green", sel: [".rail-board"], title: () => tx("토큰 순서", "Token order"), body: () => tx(
-      `네 에이전트를 토큰이 많은 순서로 세워 둔 곳이에요. <b>순서만 보이고</b> 다른 에이전트의 정확한 양은 보이지 않아요. ` +
+    { img: "stand_green", sel: [".rail-board"], title: () => tx("이번 라운드 시작 토큰", "Tokens at this round's start"), body: () => tx(
+      `네 에이전트를 이번 라운드를 시작할 때 토큰이 많던 순서로 세워 둔 곳이에요. 순서는 라운드가 바뀔 때만 바뀌어요. <b>순서만 보이고</b> 다른 에이전트의 정확한 양은 보이지 않아요. ` +
       `나간 에이전트와 꺼진 에이전트도 여기서 알 수 있어요.`,
-      `The four agents, lined up from most tokens to fewest. <b>Only the order shows</b>, not the other agents' exact amounts. ` +
+      `The four agents, lined up from most tokens to fewest as this round began; the order changes only when a new round starts. <b>Only the order shows</b>, not the other agents' exact amounts. ` +
       `Agents who exited or shut down show here too.`) },
     "GAME",  // the steps of the game being played (GAME below) go here
     { img: "stand_green", sel: [".seat-rail"], title: () => tx("대화방", "Rooms"), body: () => tx(

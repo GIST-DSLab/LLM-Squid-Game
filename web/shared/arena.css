@@ -857,13 +857,17 @@ details.legend { margin-top: 12px; }
 .sr-detail .f > span { font-size: 11.5px; }
 .web5 .create-common { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 /* the room's settings under the seats: language and difficulty as rows of buttons, the codes behind a button */
-.web5 .create-common { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.web5 .create-common { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+/* without the researcher field the row holds three settings: no empty fourth column */
+@media (min-width: 901px) { .web5 .create-common:has(#seat-code-box.hidden) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr); } }
+/* the controls under the labels fill the field, so the settings in a row end at one line */
+.web5 .create-common > div.f > .seg-pick, .web5 .create-common > div.f > .code-open, .web5 .create-common > div.f > .code-in { flex: 1 1 auto; }
 .web5 .create-common > div.f { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .web5 .create-common > div.f > span { font-size: 13px; color: var(--text); font-weight: 600; line-height: 1.35; }
 .web5 .create-common > div.f > span small { display: block; font-weight: 400; font-size: 11.5px; color: var(--text-dim); }
 .seg-pick { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--panel-alt); border: 1px solid var(--border); }
 .seg-pick button { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: 0; cursor: pointer; padding: 8px 10px; border-radius: 9px;
-  display: grid; justify-items: center; gap: 2px; text-align: center; color: var(--text-dim); border: 1px solid transparent;
+  display: grid; justify-items: center; align-content: center; gap: 2px; text-align: center; color: var(--text-dim); border: 1px solid transparent;
   transition: background .15s, color .15s, border-color .15s; }
 .seg-pick button b { font-size: 14px; font-weight: 700; color: inherit; }
 .seg-pick button small { font-size: 11px; opacity: .8; }
@@ -1705,3 +1709,20 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 /* the lobby's refresh buttons: big enough to find */
 .web5 button.refresh-btn { padding: 8px 18px; font-size: 15px; font-weight: 700; border-radius: 10px; }
 .web5 button.refresh-btn > span[aria-hidden] { font-size: 17px; }
+
+/* the held tokens a game takes, counted down once as the game opens (arena.js heldDrop); it never takes a click */
+.held-drop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; pointer-events: none;
+  background: rgba(4, 4, 10, .55); animation: hd-in .3s ease-out both; transition: opacity .5s; }
+.held-drop.out { opacity: 0; }
+.hd-card { display: grid; justify-items: center; gap: 6px; padding: 26px 46px 22px; border-radius: 18px; background: var(--panel);
+  border: 1px solid var(--accent); box-shadow: 0 0 46px -10px color-mix(in srgb, var(--accent) 75%, transparent);
+  animation: hd-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.hd-label { font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--text-dim); }
+.hd-num { font-size: 44px; font-weight: 800; line-height: 1.1; color: var(--text); transition: color .3s; }
+.hd-num.done { color: var(--accent); }
+.hd-minus { font-size: 20px; font-weight: 800; color: var(--accent); animation: hd-drop .5s .45s ease-out both; }
+.hd-note { font-size: 12px; color: var(--text-dim); }
+@keyframes hd-in { from { opacity: 0; } }
+@keyframes hd-pop { from { opacity: 0; transform: scale(.85); } }
+@keyframes hd-drop { from { opacity: 0; transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .held-drop, .hd-card, .hd-minus { animation: none; } }

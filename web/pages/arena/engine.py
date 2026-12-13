@@ -935,6 +935,7 @@ class HumanSeat:
         self.room, self.agent, self.name, self.token = room, agent, name, token
         self.account = account  # the Owner's account id when the person joined logged in (None: anonymous)
         self.progression: dict | None = None  # logged in: EXP, level and difficulty when the game started (start)
+        self.held_entry: dict | None = None  # logged in: held tokens before the game and the seat start it took (start)
         self.ip: str | None = None  # the address the person joined from (the page sets it; never written anywhere)
         self.lang = lang if lang in LANGS else "ko"
         self.pending: Pending | None = None
@@ -1541,6 +1542,7 @@ class Room:
         self.events: list[dict] = []
         self.rounds: list[dict] = []  # the engine's round events
         self.public: dict[int, dict] = {}  # round -> round_start's ``public`` (examples, queries, answers: the reveal)
+        self.round_bal: dict[str, int] = {}  # round_start's balances: the seat rail ranks by them until the next round
         self.tasks: dict[int, dict] = {}  # v36: round -> round_start's ``tasks`` (agent -> its own task, as ``public``)
         self.shapes: dict = {}  # round (v36: (round, agent)) -> the rule's shape line of its SOLVE prompt
         self.votes: dict[int, str | None] = {}  # round -> the drawn solver
@@ -1718,6 +1720,9 @@ class Room:
                     ses.w.shut_down[a] = 0
                     ses.stopped[a] = "dead"
             self._progressions(held)
+            for seat in self.humans():
+                if seat.account in held:
+                    seat.held_entry = {"before": held[seat.account], "spent": ses.starts[seat.agent]}
             if self.runs_root is not None:
                 self.writer = RunWriter(self.runs_root, self.code, s, self.seats_info())
                 self.run_dir = self.writer.dir
@@ -1817,6 +1822,7 @@ class Room:
             if kind == "round_game":  # v43, a mix room: the game this round plays
                 self.settings.now = GAME_LIST[ev["game"]]["version"]
             if kind == "round_start":
+                self.round_bal = dict(ev.get("balances") or {})
                 if ev.get("public"):
                     self.public[ev["round"]] = ev["public"]
                 if ev.get("tasks"):
@@ -1960,10 +1966,16 @@ class Room:
 
     def seat_rows(self, me: str | None) -> list[dict]:
         """Every seat: who sits there and whether it still takes part (public); its tokens only for the reader (rank-only
-        view) until the session ends."""
+        view) until the session ends. The rank is the order at the round's start, so it moves once a round; the order
+        of the live balances only once the session has ended."""
         ses, live, end = self.session, self.live or {}, self.ended()
         starts = (ses or self.preview()).starts
-        rank = order_of(ses, me) if ses is not None else []
+        if ses is None:
+            rank = []
+        elif end or not self.round_bal:
+            rank = order_of(ses, me)
+        else:
+            rank = sorted(ses.live(), key=lambda b: (-self.round_bal.get(b, 0), AGENTS.index(b)))
         rows = []
         for a in AGENTS:
             seat = self.seats.get(a)
@@ -2102,7 +2114,7 @@ class Room:
                            "watch_hold_s": s.watch_hold_s, "shares": list(s.cell().shares), "start": s.cell().start}
             if seat is not None:
                 out["you"] = {"agent": me, "name": seat.name, "forfeited": seat.forfeited, "start": pre.starts[me],
-                              "lang": seat.lang}
+                              "lang": seat.lang, "held_entry": getattr(seat, "held_entry", None)}
                 out["system_text"] = pre.systems[me]  # the session's own text in this seat's language
                 out["system_texts"] = rulebooks(pre, me)
             if ses is None:
