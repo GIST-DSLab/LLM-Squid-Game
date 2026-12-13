@@ -366,10 +366,12 @@
     logins.forEach(function (l) {
       list.appendChild(el("span", "mine-chip login-" + l.provider, l.provider === "github" ? "GitHub @" + l.login : "Google"));
     });
+    // a provider already linked offers no second link
     const hasGoogle = logins.some(function (l) { return l.provider === "google"; });
+    const hasGitHub = logins.some(function (l) { return l.provider === "github"; });
     fetch(api("/api/login/providers")).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
       .then(function (p) {
-        document.querySelector('[data-link="github"]').hidden = !p.github;
+        document.querySelector('[data-link="github"]').hidden = !p.github || hasGitHub;
         document.querySelector('[data-link="google"]').hidden = !p.google || hasGoogle;
       });
     $("mine-logins").hidden = false;
