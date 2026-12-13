@@ -1867,7 +1867,7 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .room-code-box { text-align: center; padding: 14px 12px 6px; margin: 0 0 12px; border: 1px dashed var(--border); border-radius: 10px; }
 .room-code-box .kicker { margin-bottom: 4px; letter-spacing: 0.06em; font-family: var(--font); font-weight: 600; }
 .room-code-box p { margin: 8px 0 0; }
-.web5 .create-panel.in-room .lc-back, .web5 .create-panel.in-room .presets, .web5 .create-panel.in-room .code-f, .web5 .create-panel.in-room #create-hint { display: none; }
+.web5 .create-panel.room-open .lc-back, .web5 .create-panel.in-room .presets, .web5 .create-panel.in-room .code-f, .web5 .create-panel.in-room #create-hint { display: none; }
 .create-panel.in-room .create-common { pointer-events: none; }
 .seat-row .sr-detail .w-kick { margin-left: 0; }
 #room-note { margin-left: 10px; }

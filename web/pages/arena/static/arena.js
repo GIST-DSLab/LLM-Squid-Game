@@ -241,7 +241,8 @@
   function seatCount(how) {
     const idx = plan.map((x, i) => i), agents = idx.filter((i) => plan[i].who === "model"), people = idx.filter((i) => plan[i].who === "human");
     if (how === "add" && agents.length) plan[agents[0]] = { who: "human" };
-    if (how === "remove" && people.length) plan[people[people.length - 1]] = modelSeat();
+    const free = people.filter((i) => !(inRoom() && st.seats[i] && st.seats[i].kind === "human"));  // a joined person keeps the seat
+    if (how === "remove" && free.length) plan[free[free.length - 1]] = modelSeat();
     renderSeatRows();
   }
   function modelDetailHTML(x, i) {
@@ -262,11 +263,14 @@
   // state before the start: an agent is ready, a person's seat waits for someone to join; my own seat is marked
   function seatRowHTML(x, i) {
     const agent = x.who === "model";
-    const sw = x.who === "me" ? "" : `<button type="button" class="sr-switch" role="switch" aria-checked="${agent}" data-who="${agent ? "human" : "model"}" data-i="${i}" ` +
+    const sw = x.who === "me" || (inRoom() && st.seats[i] && st.seats[i].kind === "human") ? "" : `<button type="button" class="sr-switch" role="switch" aria-checked="${agent}" data-who="${agent ? "human" : "model"}" data-i="${i}" ` +
       `aria-label="${tx(`${agentTitle(i)}: 에이전트가 앉음`, `${agentTitle(i)}: an agent sits here`)}">` +
       `<span class="sw-h">${tx("사람", "Person")}</span><span class="sw-a">${tx("에이전트", "Agent")}</span></button>`;
     const state = (ok, ko, en) => `<span class="sr-state ${ok ? "ready" : "wait"}"><i aria-hidden="true"></i>${tx(ko, en)}</span>`;
+    const joined = inRoom() && st.seats[i] && st.seats[i].kind === "human" && !st.seats[i].is_you ? st.seats[i] : null;
     const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
+      : joined ? state(true, "준비됨", "Ready") + `<span class="sr-me-name">${esc(joined.name)}</span>` +
+        `<button type="button" class="ghost tiny danger w-kick" data-kick="${esc(joined.agent)}">${tx("내보내기", "Remove")}</button>`
       : x.who === "human" ? state(false, "대기 중", "Waiting") + `<span class="small muted">${tx("방 코드로 들어온 사람이 앉습니다. 시작할 때 비어 있으면 봇이 앉습니다.", "A person who joins with the room code sits here. If it is still empty at the start, a bot sits here.")}</span>`
       : PICK_MODELS ? state(true, "준비됨", "Ready") + modelDetailHTML(x, i)
       : state(true, "준비됨", "Ready");
@@ -288,7 +292,8 @@
     document.querySelectorAll("#difficulty-pick .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
   }
   function renderSeatRows() {
-    if (inRoom()) return renderRoomSeats();
+    if (inRoom() && !st.is_host) return renderRoomSeats();
+    if (!sess && plan.some((x) => x.who === "human")) openRoom();
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
     diffFaces();
     const people = plan.filter((x) => x.who !== "model").length;
@@ -342,7 +347,7 @@
     return "";
   }
   function createHint() {  // no rules text here (the rules window has it); only what blocks the room
-    if (inRoom()) return;
+    if (inRoom() && !st.is_host) return;
     const why = planProblem();
     $("create-err").textContent = why;
     $("btn-create").disabled = !!why;
@@ -449,7 +454,8 @@
   }
 
   function initLobby(prefill) {
-    $("form-create").classList.remove("in-room");
+    $("form-create").classList.remove("in-room", "room-open");
+    autoStart = false;
     show("room-code-box", false);
     $("room-note").textContent = "";
     $("btn-create").disabled = false;
@@ -643,23 +649,50 @@
   });
   try { $("form-create").seat_code.value = sessionStorage.getItem("web5-seat-code") || ""; } catch { /* storage off */ }
   if ($("form-create").seat_code.value) codeField($("seat-code-box"), true);
-  $("form-create").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    if (inRoom()) { if (st.is_host) startRoom(); return; }  // the room is made: the host's second press starts it
-    const f = ev.target;
-    if (planProblem()) return createHint();
-    if (blockedByUnfinished()) return;
-    // one language for me and the models; the rounds are the server's (8), not the player's
-    const settings = { plan: planForServer(), model_lang: f.lang.value, game: f.game.value,
-      ...(!PICK_MODELS && f.difficulty.value ? { difficulty: Number(f.difficulty.value) } : {}) };
+  // the room as the page picks it: one language for me and the models; the rounds are the server's (8), not the player's
+  function roomBody() {
+    const f = $("form-create");
+    return { settings: { plan: planForServer(), model_lang: f.lang.value, game: f.game.value,
+      ...(!PICK_MODELS && f.difficulty.value ? { difficulty: Number(f.difficulty.value) } : {}) }, password: f.password.value,
+      ...(seatCode() ? { seat_code: seatCode() } : {}) };
+  }
+  // the room opens as soon as the host adds a person's seat (its code to pass on); "Start game" without one opens it then
+  let opening = false;
+  async function openRoom() {
+    if (opening || sess || planProblem() || blockedByUnfinished()) return false;
+    opening = true;
     $("btn-create").disabled = true;
     try {
-      const r = await api("POST", "/rooms", { host_name: playerName || "player", lang: f.lang.value, settings, password: f.password.value,
-        ...(seatCode() ? { seat_code: seatCode() } : {}) }, loginHeaders());
-      autoStart = !plan.some((x) => x.who === "human");  // nobody else to wait for: start once the rules window closes
+      const r = await api("POST", "/rooms", { host_name: playerName || "player", lang: $("form-create").lang.value, ...roomBody() }, loginHeaders());
+      sentBody = JSON.stringify(roomBody());
       enterNew(r);
-    } catch (e) { flash(tx(`방을 만들지 못했습니다: ${e.message}`, `Could not make the room: ${e.message}`)); }
-    $("btn-create").disabled = false;
+      return true;
+    } catch (e) { flash(tx(`방을 만들지 못했습니다: ${e.message}`, `Could not make the room: ${e.message}`)); return false; }
+    finally { opening = false; $("btn-create").disabled = false; }
+  }
+  // the host's later picks go to the open room (only when something changed)
+  let sentBody = "", pushTimer = null;
+  function pushRoom() {
+    if (!inRoom() || !st.is_host) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(async () => {
+      const body = JSON.stringify(roomBody());
+      if (body === sentBody || planProblem()) return;
+      sentBody = body;
+      try { await api("POST", `/rooms/${sess.code}/settings?${tq()}`, JSON.parse(body)); poll(); }
+      catch (e) { sentBody = ""; flash(tx(`방 설정을 바꾸지 못했습니다: ${e.message}`, `Could not change the room: ${e.message}`)); }
+    }, 300);
+  }
+  $("form-create").addEventListener("click", () => setTimeout(pushRoom, 0));
+  $("form-create").addEventListener("change", () => setTimeout(pushRoom, 0));
+  $("form-create").addEventListener("input", () => setTimeout(pushRoom, 0));
+  // "Start game": the rules window first; the game starts when it closes
+  $("form-create").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (inRoom()) { if (st.is_host) { autoStart = true; openRules(); } return; }
+    if (planProblem()) return createHint();
+    autoStart = true;
+    if (!(await openRoom())) autoStart = false;
   });
 
   async function joinRoom(code, password, lang) {
@@ -876,25 +909,29 @@
     showView("lobby");
     show("roombar", true);
     lobbyStep("create");
-    if (!rulesSeen(st.code)) { markRulesSeen(st.code); openRules(); }
-    const f = $("form-create"), s = st.settings;
-    f.classList.add("in-room");
+    const f = $("form-create"), s = st.settings, host = st.is_host;
+    if (!host && !rulesSeen(st.code)) { markRulesSeen(st.code); openRules(); }  // the host reads them at "Start game"
+    f.classList.toggle("in-room", !host);
+    f.classList.add("room-open");  // the room bar's "Leave room" leaves it; no back button
     if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }
-    if (s.game && f.game.value !== s.game) { f.game.value = s.game; renderGamePicker(); }
-    if (s.model_lang) f.lang.value = s.model_lang;
-    f.difficulty.value = s.difficulty == null ? "" : String(s.difficulty);
-    segSync(f);
+    if (!host) {  // a person who joined reads the room's picks
+      if (s.game && f.game.value !== s.game) { f.game.value = s.game; renderGamePicker(); }
+      if (s.model_lang) f.lang.value = s.model_lang;
+      f.difficulty.value = s.difficulty == null ? "" : String(s.difficulty);
+      segSync(f);
+    }
     show("room-code-box", true);
     $("room-code").textContent = st.code;
     const link = `${location.origin}${location.pathname}?room=${st.code}`;
     if ($("room-link").value !== link) $("room-link").value = link;
-    renderRoomSeats();
+    renderSeatRows();
     diffFaces();
-    $("create-err").textContent = "";
-    $("btn-create").disabled = !st.is_host || autoStart;
-    $("room-note").textContent = !st.is_host ? tx("방장이 시작하기를 기다리는 중…", "Waiting for the host to start…")
+    if (host) createHint(); else { $("create-err").textContent = ""; $("btn-create").disabled = true; }
+    $("room-note").textContent = !host ? tx("방장이 시작하기를 기다리는 중…", "Waiting for the host to start…")
       : autoStart ? tx("규칙 창을 닫으면 바로 시작합니다.", "It starts as soon as you close the rules window.") : "";
-    if (autoStart && st.is_host && $("rules-modal").classList.contains("hidden")) { autoStart = false; startRoom(); }
+    if (autoStart && host && $("rules-modal").classList.contains("hidden")) {
+      if (!rulesSeen(st.code)) { markRulesSeen(st.code); openRules(); } else { autoStart = false; startRoom(); }
+    }
   }
   // the room's seats as the create page's cards: a person's seat waits until someone joins it; the host may send a
   // person out before the start (POST /kick), which opens that seat again

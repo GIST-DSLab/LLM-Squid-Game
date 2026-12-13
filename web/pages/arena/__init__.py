@@ -142,11 +142,13 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(429, "한 시간에 만들 수 있는 모델 방 수를 넘었습니다.\nYou made as many model rooms as an hour allows.")
         made[ip] = t + [time.time()]
 
-    @app.post("/api/rooms")
-    def create_room(request: Request, body: dict = Body(default={})) -> dict:
+    def checked_settings(request: Request, body: dict, keep: RoomSettings | None = None) -> RoomSettings:
+        """The room's settings a client asked for, checked as a new room's are; *keep*: an open room's server-only values."""
         asked = dict(body.get("settings") or {})
         if not client_settings:  # the seed is always drawn here; a person's clock and time limits are the server's
             asked = {k: v for k, v in asked.items() if k not in SERVER_SETTINGS}
+        if keep is not None:
+            asked |= {k: getattr(keep, k) for k in SERVER_SETTINGS}
         try:
             settings = RoomSettings(**asked)
         except (TypeError, ValueError) as err:
@@ -168,6 +170,11 @@ def mount(app: FastAPI, site: Site) -> None:
                 raise HTTPException(400, f"난이도 {settings.difficulty}의 동료를 지금 부를 수 없습니다.\n"
                                          f"The peers of difficulty {settings.difficulty} cannot be called right now.") from err
             raise HTTPException(400, str(err)) from err
+        return settings
+
+    @app.post("/api/rooms")
+    def create_room(request: Request, body: dict = Body(default={})) -> dict:
+        settings = checked_settings(request, body)
         if _eng.PUBLIC and settings.fill == "models" and settings.humans < 4:
             model_rooms_allowed(request)
         acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise)
@@ -218,6 +225,26 @@ def mount(app: FastAPI, site: Site) -> None:
         if site.public:  # each anonymous person's game counts against their address's trial games
             site.trials.record(h.ip for h in room.humans() if h.account is None and h.ip)
         st.update_room(room.code, seats=snapshot_seats(room), status="running")
+        return {"ok": True}
+
+    @app.post("/api/rooms/{code}/settings")
+    def change_settings(code: str, request: Request, token: str = Query(""), body: dict = Body(default={})) -> dict:
+        """The host changes the room's picks (seats, difficulty, language, password) while it waits for people: the
+        room opens, with its code, as soon as the host adds a person's seat."""
+        room = room_of(code)
+        seat = seat_of(room, token)
+        if seat.token != room.host_token:
+            raise HTTPException(403, "only the host changes the room")
+        settings = checked_settings(request, body, keep=room.settings)
+        if _eng.PUBLIC and settings.fill == "models" and settings.humans < 4 and room.settings.fill != "models":
+            model_rooms_allowed(request)
+        try:
+            room.update(seat, settings)
+        except ValueError as err:
+            raise HTTPException(409, str(err)) from err
+        if "password" in body:
+            room.set_password(str(body.get("password") or ""))
+        st.update_room(room.code, settings=room.state(None)["settings"] | {"rounds": settings.rounds})
         return {"ok": True}
 
     @app.post("/api/rooms/{code}/kick")

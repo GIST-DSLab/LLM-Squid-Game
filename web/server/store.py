@@ -87,8 +87,10 @@ class Store:
             self._exec("INSERT INTO rooms (code, created_at, settings, seats, status) VALUES (?, ?, ?, ?, ?)",
                        (code, time.time(), json.dumps(settings), "{}", "lobby"))
 
-    def update_room(self, code: str, seats: dict | None = None, status: str | None = None) -> None:
+    def update_room(self, code: str, seats: dict | None = None, status: str | None = None, settings: dict | None = None) -> None:
         with self.lock:
+            if settings is not None:
+                self._exec("UPDATE rooms SET settings = ? WHERE code = ?", (json.dumps(settings), code))
             if seats is not None:
                 self._exec("UPDATE rooms SET seats = ? WHERE code = ?", (json.dumps(seats), code))
             if status is not None:

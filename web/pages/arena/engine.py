@@ -1602,6 +1602,19 @@ class Room:
             self._preview = None
             return seat
 
+    def update(self, seat: HumanSeat, settings: RoomSettings) -> None:
+        """The host changes the room's picks before the start. Everyone already in the room keeps a person's seat and
+        the host keeps its own, so a change never moves or drops a person who joined."""
+        with self.lock:
+            if self.status != "lobby":
+                raise ValueError("the session has started")
+            if seat.token != self.host_token:
+                raise PermissionError("only the host changes the room")
+            slots = [AGENTS[i] for i in settings.human_slots()]
+            if slots[0] != seat.agent or any(a not in slots for a in self.seats if isinstance(self.seats[a], HumanSeat)):
+                raise ValueError("a person who joined sits in a seat this plan gives an agent")
+            self.settings, self._preview = settings, None
+
     def set_password(self, password: str) -> None:
         """A room with a password: a person joins only with it (the open-rooms list shows the room as locked)."""
         password = (password or "").strip()
