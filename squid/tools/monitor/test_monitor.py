@@ -2334,26 +2334,25 @@ def top_view(tmp_path: Path, events: list[dict], asks: list) -> dict:
     return json.loads(out.stdout)
 
 
-RF_EXPECT = {"session_start": "init", "round_start": "draw", "results": "results", "charges": "charges", "round": "next"}
+RF_EXPECT = {"session_start": "p_tick", "round_start": "p_tick", "results": "results", "charges": "charges", "round": "charges"}
 
 
 def rf_expected(ev: list[dict], i: int) -> str | None:
-    """The round-flow box (report: v22_round, boxes 0 .. 12) an event belongs to, written out from the events."""
+    """The round-flow box an event belongs to (six boxes: TALK before SOLVE, EXIT, SOLVE, results, TALK after,
+    charges), written out from the events."""
     e, resc = ev[i], ev[i].get("phase") == "rescue"
     k = e["event"]
     if k in RF_EXPECT:
         return RF_EXPECT[k]
     if k == "vote":
         before = [x for x in ev[:i] if x.get("round") == e["round"]]
-        return "exit" if any(x["event"] == "talk_end" and x.get("phase") == "prep" for x in before) else "draw"
-    if k in ("talk_start", "tick"):
-        return "r_call" if resc else "p_call"
+        return "exit" if any(x["event"] == "talk_end" and x.get("phase") == "prep" for x in before) else "p_tick"
+    if k in ("talk_start", "tick", "room_new", "room_msg", "room_leave", "gift", "ask"):
+        return "r_tick" if resc else "p_tick"
     if k in ("call_start", "call"):
-        return "solve" if e["kind"] == "solve" else ("r_write" if resc else "p_write")
-    if k in ("room_new", "room_msg", "room_leave", "gift", "ask"):
-        return "r_end" if resc else "p_end"
+        return "solve" if e["kind"] == "solve" else ("r_tick" if resc else "p_tick")
     if k == "talk_end":
-        return "r_end" if resc else "exit"
+        return "r_tick" if resc else "exit"
     return None
 
 
@@ -2363,8 +2362,8 @@ def test_v22_top_area_seat_rows_solve_answer_and_the_round_flow(tmp_path):
     solve = at_event(ev, event="call", round=1, kind="solve")
     tick2 = at_event(ev, event="call", round=1, phase="prep", turn=2)
     charges = at_event(ev, event="charges", round=1)
-    got = top_view(tmp_path, ev, [["prep", tick2, None, None], ["solve", solve, None, None], ["p3", charges, "p_write", None],
-                                  ["p3b", charges, "p_write", A6], ["s6", charges, "solve", None], ["eng", charges, "charges", None]])
+    got = top_view(tmp_path, ev, [["prep", tick2, None, None], ["solve", solve, None, None], ["p3", charges, "p_tick", None],
+                                  ["p3b", charges, "p_tick", A6], ["s6", charges, "solve", None], ["eng", charges, "charges", None]])
     assert got["steps"] == [rf_expected(ev, i) for i in range(len(ev))] and None not in got["steps"]  # every v22 event has its box
     rep = ev[at_event(ev, event="vote", round=1)]["rep"]
     # seats: one row each, the drawn solver framed (class solver) with the black ticket and SOLVER; the agent numbers
@@ -2385,7 +2384,7 @@ def test_v22_top_area_seat_rows_solve_answer_and_the_round_flow(tmp_path):
     h = got["solve"]["solve"]
     assert f"생성 <b>{e['out_tokens']:,}</b> / 한도 {e['cap']:,}" in h and "🧠 생각 요약" in h and "📨 USER 프롬프트" in h and "📝 출력 그대로" in h
     # the round flow: shown for v22; the cursor's box framed; the guard reads the clicked box's USER prompt
-    assert got["solve"]["rflowHidden"] is False and got["solve"]["rflow"].count('class="rf-box') == 13
+    assert got["solve"]["rflowHidden"] is False and got["solve"]["rflow"].count('class="rf-box') == 6
     assert 'data-step="solve" aria-pressed="true"' in got["solve"]["rflow"] and "rf-box cur" in got["solve"]["rflow"]
     assert html.escape(e["user"], quote=True) in got["solve"]["sup"] and "<pre" in got["solve"]["sup"]
     p3 = got["p3"]
@@ -3046,7 +3045,7 @@ def test_v36_page_shows_the_joint_solve_with_no_solver(tmp_path):
     for k in ("r1", "r2", "end"):
         g = got[k]
         assert "SOLVER" not in g["stage"] + g["solve"] + g["grid"] and 'class="badge rep"' not in g["stage"] and 'class="pix lot"' not in g["solve"]
-        assert "solver 추첨" not in g["rflow"] and "과제 배정" in g["rflow"] and "대표" not in g["grid"] + g["solve"]
+        assert "solver 추첨" not in g["rflow"] and "각자 자기 과제" in g["rflow"] and "대표" not in g["grid"] + g["solve"]
     r1, r2 = got["r1"], got["r2"]
     assert "공동 SOLVE — 각자 자기 과제" in r1["solve"] and "맞음 → 자기 SOLVE 토큰 환급 +700 · 팀 벌금 없음" in r1["solve"]
     assert "다른 자리가 맞혀 벌금 없음 · 환급 없음" in r1["solve"] and "PASS → ✗ 오답 처리" not in r2["solve"]

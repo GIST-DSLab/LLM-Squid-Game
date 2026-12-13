@@ -337,3 +337,4 @@ html[data-theme="light"] body.lb .lb-rk-track .bar, html[data-theme="light"] bod
   .lb-pod-1 .lb-pod-step { height: 118px; } .lb-pod-2 .lb-pod-step { height: 88px; } .lb-pod-3 .lb-pod-step { height: 68px; }
   .lb-pr-row { grid-template-columns: 26px 26px minmax(0, 1fr) 64px; } .lb-pr-track { display: none; }
 }
+.lb-sec-head .lb-dl-csv { margin-left: 0; }

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&family=Silkscreen&display=swap">
 <link rel="stylesheet" href="static/site-theme.css">
-<link rel="stylesheet" href="static/monitor.css?v=20261213x">
+<link rel="stylesheet" href="static/monitor.css?v=20261213p">
 <script src="static/site-lang.js"></script>
 <script src="../config.js"></script>
 </head>
@@ -33,7 +33,6 @@
   <div class="bar1">
     <nav id="home" class="home" hidden><a class="btn ghost" href="../" title="웹 아레나 첫 페이지" data-en-title="Web arena home">← <span class="lang-ko">홈</span><span class="lang-en">Home</span></a></nav>
     <div class="brand pxl">ARENA&nbsp;MONITOR <span class="sub"><span class="lang-ko">관전 및 기록보기</span><span class="lang-en">watch &amp; logs</span></span></div>
-    <a class="btn ghost" href="compare.html" title="여러 실행을 모델별로 겹쳐 보기" data-en-title="Overlay several runs by model"><span class="lang-ko">모델 비교</span><span class="lang-en">Compare models</span></a>
     <!-- the game list below the filters picks the run and the game; these two selects only keep the choice -->
     <label class="pick" hidden><span class="lang-ko">실행</span><span class="lang-en">Run</span> <select id="runSel"></select></label>
     <label class="pick" hidden><span class="lang-ko">세션</span><span class="lang-en">Session</span> <select id="sessSel"></select></label>
@@ -99,7 +98,7 @@
       <div id="sup" class="sup"></div>
     </section>
     <section class="panel graph-panel" data-tab="graph">
-      <h2 title="화살표 = 주는 쪽 → 받는 쪽 · 색 = 종류 · 선 모양 = 상태" data-en-title="Arrow = giver → receiver · colour = kind · line style = status"><span class="lang-ko">제안 그래프</span><span class="lang-en">Offer graph</span></h2>
+      <h2 title="라운드마다 SOLVE 전 · 후 TALK 하나씩 · 화살표 = 주는 쪽 → 받는 쪽 · 색 = 종류 · 선 모양 = 상태" data-en-title="One per TALK of the round (before · after SOLVE) · arrow = giver → receiver · colour = kind · line style = status"><span class="lang-ko">토큰 전달</span><span class="lang-en">Token transfers</span></h2>
       <div id="ographCtl" class="ogctl"></div>
       <div id="ograph" class="ograph"></div>
     </section>
@@ -126,6 +125,6 @@
 <!--EMBED-->
 <script src="static/signal_ui.js"></script>
 <script src="static/prompt_ko.js"></script>
-<script src="static/monitor.js?v=20261213x"></script>
+<script src="static/monitor.js?v=20261213p"></script>
 </body>
 </html>

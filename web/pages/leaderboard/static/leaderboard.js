@@ -122,7 +122,9 @@
     return '<section class="panel lb-table-panel" id="sec-' + esc(s.key) + '"><div class="lb-sec-head"><h2 class="panel-title">' + esc(s.title) + "</h2>" +
       '<span class="small muted">' + tx("조합 " + rows.length + "개 · 끝난 판 " + games + "개" + (open ? " · 끝나지 않은 판 " + open + "개(점수에서 뺌)" : ""),
         rows.length + " lineups · " + games + " finished games" + (open ? " · " + open + " unfinished (left out of the score)" : "")) + "</span>" +
-      '<a class="ghost lb-dl" href="' + esc(csv) + '" download title="' + tx("논문 표 1 (모델 단위)", "Paper Table 1 (per model)") + '">CSV</a></div><p class="small muted">' + esc(s.note) + "</p>" +
+      '<a class="ghost lb-dl" href="' + esc((window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent((s.picks || []).join(",")))) + '" target="_blank" rel="noopener" title="' +
+        tx("이 조건의 실행을 모델별로 겹쳐 보기", "Overlay this setup's runs by model") + '">' + tx("모델 비교", "Compare models") + "</a>" +
+      '<a class="ghost lb-dl lb-dl-csv" href="' + esc(csv) + '" download title="' + tx("논문 표 1 (모델 단위)", "Paper Table 1 (per model)") + '">CSV</a></div><p class="small muted">' + esc(s.note) + "</p>" +
       '<div class="tbl lb-tbl">' + (rows.length ? table(rows, rules) : '<p class="muted">' + tx("이 조건의 실행이 없습니다.", "No runs for this setup.") + "</p>") + "</div>" +
       (rules ? '<p class="small muted lb-rules-note">' + esc(rules.note) + tx(" 규칙 에이전트는 생성 비용과 오답 확률을 비공개 다섯 모델의 네 조건 200판에 맞춘 모의이며, 위험 라운드 통과 · 대화 비용 · 정답률은 재지 않아 비워 둡니다. 꺼진 자리는 열 판으로 환산한 평균입니다.",
         " The rule agents are a simulation fitted to the generation cost and wrong-answer rate of five closed models over 200 games in four setups; risky rounds passed, talk cost and accuracy are not measured and left blank. Shut-down seats are the mean scaled to ten games.") + "</p>" : "") +

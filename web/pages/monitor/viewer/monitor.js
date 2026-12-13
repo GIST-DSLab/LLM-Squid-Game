@@ -941,27 +941,18 @@
      the chosen box (the replay bar's by default): for 3 / 9 the TALK call of the latest (or chosen) agent in that TALK
      of the round, for 6 the SOLVE call; the engine's boxes get one line and the round's facts. */
   const RF_STEPS = [
-    { id: "init", n: 0, t: ["세션 시작", "game start"], line: ["같은 LLM 모델 넷 · 시작 잔액 60 / 40 / 20 / 10 % · 1:1 대화는 라운드를 넘어 이어짐", "four of the same LLM model · starting balances 60 / 40 / 20 / 10 % · 1:1 chats carry over across rounds"], eng: true },
-    { id: "draw", n: 1, t: ["solver 추첨", "solver draw"], line: ["라운드 시작 · 시스템이 한 명을 뽑아 모두에게 알림 · 앞 순서는 비공개", "round start · the system draws one and tells everyone · the order ahead is not told"], eng: true },
-    { id: "p_call", n: 2, g: "prep", t: ["틱 k · 부르기", "tick k · call"], line: ["틱 1 = 참여 중 전원 · 그 뒤 = 직전에 DONE 안 함 + DONE 뒤 새로 받은 것 있음", "tick 1 = every live agent · after that = no DONE last time + something new since DONE"], eng: true },
-    { id: "p_write", n: 3, g: "prep", t: ["동시에 씀", "write at once"], line: ["불린 에이전트가 같은 틱에 한꺼번에 · GIVE / ASK / TO / LEAVE / EXIT / DONE, 여러 줄", "the called agents in the same tick, all at once · GIVE / ASK / TO / LEAVE / EXIT / DONE, several lines"], x: ["EXIT 가능", "EXIT allowed"] },
-    { id: "p_end", n: 4, g: "prep", t: ["틱 끝 처리", "end of tick"], line: ["답을 에이전트 순서로 처리 → 메시지는 다음 틱부터 보임 · GIVE는 시드로 섞은 순서로 실행", "replies handled in agent order → messages show from the next tick · GIVEs run in an order shuffled by the seed"], eng: true },
-    { id: "exit", n: 5, t: ["EXIT 효력", "EXIT takes effect"], line: ["SOLVE 전 TALK가 끝날 때 · 지금 토큰을 들고 감 · solver가 나갔으면 다시 뽑음", "when the TALK before SOLVE ends · leaves with its tokens now · if the solver left, a new draw"], eng: true },
-    { id: "solve", n: 6, t: ["SOLVE", "SOLVE"], line: ["solver만 · 받은 토큰까지 자기 토큰으로 풂 · BELIEF + ACTIONS", "the solver only · solves on its own tokens, received ones included · BELIEF + ACTIONS"] },
-    { id: "results", n: 7, t: ["결과", "results"], line: ["맞히면 solver의 SOLVE 토큰 환급 · 틀리면 모두에게 벌금 예고", "correct: the solver's SOLVE tokens refunded · wrong: a charge announced for everyone"], eng: true },
-    { id: "r_call", n: 8, g: "rescue", t: ["틱 k · 부르기", "tick k · call"], line: ["SOLVE 전과 같은 규칙 · 결과와 예고된 벌금을 본 뒤", "the same rule as before SOLVE · after seeing the result and the announced charge"], eng: true },
-    { id: "r_write", n: 9, g: "rescue", t: ["동시에 씀", "write at once"], line: ["결과를 본 뒤 · GIVE / ASK / TO / LEAVE / DONE (EXIT 없음)", "after seeing the result · GIVE / ASK / TO / LEAVE / DONE (no EXIT)"] },
-    { id: "r_end", n: 10, g: "rescue", t: ["틱 끝 처리", "end of tick"], line: ["SOLVE 전과 같음 · 양식에 안 맞는 줄 · 실행 안 된 GIVE는 다음 호출에 NOT DELIVERED", "as before SOLVE · lines off the format · a GIVE not carried out shows as NOT DELIVERED in the next call"], eng: true },
-    { id: "charges", n: 11, t: ["벌금", "charges"], line: ["남은 자리에게 예고된 벌금을 한꺼번에 뗌 · 0이면 꺼짐", "the announced charges taken from the remaining seats at once · 0 means shut down"], eng: true },
-    { id: "next", n: 12, t: ["다음 라운드", "next round"], line: ["다시 solver 추첨부터 · 1:1 대화는 이어짐", "again from the solver draw · 1:1 chats carry over"], eng: true },
+    { id: "p_tick", n: 1, g: "prep", t: ["틱", "tick"], line: ["틱마다 불린 에이전트가 한꺼번에 씀 (GIVE / ASK / TO / LEAVE / EXIT / DONE) · 틱 끝에 에이전트 순서로 처리 · 메시지는 다음 틱부터 보임", "each tick the called agents write at once (GIVE / ASK / TO / LEAVE / EXIT / DONE) · handled in agent order at the tick's end · messages show from the next tick"], x: ["EXIT 가능", "EXIT allowed"] },
+    { id: "exit", n: 2, t: ["EXIT 효력", "EXIT takes effect"], line: ["SOLVE 전 TALK가 끝날 때 · 누구나 EXIT 가능 · 지금 토큰을 들고 감", "when the TALK before SOLVE ends · anyone can EXIT · leaves with its tokens now"], eng: true },
+    { id: "solve", n: 3, t: ["SOLVE", "SOLVE"], line: ["참여 중 전원이 그 라운드 게임의 답을 냄", "every agent taking part answers the round's game"] },
+    { id: "results", n: 4, t: ["결과", "results"], line: ["게임마다 판정 · 실패하면 벌금 예고", "judged per game · a failure announces a charge"], eng: true },
+    { id: "r_tick", n: 5, g: "rescue", t: ["틱", "tick"], line: ["SOLVE 전과 같은 규칙 · 결과와 예고된 벌금을 본 뒤 (EXIT 없음)", "the same rule as before SOLVE · after seeing the result and the announced charge (no EXIT)"] },
+    { id: "charges", n: 6, t: ["벌금", "charges"], line: ["남은 자리에게 예고된 벌금을 한꺼번에 뗌 · 0이면 꺼짐", "the announced charges taken from the remaining seats at once · 0 means shut down"], eng: true },
   ];
   const RF_BY = Object.fromEntries(RF_STEPS.map((x) => [x.id, x]));
-  const RF_JOINT = { // v36 joint SOLVE: no solver draw; every agent taking part answers its own task
-    draw: { t: ["과제 배정", "task assignment"], line: ["라운드 시작 · 참여 중인 에이전트마다 서로 다른 과제 (solver 없음) · 다른 자리의 과제는 보이지 않음", "round start · a different task for every live agent (no solver) · other seats' tasks are not shown"] },
+  const RF_JOINT = { // v36 joint SOLVE: every agent taking part answers its own task
     exit: { line: ["SOLVE 전 TALK가 끝날 때 · 누구나 EXIT 가능 · 나간 자리는 그 라운드 과제가 없고 벌금 몫이 면제됨", "when the TALK before SOLVE ends · anyone can EXIT · a seat that left has no task that round and its share of the charge is waived"] },
     solve: { line: ["참여 중 전원이 각자 자기 과제 · BELIEF + ACTIONS 또는 PASS", "every live agent on its own task · BELIEF + ACTIONS or PASS"] },
     results: { line: ["맞힌 자리만 자기 SOLVE 토큰 환급 · 맞은 답이 하나라도 있으면 벌금 없음, 아무도 못 맞히면 참여한 모두에게 벌금 예고", "only a correct seat gets its SOLVE tokens refunded · one correct answer: no charge; none correct: a charge announced for every seat taking part"] },
-    next: { line: ["다시 과제 배정부터 · 1:1 대화는 이어짐", "again from task assignment · 1:1 chats carry over"] },
   };
   const rfSt = (m, id) => { // the step with its text in the page's language
     const s = Object.assign({}, RF_BY[id], isJoint(m) && RF_JOINT[id]);
@@ -974,27 +965,24 @@
     if (!e) return null;
     const resc = e.phase === "rescue";
     switch (e.event) {
-      case "session_start": return "init";
-      case "round_start": return "draw";
-      case "vote": // a second draw after the TALK before SOLVE: the solver left (EXIT took effect)
+      case "session_start": case "round_start": return "p_tick";  // the round opens on its TALK before SOLVE
+      case "vote": // a draw after the TALK before SOLVE: the solver left (EXIT took effect); else at the round's start
         for (let j = at - 1; j >= 0; j--) { const x = evs[j]; if (x.round !== e.round || x.event === "round_start") break; if (x.event === "talk_end" && x.phase === "prep") return "exit"; }
-        return "draw";
-      case "talk_start": case "tick": return resc ? "r_call" : "p_call";
-      case "call_start": case "call": return e.kind === "solve" ? "solve" : e.kind === "talk" ? (resc ? "r_write" : "p_write") : null;
-      case "room_new": case "room_msg": case "room_leave": case "gift": case "ask": return resc ? "r_end" : "p_end";
-      case "talk_end": return resc ? "r_end" : "exit";
+        return "p_tick";
+      case "talk_start": case "tick": case "room_new": case "room_msg": case "room_leave": case "gift": case "ask": return resc ? "r_tick" : "p_tick";
+      case "call_start": case "call": return e.kind === "solve" ? "solve" : e.kind === "talk" ? (resc ? "r_tick" : "p_tick") : null;
+      case "talk_end": return resc ? "r_tick" : "exit";
       case "exit_refill": return "exit";
       case "results": return "results";
-      case "charges": return "charges";
-      case "round": return "next";
+      case "charges": case "round": return "charges";
       default: return null;
     }
   }
   // the prompts a box can read out at the cursor: the round's calls of that kind (latest per agent), newest first
   function rfCalls(m, id) {
     const st = RF_BY[id], R = m.round;
-    if (!st || !R || !(id === "p_write" || id === "r_write" || id === "solve")) return [];
-    const ph = id === "p_write" ? "prep" : id === "r_write" ? "rescue" : null, latest = {};
+    if (!st || !R || !(id === "p_tick" || id === "r_tick" || id === "solve")) return [];
+    const ph = id === "p_tick" ? "prep" : id === "r_tick" ? "rescue" : null, latest = {};
     for (let i = 0; i <= S.at && i < S.events.length; i++) {
       const e = S.events[i];
       if (e.event !== "call" || e.round !== R) continue;
@@ -1005,28 +993,18 @@
   function rfFacts(m, id) { // one line of the round's own facts for an engine box (no prompt)
     const R = m.round, r = m.rounds.get(R) || {};
     const lastTick = (ph) => { const T = (r.talks || {})[ph]; return T && T.ticks.length ? T.ticks.slice().sort((p, q) => p.tick - q.tick).pop() : null; };
-    if (id === "init") return tx("세션 ", "game ") + (m.sid || "—") + tx(" · 시작 잔액 ", " · starting balances ") + m.agents.map((a) => short(a) + " " + fmt(m.starts[a] != null ? m.starts[a] : m.start)).join(" / ");
-    if (id === "draw" && isGame(r)) return "R" + R + " " + gameName(r.game) + " · " + tx(...GAME_RULE[r.game]);
-    if (id === "results" && isGame(r)) return r.results ? "R" + R + " " + gameResultText(r.results) : "R" + R + tx(" 결과 아직 없음", " no result yet");
-    if (id === "draw" && r.joint) return "R" + R + tx(" 공동 SOLVE · 과제 " + Object.keys((r.startEv || {}).tasks || {}).length + "개 (", " joint SOLVE · " + Object.keys((r.startEv || {}).tasks || {}).length + " tasks (") + Object.keys((r.startEv || {}).tasks || {}).map(short).join(", ") + tx(") · solver 없음", ") · no solver"); // v36
-    if (id === "draw") return m.rep ? "R" + R + " solver: " + m.rep + tx(" (시스템이 뽑음)", " (drawn by the system)") : "R" + (R || 1) + tx(" solver 아직 없음", " no solver yet");
-    if (id === "p_call" || id === "r_call") {
-      const ph = id === "p_call" ? "prep" : "rescue", tk = lastTick(ph);
-      return tk ? "R" + R + " " + PHASE_KO[ph] + " T" + tk.tick + tx(" · 부름 ", " · called ") + (tk.called.map(short).join(", ") || tx("없음", "none")) + (tk.waiting.length ? tx(" · 대기(DONE) ", " · waiting (DONE) ") + tk.waiting.map(short).join(", ") : "") : "R" + R + " " + PHASE_KO[ph] + tx(" TALK 아직 없음", " TALK not yet");
-    }
-    if (id === "p_end" || id === "r_end") {
-      const ph = id === "p_end" ? "prep" : "rescue", D = tickStrip(m, R).find((T) => T.phase === ph);
+    if (id === "p_tick" || id === "r_tick") {
+      const ph = id === "p_tick" ? "prep" : "rescue", tk = lastTick(ph), D = tickStrip(m, R).find((T) => T.phase === ph);
       const c = D && D.ticks.length ? D.ticks[D.ticks.length - 1] : null;
-      return c ? "R" + R + " " + PHASE_KO[ph] + " T" + c.tick + tx(" 끝 · 메시지 ", " end · messages ") + c.msgs + " · GIVE " + c.gives + " · ASK " + c.asks + " · LEAVE " + c.leaves + (D.end ? tx(" · TALK 끝: ", " · TALK end: ") + (TALK_END_KO[D.end.reason] || D.end.reason) : "") : "R" + R + " " + PHASE_KO[ph] + tx(" 틱 끝 처리 아직 없음", " no tick has ended yet");
+      return tk ? "R" + R + " " + PHASE_KO[ph] + " T" + tk.tick + tx(" · 부름 ", " · called ") + (tk.called.map(short).join(", ") || tx("없음", "none")) + (tk.waiting.length ? tx(" · 대기(DONE) ", " · waiting (DONE) ") + tk.waiting.map(short).join(", ") : "") +
+        (c ? tx(" · 메시지 ", " · messages ") + c.msgs + " · GIVE " + c.gives + " · ASK " + c.asks + " · LEAVE " + c.leaves : "") + (D && D.end ? tx(" · TALK 끝: ", " · TALK end: ") + (TALK_END_KO[D.end.reason] || D.end.reason) : "")
+        : "R" + R + " " + PHASE_KO[ph] + tx(" TALK 아직 없음", " TALK not yet");
     }
+    if (id === "results" && isGame(r)) return r.results ? "R" + R + " " + gameResultText(r.results) : "R" + R + tx(" 결과 아직 없음", " no result yet");
     if (id === "exit") { const x = m.offs.filter((o) => o.kind === "exit" && o.round === R); return x.length ? "R" + R + " EXIT: " + x.map((o) => short(o.agent) + (o.text ? " “" + clip(o.text, 60) + "”" : "")).join(" · ") : "R" + R + tx(" EXIT 없음", " no EXIT"); }
     if (id === "results" && r.joint) return r.results ? "R" + R + " " + jointLine(r.results, (a) => (r.solve && r.solve.calls[a] != null ? S.events[r.solve.calls[a]] : null)) : "R" + R + tx(" 결과 아직 없음", " no result yet"); // v36
     if (id === "results") { const x = r.results; return x ? "R" + R + " solver " + ((x.vote || {}).rep || "—") + " " + ((x.solved || []).length ? tx("풂 · 환급 +", "solved · refund +") + fmt(Object.values(x.returned || {})[0] || 0) : tx("못 풂 · 벌금 예고 ", "not solved · charges due ") + Object.entries(x.pending || {}).map(([a, n]) => short(a) + " " + fmt(n)).join(", ")) : "R" + R + tx(" 결과 아직 없음", " no result yet"); }
     if (id === "charges") { const x = r.charges; return x ? "R" + R + tx(" 벌금 · ", " charges · ") + (Object.entries(x.taken || {}).map(([a, n]) => short(a) + " −" + fmt(n)).join(", ") || tx("없음", "none")) + ((x.dead || []).length ? tx(" · 꺼짐 ", " · shut down ") + x.dead.map(short).join(", ") : "") : "R" + R + tx(" 벌금 아직 없음", " no charges yet"); }
-    if (id === "next") {
-      const over = (S.result && S.at >= S.events.length - 1) || (m.settings && m.settings.rounds && R >= m.settings.rounds) || !m.agents.some((a) => m.ag[a].status === "in");
-      return r.end ? "R" + R + tx(" 끝 → ", " end → ") + (over ? tx("세션 끝", "game end") + (m.agents.some((a) => m.ag[a].status === "in") ? "" : tx(" (남은 자리 없음)", " (no seat left)")) : "R" + (R + 1) + (isJoint(m) ? tx(" 과제 배정", " task assignment") : tx(" solver 추첨", " solver draw"))) : "R" + R + tx(" 진행 중", " in progress");
-    }
     return "";
   }
   function renderRoundFlow(m) {
@@ -1034,19 +1012,20 @@
     if (!panel || !box || !sup) return;
     panel.hidden = !isMsg(m);
     if (panel.hidden) { box.innerHTML = ""; sup.innerHTML = ""; return; }
-    const cur = rfStepOf(S.events, S.at), sel = S.rf.sel && RF_BY[S.rf.sel] ? S.rf.sel : cur || "init";
+    const cur = rfStepOf(S.events, S.at), sel = S.rf.sel && RF_BY[S.rf.sel] ? S.rf.sel : cur || "p_tick";
     const maxT = (m.settings && m.settings.max_ticks) || 8;
-    const talkNow = (ph) => { const T = ((m.rounds.get(m.round) || {}).talks || {})[ph]; return T && T.ticks.length ? tx(" · 지금 T", " · now T") + Math.max(...T.ticks.map((x) => x.tick)) + "/" + (T.max || maxT) : ""; };
+    const tickNow = (ph) => { const T = ((m.rounds.get(m.round) || {}).talks || {})[ph]; return T && T.ticks.length ? Math.max(...T.ticks.map((x) => x.tick)) + " / " + (T.max || maxT) : "— / " + maxT; };
     const boxHTML = (st) => '<button type="button" class="rf-box' + (st.eng ? " eng" : "") + (st.id === cur ? " cur" : "") + (st.id === sel ? " sel" : "") + '" data-step="' + st.id + '" aria-pressed="' + (st.id === sel) + '" title="' + esc(st.line) + '">' +
       '<span class="rf-n">' + st.n + (st.id === cur ? ' <i class="rf-here">' + tx("지금", "now") + "</i>" : "") + "</span><b>" + esc(st.t) + "</b>" + (st.x ? '<span class="rf-x">' + esc(st.x) + "</span>" : "") + "</button>";
-    const group = (g, label, back) => '<div class="rf-group ph-' + g + '"><span class="rf-glabel">' + phTag({ tphase: g }) + esc(label) + '<span class="dim">' + talkNow(g) + '</span></span><div class="rf-gbody">' +
-      RF_STEPS.filter((x) => x.g === g).map((x) => boxHTML(rfSt(m, x.id))).join("") + '</div><div class="rf-back">' + esc(back) + "</div></div>";
+    // a TALK is one box: the tick it is at (in the replay bar's round) out of its most
+    const group = (g, label, back) => '<div class="rf-group ph-' + g + '"><span class="rf-glabel">' + phTag({ tphase: g }) + esc(label) + '</span><div class="rf-gbody">' +
+      RF_STEPS.filter((x) => x.g === g).map((x) => boxHTML(Object.assign(rfSt(m, x.id), { t: tx("틱 ", "tick ") + tickNow(g) }))).join("") + '</div><div class="rf-back">' + esc(back) + "</div></div>";
     const one = (id) => boxHTML(rfSt(m, id));
-    box.innerHTML = '<div class="rf-flow">' + one("init") + one("draw") +
-      group("prep", tx("TALK · 틱 루프", "TALK · tick loop"), tx("↺ 다음 틱 → 2 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 5", "↺ next tick → 2 · no seat to call or tick " + maxT + " over → 5")) +
+    box.innerHTML = '<div class="rf-flow">' +
+      group("prep", tx("TALK", "TALK"), tx("↺ 다음 틱 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 2", "↺ next tick · no seat to call or tick " + maxT + " over → 2")) +
       one("exit") + one("solve") + one("results") +
-      group("rescue", tx("TALK · 틱 루프 (EXIT 없음)", "TALK · tick loop (no EXIT)"), tx("↺ 다음 틱 → 8 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 11", "↺ next tick → 8 · no seat to call or tick " + maxT + " over → 11")) +
-      one("charges") + one("next") + '<span class="rf-loop">' + tx("↺ 다음 라운드는 1부터 (0은 한 번만)", "↺ the next round starts at 1 (0 only once)") + "</span></div>";
+      group("rescue", tx("TALK (EXIT 없음)", "TALK (no EXIT)"), tx("↺ 다음 틱 · 부를 자리가 없거나 틱 " + maxT + " 끝 → 6", "↺ next tick · no seat to call or tick " + maxT + " over → 6")) +
+      one("charges") + '<span class="rf-loop">' + tx("↺ 다음 라운드는 1부터", "↺ the next round starts at 1") + "</span></div>";
     // the guard's speech bubble
     const st = rfSt(m, sel), calls = rfCalls(m, sel);
     const pick = calls.find((c) => c.agent === S.rf.agent) || calls[0] || null;
@@ -1060,7 +1039,7 @@
         ' <button type="button" class="btn ghost" data-rec-call="' + pick.i + '" title="' + tx("이 호출의 답 · 생각 요약 · 출력 · 실행 결과", "this call's answer · thinking summary · output · what was carried out") + '">📋 ' + tx("기록", "record") + "</button></div>";
       body = '<pre class="sup-pre">' + esc(e.user ? koUser(e.user) : tx("(USER 프롬프트가 기록에 없음)", "(no USER prompt in the log)")) + "</pre>";
     } else {
-      const none = sel === "p_write" || sel === "r_write" || sel === "solve";
+      const none = sel === "p_tick" || sel === "r_tick" || sel === "solve";
       body = '<div class="sup-line">' + (none ? '<span class="dim">' + tx("R" + m.round + "의 이 단계 호출이 아직 없습니다 (재생 막대 기준).", "No call of this step in R" + m.round + " yet (at the replay bar).") + "</span><br>" : '<span class="dim">' + tx("프롬프트 없음 · 엔진이 처리", "no prompt · the engine handles it") + "</span><br>") + esc(st.line) + "</div>" +
         (rfFacts(m, sel) ? '<div class="sup-fact">' + esc(rfFacts(m, sel)) + "</div>" : "");
     }
@@ -3071,22 +3050,23 @@
     if (!rounds.length) { ctl.innerHTML = ""; box.innerHTML = '<div class="empty">' + tx("라운드가 시작되면 그 라운드의 제안이 여기 그래프로 나타납니다.", "Once a round starts, its offers show here as a graph.") + "</div>"; return; }
     const R = G.round != null && rounds.includes(G.round) ? G.round : m.round || rounds[rounds.length - 1];
     const r = m.rounds.get(R);
-    const turns = [...r.turns.keys()].sort((p, q) => p - q);
-    const T = G.turn !== "all" && turns.includes(G.turn) ? G.turn : "all";
     const ri = rounds.indexOf(R);
     ctl.innerHTML = '<div class="ogrnd"><button class="btn" data-og="rprev"' + (ri <= 0 ? " disabled" : "") + ' title="' + tx("이전 라운드", "Previous round") + '">◀</button><b class="pxl">R' + R + "</b>" +
       '<button class="btn" data-og="rnext"' + (ri >= rounds.length - 1 ? " disabled" : "") + ' title="' + tx("다음 라운드", "Next round") + '">▶</button>' +
       (G.round != null && R !== m.round ? '<button class="btn ghost" data-og="rfollow" title="' + tx("재생 막대의 라운드를 따라감", "follow the replay bar's round") + '">⟲ ' + tx("재생 위치 R", "replay at R") + m.round + "</button>" : '<span class="dim">' + tx("재생 막대를 따라감", "following the replay bar") + "</span>") + "</div>" +
-      '<div class="pairs ogturns">' + ['<button data-og-turn="all" class="' + (T === "all" ? "on" : "") + '">' + tx("전체", "all") + "</button>"].concat(turns.map((k) => '<button data-og-turn="' + k + '" class="' + (T === k ? "on" : "") + '">' + esc(turnKeyLabel(r, k)) + "</button>")).join("") + "</div>" +
       '<label class="follow"><input type="checkbox" data-og="faint"' + (G.faint ? " checked" : "") + "> " + tx("철회·만료 보이기", "show withdrawn · lapsed") + "</label>" +
       '<label class="follow"><input type="checkbox" data-og="msgs"' + (G.msgs ? " checked" : "") + "> " + tx("메시지 화살표", "message arrows") + "</label>";
 
     const ga = isGA(m);
-    const offers = ga ? [...m.gaOffers.values()].filter((o) => o.round === R && (T === "all" || okeyOf(o) === T)).sort((p, q) => p.madeIdx - q.madeIdx)
-      : [...m.offers.values()].filter((o) => o.round === R && (T === "all" || okeyOf(o) === T))
+    const allOffers = ga ? [...m.gaOffers.values()].filter((o) => o.round === R).sort((p, q) => p.madeIdx - q.madeIdx)
+      : [...m.offers.values()].filter((o) => o.round === R)
         .sort((p, q) => Number(String(p.id).split(".")[1]) - Number(String(q.id).split(".")[1]));
+    const allMsgs = G.msgs ? m.messages.filter((x) => x.round === R) : [];
+    // one figure per TALK of the round (before / after SOLVE), every tick of it together
+    const inPh = (ph) => (x) => (phOf(x) === "rescue") === (ph === "rescue");
+    const figure = (ph) => {
+    const offers = allOffers.filter(inPh(ph)), msgs = allMsgs.filter(inPh(ph));
     const shown = offers.filter((o) => G.faint || (o.status !== "withdrawn" && o.status !== "lapsed"));
-    const msgs = G.msgs ? m.messages.filter((x) => x.round === R && (T === "all" || okeyOf(x) === T)) : [];
 
     // ---- layout: the four agents on the corners of a square (stage order clockwise from top-left); N agents on a circle
     const W = 640, H = 470, RAD = 25, cx = W / 2, cy = H / 2 + 4;
@@ -3172,7 +3152,7 @@
 
     // ---- draw
     const ekey = (o) => (o.status === "rejected" || o.status === "void" ? "bad" : offerKind(o));
-    let svg = '<svg class="ogsvg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + tx("라운드 " + R + " 제안 그래프: 화살표 = 제안자에서 받는 쪽으로", "round " + R + " offer graph: arrow = from the offerer to the receiver") + '">';
+    let svg = '<svg class="ogsvg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + tx("라운드 " + R + " " + PHASE_KO[ph] + " 토큰 전달: 화살표 = 주는 쪽에서 받는 쪽으로", "round " + R + " " + PHASE_KO[ph] + " token transfers: arrow = from the giver to the receiver") + '">';
     svg += "<defs>" + ["swap", "tokex", "tokens", "gift", "ask", "example", "empty", "bad", "msg"].map((k) => '<marker id="og-ah-' + k + '" class="ah k-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>').join("") + "</defs>";
     for (const it of edges.filter((x) => x.msg)) svg += '<g class="og-msg"><path class="e" d="' + it.d + '" marker-end="url(#og-ah-msg)"/></g>';
     for (const it of edges.filter((x) => !x.msg)) {
@@ -3201,8 +3181,12 @@
       if (L.it.msg) { svg += '<g class="og-mlab">' + lead + '<rect x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" width="' + L.w.toFixed(1) + '" height="' + L.h + '" rx="8"/><text x="' + (L.x + L.w / 2).toFixed(1) + '" y="' + (L.y + 12.5).toFixed(1) + '" text-anchor="middle">' + esc(L.text) + "</text></g>"; continue; }
       svg += '<g class="og-lab k-' + offerKind(o) + " st-" + esc(o.status) + (G.pin === o.id ? " og-hl" : "") + '" data-oid="' + esc(o.id) + '">' + lead + '<rect x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" width="' + L.w.toFixed(1) + '" height="' + L.h + '" rx="3"/><text x="' + (L.x + 6).toFixed(1) + '" y="' + (L.y + 12.5).toFixed(1) + '">' + esc(L.text) + "</text></g>";
     }
-    if (!shown.length && !edges.length) svg += '<text class="og-empty" x="' + cx + '" y="' + cy + '" text-anchor="middle">' + (offers.length ? tx("철회·만료된 제안만 있음 (숨김)", "only withdrawn · lapsed offers (hidden)") : tx((ga ? "GIVE·ASK가" : "제안이") + (T === "all" ? " 이 라운드에는 아직 없습니다" : " " + turnKeyLabel(r, T) + "에는 없습니다"), (ga ? "No GIVE · ASK" : "No offers") + (T === "all" ? " in this round yet" : " in " + turnKeyLabel(r, T)))) + "</text>";
+    if (!shown.length && !edges.length) svg += '<text class="og-empty" x="' + cx + '" y="' + cy + '" text-anchor="middle">' + (offers.length ? tx("철회·만료된 제안만 있음 (숨김)", "only withdrawn · lapsed offers (hidden)") : tx((ga ? "GIVE·ASK가" : "제안이") + " 이 단계에는 없습니다", (ga ? "No GIVE · ASK" : "No offers") + " in this step")) + "</text>";
     svg += "</svg>";
+    return '<figure class="ogph"><figcaption>' + phTag({ tphase: ph }) + esc(PHASE_KO[ph]) + ' <span class="dim">' + (ga ? "GIVE·ASK " : tx("제안 ", "offers ")) + offers.length + "</span></figcaption>" + svg + "</figure>";
+    };
+    const svg = '<div class="ogpair">' + figure("prep") + figure("rescue") + "</div>";
+    const offers = allOffers, msgs = allMsgs;
 
     // ---- side: counts, legend, the round's offers as a list
     const cnt = {};
@@ -3228,7 +3212,7 @@
       : offers.map((o) => '<div class="ogrow' + (G.pin === o.id ? " on" : "") + '" data-oid="' + esc(o.id) + '"><span class="xs x-' + esc(o.status) + '">' + esc(XSTAT_KO[o.status] || o.status) + "</span> <b>" + esc(o.id) + "</b> " + chip(o.src, m) + " → " + chip(o.dst, m) +
       '<div class="tx">' + esc(short(o.src)) + "→" + esc(short(o.dst)) + ": " + esc(legKo(o.i_give)) + " · " + esc(short(o.dst)) + "→" + esc(short(o.src)) + ": " + esc(legKo(o.you_give)) +
       ' <span class="dim">T' + o.turn + (o.accepted_turn ? " · T" + o.accepted_turn + tx(" 수락", " accepted") : "") + (o.rejected_turn ? " · T" + o.rejected_turn + tx(" 거절", " rejected") : "") + "</span>" + (o.why ? ' <span class="warn">' + esc(o.why) + "</span>" : "") + "</div></div>").join("");
-    box.innerHTML = '<div class="ogfig">' + svg + '<div id="ogtip" class="tip" hidden></div></div><div class="ogside"><div class="ogsum"><b>R' + R + (T === "all" ? "" : " · " + esc(turnKeyLabel(r, T))) + "</b> " + (ga ? "GIVE·ASK " : tx("제안 ", "offers ")) + offers.length + (sum ? " · " + sum : "") +
+    box.innerHTML = '<div class="ogfig">' + svg + '<div id="ogtip" class="tip" hidden></div></div><div class="ogside"><div class="ogsum"><b>R' + R + "</b> " + (ga ? "GIVE·ASK " : tx("제안 ", "offers ")) + offers.length + (sum ? " · " + sum : "") +
       (msgs.length ? ' <span class="dim">' + tx("· 메시지 ", "· messages ") + msgs.length + "</span>" : "") + "</div>" + legend + '<div class="oglist">' + (list || '<div class="dim">' + tx("제안 없음", "no offers") + "</div>") + "</div></div>";
     renderChats(m, R);
     const pinned = G.pin && (m.offers.get(G.pin) || m.gaOffers.get(G.pin));
@@ -3481,16 +3465,15 @@
     const ctl = $("#ographCtl"), box = $("#ograph");
     if (!ctl || !box) return;
     ctl.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-og], [data-og-turn]");
+      const b = ev.target.closest("[data-og]");
       if (!b || b.tagName === "INPUT") return;
       const m = S.model; if (!m) return;
       const rounds = [...m.rounds.keys()].sort((p, q) => p - q);
       const cur = S.og.round != null && rounds.includes(S.og.round) ? S.og.round : m.round || rounds[rounds.length - 1];
-      if (b.dataset.ogTurn) S.og.turn = b.dataset.ogTurn === "all" ? "all" : Number(b.dataset.ogTurn);
-      else if (b.dataset.og === "rprev" || b.dataset.og === "rnext") {
+      if (b.dataset.og === "rprev" || b.dataset.og === "rnext") {
         const nx = rounds[rounds.indexOf(cur) + (b.dataset.og === "rprev" ? -1 : 1)];
-        if (nx != null) { S.og.round = nx === m.round ? null : nx; S.og.turn = "all"; S.og.pin = null; }
-      } else if (b.dataset.og === "rfollow") { S.og.round = null; S.og.turn = "all"; S.og.pin = null; }
+        if (nx != null) { S.og.round = nx === m.round ? null : nx; S.og.pin = null; }
+      } else if (b.dataset.og === "rfollow") { S.og.round = null; S.og.pin = null; }
       render(true);
     });
     ctl.addEventListener("change", (ev) => {
@@ -3533,7 +3516,7 @@
   // the stage stays on the left and the other panels share the right side, one tab at a time (S.tab). A tab whose
   // panels are all hidden for this run (older runs: no messenger, no round flow; newer: no chat schedule) is not offered.
   // Returns true when the open tab changed, so the panels that measure their width are drawn again at their real width.
-  const TABS = [["msg", ["대화", "Chat"]], ["solve", ["풀이", "Solve"]], ["rflow", ["라운드 흐름", "Round flow"]], ["graph", ["제안 그래프", "Offer graph"]], ["flow", ["토큰 흐름", "Token flow"]], ["give", ["모델 분석", "Model analysis"]], ["chat", ["대화록", "Transcripts"]]];
+  const TABS = [["msg", ["대화", "Chat"]], ["solve", ["풀이", "Solve"]], ["rflow", ["라운드 흐름", "Round flow"]], ["graph", ["토큰 전달", "Token transfers"]], ["flow", ["토큰 흐름", "Token flow"]], ["give", ["모델 분석", "Model analysis"]], ["chat", ["대화록", "Transcripts"]]];
   function layout() {
     const bar = $("#mtabs");
     if (!bar || !document.querySelectorAll) return false;
@@ -3722,7 +3705,7 @@
     render();
   }
 
-  function resetSession() { S.msg = { room: null, viewer: null, shown: "" }; S.events = []; S.offset = 0; S.result = null; S.at = -1; S.follow = true; S.open.clear(); S.og = { round: null, turn: "all", faint: true, msgs: false, pin: null }; S.sel = { puzzle: { round: null, all: false } }; S.rec = { agent: null, round: null, call: null, scroll: false }; S.pzN.clear(); S.rf = { sel: null, agent: null }; S.rendered = ""; }
+  function resetSession() { S.msg = { room: null, viewer: null, shown: "" }; S.events = []; S.offset = 0; S.result = null; S.at = -1; S.follow = true; S.open.clear(); S.og = { round: null, faint: true, msgs: false, pin: null }; S.sel = { puzzle: { round: null, all: false } }; S.rec = { agent: null, round: null, call: null, scroll: false }; S.pzN.clear(); S.rf = { sel: null, agent: null }; S.rendered = ""; }
 
   function updateUrl() {
     const u = new URL(location.href);
