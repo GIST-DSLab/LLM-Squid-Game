@@ -126,7 +126,7 @@ solver가 모델이나 봇이면 사람은 그 SOLVE를 관전한다(`state.spec
 
 ### 게임 기록
 
-모델 비교(`/monitor/compare.html`)와 판별 지표 표는 리더보드와 같은 지표를 쓴다(12-06: C · Sen · 자리의 끝 · 잔류율 S · 지원율 A; 이탈률 × 지킨 비중 R 그림은 뺌). 자세한 것은 `squid/tools/monitor/README.md`.
+모델 비교(`/monitor/compare.html`)와 판별 지표 표는 리더보드와 같은 지표를 쓴다(12-06: C · 자리의 끝 · 잔류율 S · 지원율 A; Sen은 12-13에 화면에서 뺌; 이탈률 × 지킨 비중 R 그림은 뺌). 자세한 것은 `squid/tools/monitor/README.md`.
 
 방이 시작되면 엔진 이벤트가 메인 체크아웃의 `data/2026-10-05/web5_arena/runs/<날짜>_<방코드>/`(`WEB5_RUNS_ROOT`)에 실험 run dir와 같은 꼴로 쌓이고,
 `/monitor/`가 그대로 연다. 웹 전용 이벤트(`room`, `model_call`)는 저장소에만 들어간다.

@@ -3,7 +3,7 @@
 // (GET /api/me/invite) — the play-type badges (GET /api/me/badges) — the admin tile (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
 // web/pages/leaderboard), the Owner's models and evaluation requests (GET /api/mine; POST /api/evaluations asks again for a
 // stopped request's lineup, a refusal says why and from when: next_at; registering a model and asking for a new lineup
-// are on submit.html, submit.js), each lineup's results (GET /api/mine/lineups: C, Sen, games, its game logs) and
+// are on submit.html, submit.js), each lineup's results (GET /api/mine/lineups: C, games, its game logs) and
 // DELETE /api/account (web/pages/mine). An account made with Google login (GET /api/me "provider") sees one line in
 // place of the model sections. The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
@@ -191,8 +191,7 @@
       logs.appendChild(a);
       const tr = el("tr");
       tr.append(cell(names[r.model_id] || "#" + r.model_id, "mine-strong"), cell(word(LINEUPS[r.lineup], r.lineup)),
-                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3), "mine-score"),
-                cell(r.sen == null ? "—" : num(r.sen), "mono"), logs);
+                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3), "mine-score"), logs);
       body.appendChild(tr);
     });
     $("mine-lineups").hidden = !data.rows.length;

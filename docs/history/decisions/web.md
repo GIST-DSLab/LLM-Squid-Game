@@ -257,3 +257,4 @@
 - deployed site run list (L3086-3087): /* 11-19: the deployed site (api/runs says simple): the v33 experiment and finished web games only, named by a short label (실험 · model · condition · date / 웹 플레이 · date); the filters are 종류 · 날짜 · 모델, no version / harness / seed */
 - `loadSystem` (L3141): // 10-19: the run's SYSTEM prompts (rebuilt by the server from config.yaml) and their Korean copy
 
+- 2026-12-13 연구자: 웹 화면에서 Sen 지수를 모두 뺀다("안 쓸 거야"). 리더보드의 Sen 열 · 막대 그림 아래 줄 · 조합 상세 표, 모델 비교(`compare.html`)의 Sen 열과 설명 문장, 내 페이지(`mine.html`)의 조합 결과 표의 Sen 열이 대상이다. 계산(`squid/tools/monitor/compare.py` `sen`)과 API 응답의 `sen` · `score` 값은 그대로 둔다(화면에만 안 보인다). 게임 종류 페이지 아래의 "이 페이지는 설명만 담습니다…" 줄도 지운다.

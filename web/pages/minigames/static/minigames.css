@@ -30,7 +30,6 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mg-body ul { margin: 0; padding-left: 20px; }
 .mg-body strong, .mg-body code { color: var(--text); }
 .mg-body code { font-family: var(--mono); font-size: 13px; }
-.mg-foot { margin-top: 22px; }
 @media (max-width: 760px) { .mg-detail { grid-template-columns: 1fr; } }
 
 /* the title with the watcher doll Sunburst and a dalgona on its right */
@@ -44,14 +43,13 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
    title with the doll and the dalgona stands at its right; the open game's panel takes the height left and scrolls
    inside itself when it is longer. A narrow window stacks them as before, and the page's main area scrolls. */
 @media (min-width: 1000px) {
-  body.one-screen > main.arena.mg-page { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+  body.one-screen > main.arena.mg-page { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
     column-gap: 28px; row-gap: 14px; overflow: hidden; }
   body.one-screen > main.arena.mg-page > * { grid-column: 1 / -1; min-height: 0; margin: 0; }
   body.one-screen > main.arena.mg-page > .lobby-hero { grid-column: 2; grid-row: 1; align-self: center; padding: 0; }
   .one-screen .mg-page > .lobby-hero .lobby-eyebrow { margin-bottom: 6px; }
   body.one-screen > main.arena.mg-page > .mg-grid { grid-column: 1; grid-row: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-self: center; }
   body.one-screen > main.arena.mg-page > .mg-detail { grid-row: 2; overflow-y: auto; }
-  body.one-screen > main.arena.mg-page > .mg-foot { grid-row: 3; }
   .one-screen .mg-page .lobby-title { font-size: clamp(40px, calc(3.6vw / var(--z, 1)), 60px); line-height: 1.05; }
   .one-screen .mg-page .mg-sunburst { height: clamp(96px, calc(9vw / var(--z, 1)), 140px); }
   .one-screen .mg-page .mg-dalgona { height: clamp(56px, calc(5vw / var(--z, 1)), 80px); }
