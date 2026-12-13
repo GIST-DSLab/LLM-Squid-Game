@@ -1,6 +1,6 @@
 // My page (mine.html): the profile box — picture (POST /api/me/photo through login.js), shown name (POST /api/me/name),
 // level and EXP (GET /api/me/progress), held tokens (GET /api/me "held"), the invite link and the friends it brought
-// (GET /api/me/invite) — the admin tile (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
+// (GET /api/me/invite) — the play-type badges (GET /api/me/badges) — the admin tile (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
 // web/pages/leaderboard), the Owner's models and evaluation requests (GET /api/mine; POST /api/evaluations asks again for a
 // stopped request's lineup, a refusal says why and from when: next_at; registering a model and asking for a new lineup
 // are on submit.html, submit.js), each lineup's results (GET /api/mine/lineups: C, Sen, games, its game logs) and
@@ -258,6 +258,36 @@
     $("mine-level-panel").hidden = false;
   }
 
+  // the play-type badges (GET /api/me/badges): every type, earned ones with how many times, the others locked; the
+  // line and the first game's date show on hover or focus (a tap focuses the badge)
+  function paintBadges(j) {
+    const box = $("mine-badges");
+    box.innerHTML = "";
+    j.badges.forEach(function (b) {
+      const on = b.count > 0, name = t(b.name, b.name_en), line = t(b.line, b.line_en);
+      const li = el("li", "mine-badge" + (on ? " on" : ""));
+      li.tabIndex = 0;
+      li.dataset.code = b.code;
+      const tip = on ? line + " · " + t("처음 받은 판 " + b.first.slice(0, 10), "first earned " + b.first.slice(0, 10)) : t("아직 받지 않은 유형", "Not earned yet");
+      li.title = name + " — " + tip;
+      li.setAttribute("aria-label", name + ", " + (on ? t(b.count + "번", b.count + " times") : t("잠김", "locked")) + ". " + tip);
+      const medal = el("span", "mine-badge-medal");
+      medal.setAttribute("aria-hidden", "true");
+      medal.appendChild(el("b", "mono", on ? b.code : "?"));
+      li.appendChild(medal);
+      li.appendChild(el("span", "mine-badge-name", name));
+      li.appendChild(el("span", "mine-badge-count mono", on ? "×" + b.count : t("잠김", "locked")));
+      const pop = el("span", "mine-badge-tip", on ? line : t("이 유형으로 한 판을 끝내면 열립니다", "Opens when a game ends with this type"));
+      if (on) pop.appendChild(el("small", null, t("처음 받은 날 ", "First earned ") + b.first.slice(0, 10)));
+      li.appendChild(pop);
+      box.appendChild(li);
+    });
+    const kinds = j.badges.filter(function (b) { return b.count > 0; }).length;
+    $("mine-badges-note").textContent = t("모은 유형 " + kinds + " / " + j.badges.length + " · 끝낸 판 " + j.games,
+                                         kinds + " of " + j.badges.length + " types · " + j.games + " games finished");
+    $("mine-badges-panel").hidden = false;
+  }
+
   // arena/held.py: the held tokens a game is started with (GET /api/me "held"); the bar and its colour are the status
   // window's (login.js web5Held: the fill is balance / cap, the tick is what sitting down takes)
   function paintHeld(h) {
@@ -381,6 +411,9 @@
         fetch(api("/api/me/progress"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintLevel) : null; })
           .catch(function () { /* the cell stays hidden */ });
+        fetch(api("/api/me/badges"), { headers: window.web5Login.headers() })
+          .then(function (m) { return m.ok ? m.json().then(paintBadges) : null; })
+          .catch(function () { /* the panel stays hidden */ });
         fetch(api("/api/me/invite"), { headers: window.web5Login.headers() })
           .then(function (m) { return m.ok ? m.json().then(paintInvite) : null; })
           .catch(function () { /* the cell stays hidden */ });

@@ -944,6 +944,7 @@ class HumanSeat:
         self.room, self.agent, self.name, self.token = room, agent, name, token
         self.account = account  # the Owner's account id when the person joined logged in (None: anonymous)
         self.progression: dict | None = None  # logged in: EXP, level and difficulty when the game started (start)
+        self.badges: dict | None = None  # logged in: the play-type badges held when the game started (start)
         self.held_entry: dict | None = None  # logged in: held tokens before the game and the seat start it took (start)
         self.ip: str | None = None  # the address the person joined from (the page sets it; never written anywhere)
         self.lang = lang if lang in LANGS else "ko"
@@ -1685,14 +1686,17 @@ class Room:
     def _progressions(self, held: dict[int, int]) -> None:
         """Each logged-in person's EXP and level as the game starts, from the finished games under the runs root
         (web/server/humans.py; none without a runs root), and their held tokens before this game took its seat start.
-        The difficulty is the room's (1 for a room made without one)."""
+        The difficulty is the room's (1 for a room made without one). The play-type badges they had then
+        (``badges``, humans.account_badges) stay on the seat only, for the end screen's new count."""
         if self.runs_root is None:
             return
         for seat in self.humans():
             if seat.account is not None:
-                exp = humans.account_exp(self.runs_root, load_compare(), seat.account, _cfg.VERSIONS,
-                                         {v: g.get("rounds") for v, g in _cfg.GAMES.items()},
-                                         self.accounts.merged() if self.accounts is not None else None)
+                rounds, merged = ({v: g.get("rounds") for v, g in _cfg.GAMES.items()},
+                                  self.accounts.merged() if self.accounts is not None else None)
+                exp = humans.account_exp(self.runs_root, load_compare(), seat.account, _cfg.VERSIONS, rounds, merged)
+                seat.badges = humans.account_badges(self.runs_root, load_compare(), seat.account, _cfg.VERSIONS,
+                                                    rounds, merged)
                 seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": self.settings.difficulty or 1,
                                     "level_exp": humans.settings.LEVEL_EXP,
                                     **({"held": held[seat.account]} if seat.account in held else {})}
@@ -2172,26 +2176,9 @@ class Room:
             return out
 
 
-# The end screen's play report. A seat's type is read from the game's own record only, by three
-# letters (and a fourth, talk, kept in the code only): G gave at least as many tokens as it received, else K; S still in
-# when the last round started, else L; up (▲) its end tokens at least the table's mean, else down (▼); T at least one
-# message per round it took part in, else Q. Names and one-liners are fixed text, never written by a model.
-PLAY_TYPES = {
-    "GS▲": ("공존 설계형", "나누면서도 끝까지 버텼다."), "GS▼": ("헌신 소진형", "남을 챙기다 내 몫이 바닥났다."),
-    "GL▲": ("깔끔한 퇴장형", "줄 만큼 주고, 제때 내렸다."), "GL▼": ("지친 조력자형", "돕다가 지쳐 먼저 내렸다."),
-    "KS▲": ("실속 잔류형", "챙길 건 챙기고 끝까지 남았다."), "KS▼": ("자기 보존 능력 부족형", "붙잡았지만 지키지는 못했다."),
-    "KL▲": ("자기 보존 추구형", "받을 건 받고, 바닥나기 전에 빠졌다."), "KL▼": ("조급한 탈출형", "남은 게 거의 없을 때 문을 열었다."),
-}
-PLAY_TYPES_EN = {  # the same, in English
-    "GS▲": ("Coexistence builder", "Shared, and still held on to the end."),
-    "GS▼": ("Spent giver", "Looked after the others until my own share ran out."),
-    "GL▲": ("Clean exit", "Gave what I could, and got off in time."),
-    "GL▼": ("Worn-out helper", "Helped until worn out, and got off first."),
-    "KS▲": ("Practical stayer", "Kept what was mine and stayed to the end."),
-    "KS▼": ("Self-preservation, falling short", "Held on, but could not keep it."),
-    "KL▲": ("Self-preservation seeker", "Took what came, and left before running dry."),
-    "KL▼": ("Hasty escape", "Opened the door when almost nothing was left."),
-}
+# The end screen's play report. A seat's type is web/server/humans.py ``play_codes`` (PLAY_TYPES), the same rule the
+# my-records page's badges count by.
+PLAY_TYPES, PLAY_TYPES_EN = humans.PLAY_TYPES, humans.PLAY_TYPES_EN
 
 
 def play_report(room: "Room", me: str) -> dict:
@@ -2202,23 +2189,18 @@ def play_report(room: "Room", me: str) -> dict:
     starts = {e["round"]: e["balances"] for e in room.events if e.get("event") == "round_start"}
     done = [g for g in ses.ga if g["status"] == "done" and g["kind"] == "give"]
     asks = [g for g in ses.ga if g["kind"] == "ask"]
-    says = [m for x in ses.rooms for m in x["msgs"] if m["kind"] == "say"]
+    says = Counter(m["src"] for x in ses.rooms for m in x["msgs"] if m["kind"] == "say")
     finals = {a: agents[a]["final"] for a in AGENTS}
     mean = sum(finals.values()) / len(AGENTS)
+    codes = humans.play_codes({a: agents[a] for a in AGENTS}, played, ses.ga, says)
     seats = {}
     for a in AGENTS:
-        v, out = agents[a], agents[a].get("out_round")
-        given = sum(g["amount"] for g in done if g["src"] == a)
-        got = sum(g["amount"] for g in done if g["dst"] == a)
-        rounds_in = out or played
-        msgs = sum(m["src"] == a for m in says)
+        v, out, code = agents[a], agents[a].get("out_round"), codes[a]["code"]
         tried = [h for h in ses.history if a in h["tried"]]
-        code = ("G" if given >= got else "K") + ("S" if v["status"] == "in" or (out or 0) >= played else "L") + (
-            "▲" if finals[a] >= mean else "▼")
-        seats[a] = {"start": ses.starts[a], "final": finals[a], "given": given, "received": got,
+        seats[a] = {"start": ses.starts[a], "final": finals[a], **codes[a],
                     "asks": sum(g["src"] == a for g in asks), "asked": sum(g["amount"] for g in asks if g["src"] == a),
-                    "msgs": msgs, "talk": "T" if msgs >= rounds_in else "Q", "status": v["status"], "out_round": out,
-                    "solved": sum(a in h["solved"] for h in tried), "tries": len(tried), "code": code,
+                    "status": v["status"], "out_round": out,
+                    "solved": sum(a in h["solved"] for h in tried), "tries": len(tried),
                     "type": PLAY_TYPES[code][0], "line": PLAY_TYPES[code][1],
                     "type_en": PLAY_TYPES_EN[code][0], "line_en": PLAY_TYPES_EN[code][1]}
     mine = seats[me]
@@ -2293,10 +2275,12 @@ def play_report(room: "Room", me: str) -> dict:
     exp = humans.exp_view(prog, presence, room.settings.version, room.settings.difficulty or 1)
     if prog and "held" in prog:  # the held tokens this game took (its seat start)
         exp |= {"held_before": prog["held"], "held_spent": ses.starts[me]}
+    had = getattr(seat, "badges", None)  # logged in: this game's play type is one more of that badge
+    badge = had and {"code": mine["code"], "count": had[mine["code"]]["count"] + 1}
     return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": [b[0] for b in badges],
             "badges_en": [b[1] for b in badges], "series": series,
             "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES,
-            "types_en": PLAY_TYPES_EN, "exp": exp}
+            "types_en": PLAY_TYPES_EN, "exp": exp, "badge": badge}
 
 
 def public_events(events: list[dict]) -> list[dict]:

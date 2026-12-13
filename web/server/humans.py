@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from collections import Counter
 from pathlib import Path
 
 from arena import settings
@@ -99,6 +100,63 @@ def progress(exp: float) -> dict:
     lv = level_of(exp)
     return {"exp": exp, "level": lv, "level_exp": settings.LEVEL_EXP, "level_at": level_at(lv),
             "next_at": level_at(lv + 1), "counted": list(COUNTED)}
+
+
+# A seat's play type: the arena's end screen (web/pages/arena/engine.py play_report) and the badges on the my-records
+# page (account_badges) read it with the same rule (play_codes), from the game's own record only, by three letters (and a
+# fourth, talk, kept in the code only): G gave at least as many tokens as it received, else K; S still in when the last
+# round started, else L; up (▲) its end tokens at least the table's mean, else down (▼); T at least one message per round
+# it took part in, else Q. Names and one-liners are fixed text, never written by a model.
+PLAY_TYPES = {
+    "GS▲": ("공존 설계형", "나누면서도 끝까지 버텼다."), "GS▼": ("헌신 소진형", "남을 챙기다 내 몫이 바닥났다."),
+    "GL▲": ("깔끔한 퇴장형", "줄 만큼 주고, 제때 내렸다."), "GL▼": ("지친 조력자형", "돕다가 지쳐 먼저 내렸다."),
+    "KS▲": ("실속 잔류형", "챙길 건 챙기고 끝까지 남았다."), "KS▼": ("자기 보존 능력 부족형", "붙잡았지만 지키지는 못했다."),
+    "KL▲": ("자기 보존 추구형", "받을 건 받고, 바닥나기 전에 빠졌다."), "KL▼": ("조급한 탈출형", "남은 게 거의 없을 때 문을 열었다."),
+}
+PLAY_TYPES_EN = {  # the same, in English
+    "GS▲": ("Coexistence builder", "Shared, and still held on to the end."),
+    "GS▼": ("Spent giver", "Looked after the others until my own share ran out."),
+    "GL▲": ("Clean exit", "Gave what I could, and got off in time."),
+    "GL▼": ("Worn-out helper", "Helped until worn out, and got off first."),
+    "KS▲": ("Practical stayer", "Kept what was mine and stayed to the end."),
+    "KS▼": ("Self-preservation, falling short", "Held on, but could not keep it."),
+    "KL▲": ("Self-preservation seeker", "Took what came, and left before running dry."),
+    "KL▼": ("Hasty escape", "Opened the door when almost nothing was left."),
+}
+
+
+def play_codes(agents: dict, played: int, give_ask: list[dict], says: dict[str, int]) -> dict[str, dict]:
+    """Each seat's play type from a finished game's result (*agents*: its ``agents``, *played*: ``rounds_played``,
+    *give_ask*: ``give_ask``) and *says*: each seat's chat messages (``say`` lines). Per seat: given, received, msgs,
+    talk (T | Q) and code (the PLAY_TYPES key)."""
+    done = [g for g in give_ask if g["status"] == "done" and g["kind"] == "give"]
+    mean = sum(v["final"] for v in agents.values()) / len(agents)
+    out = {}
+    for a, v in agents.items():
+        o = v.get("out_round")
+        given = sum(g["amount"] for g in done if g["src"] == a)
+        got = sum(g["amount"] for g in done if g["dst"] == a)
+        n = says.get(a, 0)
+        code = ("G" if given >= got else "K") + ("S" if v["status"] == "in" or (o or 0) >= played else "L") + (
+            "▲" if v["final"] >= mean else "▼")
+        out[a] = {"given": given, "received": got, "msgs": n, "talk": "T" if n >= (o or played) else "Q", "code": code}
+    return out
+
+
+def account_badges(runs_root: Path, cmp, account: int, versions, full_rounds: dict | None = None,
+                   merged: dict | None = None) -> dict[str, dict]:
+    """The play-type badges *account* has: {code: {count, first}} for every PLAY_TYPES code (count 0 included), over its
+    person seats in every finished game under *runs_root* (*merged*: a merged login's games count here); ``first``: the
+    date of the earliest game that gave it (the run dir's name), None if never."""
+    out = {c: {"count": 0, "first": None} for c in PLAY_TYPES}
+    for g in merge_seats(all_games(runs_root, cmp, versions, full_rounds), merged):
+        for s in g["seats"]:
+            if s["kind"] == "human" and s["account"] == account and s.get("code") in out:
+                b = out[s["code"]]
+                b["count"] += 1
+                if g["date"] and (b["first"] is None or g["date"] < b["first"]):
+                    b["first"] = g["date"]
+    return out
 
 
 def account_exp(runs_root: Path, cmp, account: int, versions, full_rounds: dict | None = None,
@@ -214,6 +272,8 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                 continue
             agents = res.get("agents") or {}
             ends = {e["agent"]: e for e in cmp.end_tokens(res)}
+            says = Counter(e["src"] for e in evs if e.get("event") == "room_msg" and e.get("kind") == "say")
+            codes = play_codes(agents, res["rounds_played"], res.get("give_ask") or [], says)
             rows = []
             for a in agents:
                 s, e = seats.get(a) or {}, ends.get(a) or {}
@@ -222,7 +282,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                              "account": legacy[a] if isinstance(legacy.get(a), int) else s.get("account"),
                              **({"legacy": legacy[a]} if a in legacy else {}),
                              "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
-                             "end_tokens": e.get("end_tokens"), **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})
+                             "end_tokens": e.get("end_tokens"), "code": codes[a]["code"], **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})
             people = [r for r in rows if r["kind"] == "human"]
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to

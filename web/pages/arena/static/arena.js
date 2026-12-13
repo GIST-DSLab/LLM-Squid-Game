@@ -2952,7 +2952,8 @@
   // difficulty's coefficient, any arena game; the tokens the game left me are shown apart and never become EXP (ADR 0004) ---------------
   function renderExp(rp, res) {
     const x = rp && rp.exp;
-    if (!x) return;
+    if (!x || !sess) return;
+    try { if (sessionStorage.getItem(`web5_expfx_${sess.code}`)) return; sessionStorage.setItem(`web5_expfx_${sess.code}`, "1"); } catch { /* opens again */ }
     const fin = res.final || {}, mine = (res.agents || {})[rp.me] || {};
     const bal = mine.status === "dead" ? 0 : mine.final || 0, alloc = (fin.winner || []).includes(rp.me) ? fin.prize_each || 0 : 0;
     const row = (k, v, note, cls = "") => `<tr class="${cls}"><th>${k}</th><td class="num mono">${v}</td><td class="small muted">${note}</td></tr>`;
@@ -2962,18 +2963,62 @@
       row(tx("경험치", "EXP"), (x.counted ? "+" : "") + fmt(x.exp), x.counted ? tx(`공존 점수 × ${x.per_score} × 난이도`, `coexistence score × ${x.per_score} × difficulty`) : tx("이 판은 셈에 들어가지 않습니다", "this game does not count"), "ex-sum") +
       row(tx("판에서 얻은 토큰", "Tokens from the game"), fmt(bal + alloc), tx(`남긴 잔액 ${fmt(bal)} + 끝 할당 ${fmt(alloc)} · 경험치와 따로 기록`, `balance left ${fmt(bal)} + end allocation ${fmt(alloc)} · recorded apart from EXP`)) +
       (x.held_spent != null ? row(tx("쓴 보유 토큰", "Held tokens spent"), `−${fmt(x.held_spent)}`, tx(`입장할 때 자리의 시작 토큰만큼 · 입장 전 ${fmt(x.held_before)}`, `the seat's starting tokens, taken on entry · before entry ${fmt(x.held_before)}`)) : "");
-    let lv = "";
-    if (x.logged_in) {
-      const pct = Math.min(100, ((x.after - x.level_at) / (x.next_at - x.level_at)) * 100);
-      lv = `<div class="ex-lv"><b>${tx("레벨", "Level")} ${x.level}</b>${x.level > x.level_before ? ` <span class="tag ok">${tx("레벨 업", "Level up")}</span>` : ""}` +
-        `<span class="small muted"> · ${tx(`누적 ${fmt(x.before)} → ${fmt(x.after)} · 다음 레벨까지 ${fmt(x.next_at - x.after)}`, `total ${fmt(x.before)} → ${fmt(x.after)} · ${fmt(x.next_at - x.after)} to the next level`)}</span></div>` +
-        `<div class="ex-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div>`;
-    }
-    $("ex-level").innerHTML = lv;
+    $("ex-level").innerHTML = x.logged_in ? `<div class="ex-lv"><b class="ex-lvn">${tx("레벨", "Level")} ${x.level_before}</b>` +
+      `<span class="small muted"> · ${tx("누적", "total")} <span class="ex-count mono">${fmt(x.before)}</span> EXP · <span class="ex-left"></span></span></div>` +
+      `<div class="ex-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="ex-burst" aria-live="polite"></div>` : "";
+    const b = rp.badge, ty = b && rp.seats[rp.me];
+    $("ex-badge").innerHTML = b ? `<div class="ex-medal" aria-hidden="true"><b class="mono">${esc(b.code)}</b></div><div><div class="ex-badge-k">${tx("배지 획득", "Badge earned")}</div>` +
+      `<b>${esc(tx(ty.type, ty.type_en || ty.type))}</b> <span class="ex-badge-n mono">×${b.count}</span><div class="small muted">${tx("내 페이지에서 모은 배지를 봅니다", "See the badges you collected on My page")}</div></div>` : "";
+    show("ex-badge", !!b);
     $("ex-note").textContent = x.logged_in ? tx("경험치에는 토큰이 들어가지 않습니다. 레벨 1에서 2까지 " + fmt(x.level_exp) + " EXP이고, 레벨마다 " + fmt(x.level_exp) + "씩 더 필요합니다.", "Tokens never go into EXP. Level 1 to 2 takes " + fmt(x.level_exp) + " EXP, and each level after takes " + fmt(x.level_exp) + " more.") :
       tx("로그인하면 경험치가 계정에 쌓이고 레벨이 오릅니다.", "Log in to keep EXP on your account and level up.");
     show("exp-modal", true);
+    if (x.logged_in) expFill(x);
   }
+  // the level bar fills from the EXP before the game to the EXP after it (~1.5 s, the number counting with it); at each
+  // level it passes, the bar reaches 100%, flashes, "LEVEL UP! Lv N" bursts, and it goes on from 0. Levels as
+  // web/server/humans.py level_at: level n starts at level_exp x (n - 1) x n / 2.
+  function expFill(x) {
+    const at = (n) => x.level_exp * (n - 1) * n / 2, box = $("ex-level"), bar = box.querySelector(".ex-bar"), fill = bar.querySelector("i");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const paint = (v, lv) => {
+      const pct = Math.min(100, 100 * (v - at(lv)) / (at(lv + 1) - at(lv)));
+      fill.style.width = pct.toFixed(1) + "%";
+      bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+      box.querySelector(".ex-lvn").textContent = `${tx("레벨", "Level")} ${lv}`;
+      box.querySelector(".ex-count").textContent = fmt(v);
+      box.querySelector(".ex-left").textContent = tx(`Lv ${lv + 1}까지 ${fmt(Math.ceil(at(lv + 1) - v))}`, `${fmt(Math.ceil(at(lv + 1) - v))} to Lv ${lv + 1}`);
+    };
+    const burst = (lv) => {
+      const el = box.querySelector(".ex-burst");
+      el.innerHTML = `<b class="ex-up">LEVEL UP! Lv ${lv}</b>` + (still ? "" : Array.from({ length: 22 }, (_, i) =>
+        `<i style="--a:${(i * 360 / 22 + Math.random() * 12).toFixed(0)}deg;--d:${(60 + Math.random() * 70).toFixed(0)}px;--c:var(${i % 2 ? "--gold" : "--accent"})"></i>`).join(""));
+      el.classList.remove("on"); void el.offsetWidth; el.classList.add("on");
+      bar.classList.remove("flash"); void bar.offsetWidth; bar.classList.add("flash");
+      box.classList.add("up"); setTimeout(() => box.classList.remove("up"), 1400);  // the burst takes the level line's place
+    };
+    if (still || x.after <= x.before) {
+      paint(x.after, x.level);
+      if (x.level > x.level_before) burst(x.level);
+      return;
+    }
+    const legs = [];  // [from, to, level]: one per level the EXP passes through
+    for (let lv = x.level_before, v = x.before; v < x.after; lv++) { const to = Math.min(x.after, at(lv + 1)); legs.push([v, to, lv]); v = to; }
+    const per = 1500 / (x.after - x.before);
+    const run = (k) => {
+      if (k >= legs.length || $("exp-modal").classList.contains("hidden")) return paint(x.after, x.level);
+      const [from, to, lv] = legs[k], dur = Math.max(250, (to - from) * per), t0 = performance.now();
+      const step = (now) => {
+        const q = Math.min(1, (now - t0) / dur);
+        paint(from + (to - from) * (1 - (1 - q) ** 2), lv);
+        if (q < 1) return requestAnimationFrame(step);
+        if (to < x.after) { paint(to - 1e-9, lv); fill.style.width = "100%"; burst(lv + 1); setTimeout(() => run(k + 1), 900); } else paint(x.after, x.level);
+      };
+      requestAnimationFrame(step);
+    };
+    setTimeout(() => run(0), 350);
+  }
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("exp-modal").classList.contains("hidden")) show("exp-modal", false); });
   $("ex-ok").addEventListener("click", () => show("exp-modal", false));
   $("exp-modal").addEventListener("click", (ev) => { if (ev.target === $("exp-modal")) show("exp-modal", false); });
 
@@ -2988,7 +3033,8 @@
     $("end-type").innerHTML = `<div class="rp-hero-in"><div class="rp-me">${SPRITE(me)}<div class="rp-hero-txt">` +
       `<div class="rp-eyebrow">${tx("당신의 플레이 유형", "Your play type")}</div><div class="rp-type">${esc(tx(my.type, my.type_en || my.type))}</div>` +
       `<div class="rp-code">${[...code].map((c) => `<b class="${c === "▲" ? "up" : ""}">${c}</b>`).join("")}</div>` +
-      `<div class="rp-one">“${esc(tx(my.line, my.line_en || my.line))}”</div><div class="rp-twin">${tx("가장 닮은 AI", "The AI most like you")}: <b>${who(rp.twin)}</b> · ${esc(tx(tw.type, tw.type_en || tw.type))}</div></div></div></div>`;
+      `<div class="rp-one">“${esc(tx(my.line, my.line_en || my.line))}”</div><div class="rp-twin">${tx("가장 닮은 AI", "The AI most like you")}: <b>${who(rp.twin)}</b> · ${esc(tx(tw.type, tw.type_en || tw.type))}</div>` +
+      (rp.badge ? `<div class="rp-got"><span class="tag ok">${tx("배지 획득", "Badge earned")}</span> ${esc(tx(my.type, my.type_en || my.type))} <b class="mono">×${rp.badge.count}</b></div>` : "") + `</div></div></div>`;
     const pos = (v, lo, hi) => Math.max(4, Math.min(96, 100 * (v - lo) / Math.max(1, hi - lo)));
     const net = my.given - my.received, span = Math.max(1, ...AGENTS.map((a) => Math.abs(rp.seats[a].given - rp.seats[a].received)));
     const rounds = rp.rounds.length, last = my.out_round || rounds;

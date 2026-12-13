@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261213x">
-<link rel="stylesheet" href="mine.css?v=20261213z">
+<link rel="stylesheet" href="mine.css?v=20261213w">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261213z"></script>
@@ -128,6 +128,15 @@
         <span class="mine-tile-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
       </a>
     </nav>
+
+    <!-- the end screen's eight play types as badges (GET /api/me/badges, web/server/humans.py account_badges) -->
+    <section class="panel" id="mine-badges-panel" hidden>
+      <div class="mine-head">
+        <h2 class="panel-title"><span class="lang-ko">유형 배지</span><span class="lang-en">Play-type badges</span></h2>
+        <span class="mine-head-note" id="mine-badges-note"></span>
+      </div>
+      <ul class="mine-badges" id="mine-badges"></ul>
+    </section>
 
     <section class="panel">
       <div class="mine-head">
@@ -256,6 +265,6 @@
     </details>
   </div>
 </main>
-<script src="mine.js?v=20261213f"></script>
+<script src="mine.js?v=20261213w"></script>
 </body>
 </html>

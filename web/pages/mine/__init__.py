@@ -40,6 +40,12 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
     POST /api/me/name                    {name} -> {name}: the name the site shows for the Owner instead of the GitHub
                                          login (top bar, my records, leaderboard, its models' game records); '' shows
                                          the login again; 422 if longer than 40 characters or not one line
+    GET  /api/me/badges                  {badges: [{code, name, line, name_en, line_en, count, first}], games}: the
+                                         end screen's eight play types (web/server/humans.py PLAY_TYPES, in that
+                                         order, count 0 included) as badges, each counted over the Owner's finished
+                                         games as a person (merged logins too; anonymous games count for no one);
+                                         ``first``: the earliest such game's date or null; ``games``: the games
+                                         counted. 401 if not logged in
     DELETE /api/account                  deletes the logged-in Owner's account -> {deleted: true}; 401 if not logged in.
                                          Its queued and running evaluation requests are cancelled and its games in play
                                          stop at their next call ("등록자가 계정을 삭제함"); its stored API keys, login
@@ -61,7 +67,9 @@ from arena import lineups, settings
 from arena.accounts import DELETED, shown
 from arena.endpoint import EndpointError
 from arena.registered import Refused
+from web.server import humans
 from web.server.auth import require_account
+from web.server.game import GAMES, VERSIONS
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
@@ -151,6 +159,14 @@ def mount(app: FastAPI, site: Site) -> None:
             return {"photo": site.accounts.set_photo(acct["id"], body.get("photo"))}
         except ValueError as err:
             raise HTTPException(422, str(err)) from err
+
+    @app.get("/api/me/badges")
+    def my_badges(acct: dict = Depends(require_account)):
+        had = humans.account_badges(site.runs_root, load_compare(), acct["id"], VERSIONS,
+                                    {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.merged())
+        return {"badges": [{"code": c, "name": n, "line": line, "name_en": humans.PLAY_TYPES_EN[c][0],
+                            "line_en": humans.PLAY_TYPES_EN[c][1], **had[c]} for c, (n, line) in humans.PLAY_TYPES.items()],
+                "games": sum(b["count"] for b in had.values())}
 
     @app.delete("/api/account")
     def delete_account(acct: dict = Depends(require_account)):

@@ -179,6 +179,35 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
   border: 1px solid var(--border); border-radius: 6px; font: 500 12px/1 var(--mono); text-decoration: none; }
 .mine-table a.mine-game:hover { border-color: var(--teal-bright); }
 
+/* the play-type badges: eight medals, earned ones lit with how many times, the others locked; the line pops up on hover
+   or focus (a tap focuses) */
+.mine-badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.mine-badge { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px 14px;
+  border: 1px dashed var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel-alt) 55%, transparent);
+  text-align: center; cursor: default; outline: none; transition: border-color .15s, transform .15s; }
+.mine-badge-medal { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  border: 2px solid var(--border); background: var(--panel); color: var(--text-dim); }
+.mine-badge-medal b { font-size: 15px; letter-spacing: .04em; }
+.mine-badge-name { font-size: 13.5px; font-weight: 600; color: var(--text-dim); line-height: 1.35; }
+.mine-badge-count { font-size: 12px; color: var(--text-dim); }
+.mine-badge.on { border-style: solid; border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: radial-gradient(120px 80px at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 75%), var(--panel-alt); }
+.mine-badge.on .mine-badge-medal { border-color: var(--gold); color: var(--text);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold) 30%, var(--panel)), var(--panel) 70%);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 22px -6px var(--glow-pink, rgba(255, 42, 133, .42)); }
+.mine-badge.on .mine-badge-name { color: var(--text); }
+.mine-badge.on .mine-badge-count { color: var(--gold); font-size: 14px; font-weight: 700; }
+.mine-badge:not(.on) .mine-badge-medal { filter: grayscale(1); opacity: .6; }
+.mine-badge:hover, .mine-badge:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
+.mine-badge-tip { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 2; width: max-content; max-width: 220px;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
+  font-size: 12.5px; line-height: 1.45; box-shadow: 0 10px 24px -12px #000; pointer-events: none;
+  opacity: 0; transform: translate(-50%, 4px); transition: opacity .15s, transform .15s; }
+.mine-badge-tip small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-dim); }
+.mine-badge:hover .mine-badge-tip, .mine-badge:focus .mine-badge-tip { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .mine-badge, .mine-badge-tip { transition: none; } .mine-badge:hover, .mine-badge:focus-visible { transform: none; } }
+@media (max-width: 720px) { .mine-badges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* my models: one card each */
 .mine-models { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .mine-model { min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel-alt); }
