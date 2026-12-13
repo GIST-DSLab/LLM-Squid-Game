@@ -115,6 +115,9 @@
                 '<button type="button" class="invite-no">' + L("아니오", "No") + "</button>" +
               "</div>" +
             "</div>" +
+            '<p class="invite-note">' +
+              L("로그인한 채 플레이한 판만 리더보드 사람 탭에 내 이름으로 오릅니다. 로그인하지 않은 판은 리더보드에 오르지 않습니다(플레이와 게임 기록은 그대로).",
+                "Only games played while logged in go on the leaderboard's people tab under your name. Games played without logging in do not go on the leaderboard (play and the game log work the same).") + "</p>" +
           "</form>" +
         "</div>" +
       "</div>" +
