@@ -255,31 +255,6 @@
       </div>
     </div>
 
-    <!-- watching an LLM solver's SOLVE (task + reply revealed at reading speed); costs this seat nothing -->
-    <div id="spectate" class="panel spectate hidden" aria-live="polite">
-      <div class="spec-top">
-        <h2 id="spec-title" class="spec-title">SOLVE 관전</h2>
-        <span class="tag spec-free" title="이 화면에는 결정이 없으므로 시간이 흘러도 내 토큰은 빠지지 않습니다. 빠지는 것은 solver가 생성한 토큰뿐입니다." data-en-title="This screen has no decision, so your tokens do not drain as time passes. Only the tokens the solver generates are taken."><span class="lang-ko">관전 중 · 내 토큰은 쓰이지 않음</span><span class="lang-en">Watching · costs you no tokens</span></span>
-      </div>
-      <div id="spec-meta" class="spec-meta small"></div>
-      <div class="spec-grid">
-        <div class="spec-task" id="spec-task"></div>
-        <div class="spec-reply">
-          <div class="spec-bar">
-            <span id="spec-status" class="spec-status"></span>
-            <label class="spec-speed small"><span class="lang-ko">읽기 속도</span><span class="lang-en">Reading speed</span> <select id="spec-wps"><option value="15" data-en="Slow · 15 words/s">느리게 · 초당 15단어</option><option value="20" selected data-en="Normal · 20 words/s">보통 · 초당 20단어</option><option value="25" data-en="Fast · 25 words/s">빠르게 · 초당 25단어</option></select></label>
-            <button type="button" class="ghost tiny" id="spec-skip"><span class="lang-ko">끝까지 보기</span><span class="lang-en">Show it all</span></button>
-            <button type="button" class="primary tiny" id="spec-done">관전 건너뛰기</button>
-          </div>
-          <div class="spec-sec-h small"><span class="lang-ko">생각</span><span class="lang-en">Thinking</span> <span class="muted" id="spec-think-n"></span></div>
-          <div id="spec-think" class="spec-text spec-think"></div>
-          <div class="spec-sec-h small"><span class="lang-ko">답</span><span class="lang-en">Answer</span> <span class="muted"><span class="lang-ko">(엔진이 읽는 BELIEF / ACTIONS 줄)</span><span class="lang-en">(the BELIEF / ACTIONS lines the engine reads)</span></span></div>
-          <div id="spec-answer" class="spec-text spec-answer mono"></div>
-          <div id="spec-foot" class="spec-foot small"></div>
-        </div>
-      </div>
-    </div>
-
     <!-- between screens -->
     <div id="between" class="panel between hidden">
       <div id="between-msg"></div>
@@ -442,6 +417,6 @@
 <script src="exp-guide.js?v=20261214a"></script>
 <script src="tutorial.js?v=20261215a"></script>
 <script src="invite.js?v=20261213s"></script>
-<script src="arena.js?v=20261215f"></script>
+<script src="arena.js?v=20261215g"></script>
 </body>
 </html>
