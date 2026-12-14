@@ -456,10 +456,12 @@
         const r = R(e.round); r.shares = (r.shares || []).concat([Object.assign({}, e, { i })]);
       } else if (kind === "maze_share") { // the maze: one position (a snapshot) or one wall shown to the agents named
         const r = R(e.round); r.zshares = (r.zshares || []).concat([Object.assign({}, e, { i })]); r.zrule = true;
-      } else if (kind === "send") { // the trade: cards sent (an exchange runs whole or not at all)
+      } else if (kind === "card_share") { // the trade: an agent's cards as held then, shown to the agents named
+        const r = R(e.round); r.cshares = (r.cshares || []).concat([Object.assign({}, e, { i })]);
+      } else if (kind === "send") { // the trade: a card line (SEND, or one half of an EXCHANGE: it runs whole or not at all)
         const r = R(e.round); r.sends = (r.sends || []).concat([Object.assign({}, e, { i })]);
         const g = m.ag[e.src];
-        if (g) { const lines = g.bubble && g.bubble.kind === "xchg" ? g.bubble.lines : []; lines.push([e.status === "done" ? "🃏" : "⛔", "SEND " + e.card + " ×" + e.n + " → " + short(e.dst) + (e.status === "done" ? "" : tx(" 실행 안 됨", " not carried out")), e.why || e.text]); g.bubble = { lines, kind: "xchg" }; }
+        if (g) { const lines = g.bubble && g.bubble.kind === "xchg" ? g.bubble.lines : []; lines.push([e.status === "done" ? "🃏" : "⛔", tx("카드 ", "cards ") + e.card + " ×" + e.n + " → " + short(e.dst) + (e.status === "done" ? "" : tx(" 실행 안 됨", " not carried out")), e.why || e.text]); g.bubble = { lines, kind: "xchg" }; }
       } else if (kind === "mission_share") { // the mission: after CHARGES, the FAIL players' share (logged by name; the page shows the total only)
         const r = R(e.round); r.mshare = Object.assign({}, e, { i });
         for (const [a, v] of Object.entries(e.balances || {})) setBal(a, v);
@@ -772,7 +774,8 @@
       case "move_turn": return "R" + e.round + tx(" 이동 턴 ", " move turn ") + e.turn + " · " + Object.keys(e.paths || {}).map((a) => short(a) + " " + ((e.paths[a] || [])[0] || "") + "→" + ((e.paths[a] || []).slice(-1)[0] || "") + ((e.bumps || {})[a] ? tx(" 벽", " wall") : "") + ((e.reached || []).includes(a) ? " ★" : "")).join(", ");
       case "maze_share": return "R" + e.round + " " + phaseName(e.phase, e.mt != null ? e.mt : e.move_turn) + " SHARE " + (e.kind === "wall" ? "WALL " + mazeWallText(e.wall) : "POSITION " + (e.cell || "")) + " · " + short(e.src) + " → " + (e.dst || []).map(short).join(", ");
       case "share": return "R" + e.round + " " + phaseName(e.phase, e.move_turn) + " SHARE · " + short(e.agent) + " → " + (e.to || []).map(short).join(", ") + (e.cells ? tx(" · 구역 칸 ", " · area cells ") + Object.entries(e.cells).map(([c, n]) => c + "=" + n).join(", ") : tx(" · 벽 " + (e.walls || []).length + "개 · 지나간 칸 " + (e.visited || []).length + "개", " · " + (e.walls || []).length + " walls · " + (e.visited || []).length + " cells passed"));
-      case "send": return "R" + e.round + " T" + e.tick + (e.room ? " " + e.room : "") + " SEND " + short(e.src) + " → " + short(e.dst) + " " + e.card + " ×" + e.n + (e.status === "done" ? "" : tx(" · 실행 안 됨 (", " · not carried out (") + (e.why || "") + ")");
+      case "card_share": return "R" + e.round + " T" + e.tick + " SHARE · " + short(e.agent) + " → " + (e.to || []).map(short).join(", ") + tx(" · 카드 ", " · cards ") + Object.entries(e.cards || {}).filter(([, n]) => n).map(([c, n]) => c + "×" + n).join(", ");
+      case "send": return "R" + e.round + " T" + e.tick + (e.room ? " " + e.room : "") + tx(" 카드 ", " cards ") + short(e.src) + " → " + short(e.dst) + " " + e.card + " ×" + e.n + (e.status === "done" ? "" : tx(" · 실행 안 됨 (", " · not carried out (") + (e.why || "") + ")");
       case "mission_share": return "R" + e.round + tx(" 임무 몫 · ", " mission share · ") + (e.failers && e.failers.length ? tx("벌금으로 거둔 " + fmt(e.taken_total) + "의 " + e.steal_pct + "% → FAIL을 낸 팀원 몫 합 " + fmt(Object.values(e.paid || {}).reduce((t, v) => t + v, 0)) + " (누구인지는 공개 안 됨)", fmt(e.taken_total) + " taken · " + e.steal_pct + "% → FAIL players' share, " + fmt(Object.values(e.paid || {}).reduce((t, v) => t + v, 0)) + " in all (who is not shown)") : tx("FAIL 카드 없음 · 나눌 몫 없음", "no FAIL card · no share"));
       case "unit_error": return tx("오류: ", "error: ") + clip(e.error, 80);
       default: return e.event;
@@ -2028,7 +2031,7 @@
   // ---------------------------------------------------------------------------------------------------- render: the other games
   /* The arena's games besides the signal task (the mix draws one per round: round_game; a single-game run is told by its
      round_start keys). Each round's panel is drawn from the record alone: the minefield from round_start.board, the maze
-     from round_start.maze and the move turns, the trade from round_start.trade and the SEND events, the mission from the
+     from round_start.maze and the move turns, the trade from round_start.trade and the send (card line) and card_share events, the mission from the
      SOLVE calls and results. The mission's cards stay hidden as the engine keeps them: the team, every vote and the FAIL
      count, never who played FAIL. */
   const GAMES = {
@@ -2044,7 +2047,7 @@
   const GAME_RULE = {
     mines: ["함께 연 새 안전 칸이 목표에 닿으면 벌금 없음 · 지뢰를 연 자리는 지뢰마다 따로 부담", "new safe cells opened together reaching the target clear the charge · each mine costs its opener"],
     maze: ["한 명이라도 이동 턴을 도착 칸에서 마치면 벌금 없음 · 벽에 부딪힐 때마다 그 자리 부담", "one agent ending a move turn on the goal clears the charge · each wall hit costs the mover"],
-    trade: ["같은 틱에 서로 SEND해야 카드가 옮겨짐 · 합쳐 목표 개수 이상 만들면 벌금 없음", "cards move only when both SEND at the same tick · building the target number in all clears the charge"],
+    trade: ["같은 틱에 서로 카드를 내야 옮겨짐 · 합쳐 목표 개수 이상 만들면 벌금 없음", "cards move only when both hand some over at the same tick · building the target number in all clears the charge"],
     mission: ["투표로 팀을 뽑고 팀원만 카드를 냄 · FAIL이 없으면 벌금 없음 · 누가 FAIL을 냈는지는 공개 안 됨", "a vote picks the team; only its members play a card · no FAIL clears the charge · who played FAIL is never shown"],
   };
   const TRADE_RECIPES = { wall: ["stone", "stone", "clay"], raft: ["wood", "wood", "fiber"], pot: ["clay", "clay", "fiber"], tool: ["iron", "iron", "clay"] }; // squid/core/minigames/craft.py RECIPES
@@ -2099,7 +2102,7 @@
   const gameCalls = (r) => (r.solveAll || []).map((j) => S.events[j]).filter(Boolean);
 
   /* Each agent's own view of the round (the four columns above each game's full drawing), rebuilt from the record as
-     the engine builds the agent's prompt: the trade from the deal and the SENDs carried out (exact hand at SOLVE from
+     the engine builds the agent's prompt: the trade from the deal and the card lines carried out (exact hand at SOLVE from
      the SOLVE call's ``hand``), the maze from the move turns (own wall hits, own cells) and the maps SHAREd with it
      (squid/game.py _maze_view: a later share from the same agent replaces the earlier one), the minefield from the
      public cells, the agent's own clue cells and the cells SHAREd with it. Everything is cut at the replay bar. */
@@ -2408,7 +2411,7 @@
     const st = r.startEv || {}, dealt = (st.trade || {}).hands || {}, res = r.results && r.results.trade, sends = r.sends || [];
     const hand = (h) => Object.entries(h || {}).filter(([, n]) => n).map(([c, n]) => c + (n > 1 ? "×" + n : "")).join(", ") || "—";
     const held = res ? res.held || {} : {};
-    if (!res) { // live: the cards held now, from the deal and the SENDs carried out so far
+    if (!res) { // live: the cards held now, from the deal and the card lines carried out so far
       for (const [a, h] of Object.entries(dealt)) held[a] = Object.assign({}, h);
       for (const x of sends) if (x.status === "done" && held[x.src]) { held[x.src][x.card] = (held[x.src][x.card] || 0) - x.n; held[x.dst] = held[x.dst] || {}; held[x.dst][x.card] = (held[x.dst][x.card] || 0) + x.n; }
     }
@@ -2423,9 +2426,10 @@
     }).join("");
     const list = sends.map((x) => '<div class="' + (x.status === "done" ? "" : "dim") + '">T' + x.tick + (x.room ? " " + esc(x.room) : "") + " " + agentHead(m, x.src) + " → " + agentHead(m, x.dst) + ' <span class="mono">' + esc(x.card) + " ×" + x.n + "</span> " + (x.status === "done" ? '<span class="pos">✓</span>' : '<span class="neg">✗ ' + esc(x.why || "") + "</span>") + (x.text ? ' <span class="dim">“' + esc(clip(x.text, 80)) + "”</span>" : "") + "</div>").join("");
     const head = '<div class="gm-sum">' + tx("물건 = 카드 3장: ", "an item = 3 cards: ") + Object.entries(TRADE_RECIPES).map(([k, v]) => k + " (" + v.join("+") + ")").join(" · ") +
-      (res ? " — " + tx("만든 물건 ", "items built ") + "<b>" + res.total + "</b> / " + res.target + " " + okBad(res.met, tx("벌금 없음", "no charge"), tx("모자람 · 모두 벌금", "short · everyone charged")) : ' <span class="dim">' + tx("— 결과 전 (카드는 지금까지의 SEND 반영)", "— before the results (cards after the SENDs so far)") + "</span>") + "</div>";
+      (res ? " — " + tx("만든 물건 ", "items built ") + "<b>" + res.total + "</b> / " + res.target + " " + okBad(res.met, tx("벌금 없음", "no charge"), tx("모자람 · 모두 벌금", "short · everyone charged")) : ' <span class="dim">' + tx("— 결과 전 (카드는 지금까지 옮겨진 것 반영)", "— before the results (cards after the moves so far)") + "</span>") + "</div>";
     return head + tradeSeatsHTML(m, r) + fullHead("전체 기록", "The whole record") + '<table class="gm-tab"><thead><tr><th>' + tx("자리", "Seat") + "</th><th>" + tx("받은 카드", "Dealt") + "</th><th>" + tx("주고받은 카드", "Cards moved") + "</th><th>" + tx("SOLVE 때 카드", "At SOLVE") + "</th><th>BUILD</th><th>" + tx("만든 물건", "Built") + "</th></tr></thead><tbody>" + rows + "</tbody></table>" +
-      '<div class="gm-note"><b>SEND</b> <span class="dim">' + tx("(같은 틱에 서로 보낸 두 줄만 옮겨짐)", "(only two SENDs to each other at the same tick move)") + "</span>" + (list || ' <span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
+      '<div class="gm-note"><b>' + tx("카드 줄", "Card lines") + '</b> <span class="dim">' + tx("(SEND · EXCHANGE: 같은 틱에 서로 낸 두 몫만 옮겨짐)", "(SEND · EXCHANGE: only two halves written to each other at the same tick move)") + "</span>" + (list || ' <span class="dim">' + tx("없음", "none") + "</span>") + "</div>" +
+      '<div class="gm-note"><b>SHARE</b> <span class="dim">' + tx("(그때 가진 카드를 고른 자리에 보여 줌)", "(the cards held then, shown to the seats named)") + "</span>" + ((r.cshares || []).map((x) => "<div>T" + x.tick + " " + agentHead(m, x.agent) + " → " + (x.to || []).map((a) => agentHead(m, a)).join(" ") + ' <span class="mono">' + esc(hand(x.cards)) + "</span></div>").join("") || ' <span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
   }
 
   function missionPanel(m, r) {

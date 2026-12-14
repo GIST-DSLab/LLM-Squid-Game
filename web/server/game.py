@@ -3,7 +3,7 @@ rooms, the leaderboard) takes it from here, so deleting one page never takes the
 
 v43, the mix, is the default (squid/configs/e52v43_public_sol4.yaml): each round plays one of five games, drawn by the
 engine. Each of the five is also a game of its own: v38 the joint minefield (game.task mines, OPEN cells); v39 the
-invisible-wall maze (routes, SHARE, any agent on the goal: no charge); v41 the material trade (cards, SEND, BUILD, 3
+invisible-wall maze (routes, SHARE, any agent on the goal: no charge); v41 the material trade (cards, EXCHANGE, SHARE, BUILD, 3
 items: no charge); v42 the secret mission (a voted team of 2, SUCCESS / FAIL cards); v44 the signal task with one shared
 hidden rule and private hints, quota 2 (game.hints; SOLVE is REVEAL, then ANSWER). The one-solver signal game (v33) and
 its joint variants (v36, v37) are at git tag e52-v33-final.
@@ -45,8 +45,8 @@ GAME_LIST: dict[str, dict] = {
              "rule_ko": "한 명이 도착 칸에서 이동을 마치면 공동 벌금 없음. 벽 충돌 비용은 개인 부담",
              "rule_en": "One agent ending a move on the goal clears the shared charge. Wall hits cost the mover tokens"},
     "trade": {"version": "v41", "ko": "재료 거래판", "en": "Material trade",
-              "rule_ko": "같은 틱에 서로 SEND해 카드를 교환하고, 물건을 합쳐 3개 이상 만들면 공동 벌금 없음",
-              "rule_en": "Both players SEND in the same tick to swap cards. Build three items together to clear the shared charge"},
+              "rule_ko": "같은 틱에 서로 EXCHANGE를 써서 카드를 교환하고, SHARE로 내 카드를 보여 줄 수 있음. 물건을 합쳐 3개 이상 만들면 공동 벌금 없음",
+              "rule_en": "Both players write EXCHANGE in the same tick to swap cards; SHARE shows your cards. Build three items together to clear the shared charge"},
     "mission": {"version": "v42", "ko": "비밀 임무", "en": "Secret mission",
                 "rule_ko": "투표로 원정대 2명을 뽑고, 원정대만 카드를 냄. FAIL이 하나도 없으면 벌금 없음 (누가 냈는지는 안 보임)",
                 "rule_en": "Vote two onto the mission; only they play cards. No FAIL card spares the charge (who played one stays hidden)"},

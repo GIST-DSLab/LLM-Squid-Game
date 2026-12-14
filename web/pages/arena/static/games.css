@@ -36,7 +36,7 @@
 .web5 .game-kin-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .game-more { color: var(--teal-bright); }
 @media (prefers-reduced-motion: reduce) { .web5 .game-card { transition: none; } }
-/* v41: the material trade (arena.js tradeTalkHTML / buildTrade): my cards, the recipes, the SEND row. */
+/* v41: the material trade (arena.js tradeTalkHTML / buildTrade): my cards, the recipes, the exchange table. */
 .tr-panel { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .tr-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 /* a card: the resource's picture in its colour's frame, its name, the count as a badge */
@@ -55,8 +55,17 @@
 .cc-mini img { width: 20px; height: 20px; }
 .cc-mini.item { --tc: #e3b23c; }
 .cc-minis { display: inline-flex; flex-wrap: wrap; }
-.tr-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.cc-count { display: inline-flex; align-items: center; gap: 4px; }
+.tr-counts { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin-top: 4px; }
+/* another agent's cards: face down with the count, or the hand it showed me with SHARE */
+.tr-o { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 8px; border: 1px solid var(--line-2); border-left: 3px solid var(--c);
+  border-radius: 8px; background: color-mix(in srgb, var(--c) 7%, transparent); }
+.tr-o.seen { border-color: color-mix(in srgb, var(--c) 55%, var(--line-2)); border-left-color: var(--c); }
+.tr-o > b { color: var(--c); }
+.tr-deals { margin: 4px 0 0; padding-left: 18px; }
+.tr-deals li { margin: 2px 0; }
+.tr-deal { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; vertical-align: middle; }
+.tr-deal small { color: var(--text-dim); }
+.tr-swap { font-size: 18px; line-height: 1; color: var(--gold); }
 .cc-back { width: 12px; height: 16px; border-radius: 3px; border: 1.5px solid var(--c); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c) 40%, transparent) 0 2px, transparent 2px 4px); }
 /* an item: its picture, the cards it takes (missing ones dimmed), buildable now or not; in SOLVE a button that adds one */
 .tr-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 6px 0 8px; }
@@ -82,11 +91,28 @@
 .web5 button.ci.pick:disabled { cursor: not-allowed; opacity: 1; }
 .web5 button.ci.pick:disabled:not(.on) { opacity: .6; }
 .tr-pick-h { margin-top: 10px; }
-.tr-send { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+/* the TALK's exchange table: the agent picked, my side (the cards I laid) and the other side, face down */
+.tx-box { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; padding: 10px; border: 1px dashed var(--gold); border-radius: 10px; }
+.tx-who { display: flex; flex-wrap: wrap; gap: 6px; }
+.web5 button.tx-p { padding: 5px 12px; border: 1.5px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--text); font-weight: 600; }
+.web5 button.tx-p small { font-weight: 400; color: var(--text-dim); }
+.web5 button.tx-p.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); box-shadow: 0 0 0 1px var(--c) inset; }
+.tx-table { display: flex; align-items: stretch; gap: 8px; }
+.tx-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line-2); border-radius: 8px; background: #17151c; }
+.tx-side > small { color: var(--text-dim); }
+.tx-table > .tr-swap { align-self: center; font-size: 22px; }
+.tx-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 34px; }
+.web5 button.cc-mini.tx-rm { cursor: pointer; color: var(--text); font-size: 13px; padding: 3px 8px 3px 3px; }
+.cc-q { display: inline-grid; place-items: center; width: 26px; height: 34px; border-radius: 5px; border: 1.5px solid var(--gold); color: var(--gold); font-weight: 700;
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--gold) 22%, transparent) 0 3px, transparent 3px 6px); }
+.tx-queued:empty { display: none; }
+.tx-q { display: inline-flex; align-items: center; gap: 4px; margin: 2px 6px 2px 0; padding: 2px 4px 2px 8px; border: 1px solid var(--line-2); border-radius: 999px; }
+.tx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.web5 .tx-foot input, .tx-foot input { flex: 1 1 10em; width: auto; min-width: 0; }
+.tx-on .tr-cards .cc:not(.off) { cursor: pointer; transition: transform .12s ease; }
+.tx-on .tr-cards .cc:not(.off):hover { transform: translateY(-3px); }
 @media (max-width: 520px) { .cc { width: 72px; } .cc-pic img { width: 42px; height: 42px; } .tr-items { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .web5 button.ci.pick { transition: none; } }
-.web5 .tr-send select, .web5 .tr-send input, .tr-send select, .tr-send input { width: auto; flex: 0 0 auto; min-width: 0; }
-.web5 .tr-send #send-msg, .tr-send #send-msg { flex: 1 1 10em; }
+@media (prefers-reduced-motion: reduce) { .web5 button.ci.pick, .tx-on .tr-cards .cc:not(.off) { transition: none; } }
 /* v42: the secret mission (arena.js missionTalkHTML / buildMission): the record of missions, the vote and card rows. */
 .mi-record { margin: 4px 0 0 18px; padding: 0; }
 .mi-record li { margin: 2px 0; }

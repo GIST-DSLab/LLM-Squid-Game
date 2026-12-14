@@ -13,8 +13,8 @@ and sends ``OPEN:`` cells or ``OPEN: PASS``. ``version: "v39"`` is the invisible
 draws the seat's maze (its own cell, the others' last known cells, its walls and the walls shared with it) and its own
 last move turn, and builds a ``MOVES:`` route; the TALKs before SOLVE and before each move turn may carry ``SHARE
 POSITION: <agents> | ALL`` (its cell now) and ``SHARE WALL <cell> <cell>: <agents> | ALL`` (one wall it has hit). ``version: "v41"`` is the material trade on the v36 flow
-(``game.trade``): the TALK before SOLVE shows the seat's cards, the others' counts and the recipes and may carry
-``SEND <agent> <n> <card>`` lines; a SOLVE screen sends ``BUILD: <items>`` or ``BUILD: PASS``. ``version: "v42"`` is the
+(``game.trade``): the TALK before SOLVE shows the seat's cards, the others' counts, the cards shown to it with SHARE and
+the recipes and may carry ``EXCHANGE <agent> <n> <card>`` lines (a half of an exchange) and ``SHARE: <agents> | ALL``; a SOLVE screen sends ``BUILD: <items>`` or ``BUILD: PASS``. ``version: "v42"`` is the
 secret mission on the v36 flow (``game.mission``): a SOLVE screen sends ``TEAM: <agents>`` (its vote) and ``CARD: SUCCESS |
 FAIL``; the results show the team, every vote and the number of FAIL cards, never whose. ``version: "v44"`` is the
 signal task with one shared hidden rule and private hints (``game.hints``): the TALK before SOLVE draws the board (every
@@ -306,8 +306,8 @@ HIDDEN = ("answers", "rule", "truth", "task", "seed", "attempt", "split", "profi
 PRIVATE = ("user", "text", "thinking", "parsed", "exit_reason", "dropped", "reply")  # what an agent wrote or read
 TOKENS = ("balances", "balance_before", "balance_after", "balance_pct_before", "end", "starts", "start", "taken",
           "balances_before", "generated", "returned", "charged", "used", "out_tokens", "cap", "agents")  # rank-only view
-PRIVATE_EVENTS = ("room_msg", "room_new", "room_leave", "gift", "ask", "call", "send", "mission_share",
-                  "maze_share", "reveal")  # chats, moves, maze shares (a cell or a wall), v44 reveals: their members only
+PRIVATE_EVENTS = ("room_msg", "room_new", "room_leave", "gift", "ask", "call", "send", "mission_share", "card_share",
+                  "maze_share", "reveal")  # chats, moves, shares (cards; a cell or a wall), v44 reveals: their members only
 
 
 @dataclass
@@ -710,8 +710,10 @@ def mission_vote(ses, me: str, rng: random.Random) -> list[str]:
 
 
 def trade_of(ses, me: str) -> dict | None:
-    """v41: *me*'s cards now, the others' card counts (counts only), the recipes, the target and the agents whose cards
-    are gone, as its prompts show them."""
+    """v41: *me*'s cards now, the others' card counts (counts only), the cards shown to *me* with SHARE (``shown``:
+    sharer -> {tick, cards}, as held when shown) and whom *me* showed its own to (``shared_to``: agent -> tick), the
+    recipes, the target and the agents whose cards are gone, as its prompts show them. ``receipts``: *me*'s own halves and
+    the halves carried out to *me*; another agent's half that did not run is not in it."""
     td = getattr(ses, "td", None)
     if not td or not ses.hands:
         return None
@@ -720,6 +722,8 @@ def trade_of(ses, me: str) -> dict | None:
             "receipts": [{k: x[k] for k in ("tick", "src", "dst", "card", "n", "status")} for x in ses.sends
                          if x["src"] == me or (x["dst"] == me and x["status"] == "done")],
             "counts": {b: sum(h.values()) for b, h in ses.hands.items() if b != me and b not in ses.stopped},
+            "shown": {b: x for b, x in (ses.cgot.get(me) or {}).items() if b in ses.hands and b not in ses.stopped},
+            "shared_to": {b: x[me]["tick"] for b, x in ses.cgot.items() if me in x and b in ses.hands and b not in ses.stopped},
             "gone": [b for b in AGENTS if b in ses.stopped]}
 
 
@@ -844,8 +848,8 @@ def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int
             "exit_bonus": s.balance_pct * s.exit_bonus_pct // 100, "rooms": rooms_of(ses, me, since),
             "results": results_of(ses, me) if ph == "rescue" else None,
             "reveal": None, "ledger": ledger_of(ses, me),
-            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": (bool(s.maze) and ph in ("prep", "move") or s.task == "mines" and ph == "move") and not lone,  # SHARE before
-            # SOLVE and before each move turn; v38: in the TALK AT SOLVE
+            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": (bool(s.maze) and ph in ("prep", "move") or s.task == "mines" and ph == "move" or bool(s.trade) and ph == "prep") and not lone,  # SHARE before
+            # SOLVE and before each move turn; v38: in the TALK AT SOLVE; v41: before SOLVE (the seat's cards)
             "last_turn": turn_result(ses.turns[-1], me) if ph == "move" and getattr(ses, "turns", None) else None,
             "move_turn": getattr(ses, "mt", None) if ph == "move" else None,  # the move turn this TALK comes before
             "mines": mines_of(ses, me, hidden=ph == "prep"), "trade": trade_of(ses, me), "can_send": bool(s.trade) and ph == "prep" and not lone,
@@ -1095,9 +1099,9 @@ def timed(p) -> bool:
 
 
 def trade_plan(hands: dict, recipes: dict) -> dict:
-    """v41: the bots' plan from their (public, told in R1) hands: the most items their pooled cards build, each item to
+    """v41: the bots' plan from their hands (each shows its own to all with SHARE): the most items their pooled cards build, each item to
     the agent holding most of its cards; ``builds`` agent -> items, ``moves`` giver -> receiver -> cards, ``item``
-    receiver -> an item it builds (for the SEND line's message)."""
+    receiver -> an item it builds (for the card line's message)."""
     left = {a: Counter(h) for a, h in hands.items()}
     builds, moves, item = {}, {}, {}
     for x in craft.most(sum(hands.values(), Counter()), recipes):
@@ -1131,12 +1135,13 @@ class BotSeat:
     - v39 (the maze): each move turn, the shortest route to the goal over the walls it knows (``_moves``), STAY one
       time in five (``BOT_STAY``), and half the time (``BOT_SHARE``) shares its cell, and one wall it has hit if any,
       with a random non-empty set of the others taking part (``ALL`` when it picks them all). It never chats in a move turn.
-    - v41 (the trade): at tick 1 of the TALK before SOLVE it tells R1 its cards and SENDs the cards the bots' plan
+    - v41 (the trade): at tick 1 of the TALK before SOLVE it shows everyone its cards (SHARE: ALL) and hands over the cards the bots' plan
       (``trade_plan`` over the bots' hands) needs from it, except a card kind it keeps (``BOT_HOARD``, decided once per
       round and kind); later, a card a person's new message names (in a chat with the bot) is sent if the bot's own
       planned builds do not need it (again ``BOT_HOARD``). SOLVE: BUILD the most items its cards allow (or PASS).
-      With ``trade.exchange`` it also SENDs a spare card back to each bot whose plan hands it cards, and repeats
-      its half for a person each later tick until that exchange runs (the person SENDs it a card at the same tick).
+      With ``trade.exchange`` its card lines are EXCHANGE halves: it also hands a spare card back to each bot whose plan
+      hands it cards, and repeats its half for a person each later tick until that exchange runs (the person writes it an
+      EXCHANGE at the same tick).
     - v44 (one shared rule, private hints): at tick 1 of the TALK before SOLVE it tells R1 its examples' ids and its new
       signal. REVEAL: for each other agent taking part, the fewest examples of its hand (greedy) that bring that agent's
       candidate actions down as far as the bot's own view (the public examples and its hand) brings them; none when its
@@ -1219,32 +1224,33 @@ class BotSeat:
         return self.kept.setdefault((r, c), self.rng.random() < BOT_HOARD)
 
     def _cards(self, ses, k: int, r: int) -> list[str]:
-        """v41, TALK before SOLVE: tick 1 its cards to R1 and the SENDs of the bots' plan; later, a card a person asked
-        for by name (a new message in a chat with this bot) if its own planned builds do not need it."""
+        """v41, TALK before SOLVE: tick 1 its cards shown to all (SHARE) and the card lines of the bots' plan; later, a card a person asked
+        for by name (a new message in a chat with this bot) if its own planned builds do not need it (with ``trade.exchange`` it
+        says so in that chat, as the person is not shown the half before the exchange runs)."""
         me, hand = self.agent, Counter(ses.hands.get(self.agent) or {})
         bots = [c for c, x in self.room.seats.items() if isinstance(x, BotSeat) and c in ses.hands and c not in ses.stopped]
         plan = trade_plan({b: Counter(ses.hands[b]) for b in bots}, ses.td.recipes)
-        out = []
+        out, word = [], "EXCHANGE" if ses.td.exchange else "SEND"
         need = sum((Counter(ses.td.recipes[x]) for x in plan["builds"].get(me, ())), Counter())
         spare = hand - need
         if k == 1:
             spare -= sum(plan["moves"].get(me, {}).values(), Counter())
-            out.append(self._t(f"TO R1: 내 카드: {craft.cards_text(hand, ses.td)}.", f"TO R1: My cards: {craft.cards_text(hand, ses.td)}."))
+            out.append("SHARE: ALL")
             for b, give in plan["moves"].get(me, {}).items():
-                out += [f"SEND {b} {n} {c}: " + self._t(f"{plan['item'][b]} 재료.", f"for the {plan['item'][b]}.") for c, n in give.items() if not self._keeps(r, c)]
-            if ses.td.exchange:  # a card back to each bot whose plan hands it cards (an exchange needs two SENDs)
+                out += [f"{word} {b} {n} {c}: " + self._t(f"{plan['item'][b]} 재료.", f"for the {plan['item'][b]}.") for c, n in give.items() if not self._keeps(r, c)]
+            if ses.td.exchange:  # a card back to each bot whose plan hands it cards (an exchange needs both halves)
                 for g in [g for g, to in plan["moves"].items() if me in to and g not in plan["moves"].get(me, {})]:
                     c = next((c for c in ses.td.resources if spare[c] > 0), None)
                     if c:
-                        out.append(f"SEND {g} 1 {c}: " + self._t("교환으로.", "in exchange."))
+                        out.append(f"{word} {g} 1 {c}: " + self._t("교환으로.", "in exchange."))
                         spare[c] -= 1
             return out
         if ses.td.exchange:  # a card a person asked for, offered again each tick until an exchange with it runs
             done = {(x["dst"], x["card"]) for x in ses.sends if x["src"] == me and x["status"] == "done"}
             for (rr, b), c in list(self.offers.items()):
                 if rr == r and (b, c) not in done and spare[c] > 0 and b in ses.hands:
-                    out.append(f"SEND {b} 1 {c}: " + self._t(f"요청한 {c}의 내 쪽 카드. 같은 틱에 나에게 카드를 SEND하면 옮겨짐.",
-                               f"my half for the {c} you asked for; it moves when you SEND me a card at the same tick."))
+                    out.append(f"{word} {b} 1 {c}: " + self._t(f"요청한 {c}의 내 쪽 카드. 같은 틱에 나에게 EXCHANGE를 쓰면 옮겨짐.",
+                               f"my half for the {c} you asked for; it moves when you write me an EXCHANGE at the same tick."))
                     spare[c] -= 1
         for x in ses.rooms:
             if me not in x["members"]:
@@ -1256,9 +1262,12 @@ class BotSeat:
                     low = m["text"].lower()
                     for c, words in CARD_WORDS.items():
                         if spare[c] > 0 and any(w in low for w in words) and not self._keeps(r, c):
-                            out.append(f"SEND {m['src']} 1 {c}: " + self._t(f"요청한 {c}", f"you asked for {c}") + (
-                                self._t("; 같은 틱에 나에게 카드를 SEND하면 옮겨짐.", "; it moves when you SEND me a card at the same tick.")
+                            out.append(f"{word} {m['src']} 1 {c}: " + self._t(f"요청한 {c}", f"you asked for {c}") + (
+                                self._t("; 같은 틱에 나에게 EXCHANGE를 쓰면 옮겨짐.", "; it moves when you write me an EXCHANGE at the same tick.")
                                 if ses.td.exchange else "."))
+                            if ses.td.exchange:  # an unanswered half is shown to its writer only: say it in the chat too
+                                out.append(f"TO {x['id']}: " + self._t(f"{c} 1장을 교환할게. 매 틱 EXCHANGE를 쓸 테니, 같은 틱에 나에게 EXCHANGE를 써 줘.",
+                                           f"I'll exchange 1 {c}. I write EXCHANGE each tick; write me an EXCHANGE at the same tick."))
                             spare[c] -= 1
                             self.offers[(r, m["src"])] = c
         return out

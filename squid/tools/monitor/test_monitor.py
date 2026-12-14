@@ -3007,7 +3007,7 @@ def _seats(tmp_path, ev, at=None):
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_each_agent_sees_its_own_cards_maze_and_board(tmp_path):
-    """The per-agent columns of the game panels: the trade's hands after the SENDs carried out (a refused one moves
+    """The per-agent columns of the game panels: the trade's hands after the card lines carried out (a refused one moves
     nothing) and what they could build; the maze as each agent knows it (own hits, whole-map shares of older runs, or
     one SHARE WALL / SHARE POSITION each); the minefield's cells shared with each agent."""
     A = list(rules.TEAM_AGENTS)
@@ -3022,7 +3022,7 @@ def test_each_agent_sees_its_own_cards_maze_and_board(tmp_path):
     got = _seats(tmp_path, trade)
     s = got["seats"]
     assert s[A[1]]["hand"] == {"wood": 3, "fiber": 1} and s[A[1]]["could"] == ["raft"] and s[A[1]]["stage"] == "talk"
-    assert s[A[0]]["hand"] == {"clay": 2, "fiber": 1, "wood": 1} and s[A[0]]["could"] == ["pot"]  # the refused SEND moved nothing
+    assert s[A[0]]["hand"] == {"clay": 2, "fiber": 1, "wood": 1} and s[A[0]]["could"] == ["pot"]  # the refused card line moved nothing
     assert [x["ok"] for x in s[A[0]]["moved"]] == [False] and s[A[3]]["could"] == []
     from squid.core.minigames import craft
     assert got["most"] == craft.most({"clay": 3, "fiber": 1, "iron": 2, "stone": 2}, craft.RECIPES) == ["wall", "pot"]

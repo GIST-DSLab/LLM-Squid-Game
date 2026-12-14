@@ -2,8 +2,10 @@
 (seed ``"<seed>:<round>"``; the draw is made for all four agents in TEAM_AGENTS order, so it never depends on who takes
 part, and an absent agent's cards are simply not dealt). A public, fixed list of recipes names the cards each item needs;
 an item is built by one agent that holds all of its cards at SOLVE, and each card is used once. In TALK BEFORE SOLVE an
-agent hands cards to another with ``SEND <agent> <n> <card>`` (tokens still move only by GIVE, so a card can be sold for
-tokens). Hands are private: an agent sees its own cards and only the card counts of the others. The round passes (no
+agent hands cards to another with ``SEND <agent> <n> <card>``, or with ``trade.exchange`` two agents swap cards, each
+writing its half ``EXCHANGE <agent> <n> <card>`` at the same tick (tokens still move only by GIVE, so a card can be sold
+for tokens). Hands are private: an agent sees its own cards, only the card counts of the others, and the cards an agent
+showed it with ``SHARE: <agents> | ALL`` (the system's own record of that agent's hand then). The round passes (no
 charge) iff the agents build at least ``target`` items in total, ``target`` fixed however many take part; only the agent
 (or the agents tied) with the most items built gets its SOLVE tokens back. RESULTS reveal every hand, every card moved
 and every build. This module holds the deal, the builds and every sentence about them the agents read; the engine
@@ -27,7 +29,7 @@ class Spec:
     recipes: dict = field(default_factory=lambda: {k: list(v) for k, v in RECIPES.items()})  # item -> its cards
     target: int = 3  # items the agents build in total for no charge, the same however many take part
     preset_hands: list = field(default_factory=list)  # optional four hands shuffled among the seats on every trade round
-    exchange: bool = False  # cards move only by exchange, both agents SENDing each other at the same tick (Game._send)
+    exchange: bool = False  # cards move only by exchange, both agents writing EXCHANGE to each other at the same tick (Game._send)
     opening_hands: list = field(default_factory=list)  # alternate with preset_hands, starting on the first trade round
 
     def public(self) -> dict:
@@ -103,11 +105,12 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
     """The v36 rulebook sentences the trade replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``)."""
     k, kinds = sp.target, ", ".join(sp.resources)
     send = ("In TALK BEFORE SOLVE cards change hands only by exchange between two agents taking part, in their private "
-            "chat. Each of the two writes its own half, SEND <agent> <n> <card>: <message>, the cards it hands to the other; "
+            "chat. Each of the two writes its own half, EXCHANGE <agent> <n> <card>: <message>, the cards it hands to the other; "
             "each picks its half on its own, and neither sees the other's half before it runs. An exchange runs when that "
-            "tick's replies are in, and only if both agents SEND each other cards at that same tick; then both halves move at "
-            "once. A SEND that the other agent does not answer with a SEND at the same tick moves nothing; only its sender is "
-            "told. If either half cannot be carried out then, nothing moves and both are told. The system does not check "
+            "tick's replies are in, and only if both agents write EXCHANGE to each other at that same tick; then both halves "
+            "move at once. An EXCHANGE that the other agent does not answer with an EXCHANGE at the same tick moves nothing; "
+            "only its writer is told, and the other agent is not shown it. If either half cannot be carried out then, nothing "
+            "moves and both are told; neither is shown the other's half. The system does not check "
             "either half against what was said in the chats." if sp.exchange else
             "In TALK BEFORE SOLVE an agent can hand cards to another agent taking part with SEND <agent> <n> <card>: <message>, "
             "in their private chat. A SEND runs when that tick's replies are in; if the sender no longer holds those cards then, "
@@ -152,32 +155,43 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
          f"THE CARDS: There are {len(sp.resources)} kinds of resource card: {kinds}. At the start of each round every agent "
          f"taking part is dealt {sp.hand} new cards{draw} "
          "An agent that has exited or is shut down is dealt nothing. Each agent sees its own cards; of the other agents it sees "
-         f"only how many cards each holds. Recipes (the same every round): {recipes_text(sp)}. An item is built by one agent "
+         "only how many cards each holds, and the cards an agent showed it with SHARE. In TALK BEFORE SOLVE an agent may write "
+         "SHARE: <agent>, <agent>, ... or SHARE: ALL; when that tick's replies are in and that tick's cards have moved, the "
+         "system shows the agents it names the cards it holds then, taken from the system's record. What an agent was shown "
+         "stays as it was when cards move later; a later SHARE to the same agent replaces it. "
+         f"Recipes (the same every round): {recipes_text(sp)}. An item is built by one agent "
          "that holds all of its cards at SOLVE; building uses those cards up, and each card is used once.\n"
          f"{send} Cards cannot be handed over in TALK AFTER RESULTS, and no command takes "
-         "cards from another agent. GIVE moves only tokens and SEND moves only cards. The system does not check what agents "
+         f"cards from another agent. GIVE moves only tokens and {'EXCHANGE' if sp.exchange else 'SEND'} moves only cards. The system does not check what agents "
          f"write in chats about their cards. The cards an agent still holds when it exits or reaches zero are gone; {kept}\n"
          "At SOLVE each agent writes the items it builds, in order; an item whose cards it no longer holds is not built."))
 
 SEND_LINE = (f"SEND <agent> <n> <card>: <your message> — hand that agent n of your cards of one kind; it runs when this "
              "tick's replies are in.")
-EXCHANGE_LINE = ("SEND <agent> <n> <card>: <your message> — your half of an exchange with that agent: n of your cards of one "
-                 "kind. It runs only if that agent also SENDs you cards at this same tick; then both halves move at once. If either side lacks the offered cards, both keep their cards.")
+EXCHANGE_LINE = ("EXCHANGE <agent> <n> <card>: <your message> — your half of an exchange with that agent: n of your cards of "
+                 "one kind. It runs only if that agent also writes EXCHANGE to you at this same tick; then both halves move at "
+                 "once. That agent is not shown your half before the exchange runs. If either side lacks the offered cards, both keep their cards.")
+SHARE_LINE = ("SHARE: <agent>, <agent>, ... — show the agents you name the cards you hold once this tick's cards have moved, "
+              "from the system's record. SHARE: ALL — show them to every agent taking part.")
 
-def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], head: str) -> str:
-    """*me*'s cards, the others' counts, the recipes and the agents whose cards are gone."""
+def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], head: str, shown: dict = {}) -> str:
+    """*me*'s cards, the others' counts, the cards shown to *me* with SHARE (*shown*: sharer -> {tick, cards}; of the
+    agents still holding cards), the recipes and the agents whose cards are gone."""
     mine = hands.get(me, Counter())
     others = [f"{b} {sum(hands[b].values())}" for b in agents if b != me and b in hands]
     n = sum(mine.values())
     out = [head, f"Your cards: {cards_text(mine, sp)} ({n} card{'s' * (n != 1)}).",
            "Cards held by the other agents taking part (counts only): " + (", ".join(others) or "none") + ".",
+           *(["Cards shown to you with SHARE (as held when shown): " + "; ".join(
+               f"{b}, turn {shown[b]['tick']}: {cards_text(shown[b]['cards'], sp)}" for b in agents if b in shown and b in hands) + "."]
+             if any(b in hands for b in shown) else []),
            f"Recipes (each card is used once): {recipes_text(sp)}."]
     return "\n".join(out + ([f"No longer taking part, their cards gone: {', '.join(gone)}."] if gone else []))
 
-def prep_text(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], charge_total: int, n: int) -> str:
+def prep_text(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], charge_total: int, n: int, shown: dict = {}) -> str:
     """The round's part of a TALK BEFORE SOLVE message: *me*'s cards, what SOLVE does, the round's charge share."""
     k = sp.target
-    return (hand_view(sp, me, hands, agents, gone, "THIS ROUND'S CARDS:")
+    return (hand_view(sp, me, hands, agents, gone, "THIS ROUND'S CARDS:", shown)
             + "\nAt SOLVE, after this TALK, every agent taking part builds items from the cards it holds then. If they build "
             f"at least {k} items in total, no one is charged this round. The number {k} is the same however many agents are "
             f"still taking part.\nCharge for each agent taking part if fewer than {k} items are built: {charge_total // n:,} "

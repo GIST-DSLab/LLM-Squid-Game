@@ -67,18 +67,19 @@ def _to_names(head: str, known: list[str]) -> list[str] | None:
     return names
 
 _ROOM = re.compile(r"^[\s*_`>#-]*(TO|GIVE|ASK|LEAVE|EXIT|DONE)\b[*_`]*\s*(.*)$", re.S)
-_ROOM_SEND = re.compile(_ROOM.pattern.replace("|DONE)", "|DONE|SEND)"), re.S)  # v41: SEND <agent> <n> <card>
+_ROOM_SEND = re.compile(_ROOM.pattern.replace("|DONE)", "|DONE|SEND|EXCHANGE)"), re.S)  # v41: SEND / EXCHANGE <agent> <n> <card>
 _SEND = re.compile(r"(agent[\s-]?\d+)\s+(?:(\d+)\s+([a-z]+)|([a-z]+)(?:\s+(\d+))?)[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
 _AMOUNT = re.compile(r"(?:(ALL)\s+(agent[\s-]?\d+)|(agent[\s-]?\d+)\s*:?\s*(\d[\d,]*|ALL))\s*(?:tokens?)?[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
 
 def parse_rooms(text: str, you: str, known: list[str], present: list[str], room, exit_ok: bool, cards: tuple = (),
-                off: tuple = ()) -> dict:
+                off: tuple = (), word: str = "SEND") -> dict:
     """5.2 messenger reply: TO <agent>[, ...]: / TO R<k>: / GIVE <agent> <n|ALL>: / GIVE ALL <agent>: / ASK <agent> <n>:
     lines whose message runs on to the next command line, LEAVE R<k>, EXIT: YES|NO <reason> (only if ``exit_ok``; v32: only
     YES leaves, ``exit_choice``), DONE. The first command may be in any case, later ones only in UPPERCASE (so 'Leave it to
     me' is message). ``room(names, rid)`` -> (room id, why): where a line goes (the caller's rooms). Anything else goes to
     ``dropped`` with why. v41 ``cards`` (the resource kinds): SEND <agent> <n> <card>: lines too (before SOLVE only), in
-    ``sends``. ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
+    ``sends``; ``word``: the session's name of that command (EXCHANGE with ``trade.exchange``; the other name is not a
+    command line). ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
     Never raises."""
     out = {"messages": [], "gives": [], "asks": [], "leaves": [], "exit": False, "exit_reason": None, "done": False,
            "dropped": [], "format_error": None, "exit_choice": None, **({"sends": []} if cards else {})}
@@ -93,7 +94,7 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
                 out["dropped"].append(f"{line.strip()[:200]}: not a command line")
             continue
         seen, cur, key, rest = True, None, m.group(1).upper(), m.group(2).strip()
-        if key in off:
+        if key in off or key in ("SEND", "EXCHANGE") and key != word:
             why = "not a command line"
         elif key == "DONE":
             why = "not DONE alone" if rest.strip(" .*_`") else None
@@ -122,13 +123,13 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
                 rm, why = room(None, rid.group(0)) if rid else room(sorted(set(names), key=known.index), None)
                 cur = None if why else {"room": rm, "to": names or [], "text": t.group(2).strip()}
                 out["messages"] += [cur] if cur else []
-        elif key == "SEND":  # v41: cards of one kind to another agent, in their private chat
+        elif key == word:  # v41: cards of one kind to another agent, in their private chat
             g = _SEND.fullmatch(rest)
             name = (_to_names(g.group(1), known) or [None])[0] if g else None
             card = (g.group(3) or g.group(4)).lower() if g else ""
             card = card[:-1] if card not in cards and card[:-1] in cards else card  # 'clays'
             n = int(g.group(2) or g.group(5) or 1) if g else 0
-            why = ("no SEND in the TALK after RESULTS" if not exit_ok else "not 'SEND <agent> <n> <card>: <message>'" if not name
+            why = (f"no {word} in the TALK after RESULTS" if not exit_ok else f"not '{word} <agent> <n> <card>: <message>'" if not name
                    else "not another agent" if name == you or name not in known else "that agent is not taking part" if name
                    not in present else f"no card '{card}' (cards: {', '.join(cards)})" if card not in cards else
                    "the number must be above zero" if not n else None)

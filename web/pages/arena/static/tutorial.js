@@ -219,11 +219,11 @@
         `Only you see your cards; of the other agents, you see <b>only how many</b> they hold. After the result, every hand and every card passed is shown.`) },
       { img: G, sel: TALK, title: () => (f.trade.exchange ? tx("카드 교환", "Exchanging cards") : tx("카드 건네기", "Passing cards")), body: () => tx(
         (f.trade.exchange
-          ? `풀이 전 대화에서 카드는 <b>교환</b>으로만 옮겨져요. 두 사람이 같은 틱에 서로에게 <b>SEND</b>해야 함께 옮겨지고, 상대가 무엇을 보낼지는 실행된 뒤에야 알 수 있어요(약속과 다를 수도 있어요). 토큰은 GIVE로 따로 움직여요.`
+          ? `풀이 전 대화에서 카드는 <b>교환</b>으로만 옮겨져요. 두 사람이 같은 틱에 서로에게 <b>EXCHANGE</b>를 써야 함께 옮겨지고, 상대가 무엇을 냈는지는 실행된 뒤에야 알 수 있어요(약속과 다를 수도 있어요). <b>SHARE</b>로 고른 에이전트에게 내 카드를 그대로 보여 줄 수 있어요. 토큰은 GIVE로 따로 움직여요.`
           : `풀이 전 대화에서 <b>SEND</b>로 카드를 다른 에이전트에 건넬 수 있어요. 토큰은 GIVE로 따로 움직여요(카드를 토큰에 팔 수도 있어요).`) +
           ` 이 대화는 카드가 보여서 <b>시간으로</b> 토큰이 빠져요. 떠난 에이전트의 카드는 함께 사라져요.`,
         (f.trade.exchange
-          ? `In the talk before solving, cards move only by <b>exchange</b>: both sides <b>SEND</b> each other at the same tick, and you see what the other sent only after it runs (it may differ from what was promised). Tokens move separately with GIVE.`
+          ? `In the talk before solving, cards move only by <b>exchange</b>: both sides write <b>EXCHANGE</b> to each other at the same tick, and you see what the other handed over only after it runs (it may differ from what was promised). <b>SHARE</b> shows your cards, as they are, to the agents you pick. Tokens move separately with GIVE.`
           : `In the talk before solving, <b>SEND</b> passes a card to another agent. Tokens move separately with GIVE (you can sell cards for tokens too).`) +
           ` This talk shows the cards, so it costs <b>by time</b>. An agent who left takes their cards with them.`) },
       { img: G, sel: SOLVE, title: () => tx("물건 만들기", "Building items"), body: () => tx(

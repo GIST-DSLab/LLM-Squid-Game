@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Material trade — one round</title>
 <!-- A looping picture of one round of the material trade (web/pages/minigames): four hands of four cards, two cards
-     handed over with SEND, three items built with BUILD. Self-contained; made to sit in an <iframe> of any size (16:10
+     swapped with EXCHANGE, three items built with BUILD. Self-contained; made to sit in an <iframe> of any size (16:10
      art, letterboxed). -->
 <style>
   html, body { height: 100%; margin: 0; background: #1a1920; overflow: hidden; }
@@ -85,12 +85,12 @@ for (const [name, color] of Object.entries(TINT)) {
 }
 
 HANDS.forEach((h, i) => {
-  // The agent, and what it writes: SEND in the talk, BUILD at solving.
+  // The agent, and what it writes: EXCHANGE in the talk, BUILD at solving.
   const left = h.step > 0, send = SENDS.find((s) => s.from === i);
   const say = { x: h.at[0] + (left ? 13 : -13), y: h.at[1] - 26.7, "font-size": 8.5, style: "text-anchor: " + (left ? "start" : "end") };
   el("circle", { cx: h.at[0], cy: h.at[1] - 29.5, r: 8, fill: "#3b3844" }, labels);
   el("text", { x: h.at[0], y: h.at[1] - 26, "font-size": 10, fill: "#f2eff4" }, labels, h.name);
-  if (send) during(el("text", { ...say, fill: "#7fc2b1" }, labels, `SEND ${HANDS[send.to].name} 1 ${h.cards[send.card]}`), send.t - 300, send.t + 1400);
+  if (send) during(el("text", { ...say, fill: "#7fc2b1" }, labels, `EXCHANGE ${HANDS[send.to].name} 1 ${h.cards[send.card]}`), send.t - 300, send.t + 1400);
   fadeIn(el("text", { ...say, fill: h.build ? "#e3b23c" : "#a39daa" }, labels, "BUILD " + (h.build || "PASS")), T_BUILD);
 
   // Its cards. A card sits in its slot, may be sent to another hand (over an arc along the top row), and may go into an item.

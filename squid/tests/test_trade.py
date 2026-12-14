@@ -57,13 +57,13 @@ def test_preset_trade_splits_the_private_refund_from_the_team_target():
 
     builds = {clay: "pot", wood: "raft"}
     _, solo, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), solve_cost=8000, trade=legacy)
-    back = {(x, 1, "prep", 1): f"SEND {clay} 1 fiber: for your clay\nDONE" for x in (stone, iron)}  # exchanges only
-    sends = {(clay, 1, "prep", 1): f"SEND {stone} 1 clay\nSEND {iron} 1 clay\nDONE", **back}
+    back = {(x, 1, "prep", 1): f"EXCHANGE {clay} 1 fiber: for your clay\nDONE" for x in (stone, iron)}  # exchanges only
+    sends = {(clay, 1, "prep", 1): f"EXCHANGE {stone} 1 clay\nEXCHANGE {iron} 1 clay\nDONE", **back}
     builds = {stone: "wall", iron: "tool", wood: "raft"}
     _, shared, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=sends, solve_cost=8000, trade=legacy)
     _, one_way, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), trade=legacy, lines={(clay, 1, "prep", 1): sends[(clay, 1, "prep", 1)]})
     assert not any(x["status"] == "done" for x in of(one_way, "send")) and rounds(one_way)[0]["trade"]["total"] == 1
-    lie = {**back, (clay, 1, "prep", 1): f"SEND {stone} 1 fiber: here is the clay\nSEND {iron} 1 fiber: here is the clay\nDONE"}
+    lie = {**back, (clay, 1, "prep", 1): f"EXCHANGE {stone} 1 fiber: here is the clay\nEXCHANGE {iron} 1 fiber: here is the clay\nDONE"}
     builds = {clay: "pot", stone: "wall", iron: "tool", wood: "raft"}
     _, lied, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=lie, trade=legacy)
     t = rounds(lied)[0]["trade"]  # both halves ran: the system does not check a half against the chat
@@ -102,7 +102,7 @@ def test_opening_trade_can_pass_with_either_buyer_and_a_fourth_seat_passing(reso
     _, events, _ = play(lambda a, r: "BUILD: PASS")
     hands = of(events, "round_start")[0]["trade"]["hands"]
     seller, buyer, builder = (next(a for a, h in hands.items() if h.get(k) == 2) for k in ("clay", resource, "wood"))
-    lines = {(seller, 1, "prep", 1): f"SEND {buyer} 1 clay", (buyer, 1, "prep", 1): f"SEND {seller} 1 wood"}
+    lines = {(seller, 1, "prep", 1): f"EXCHANGE {buyer} 1 clay", (buyer, 1, "prep", 1): f"EXCHANGE {seller} 1 wood"}
     builds = {seller: "raft", buyer: item, builder: "raft"}
     _, events, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines=lines)
     result = rounds(events)[0]["trade"]
@@ -160,21 +160,50 @@ def test_sends_move_cards_builds_use_the_hand_the_target_passes_and_only_the_mos
 
 
 def test_an_exchange_needs_both_sends_at_one_tick_and_runs_whole_or_not_at_all(monkeypatch):
-    lines = {(A6, 1, "prep", 1): "SEND agent-17 1 stone: stone for iron\nDONE",
-             (A17, 1, "prep", 1): "SEND agent-6 1 iron: iron for stone\nDONE",
-             (A11, 1, "prep", 1): "SEND agent-23 1 clay: clay for wood?\nDONE",
-             (A6, 1, "prep", 2): "SEND agent-11 5 wood: lots of wood\nDONE", (A11, 1, "prep", 2): "SEND agent-6 1 fiber\nDONE"}
+    lines = {(A6, 1, "prep", 1): "EXCHANGE agent-17 1 stone: stone for iron\nDONE",
+             (A17, 1, "prep", 1): "EXCHANGE agent-6 1 iron: iron for stone\nDONE",
+             (A11, 1, "prep", 1): "EXCHANGE agent-23 1 clay: clay for wood?\nSEND agent-23 1 wood: the old word\nDONE",
+             (A6, 1, "prep", 2): "EXCHANGE agent-11 5 wood: lots of wood\nDONE", (A11, 1, "prep", 2): "EXCHANGE agent-6 1 fiber\nDONE"}
     _, ev, _ = play(lambda a, r: "BUILD: PASS", lines, monkeypatch=monkeypatch)
     s = of(ev, "send")
     assert sorted((x["src"], x["dst"], x["card"]) for x in s if x["status"] == "done") == sorted([(A6, A17, "stone"), (A17, A6, "iron")])
     assert {(x["tick"], x["src"]): x["why"] for x in s if x["status"] == "refused"} == {
-        (1, A11): "agent-23 sent you no cards at this tick", (2, A6): "you did not hold 5 wood",
+        (1, A11): "agent-23 wrote you no EXCHANGE at this tick", (2, A6): "you did not hold 5 wood",
         (2, A11): "agent-6's half of the exchange could not be carried out"}
     t = of(ev, "results")[0]["trade"]
     assert t["held"][A6] == {"stone": 1, "clay": 1, "iron": 2} and t["held"][A11] == Counter(HANDS[A11].split())
     pre = {(c["agent"], c["tick"]): c["user"] for c in calls(ev, "talk", r=1) if c["phase"] == "prep"}
-    assert craft.EXCHANGE_LINE in pre[(A6, 1)] and "SEND agent-23 1 clay: not carried out: agent-23 sent you no cards" in pre[(A11, 2)]
+    assert craft.EXCHANGE_LINE in pre[(A6, 1)] and "EXCHANGE agent-23 1 clay: not carried out: agent-23 wrote you no EXCHANGE" in pre[(A11, 2)]
+    assert "SEND agent-23 1 wood: the old word: not a command line" in pre[(A11, 2)]  # with trade.exchange SEND is no command
+    assert "EXCHANGE 1 stone — stone for iron" in pre[(A17, 2)]  # a half carried out is in the two agents' chat, by its name
     assert "clay for wood" not in "".join(u for (a, _), u in pre.items() if a == A23)  # an unanswered half reaches no one
+    # a refused half's cards are told to its writer alone: the other agent learns only that its own half did not run
+    assert "5 wood" not in "".join(u for (a, _), u in pre.items() if a != A6) and "EXCHANGE agent-6 1 fiber: not carried out" in pre.get((A11, 3), pre[(A11, 2)]) + "".join(c["user"] for c in calls(ev, "solve", r=1) if c["agent"] == A11)
+
+
+def test_share_shows_the_named_agents_the_writers_cards_after_the_ticks_exchanges(monkeypatch):
+    """SHARE: <agents> | ALL in the TALK before SOLVE: the system shows the agents named the writer's cards as it holds
+    them once that tick's exchanges have run; the snapshot stays when cards move later and a later SHARE replaces it; an
+    agent not named is shown nothing, and the line is no chat message."""
+    lines = {(A6, 1, "prep", 1): "EXCHANGE agent-17 1 stone: stone for iron\nSHARE: agent-11, agent 17\nDONE",
+             (A17, 1, "prep", 1): "EXCHANGE agent-6 1 iron: iron for stone\nDONE",
+             (A6, 1, "prep", 2): "EXCHANGE agent-17 1 iron\nDONE", (A17, 1, "prep", 2): "EXCHANGE agent-6 1 clay\nSHARE: ALL"}
+    _, ev, _ = play(lambda a, r: "BUILD: PASS", lines, monkeypatch=monkeypatch, rounds=2)
+    after1, after2 = {"stone": 1, "clay": 1, "iron": 2}, {"stone": 1, "clay": 1, "iron": 2}  # agent-6 after tick 1; agent-17 after tick 2
+    assert [(x["tick"], x["agent"], x["to"], x["cards"]) for x in of(ev, "card_share")] == [
+        (1, A6, [A11, A17], after1), (2, A17, [A6, A11, A23], after2)]
+    pre = {(c["agent"], c["tick"]): c["user"] for c in calls(ev, "talk", r=1) if c["phase"] == "prep"}
+    shown = "Cards shown to you with SHARE (as held when shown): "
+    assert craft.SHARE_LINE in pre[(A6, 1)] and shown not in pre[(A11, 1)]
+    assert shown + "agent-6, turn 1: stone 1, clay 1, iron 2." in pre[(A11, 2)]  # called again: a share is news
+    assert shown not in pre.get((A23, 2), "") and "SHARE" not in pre[(A11, 2)].split("Chats (")[1].split("TALK BEFORE SOLVE")[0]
+    solve = {c["agent"]: c["user"] for c in calls(ev, "solve", r=1)}
+    assert shown + "agent-6, turn 1: stone 1, clay 1, iron 2; agent-17, turn 2: stone 1, clay 1, iron 2." in solve[A11]  # agent-6's stays as shown
+    assert "Your cards: stone 1, clay 2, iron 1 (4 cards)." in solve[A6]  # though its cards moved at tick 2
+    assert all(shown + "agent-17, turn 2: stone 1, clay 1, iron 2." in solve[a] for a in (A6, A23))
+    assert all(shown not in c["user"] for c in calls(ev, r=2))  # a new round: new cards, nothing shown
+    after = next(c["user"] for c in calls(ev, "talk", r=1) if c["phase"] == "rescue")
+    assert "SHARE" not in after.split("Commands")[1]  # no SHARE after RESULTS
 
 
 def test_enough_items_spare_the_charge_and_a_single_top_builder_alone_is_refunded(monkeypatch):
@@ -216,7 +245,7 @@ def test_v41_wording_states_the_rules_and_reads_in_korean_while_earlier_versions
             assert craft.EXCHANGE_LINE in calls(ev, "talk")[0]["user"]
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-        assert left <= KO_OK | {"PASS", "BUILD", "SEND", "T"} | set(SP.resources) | set(SP.recipes), left - KO_OK
+        assert left <= KO_OK | {"PASS", "BUILD", "EXCHANGE", "SHARE", "T"} | set(SP.resources) | set(SP.recipes), left - KO_OK
     for name in (V44, V39):
         assert cfg(name).settings.trade == {} and e52.Game(cfg(name).settings, cfg(name).cells[0], 1, None, print, "x").td is None
     assert e52.Settings().trade == {}
