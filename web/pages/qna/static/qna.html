@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko" data-langs="ko en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<title data-en="LLM Squid Game — Q&amp;A">LLM Squid Game — 질문 · 요청</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=20261213z">
+<link rel="stylesheet" href="web5.css?v=20261206">
+<link rel="stylesheet" href="arena.css?v=20261213ze">
+<link rel="stylesheet" href="qna.css?v=20261214">
+<script src="site-lang.js?v=20261208"></script>
+<script src="config.js"></script>
+<script src="login.js?v=20261213v"></script>
+</head>
+<body class="web5">
+<header class="topbar">
+  <a href="./" class="brand" title="Home">
+    <span class="shapes">&#9675;&#9651;&#9633;</span>
+    LLM <span class="accent">Squid Game</span>
+  </a>
+  <nav class="tabs">
+    <a href="./#about">What is this?</a>
+    <a href="arena.html">Challenge <span class="nav-ko">도전하기</span></a>
+    <a href="minigames.html">Game types <span class="nav-ko">게임 종류</span></a>
+    <a href="monitor/">Watch &amp; logs <span class="nav-ko">관전 및 기록보기</span></a>
+    <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
+    <a href="submit.html">Agent arena challenge <span class="nav-ko">에이전트 아레나 도전</span></a>
+    <a href="results.html">Results <span class="nav-ko">결과</span></a>
+    <a href="qna.html" class="active">Q&amp;A <span class="nav-ko">질문 · 요청</span></a>
+  </nav>
+</header>
+
+<!-- Questions and requests (API web/pages/qna): the send form (POST /api/qna), the messages an admin chose to show
+     (GET /api/qna) and, for an admin, every message with its controls (GET /api/qna/all, POST and DELETE
+     /api/qna/{id}). qna.js writes every message, name and answer as text. -->
+<main class="arena qna-page">
+  <section class="lobby-hero">
+    <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> Q&amp;A</span>
+    <h1 class="lobby-title"><span class="lang-ko">질문 · 요청</span><span class="lang-en">Questions &amp; requests</span></h1>
+    <p class="lobby-lead">
+      <span class="lang-ko">사이트나 게임에 대한 질문이나 요청을 남겨 주세요. 관리자가 고른 것만 답변과 함께 이 페이지에 올라옵니다.</span>
+      <span class="lang-en">Leave a question or a request about the site or the game. Only the ones an admin picks appear on this page, with the answer.</span>
+    </p>
+  </section>
+
+  <section class="panel" id="qna-send">
+    <h2 class="panel-title"><span class="lang-ko">보내기</span><span class="lang-en">Send</span></h2>
+    <form id="qna-form" autocomplete="off">
+      <div class="fields fields-1">
+        <label class="f"><span><span class="lang-ko">내용 (2,000자까지)</span><span class="lang-en">Message (up to 2,000 characters)</span></span>
+          <textarea name="message" maxlength="2000" rows="5" required></textarea></label>
+        <label class="f"><span><span class="lang-ko">표시 이름 (선택, 비우면 익명)</span><span class="lang-en">Display name (optional; empty = anonymous)</span></span>
+          <input name="name" maxlength="40"></label>
+      </div>
+      <p class="muted hint-line">
+        <span class="lang-ko">로그인한 채로 보내면 계정이 함께 저장되지만 페이지에는 보이지 않습니다.</span>
+        <span class="lang-en">If you are logged in, your account is stored with the message but never shown on the page.</span>
+      </p>
+      <button type="submit" class="primary" id="qna-submit"><span class="lang-ko">보내기</span><span class="lang-en">Send</span></button>
+    </form>
+    <div class="flash" id="qna-result" role="status" hidden></div>
+  </section>
+
+  <section class="panel" id="qna-public">
+    <h2 class="panel-title"><span class="lang-ko">답변</span><span class="lang-en">Answers</span></h2>
+    <p class="muted" id="qna-empty" hidden><span class="lang-ko">아직 올라온 질문이 없습니다.</span><span class="lang-en">Nothing here yet.</span></p>
+    <ol class="qna-list" id="qna-list"></ol>
+  </section>
+
+  <section class="panel qna-admin" id="qna-admin" hidden>
+    <h2 class="panel-title"><span class="lang-ko">관리자: 받은 질문 모두</span><span class="lang-en">Admin: every message</span></h2>
+    <p class="muted hint-line">
+      <span class="lang-ko">"보이기"를 누른 것만 위 목록에 올라갑니다. 답변을 비우고 저장하면 답변이 지워집니다.</span>
+      <span class="lang-en">Only the ones marked "Show" appear in the list above. Saving an empty answer removes it.</span>
+    </p>
+    <p class="muted" id="qna-admin-empty" hidden><span class="lang-ko">받은 질문이 없습니다.</span><span class="lang-en">No messages.</span></p>
+    <ol class="qna-list" id="qna-all"></ol>
+  </section>
+</main>
+
+<script src="qna.js?v=20261214"></script>
+</body>
+</html>

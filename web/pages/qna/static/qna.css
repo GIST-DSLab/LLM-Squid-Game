@@ -1,0 +1,25 @@
+/* qna.css — the questions and requests page (qna.html, qna.js). Builds on styles.css / web5.css / arena.css (lobby hero,
+   panel, fields, flash). */
+html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display: none; }
+.qna-page { word-break: keep-all; }
+.qna-page [hidden] { display: none !important; }
+.qna-page .panel { margin-bottom: 18px; }
+.qna-page label.f textarea { width: 100%; min-height: 110px; resize: vertical; font: inherit; }
+
+.qna-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.qna-item { padding: 16px 0; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.qna-item:first-child { border-top: 0; padding-top: 4px; }
+.qna-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; color: var(--text-dim); }
+.qna-meta b { color: var(--text); font-weight: 600; }
+.qna-tag { font-family: var(--mono); font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.qna-tag.on { color: var(--teal-bright); border-color: var(--teal); }
+.qna-msg, .qna-ans { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65; }
+.qna-ans { padding-left: 14px; border-left: 2px solid var(--accent); color: #c7c1cd; }
+.qna-ans-who { display: block; font-size: 12.5px; color: var(--text-dim); margin-bottom: 2px; }
+
+/* the admin's controls under each message */
+.qna-admin textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; }
+.qna-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.web5 .qna-ctl button { padding: 6px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.web5 .qna-ctl button.danger { color: var(--danger-color); border-color: rgba(224, 87, 91, 0.5); }
+.qna-note { font-size: 13px; color: var(--text-dim); }
