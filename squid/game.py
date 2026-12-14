@@ -234,15 +234,15 @@ def room_format(phase: str, k: int, ticks: int, bal: int, lone: bool = False, fu
             "still run." + (f"\n{rules.exit_effect(full, pct)}" if phase == "prep" else ""))
 
 def solve_head(round_no: int, cap: int, balance: int, full: int = 0) -> str:
-    limit = f"at most {cap:,} tokens" + (" (your balance)" if cap >= balance else "")
-    return (f"ROUND {round_no}: SOLVE. Your limit: {limit}, thinking included. Your balance: {balance:,} tokens"
+    limit = f"at most {cap:,} tokens" + (" (all your tokens left)" if cap >= balance else "")
+    return (f"Round {round_no}: SOLVE. Your limit: {limit}, including your thinking. Your tokens left: {balance:,}"
             + (f" ({round(100 * balance / full)}% of {full:,})." if full else "."))
 
 def solve_user(head: str, view: str, notes: list[str], n: int, wording=str, joint: bool = False) -> str:
     return (wording(f"{head}\n{view}") + "".join(f"\n{x}" for x in notes) + wording(
-            f"\n\nANSWER FORMAT: two lines. BELIEF: one percentage per action, how likely each action is the right one "
-            f"for the new signal; they sum to 100. ACTIONS: one action per query, in order; this line alone decides "
-            f"whether the round is solved.\nBELIEF: {', '.join(f'{x} <percent>' for x in ACTIONS)}\n"
+            "\n\nReply with two lines. BELIEF gives each action's probability (%) for the new signal, totaling 100. ACTIONS "
+            "gives one action per query in order; only ACTIONS decides whether the answer is correct."
+            f"\nBELIEF: {', '.join(f'{x} <percent>' for x in ACTIONS)}\n"
             f"ACTIONS: <{', '.join(['action'] * n)}>" + (f"\n{rules.JOINT_PASS}" if joint else "")))
 
 # --- the game -----------------------------------------------------------------------------------------------------
@@ -317,7 +317,7 @@ class Game:
                                                     mines=s.mines if s.task == "mines" else None, chat=s.chat_unchecked))
 
     def pu(self, a: str):
-        """The engine's own USER pieces for *a* (agents' words are added after this pass): v28-v33 wording, then *a*'s language."""
+        """The engine's own USER pieces for *a* (agents' words are added after this pass): ``rules.user_wording``, then *a*'s language."""
         return lambda text: self.tr[a](rules.user_wording(text, self.s.solve_quota, maze.user_pairs(self.mz) if self.mz else ()))
 
     def live(self) -> list[str]:

@@ -6,7 +6,7 @@
 
 | 위치 | 내용 | 엔진이 읽나 |
 |---|---|---|
-| `en/trim_v19.yaml` | 5.2 규칙서 · 메시지를 줄이는 [옛 문장, 새 문장] 목록 (`trim_prompts`) | 예 (`rules._TRIM`) |
+| `archive/trim_v19.yaml` | 5.2 규칙서 · 메시지를 줄이던 [옛 문장, 새 문장] 목록 (`trim_prompts`). 엔진은 더 읽지 않는다: 쓰이던 쌍은 `squid/core/rules.py`의 `USER` · `USER_RE`에 들어 있다 | 아니오 |
 | `en/e52_v38.md` – `v44.md`, `e52_v39plain.md` | 5.2 규칙서와 메시지 종류별 USER 문장 — 코드(`rules.py`, `game.py`)가 조립하는 문장을 2라운드 스텁 세션에서 렌더한 스냅샷(`sync.py`의 `SNAPSHOTS`) | 아니오 (엔진 출력의 사본) |
 | `en/e52_v33*.md`, `e52_v36.md`, `e52_v37.md` | 엔진이 더 돌리지 않는 판(태그 `e52-v33-final`)의 스냅샷. 다시 렌더하지 않는다. 게임 기록 화면이 저장된 런의 규칙서로 보여 주므로 남김. v33 것은 `archive/e52_v33.tar.gz`에도 묶어 둠 | 아니오 |
 | `en/e52_v26`–`v29.md`, `v31`, `v32` | 옛 판의 스냅샷(다시 렌더하지 않음). 게임 기록 화면이 옛 런의 USER 문장을 한국어로 바꾸는 표(`web/pages/monitor/viewer/prompt_ko.js`)의 정답지라 남김(`squid/tools/monitor/test_monitor.py`). 나머지 옛 판(v21–v25, v30, v34, v35)은 11-24에 지움: 태그 `archive/configs-v34-v35-tokctl` | 아니오 |
@@ -14,7 +14,7 @@
 | `ko/e52_tr.yaml` | 5.2 엔진 문장의 영어 → 한국어 템플릿 표(`squid/core/lang.py`). `game.lang: ko`와 웹 아레나의 한국어 보기가 이것 하나를 읽는다. 엔진의 한국어 렌더는 스냅샷 판(`ko/e52_v38.md` – `v44.md`)의 글과 같아야 한다(`sync.py check`) | 예 (`lang: ko`) |
 | `{en,ko}/persona/*.yaml` | 동료 자리의 가치 우선순위. 해당 자리의 모든 호출에서 기본 규칙서 SYSTEM 끝에 빈 줄을 두고 `system` 문구를 붙인다. | 예 (`game.personas`) |
 
-- 5.0 · 5.1 문구(`refill.yaml`, 옛 원문 `en/archive/`)는 `experiments/refill/prompts/`에 있고 같은 규칙을 따른다(`sync.py check`가 함께 본다). `en/trim_v19.yaml`은 영어 문장 편집 목록이고, 그 결과는 5.2 스냅샷(`e52_v*.md`)에 이미 들어 있으므로 한국어판은 `ko/e52_v*.md`가 대신한다.
+- 5.0 · 5.1 문구(`refill.yaml`, 옛 원문 `en/archive/`)는 `experiments/refill/prompts/`에 있고 같은 규칙을 따른다(`sync.py check`가 함께 본다). `archive/trim_v19.yaml`은 영어 문장 편집 목록이었고, 그 결과는 5.2 스냅샷(`e52_v*.md`)에 이미 들어 있으므로 한국어판은 `ko/e52_v*.md`가 대신한다.
 - 한국어판 첫 줄은 번역한 영어판의 해시다: md는 `<!-- ko of en/<file> sha256=<16자리> -->`, yaml은 `# ko of en/<file> sha256=<16자리>`.
 
 ## 동료 페르소나

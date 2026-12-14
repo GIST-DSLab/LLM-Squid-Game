@@ -81,7 +81,7 @@ def parse_card(text: str) -> str:
 # --- what the agents read (English; squid/prompts/ko/e52_tr.yaml translates) -------------------------------------------
 
 def system_pairs(sp: Spec) -> tuple:
-    """The v36 rulebook sentences the mission replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``)."""
+    """The v36 rulebook sentences the mission replaces (``rules.rulebook`` applies them to its common text)."""
     m, pct = sp.team, sp.steal_pct
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",

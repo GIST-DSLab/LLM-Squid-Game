@@ -98,7 +98,7 @@ def resolve(b: Board, opens: dict[str, list[str]], dealt: set[str], target: int)
 # --- what the agents read (English; squid/prompts/ko/e52_tr.yaml translates) -------------------------------------------
 
 def system_changes(p: dict, agents: list[str], chat: bool = False) -> tuple:
-    """The v36 rulebook sentences the minefield replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``). With
+    """The v36 rulebook sentences the minefield replaces (``rules.rulebook`` applies them to its common text). With
     ``variants`` the counts and holes are the round's own, stated with its board (prep_text), not here."""
     m, t, k, cost, vary = p["mines"], p["open_target"], p["open_cap"], p["mine_cost"], bool(p.get("variants"))
     need = t if not vary else "the round's number of"

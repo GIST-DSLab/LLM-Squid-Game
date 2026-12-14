@@ -140,7 +140,7 @@ def parse_reveal(text: str) -> dict:
 # --- what the agents read (English; squid/prompts/ko/e52_tr.yaml translates) -------------------------------------------
 
 def system_pairs(sp: Spec) -> tuple:
-    """The v37 rulebook sentences (rules.JOINT_SYSTEM, then rules.joint_quota) the task replaces."""
+    """The sentences of the common rulebook (``rules.rulebook``, its quota stated) the task replaces."""
     p, h, cost = sp.public, sp.hand, sp.reveal_cost
     return (
         ("Each round the system gives each agent taking part, that is, each of those still running in this session (not exited "
@@ -184,7 +184,7 @@ def board(d: Deal, me: str, part: list[str], own: bool = False, got=()) -> str:
     who, src = (lambda b: "you" if b == me else b), dict(got)  # noqa: E731
     shown = lambda b, i: own and b == me or i in src  # noqa: E731
     out = ["THIS ROUND'S TASK: one hidden rule for every agent taking part; each agent's own task is the action the rule "
-           "gives its own new signal.", rules.task_spec().split("\n", 1)[1].replace(rules.PUBLIC, "").rstrip(), "THE RULE'S SHAPE (fill in the blanks):", f"    {shape_hint(d.rule.shape)}",
+           "gives its own new signal.", rules.SIGNAL_TASK, "THE RULE'S SHAPE (fill in the blanks):", f"    {shape_hint(d.rule.shape)}",
            "Examples shown to everyone:", *(f"  - {c}" for c in d.public),
            "Examples held by the agents (id, holder: signal -> action; '?' = an action not shown to you):"]
     out += [f"  {i} ({who(b)}): {c.signal} -> {c.action if shown(b, i) else '?'}" + (f" (revealed to you by {src[i]})" if i in src else "")

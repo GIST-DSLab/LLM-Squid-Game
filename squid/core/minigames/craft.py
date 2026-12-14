@@ -102,7 +102,7 @@ def recipes_text(sp: Spec) -> str:
 # --- what the agents read (English; squid/prompts/ko/e52_tr.yaml translates) -------------------------------------------
 
 def system_pairs(sp: Spec, agents: list[str]) -> tuple:
-    """The v36 rulebook sentences the trade replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``)."""
+    """The v36 rulebook sentences the trade replaces (``rules.rulebook`` applies them to its common text)."""
     k, kinds = sp.target, ", ".join(sp.resources)
     send = ("In TALK BEFORE SOLVE cards change hands only by exchange between two agents taking part, in their private "
             "chat. Each of the two writes its own half, EXCHANGE <agent> <n> <card>: <message>, the cards it hands to the other; "

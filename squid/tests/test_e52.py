@@ -99,7 +99,7 @@ def test_live_events_settings_shares_and_heads():
         assert list(w.balances.values()) == [[4000, 3000, 2000, 1000][(i + seed) % 4] for i in range(4)]
     state = rules.team_state(1, {A6: 15000, A11: 5000, A17: 30000, A23: 1}, [], A6, 20000)
     assert state == "ROUND 1.\nYOUR TOKENS LEFT: 15,000 (75%)."
-    assert e52.solve_head(2, 900, 5000, 20000).endswith("Your balance: 5,000 tokens (25% of 20,000).")
+    assert e52.solve_head(2, 900, 5000, 20000).endswith(", including your thinking. Your tokens left: 5,000 (25% of 20,000).")
 
 def test_concurrent_calls_do_not_change_the_result():
     lines = {(A17, 1, "prep", 1): f"TO {A23}: help", (A23, 1, "prep", 2): f"GIVE {A17} 500: here", (A6, 1, "rescue", 1): f"TO {A11}: hi"}

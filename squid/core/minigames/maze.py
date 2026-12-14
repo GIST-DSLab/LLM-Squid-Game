@@ -162,7 +162,7 @@ def starts_text(sp: Spec, agents: list[str], seated: list[str] | None = None) ->
     return "Starting cells: " + ", ".join(f"{a} at {s}" for a, s in xs[:-1]) + f" and {xs[-1][0]} at {xs[-1][1]}"
 
 def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[str] | None = None, chat: bool = False) -> tuple:
-    """The rulebook changes, applied after the v36 joint SOLVE pairs (rules.JOINT_SYSTEM). With *vary* (variants) the
+    """The rulebook changes, applied to the common rulebook (``rules.rulebook``). With *vary* (variants) the
     size, goal, starts, route length and move turns are the round's own, stated at its TALK BEFORE SOLVE (prep_text)."""
     n, last, k, t = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns
     starts = starts_text(sp, agents, seated)
@@ -233,7 +233,7 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
              "maze with none of them known. An agent that exits or reaches zero leaves the maze."))
 
 def user_pairs(sp: Spec) -> tuple:
-    """The USER changes, after rules.JOINT_USER."""
+    """The USER changes, after ``rules.USER``."""
     return (("if no answer is correct:", "if no agent ends its moves on the goal:"),)
 
 CHAT = ("Until TALK AFTER RESULTS, an agent's cell or a wall it has hit reaches another agent's view only through SHARE, "

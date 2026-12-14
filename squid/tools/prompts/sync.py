@@ -1,7 +1,7 @@
 """Keep squid/prompts/en and squid/prompts/ko in step (every prompt in two languages, always in sync),
 and every side experiment's experiments/<name>/prompts/{en,ko} the same way.
 
-en/ is the source the engine reads (trim_v19.yaml; an experiment's own yaml, e.g. refill.yaml) plus rendered snapshots of the prompts the
+en/ is the source the engine reads (an experiment's own yaml, e.g. refill.yaml) plus rendered snapshots of the prompts the
 engine builds in code (e52_<version>.md: the 5.2 rulebook and every kind of user message, from a 2-round stub session of
 a config). ko/ holds a Korean copy of every current en file under the same name; its first line records the sha256 of
 the en text it was translated from. en/archive/ is the as-run history (never edited) and has no Korean copy.
@@ -247,7 +247,7 @@ def check() -> int:
             bad.append(f"ko/{name}: its prompt blocks differ from the engine's Korean (game.lang ko: squid/prompts/ko/e52_tr.yaml)")
     for en, ko in PAIRS:
         for p in sorted(en.glob("*")):
-            if p.is_dir() or p.name == "trim_v19.yaml":  # archive: history, en only; trim: folded into the e52 snapshots
+            if p.is_dir():  # archive: history, en only
                 continue
             k, rel = ko / p.name, k_rel(ko / p.name)
             if not k.exists():
