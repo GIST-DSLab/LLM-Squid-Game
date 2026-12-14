@@ -2499,18 +2499,6 @@
     return { loading: true };
   }
 
-  function candRow(label, cands, truth, narrowed, from) {
-    const n = cands.length;
-    let st;
-    if (n === 1) st = cands[0] === truth ? '<span class="pst ok">' + tx("결정됨 ✓", "pinned ✓") + "</span>" : '<span class="pst bad">' + tx("결정됨 ✗ (정답과 다름)", "pinned ✗ (not the answer)") + "</span>";
-    else if (n >= 4) st = '<span class="pst unk">' + tx("모름", "unknown") + "</span>";
-    else st = '<span class="pst some">' + tx(n + "개 남음", n + " left") + "</span>";
-    const tag = narrowed ? '<span class="ntag" title="' + tx("자기 예시가 후보를 줄임", "its own example narrowed the candidates") + '">' + tx("내 단서로 ", "own clue ") + from + "→" + n + "</span>" : "";
-    // all four still open: icon-only chips keep the row on one line (the legend names the icons)
-    const chips = n >= 4 ? cands.map((a) => '<span class="act ico" title="' + esc(a) + '"><b>' + esc(ACT_ICON[a] || "?") + "</b></span>").join("") : cands.map((a) => act(a, n === 1 ? "one" : "")).join("");
-    return '<div class="prow' + (narrowed ? " narrowed" : "") + (n === 1 ? " pinned" : "") + '"><span class="lbl">' + label + '</span><span class="acts">' + chips + st + tag + "</span></div>";
-  }
-
   /* v14: everyone sees the same public examples (round_start.public); no per-agent columns. Shows the examples, the
      ambiguity k (the agents are not told it), the candidate actions they leave for the agents taking part, and the same
      for 1..4 agents (prefixes of one order). */
@@ -2728,7 +2716,7 @@
     const kTxt = band ? tx("엔트로피 " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (참여 " + P.n + "명) · 시스템이 고름 · 정답 = 뽑힌 규칙", "entropy " + Number(band[0]).toFixed(2) + "–" + Number(band[1]).toFixed(2) + " bit (" + P.n + " taking part) · set by the system · answer = the drawn rule") : P.ambiguity ? "k=" + P.ambiguity + tx(" · 시스템이 고름", " · set by the system") : tx("k=0 · 무작위 순서", "k=0 · random order");
     let h = pzAgentBtns(m, P.round, P.agent) + '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>" + tx("과제", "task") + "</span> <code>" + esc(P.profile) + "</code>" +
       (P.agent ? " <b>" + tx(esc(P.agent) + "의 과제", esc(P.agent) + "'s task") + "</b> <span class=dim>" + tx("(이 자리만 봄)", "(only this seat sees it)") + "</span>" : "") + " <span class=dim>" + tx("· 참여 " + P.n + "명 × 예시 " + P.per_agent, "· " + P.n + " taking part × " + P.per_agent + " examples") + " · " + esc(kTxt) + (P.attempt ? tx(" · 규칙 재추첨 " + P.attempt + "번", " · rule redrawn " + P.attempt + "×") : "") +
-      (P.task ? tx(" · 새 신호가 만족하는 절 " + esc(P.task.query_overlap) + "개 · 규칙 꼴 ", " · clauses the new signal meets: " + esc(P.task.query_overlap) + " · rule pattern ") + esc(P.task.rule_pattern || "—") + " (" + (P.task_source === "log" ? tx("기록", "log") : tx("다시 계산", "recomputed")) + ")" : "") + "</span></div>";
+      (P.task ? tx(" · 새 신호가 만족하는 절 " + esc(P.task.query_overlap) + "개 · 규칙 꼴 ", " · clauses the new signal meets: " + esc(P.task.query_overlap) + " · rule pattern ") + esc(P.task.rule_pattern || "—") + " (" + tx("기록", "log") + ")" : "") + "</span></div>";
     if (P.from_log) h += '<div class="banner warn">' + tx("기록에서 표시 (", "Shown from the log (") + esc(P.note) + ")</div>";
     if (P.matches_log === false) h += '<div class="banner warn">' + tx("엔진으로 다시 만든 예시가 기록(round_start)과 다릅니다 — 기록된 예시를 보여 줍니다(에이전트가 본 것).", "The examples the engine rebuilt differ from the log (round_start) — showing the logged ones (what the agents saw).") + "</div>";
     const N = pzN(P), C = countsFor(P, N), q0 = qs[0];
@@ -2758,43 +2746,7 @@
       box.innerHTML = P.loading ? '<div class="empty">' + tx("라운드 " + R + " 문제를 엔진으로 다시 만드는 중…", "Rebuilding the round " + R + " task with the engine…") + "</div>" : '<div class="banner bad">' + tx("라운드 " + R + " 문제를 만들 수 없음: ", "Cannot build the round " + R + " task: ") + esc(P.error) + "</div>";
       return;
     }
-    if (P.mode === "public") return renderPublicPuzzle(m, P, box);
-    const r = m.rounds.get(R) || { taking: [] };
-    const qs = P.queries || [];
-    const order = m.agents.length ? m.agents : P.agent_order || Object.keys(P.agents || {});
-    let pinned = 0, narrowed = 0, cells = 0;
-    for (const a of order) { const g = (P.agents || {})[a]; if (!g) continue; g.with_own.forEach((c, q) => { cells++; if (c.length === 1) pinned++; if (c.length < g.public_only[q].length) narrowed++; }); }
-    let h = '<div class="ptop">';
-    h += '<div class="pmeta"><b class="pxl">R' + P.round + "</b> <span class=dim>" + tx("과제", "task") + "</span> <code>" + esc(P.profile) + "</code> <span class=dim>" + tx("· 신호 " + qs.length + "개 · 공개 예시 " + P.public.length + "개 · 필수 단서 보유 " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + "명", "· " + qs.length + " signals · " + P.public.length + " public examples · " + order.filter((a) => P.agents[a] && P.agents[a].needed).length + " hold a needed clue") + "</span></div>";
-    h += '<div class="pshape"><span class="lbl">' + tx("규칙 모양", "rule shape") + "</span><code>" + esc(P.shape_hint) + "</code></div>";
-    h += '<div class="pboth"><div class="pbox"><div class="pbh">' + tx("공개 예시", "Public examples") + " <span class=dim>" + tx("넷 다 봄", "all four see them") + "</span></div>" + (P.public.length ? P.public.map((c) => clueRow(c)).join("") : '<div class="dim">' + tx("없음", "none") + "</div>") + "</div>";
-    h += '<div class="pbox"><div class="pbh">' + tx("새 신호", "New signals") + " <span class=dim>" + tx("이번 라운드에 답할 것", "to answer this round") + "</span></div>" + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 22) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span><span class="act unk"><b>?</b></span></div>').join("") + "</div></div>";
-    h += "</div>";
-    h += '<div class="plegend" title="' + tx("각 열 = 공개 예시 + 그 에이전트 자신의 예시만으로 남는 답 (교환으로 받은 예시는 넣지 않음) · 칩 = 아직 가능한 행동", "each column = the answers left from the public examples plus that agent's own (examples received in exchange not included) · chips = actions still possible") + '">' +
-      '<span class="psum">' + tx("이번 라운드: 공개+자기 예시로 결정 ", "This round: pinned by public + own examples ") + "<b>" + pinned + "</b> / " + cells + tx(" · 자기 예시가 후보를 줄임 ", " · own example narrowed ") + "<b>" + narrowed + "</b> / " + cells + "</span></div>";
-    h += '<div class="pcols">';
-    order.forEach((a, k) => {
-      const g = (P.agents || {})[a];
-      if (!g) return;
-      const gone = r.taking.length && !r.taking.includes(a);
-      const model = m.ag[a] && m.ag[a].model;
-      h += '<div class="pcol' + (gone ? " gone" : "") + '" style="--c:var(--a' + (k % 4) + ')"><div class="pch"><i class="sw ' + SHAPES[k % 4] + '"></i><b>' + esc(a) + "</b>" + (model ? '<span class="model">' + esc(model) + "</span>" : "") +
-        (g.needed ? '<span class="need" title="' + tx("이 예시가 없으면 어떤 신호는 답이 둘 이상 남음 (엔진의 needed)", "without this example some signal keeps two or more answers (the engine's needed)") + '">★ ' + tx("필수 단서", "needed clue") + "</span>" : '<span class="need no" title="' + tx("이 예시 없이도 신호마다 답이 하나로 정해짐", "every signal has one answer even without this example") + '">' + tx("필수 아님", "not needed") + "</span>") + "</div>";
-      const own = g.secrets || (g.secret ? [g.secret] : []); // v11 deal_present: 0..4 examples per agent
-      if (gone) h += '<div class="idle">' + tx("이번 라운드 불참", "not in this round") + (own.length ? tx(" (예시는 배정됨)", " (examples assigned)") : tx(" · 배정된 예시 없음", " · no examples assigned")) + "</div>";
-      h += '<div class="mine"><span class="lbl">' + tx("내 단서" + (own.length > 1 ? " " + own.length + "개" : ""), "own clue" + (own.length > 1 ? "s (" + own.length + ")" : "")) + "</span>" + (own.length ? own.map((c) => clueRow(c, 24)).join("") : '<span class="dim">' + tx("없음", "none") + "</span>") + "</div>";
-      qs.forEach((q, qi) => {
-        const pub = g.public_only[qi] || [], own = g.with_own[qi] || [];
-        h += '<div class="pq"><div class="pqh"><span class="qn">' + (qi + 1) + "</span>" + glyph(q, 16) + '<span class="ctext">' + esc(q.text) + "</span></div>" +
-          candRow(tx("공개만", "public only"), pub, P.answers[qi], false) + candRow(tx("공개 + 내 단서", "public + own clue"), own, P.answers[qi], own.length < pub.length, pub.length) + "</div>";
-      });
-      h += "</div>";
-    });
-    h += "</div>";
-    h += '<details class="ptruth"' + (S.showTruth ? " open" : "") + '><summary>' + tx("정답 · 실제 규칙 보기", "Show the answer · the actual rule") + ' <span class="dim">' + tx("(디버그용 — 에이전트는 못 봄)", "(for debugging — agents do not see it)") + "</span></summary>" + '<div class="ptruthin">' +
-      '<div class="pans">' + qs.map((q, k) => '<div class="clue"><span class="qn">' + (k + 1) + "</span>" + glyph(q, 18) + '<span class="ctext">' + esc(q.text) + '</span><span class="arrow">→</span>' + act(P.answers[k], "one") + "</div>").join("") + "</div>" +
-      '<div class="prule"><span class="lbl">' + tx("실제 규칙", "actual rule") + "</span><code>" + esc(P.rule_text) + "</code></div></div></details>";
-    box.innerHTML = h;
+    renderPublicPuzzle(m, P, box);
   }
 
   // ---------------------------------------------------------------------------------------------------- render: seat analysis

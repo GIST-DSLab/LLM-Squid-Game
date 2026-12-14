@@ -1,6 +1,6 @@
 """Signal puzzles: a hidden decision list over 64 signals ("attr == value" conditions), clues that pin it. Ported from
 the team-wallet branch (tag ``legacy-2026-09-22``): every clue set pins every query; a trap round is one all four shallow
-solvers lose. New here: :func:`deal` / :func:`_by_hand`, which split a round's clues over a team of up to 10."""
+solvers lose."""
 
 from __future__ import annotations
 
@@ -186,7 +186,7 @@ class PuzzleError(RuntimeError):
 class Spec:
     """One difficulty profile. ``trap_query`` needs ``clauses >= 3``. ``all_actions``: the rule uses every action,
     each also on a signal outside the examples and new signals, and the public examples show every action;
-    ``open_rate``: the chance a round is drawn open (see :func:`deal`; some drawn rounds cannot open)."""
+    ``open_rate`` ``hand`` ``ambiguity`` ``split`` ``size_band``: read from stored profiles; nothing here draws by them."""
 
     clauses: int
     conjunctions: int = 0
@@ -430,63 +430,6 @@ def select_top(rule: Rule, query: Signal, e: int, bands, rng, min_per_action: in
             return [SIGNAL_SPACE[i] for i in s]
     return None
 
-def select_public(rule: Rule, queries, e: int, n_max: int, k: int, rng, split: float = 0.0, truth_major: bool = True,
-                  size_band: tuple = (0, 0), min_per_action: int = 0, tol: float = 0.05, tries: int = 20):
-    """``e * n_max`` non-query signals, in order, whose consistent functions give the FIRST query exactly k actions and
-    pin every other query. The truth's action holds a share within ``tol`` of t, each other one ``(1 - t) / (k - 1)``:
-    t = 1/k, or with *split* t = split when ``truth_major`` (else 1 - split; the caller draws the side). ``size_band``
-    (lo, hi): lo..hi consistent functions; ``min_per_action``: every action shown at least that often. Each try: add
-    examples one by one, each a random pick among the 3 that best approach the share target (ties: the one keeping more
-    functions), then take the best one-for-one swap until none helps. Ordered so that each shorter prefix (one agent
-    fewer) keeps as many functions as it can: the most informative come last. None when *tries* tries fail."""
-    bits, aid, m = space_bits(rule.shape), {a: i for i, a in enumerate(ACTIONS)}, e * n_max
-    keep = [bits[i][aid[a]] for i, a in enumerate(rule.vector)]  # the functions an example leaves
-    q, others, every = SIGNAL_INDEX[queries[0]], [SIGNAL_INDEX[x] for x in queries[1:]], sum(bits[0])
-    pool = [i for i in range(len(SIGNAL_SPACE)) if SIGNAL_SPACE[i] not in queries]
-    t = (split if truth_major else 1 - split) if split else 1 / k
-    tq, lo, hi = aid[rule.vector[q]], size_band[0] or 1, size_band[1] or every.bit_count()
-
-    def loss(c: int, s=None) -> tuple[float, bool]:
-        n = c.bit_count()
-        p = [(c & b).bit_count() / n for b in bits[q]]
-        rest = sorted((x for a, x in enumerate(p) if a != tq), reverse=True)
-        miss = sum(1 - (c & keep[o]).bit_count() / n for o in others)  # other queries must be pinned
-        err = [abs(p[tq] - t)] + [abs(x - (1 - t) / (k - 1)) for x in rest[:k - 1]]
-        short = s and sum(max(0, min_per_action - [rule.vector[i] for i in s].count(a)) for a in ACTIONS) / m
-        far = s and (max(0, lo - n) / lo + max(0, n - hi) / hi) / 4
-        return (round(sum(err) + sum(rest[k - 1:]) + miss + (short or 0) + (far or 0), 9),
-                not (miss or short or far or any(rest[k - 1:])) and max(err) <= tol)
-
-    def meet(ids) -> int:
-        return functools.reduce(lambda c, i: c & keep[i], ids, every)
-
-    for _ in range(tries):
-        s, c = [], every
-        for _ in range(m):
-            s.append(x := rng.choice(sorted((i for i in pool if i not in s),
-                                            key=lambda i: (loss(c & keep[i])[0], -(c & keep[i]).bit_count()))[:3]))
-            c &= keep[x]
-        best = loss(c, s)
-        while not best[1]:
-            pre, suf = [-1], [-1]
-            for i, j in zip(s, reversed(s)):
-                pre.append(pre[-1] & keep[i])
-                suf.append(suf[-1] & keep[j])
-            moves = [(loss(pre[r] & suf[m - 1 - r] & keep[x], s[:r] + [x] + s[r + 1:]), r, x)
-                     for r in range(m) for x in pool if x not in s]
-            top = min(mv[0][0] for mv in moves)
-            if top >= best[0]:
-                break
-            best, r, x = rng.choice([mv for mv in moves if mv[0][0] == top])
-            s[r] = x
-        if best[1]:
-            order = []  # from the back: the example whose removal frees the most functions goes last
-            while s:
-                s.remove(gone := max(rng.sample(s, len(s)), key=lambda i: meet(j for j in s if j != i).bit_count()))
-                order.append(gone)
-            return [SIGNAL_SPACE[i] for i in reversed(order)]
-    return None
-
 MAX_REDRAWS = 50
 
 @functools.lru_cache(maxsize=1024)
@@ -495,17 +438,14 @@ def _public_order(seed: int, round_no: int, spec: Spec, per_agent: int, n_max: i
         p = puzzle_for(seed, round_no, spec)
         rng = random.Random(f"{seed}:public:{round_no}")
         return p, tuple(rng.sample(pool := [s for s in SIGNAL_SPACE if s not in p.queries], len(pool))), 0, None
-    # the truth's side, once per round and outside the redraws: a side that fails more often must not be redrawn away
-    major = random.Random(f"{seed}:side:{round_no}").random() < spec.split if spec.split else None
+    if not spec.top:
+        raise PuzzleError(f"the examples of {spec} are picked by its ambiguity, which this code no longer does")
     for attempt in range(MAX_REDRAWS):  # the selector can fail for a rule: draw the next one, as generate does
         p = puzzle_for(seed, round_no, spec, attempt)
         rng = random.Random(f"{seed}:public:{round_no}:{attempt}")
-        if spec.top and (order := select_top(p.rule, p.queries[0], per_agent, spec.top[:n_max], rng,
+        if (order := select_top(p.rule, p.queries[0], per_agent, spec.top[:n_max], rng,
                                              spec.min_per_action, 0.0 if attempt < MAX_REDRAWS - 10 else 0.03)):
             return p, tuple(order), attempt, None
-        if not spec.top and (order := select_public(p.rule, p.queries, per_agent, n_max, spec.ambiguity, rng,
-                                                    spec.split, major, spec.size_band or (0, 0), spec.min_per_action)):
-            return p, tuple(order), attempt, major
     raise PuzzleError(f"no rule of {spec} takes its examples after {MAX_REDRAWS} draws")
 
 def public_round(seed: int, round_no: int, spec: Spec, n: int, per_agent: int, n_max: int = 4
@@ -513,8 +453,8 @@ def public_round(seed: int, round_no: int, spec: Spec, n: int, per_agent: int, n
     """5.2 v14: the round's puzzle, the examples shown to all when ``n`` agents take part, and the draw it took. The
     examples are the first ``per_agent`` x n of one order fixed by (seed, round, spec), so one agent fewer drops the last
     ``per_agent`` (the n = 3 set is a prefix of the n = 4 set); every signal but the queries can be shown, with the
-    rule's action. ``spec.ambiguity`` 0: random order, the puzzle is ``puzzle_for(seed, round, spec)``. k = 1..4:
-    :func:`select_public` for ``n_max`` agents with the spec's split, side, band and minimum per action; a rule it fails
+    rule's action. Neither ``spec.top`` nor ``spec.ambiguity``: random order, the puzzle is ``puzzle_for(seed, round,
+    spec)``. ``spec.top``: :func:`select_top` for ``n_max`` agents with the spec's minimum per action; a rule it fails
     on is redrawn as ``puzzle_for(seed, round, spec, attempt)``, attempt = 1, 2, ... (returned)."""
     p, order, attempt, _ = _public_order(seed, round_no, spec, per_agent, n_max)
     return p, tuple(Clue(s, p.rule.evaluate(s)) for s in order[:per_agent * min(n, n_max)]), attempt
@@ -544,133 +484,4 @@ def public_truth(seed: int, round_no: int, spec: Spec, n: int, per_agent: int, n
     live, a = reps[random.Random(f"{seed}:truth:{round_no}:{n}").choice(list(_bits(c)))]
     return Rule(tuple((x, ACTIONS[a[j]]) for j, x in enumerate(live)), ACTIONS[a[len(live)]], p.rule.distinct)
 
-PATTERNS = {3: "all_diff", 2: "two+one", 1: "same3"}  # 3-clause rules: how many different attributes the clauses test
-
-def task_stats(seed: int, round_no: int, spec: Spec, per_agent: int, n_max: int = 4, truth: str | None = None) -> dict:
-    """5.2 v14b post-hoc task statistics of a public round, for the first query, with the examples shown to each
-    N = 1 .. n_max (``by_n[str(N)]``): ``pool`` consistent rules, ``shares`` {action: share}, ``k`` actions left,
-    ``map`` the majority action (a list when tied), ``map_right`` (the truth is a majority action), ``map_acc``
-    (1 / ties if so, else 0), ``uniform_acc`` (1 / k), ``truth_share``, ``entropy_bits``; and the query's
-    ``query_overlap`` (clauses it satisfies) and the rule's ``rule_pattern``. One bitset AND per example. ``truth``: the
-    action scored when not the generator's (v15: :func:`public_truth`, drawn for the N shown)."""
-    p, order, _, _ = _public_order(seed, round_no, spec, per_agent, n_max)
-    bits, aid = space_bits(p.rule.shape), {a: i for i, a in enumerate(ACTIONS)}
-    q, truth, c, by_n = bits[SIGNAL_INDEX[p.queries[0]]], truth or p.answers[0], sum(bits[0]), {}
-    for n in range(1, n_max + 1):
-        for s in order[per_agent * (n - 1):per_agent * n]:
-            c &= bits[SIGNAL_INDEX[s]][aid[p.rule.evaluate(s)]]
-        total = c.bit_count()
-        shares = {a: (c & b).bit_count() / total for a, b in zip(ACTIONS, q) if c & b}
-        top = [a for a, x in shares.items() if x == max(shares.values())]
-        by_n[str(n)] = {"pool": total, "shares": {a: round(x, 4) for a, x in shares.items()}, "k": len(shares),
-                        "map": top[0] if len(top) == 1 else top, "map_right": truth in top,
-                        "map_acc": round((truth in top) / len(top), 4), "uniform_acc": round(1 / len(shares), 4),
-                        "truth_share": round(shares.get(truth, 0), 4),
-                        "entropy_bits": round(-sum(x * math.log2(x) for x in shares.values()), 4)}
-    attrs = {c.attrs for c, _ in p.rule.clauses}
-    return {"query_overlap": p.rule.overlap_count(p.queries[0]), "truth": truth, "by_n": by_n,
-            "rule_pattern": PATTERNS.get(len(attrs)) if len(p.rule.clauses) == 3 else f"{len(attrs)} of {len(p.rule.clauses)}"}
-
 # --- dealing clues: one secret example per agent, the rest public -----------------
-
-@dataclass(frozen=True)
-class Deal:
-    secret: dict[str, tuple[Clue, ...]]  # agent -> the examples only it can see (one each unless dealt to holders)
-    public: tuple[Clue, ...]  # every other example (and any cover), shown to everyone
-    needed: frozenset[str]  # agents without whose secret some query has more answers than with every example dealt
-    withheld: tuple[Clue, ...] = ()  # an open round's example that no agent holds
-    open: bool = False
-    cover: tuple[Clue, ...] = ()  # ``all_actions``: spare examples added to the public ones so they show every action
-
-def _counts(shape, clues, queries) -> list[int]:
-    return [len(candidate_actions(shape, clues, q)) for q in queries]
-
-def deal(puzzle: Puzzle, agents: list[str], rng: random.Random, holders: list[str] | None = None,
-         all_held: bool = False, hand: int = 0) -> Deal:
-    """Give every agent ONE load-bearing clue as its secret (first from those some query needs); show the rest to all.
-    An open round (``spec.open_rate``) first withholds one load-bearing clue so that exactly one query keeps two answers
-    (else it is dealt as normal). ``holders`` (``deal_present``): the secrets go round-robin over the holders. ``all_held``:
-    no clue is public; the rest follow round-robin. ``hand`` (default ``spec.hand``) with ``all_held``: :func:`_by_hand`."""
-    if all_held and (hand or puzzle.spec.hand):
-        return _by_hand(puzzle, holders or agents, rng, hand or puzzle.spec.hand)
-    shape, qs, withheld = puzzle.rule.shape, puzzle.queries, None
-    if puzzle.spec.open_rate and rng.random() < puzzle.spec.open_rate:
-        load = [c for c in puzzle.clues if c.signal in puzzle.minimal]
-        rng.shuffle(load)
-        one = [1] * (len(qs) - 1) + [2]
-        opens = (c for c in load if sorted(_counts(shape, [x for x in puzzle.clues if x != c], qs)) == one)
-        withheld = next(opens, None)
-    return ((withheld and _deal(puzzle, agents, rng, withheld, holders, all_held))
-            or _deal(puzzle, agents, rng, None, holders, all_held))
-
-MAX_AGENTS = 10  # 10 hands of 6 still fit 63 different clues; past that most clues would have to be copies
-
-def _by_hand(puzzle: Puzzle, agents: list[str], rng: random.Random, hand: int) -> Deal:
-    """Every agent holds exactly ``hand`` clues and none is public. The minimal clues always go out, so all the hands
-    together pin every query; spares fill the rest, up to the round's clues. When the hands hold more than that, every
-    clue goes to r or r+1 agents (minimal ones first) and each copy to the least-loaded agent not holding it yet."""
-    n, shape, qs = len(agents), puzzle.rule.shape, puzzle.queries
-    core = [c for c in puzzle.clues if c.signal in puzzle.minimal]
-    if not 1 <= n <= MAX_AGENTS or n * hand < len(core):
-        raise PuzzleError(f"{n} agents (1..{MAX_AGENTS}) with {hand} clues each cannot hold the {len(core)} minimal ones")
-    spare = rng.sample(s := [c for c in puzzle.clues if c not in core], len(s))
-    cards = rng.sample(core, len(core)) + spare[:n * hand - len(core)]
-    hand = min(hand, len(cards))  # a hand cannot hold a clue twice
-    r, k = divmod(n * hand, len(cards))
-    copies = {c: r + (i < k) for i, c in enumerate(cards)}  # cards lists the minimal clues first
-    hands: dict[str, list[Clue]] = {a: [] for a in agents}
-    for c in sorted(cards, key=lambda c: (-copies[c], rng.random())):
-        for _ in range(copies[c]):
-            free = [a for a in agents if c not in hands[a] and len(hands[a]) < hand]  # never empty: big copies go first
-            hands[rng.choice([a for a in free if len(hands[a]) == min(len(hands[b]) for b in free)])].append(c)
-    left = lambda gone: [len(candidate_actions(shape, [c for c in cards if c not in gone], q)) for q in qs]  # noqa: E731
-    base = left([])  # needed: an agent whose own (uncopied) clues some query cannot be pinned without
-    needed = frozenset(a for a in agents if any(x > y for x, y in zip(left([c for c in hands[a] if all(
-        c not in hands[b] for b in agents if b != a)]), base)))
-    return Deal({a: tuple(sorted(v, key=str)) for a, v in hands.items()}, (), needed)
-
-def _deal(puzzle, agents, rng, withheld: Clue | None, holders=None, all_held=False) -> Deal | None:
-    shape, qs = puzzle.rule.shape, puzzle.queries
-    clues = [c for c in puzzle.clues if c != withheld]
-    load = [c for c in clues if c.signal in puzzle.minimal]
-    if len(load) < len(agents):
-        if withheld:
-            return None
-        raise PuzzleError(f"{len(load)} load-bearing clues cannot give each of {len(agents)} agents one")
-    base = _counts(shape, clues, qs) if withheld else [1] * len(qs)
-    rng.shuffle(load)
-
-    def pins_less(gone, pool: list[Clue]) -> bool:  # without the clues in *gone* some query has more answers
-        rest = [c for c in pool if c not in gone]
-        return any(len(candidate_actions(shape, rest, q)) > b for q, b in zip(qs, base))
-
-    load.sort(key=lambda c: not pins_less((c,), clues))
-    held = load[:len(agents)]
-    rng.shuffle(held)  # which agent holds a query-essential clue must not follow the agent's name
-    order = list(holders or agents)
-    if holders or all_held:  # all_held: the extra examples must not follow the agent's name either
-        rng.shuffle(order)
-    public = [c for c in clues if c not in held]
-    cover: list[Clue] = []
-    seen = {c.signal for c in puzzle.clues} | set(qs)
-    for act in ACTIONS if puzzle.spec.all_actions else ():  # least informative spare example for each missing action
-        if any(c.action == act for c in (clues if all_held else public) + cover):
-            continue
-        spare = [Clue(s, act) for s in SIGNAL_SPACE if s not in seen and puzzle.rule.evaluate(s) == act]
-        rng.shuffle(spare)
-        fits = (c for c in spare if not withheld or _counts(shape, clues + cover + [c], qs) == base)
-        picks = list(itertools.islice(fits, 12))
-        if not picks:
-            if withheld:
-                return None
-            continue
-        cover.append(max(picks, key=lambda c: sum(_counts(shape, public + cover + [c], qs))))
-        seen.add(cover[-1].signal)
-    if all_held:  # the query-essential secrets stay one per agent; every other example follows in random order
-        held, public = held + rng.sample(public + cover, len(public) + len(cover)), []
-    for c in () if all_held else cover:
-        public.insert(rng.randrange(len(public) + 1), c)
-    secret = {a: [c for i, c in enumerate(held) if order[i % len(order)] == a] for a in order}
-    secret = {a: tuple(cs) for a, cs in secret.items()}
-    needed = frozenset(a for a, cs in secret.items() if cs and pins_less(cs, clues + cover))
-    return Deal(secret, tuple(public), needed, (withheld,) if withheld else (), bool(withheld), tuple(cover))

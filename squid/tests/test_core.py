@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import json
-import random
 import re
 from pathlib import Path
 
 import pytest
 
 from squid.__main__ import EXPERIMENTS
-from squid.core import rules
 from squid.core.config import load
 from squid.core.protocol import FormatError, parse_actions
-from squid.core.minigames.signals import Spec, candidate_actions, deal, is_unique, puzzle_for, shallow_correct
+from squid.core.minigames.signals import Spec, candidate_actions, is_unique, puzzle_for, shallow_correct
 from squid.core.wallet import Wallet
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,17 +22,6 @@ def test_clues_pin_the_rule_and_every_query(seed):
     assert is_unique(p.rule.shape, p.clues, p.rule) and (seed % 2 == 0 or len({a for _, a in p.rule.clauses} | {p.rule.else_action}) == 4)
     assert all(candidate_actions(p.rule.shape, p.clues, q) == (a,) for q, a in zip(p.queries, p.answers))
     assert not {c.signal for c in p.clues} & set(p.queries)
-
-@pytest.mark.parametrize("seed", range(5))
-def test_every_agent_gets_one_load_bearing_secret_and_the_rest_is_public(seed):
-    p = puzzle_for(seed, 2, Spec(clauses=2))
-    d = deal(p, rules.TEAM_AGENTS, random.Random(seed))
-    secrets = [c for (c,) in d.secret.values()]  # one each
-    assert len(set(secrets)) == 4 and all(c.signal in p.minimal for c in secrets)
-    assert set(secrets) | set(d.public) == set(p.clues) and not set(secrets) & set(d.public)
-    for a, (clue,) in d.secret.items():
-        rest = [c for c in p.clues if c != clue]
-        assert (a in d.needed) == any(len(candidate_actions(p.rule.shape, rest, q)) > 1 for q in p.queries)
 
 def test_runs_are_written_under_the_main_checkouts_result(tmp_path):
     from squid.core.config import repo_root, resolve_out_root

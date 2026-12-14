@@ -39,6 +39,15 @@ from web.server.runs import NO_STORE, load_compare, load_serve
 WEB_EXPERIMENTS = ("e52_v33", "e52_v33ab", "e52_v33so", "e52_v36", "web5_arena", "web5_arena_gcloud")
 
 
+ROOMS_SINCE = "20261015"  # a web room's run folder is <YYYYMMDD>_<HHMMSS>_<code>; the rooms before this day are not shown
+
+
+def old_room(rel: str) -> bool:
+    """A web room played before ``ROOMS_SINCE``: its rounds' tasks (private clues) are ones the monitor does not rebuild."""
+    m = re.fullmatch(r"(\d{8})_\d{6}_\w+", rel.rsplit("/", 1)[-1])
+    return bool(m) and m.group(1) < ROOMS_SINCE
+
+
 def experiment_of(rel: str) -> str:
     """The experiment folder of a run path: ``2026-10-20/e52_v33/runs/...`` (data/) or ``e52_v33/...`` (a flat root)."""
     parts = rel.split("/")
@@ -131,7 +140,8 @@ def monitor_router(root: Path, rooms: str | None = None, simple: bool = False, l
         return isinstance(seats, dict) and any(isinstance(s, dict) and s.get("difficulty") is not None for s in seats.values())
 
     def shown(rel: str, run_dir: Path, admin: bool) -> bool:
-        return (bool(live and rel.startswith(live)) or experiment_of(rel) in WEB_EXPERIMENTS) and (admin or not blind(run_dir))
+        return ((bool(live and rel.startswith(live)) or experiment_of(rel) in WEB_EXPERIMENTS) and not old_room(rel)
+                and (admin or not blind(run_dir)))
 
     def run_dir_of(rel: str, admin: bool) -> Path:
         d = sv.run_dir_of(root, rel)

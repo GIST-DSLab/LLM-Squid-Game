@@ -22,18 +22,13 @@ Routes
                                       its Korean copy (squid/prompts/ko/e52_<version>.md, when its English matches)
   /api/puzzle?run=REL&session=SID&round=N[&agent=A]
                                       v36 (joint SOLVE): every agent has its own task; ``agent`` picks whose.
-                                      that round's task rebuilt from the engine. v9..v13 (the logs do not hold it): the
-                                      public examples, the queries, each agent's own examples (``secrets``; ``secret``
-                                      is the first, or null), and per query the actions that the public examples
-                                      alone, and the public examples + that agent's own, leave open. A
-                                      ``deal_present`` run deals over the agents in that round's
-                                      ``round_start.taking_part`` (``holders``). v14 (``mode: "public"``, no secrets):
-                                      the examples every agent saw (``round_start.public``), checked against
-                                      ``puzzle.public_round``, the ambiguity k, the redraw, and per query the actions
-                                      they leave for the agents taking part (``left``) and for 1..4 (``by_n``);
-                                      v14b: ``task`` = round_start.public.task (``task_source`` "log"), else
-                                      ``puzzle.task_stats`` ("rebuilt"): per N pool, shares, k, MAP, truth share,
-                                      entropy.
+                                      that round's task rebuilt from the engine (``mode: "public"``): the examples
+                                      every agent saw (``round_start.public``), checked against
+                                      ``puzzle.public_round``, the redraw, and per query the actions they leave for
+                                      the agents taking part (``left``) and for 1..4 (``by_n``); ``task`` =
+                                      round_start.public.task where the run logged it (``task_source`` "log"). 404
+                                      for a round whose task this code no longer rebuilds: private clues (v9..v13)
+                                      and examples picked by ambiguity (v14).
 
 The engine appends to events.jsonl from several sessions at once, so every event carries ``session_id``; a crashed unit
 writes ``unit_error`` with its key only, which is matched to the latest ``session_start`` of the same (cell, seed).
@@ -47,7 +42,6 @@ import json
 import math
 import mimetypes
 import os
-import random
 import re
 import sys
 import threading
@@ -987,37 +981,6 @@ def _clue(c) -> dict:
     return {"signal": _signal(c.signal), "text": str(c), "action": c.action}
 
 
-@functools.lru_cache(maxsize=512)
-def _puzzle(seed: int, round_no: int, spec_items: tuple, holders: tuple | None = None) -> dict:
-    """Everything about one round that does not depend on the run: computed once per (seed, round, profile, holders);
-    ``holders``: the agents taking part at the round's start when the run deals over them (``deal_present``)."""
-    pz, rules = _engine()
-    t0 = time.perf_counter()
-    puzzle = pz.puzzle_for(seed, round_no, pz.Spec(**dict(spec_items)))
-    dealt = pz.deal(puzzle, rules.TEAM_AGENTS, random.Random(f"{seed}:deal:{round_no}"),
-                    list(holders) if holders is not None else None)
-    t1 = time.perf_counter()
-    shape = puzzle.rule.shape
-    public = list(dealt.public)
-    public_only = [list(pz.candidate_actions(shape, public, q)) for q in puzzle.queries]
-    agents = {}
-    for a in rules.TEAM_AGENTS:
-        own = list(dealt.secret.get(a, ()))
-        agents[a] = {"secret": _clue(own[0]) if own else None, "secrets": [_clue(c) for c in own],
-                     "needed": a in dealt.needed, "public_only": public_only,
-                     "with_own": [list(pz.candidate_actions(shape, public + own, q)) for q in puzzle.queries]}
-    t2 = time.perf_counter()
-    rule = puzzle.rule
-    rule_text = "; ".join([f"{'if' if i == 0 else 'elif'} {c.label} → {a}" for i, (c, a) in enumerate(rule.clauses)]
-                          + [f"else → {rule.else_action}"])
-    return {"seed": seed, "round": round_no, "shape": list(shape), "shape_hint": pz.shape_hint(shape),
-            "actions": list(pz.ACTIONS), "public": [_clue(c) for c in public],
-            "queries": [_signal(q) for q in puzzle.queries], "answers": list(puzzle.answers), "rule_text": rule_text,
-            "agent_order": list(rules.TEAM_AGENTS), "agents": agents, "holders": list(holders or rules.TEAM_AGENTS),
-            "public_only": public_only,
-            "timing_ms": {"puzzle_and_deal": round((t1 - t0) * 1000, 1), "candidates": round((t2 - t1) * 1000, 1)}}
-
-
 def _hashable(v):
     """A profile value as a cache key part: YAML lists (``size_band``) and dicts become tuples, recursively."""
     if isinstance(v, dict):
@@ -1077,8 +1040,7 @@ def _public_puzzle(seed: int | str, round_no: int, spec_items: tuple, per_agent:
     spec = pz.Spec(**dict(spec_items))
     puzzle, shown, attempt = pz.public_round(seed, round_no, spec, n, per_agent)
     full = pz.public_round(seed, round_no, spec, len(rules.TEAM_AGENTS), per_agent)[1]
-    info = pz.public_info(seed, round_no, spec, n, per_agent) if hasattr(pz, "public_info") else {}
-    task = pz.task_stats(seed, round_no, spec, per_agent) if spec.ambiguity and hasattr(pz, "task_stats") else None
+    info = pz.public_info(seed, round_no, spec, n, per_agent)
     clues = []
     for text in logged:
         m = CLUE_TEXT.match(text)
@@ -1098,7 +1060,7 @@ def _public_puzzle(seed: int | str, round_no: int, spec_items: tuple, per_agent:
     by_n = [{"n": k, "count": per_agent * k, "left": left(full[:per_agent * k]), "split": split(full[:per_agent * k]),
              "counts": rule_counts(pz, shape, full[:per_agent * k], puzzle.queries[0])}
             for k in range(1, len(rules.TEAM_AGENTS) + 1)] if matches else []
-    if spec.top and hasattr(pz, "public_truth"):  # v15+: the scored rule is drawn per N among the consistent ones
+    if spec.top:  # v15+: the scored rule is drawn per N among the consistent ones
         for x in by_n:
             t = pz.public_truth(seed, round_no, spec, x["n"], per_agent)
             x["truth_rule"], x["truth_answers"] = t.description, [t.evaluate(q) for q in puzzle.queries]
@@ -1117,7 +1079,7 @@ def _public_puzzle(seed: int | str, round_no: int, spec_items: tuple, per_agent:
             "space": sum(pz.space_bits(shape)[0]).bit_count(), "counts": rule_counts(pz, shape, clues, puzzle.queries[0]),
             "per_agent": per_agent, "n": n, "ambiguity": spec.ambiguity, "attempt": attempt, "matches_log": matches,
             "left": shown_left, "public_only": shown_left, "by_n": by_n, "agent_order": list(rules.TEAM_AGENTS),
-            "task": task, "task_source": "rebuilt" if task else None,
+            "task": None, "task_source": None,  # round_puzzle fills them from the log (v14b)
             # every example the engine built for the round (e x 4, one order); the first ``len(public)`` were shown
             "full": [_clue(c) for c in full] if matches else [_clue(c) for c in clues],
             "split": split(clues), "target": {k: info.get(k) for k in ("split", "truth_major", "pool", "pool_full",
@@ -1206,8 +1168,11 @@ def round_puzzle(run_dir: Path, sid: str, round_no, agent: str | None = None) ->
         if pub is None:
             raise NotFound(f"round {r} has not started (its public examples are in its round_start)")
         drawn = "generator_rule" in pub  # v15: the round is scored by a rule drawn among the consistent ones
-        out = _public_puzzle(key, r, _hashable(spec), int(pub["per_agent"]), int(pub["n"]),
-                             tuple(pub.get("examples") or ()), pub.get("generator_rule") if drawn else pub.get("rule"))
+        try:
+            out = _public_puzzle(key, r, _hashable(spec), int(pub["per_agent"]), int(pub["n"]),
+                                 tuple(pub.get("examples") or ()), pub.get("generator_rule") if drawn else pub.get("rule"))
+        except _engine()[0].PuzzleError as err:  # a profile whose examples this code no longer picks (before v15)
+            raise NotFound(f"round {r}'s task cannot be rebuilt: {err}") from None
         if drawn:  # the examples come from generator_rule; the answers and the rule shown are the drawn (scored) ones
             out = {**out, "answers": list(pub.get("answers") or out["answers"]), "rule_text": pub["rule"], "rule_desc": pub["rule"],
                    "generator_rule": pub["generator_rule"], "eff": spec.get("eff"), "floor": spec.get("floor")}
@@ -1216,14 +1181,7 @@ def round_puzzle(run_dir: Path, sid: str, round_no, agent: str | None = None) ->
             out = {**out, "task": pub["task"], "task_source": "log"}
         return {**out, "session": sid, "profile": profile, "taking_part": idx.taking.get(sid, {}).get(r), **joint,
                 **({"target": {**(out.get("target") or {}), **logged}} if logged else {})}
-    holders = None
-    if game.get("deal_present"):
-        holders = idx.taking.get(sid, {}).get(r)
-        if holders is None:
-            raise NotFound(f"round {r} has not started (deal_present deals over the agents taking part)")
-        holders = tuple(holders)
-    out = _puzzle(int(s["seed"]), r, _hashable(spec), holders)
-    return {**out, "session": sid, "profile": profile}
+    raise NotFound(f"round {r}'s task cannot be rebuilt (private clues: the code that dealt them is in tag engine-before-slim-2026-12)")
 
 
 # --- HTTP -----------------------------------------------------------------------------------------------------------

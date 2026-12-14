@@ -34,6 +34,8 @@ python3 -m pytest -q squid/tools/monitor
 
 ### `/api/puzzle?run=<실행>&session=<session_id>&round=<N>`
 
+> 12-15: 비공개 단서를 나눠 주던 라운드(v9–v13)와 예시를 `ambiguity`로 고르던 라운드(v14)는 다시 만들지 않는다. 그 라운드는 404와 `cannot be rebuilt`로 답하고, 화면은 기록(`round_start`)에 있는 예시만 보여 준다. 아래 설명 가운데 `agents`(`secret` · `needed` · `with_own`) 필드와 에이전트 넷의 열은 이제 없다. 그 코드는 태그 `engine-before-slim-2026-12`에 있다.
+
 그 라운드의 과제를 엔진으로 다시 만들어 JSON으로 준다. 서버는 이 경로에서만 저장소 루트의 `squid5`(퍼즐 코드)와 PyYAML(`config.yaml` 읽기)을 불러온다. 필드: `round`, `profile`, `shape_hint`, `public`(`[{signal:{color,shape,number,text}, text, action}]`), `queries`(`[{color,shape,number,text}]`), `answers`, `rule_text`(예: `if number >= 3 → go_right; elif color == "red" → jump; …; else → go_left`), `agents`(`{agent: {secret, needed, public_only:[[행동…] 신호마다], with_own:[[행동…] 신호마다]}}`), `timing_ms`(첫 계산 시간).
 **v14 실행**(`round_start`에 `public`이 있거나 `game.public_per_agent`)은 `mode: "public"`이고 `agents`(비밀 열)가 없다: `public`은 그
 라운드 `round_start.public.examples`(에이전트가 본 그대로), `per_agent`·`n`(라운드 시작 때 참여 인원)·`ambiguity`(k)·`attempt`(규칙

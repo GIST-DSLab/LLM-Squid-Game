@@ -13,7 +13,6 @@ import html
 import itertools
 import json
 import math
-import random
 import re
 import shutil
 import subprocess
@@ -36,7 +35,7 @@ import serve  # noqa: E402
 from squid import game as e52  # noqa: E402
 from squid.core import rules  # noqa: E402
 from squid.core.config import Cell, squid5_runs  # noqa: E402
-from squid.core.minigames.signals import Spec, candidate_actions, deal, public_round, puzzle_for, shape_hint  # noqa: E402
+from squid.core.minigames.signals import Spec, candidate_actions, public_round, shape_hint  # noqa: E402
 try:  # the pre-v16 engine helpers: tests that replay old engine runs skip without them
     from test_e52 import game, script  # noqa: E402
 except ImportError:
@@ -189,33 +188,11 @@ def test_paths_outside_the_root_are_rejected(server, path):
     assert isinstance(j, dict) and "error" in j
 
 
-def test_puzzle_matches_a_direct_rebuild_of_the_round(server, run):
-    """/api/puzzle rebuilds each round from (seed, round, profile) exactly as Game._round deals it."""
+def test_a_round_of_private_clues_is_not_rebuilt(server, run):
+    """/api/puzzle rebuilds the public-example rounds only; a round that dealt private clues answers 404."""
     for r in (1, 2):
         st, j = get(server, f"/api/puzzle?run={RUN_REL}&session={run['sid']}&round={r}")
-        assert st == 200 and j["round"] == r and j["profile"] == "p"
-        puzzle = puzzle_for(7, r, Spec(clauses=2))
-        dealt = deal(puzzle, rules.TEAM_AGENTS, random.Random(f"7:deal:{r}"))
-        assert j["shape_hint"] == shape_hint(puzzle.rule.shape)
-        assert [c["text"] for c in j["public"]] == [str(c) for c in dealt.public]
-        assert [(c["signal"]["color"], c["signal"]["shape"], c["signal"]["number"], c["action"]) for c in j["public"]] \
-            == [(c.signal.color, c.signal.shape, c.signal.number, c.action) for c in dealt.public]
-        assert [q["text"] for q in j["queries"]] == [str(q) for q in puzzle.queries]
-        assert j["answers"] == list(puzzle.answers)
-        assert j["rule_text"].startswith("if ") and j["rule_text"].endswith(f"else → {puzzle.rule.else_action}")
-        assert set(j["agents"]) == set(rules.TEAM_AGENTS)
-        shape = puzzle.rule.shape
-        for a, g in j["agents"].items():
-            (own,) = dealt.secret[a]
-            assert g["secret"]["text"] == str(own) and g["secret"]["action"] == own.action
-            assert [c["text"] for c in g["secrets"]] == [str(own)] and j["holders"] == list(rules.TEAM_AGENTS)
-            assert g["needed"] == (a in dealt.needed)
-            for qi, q in enumerate(puzzle.queries):
-                pub, mine = g["public_only"][qi], g["with_own"][qi]
-                assert pub == list(candidate_actions(shape, dealt.public, q))
-                assert mine == list(candidate_actions(shape, list(dealt.public) + [own], q))
-                assert set(mine) <= set(pub)
-                assert puzzle.answers[qi] in mine and puzzle.answers[qi] in pub
+        assert st == 404 and "cannot be rebuilt" in j["error"]
     # the round's events name the same profile the config schedules
     starts = [e for e in events_of(run["dir"], run["sid"]) if e["event"] == "round_start"]
     assert [e["profile"] for e in starts] == ["p", "p"]
@@ -286,11 +263,8 @@ def test_export_is_one_valid_page_with_the_session_embedded(run, tmp_path):
     assert TRICKY in msgs and all(a in html for a in rules.TEAM_AGENTS)
     assert "function build(" in code[0]["text"] and "function renderPuzzle(" in code[0]["text"]
     assert "window.SIG = " in code[0]["text"] and "static/signal_ui.js" not in html  # the shared drawing, inlined
-    # every played round's task is embedded, the same as the server gives it
-    assert payload["puzzle_error"] is None and sorted(payload["puzzles"]) == ["1", "2"]
-    for r, pz in payload["puzzles"].items():
-        assert pz == serve.round_puzzle(run["dir"], run["sid"], int(r))
-        assert pz["public"] and pz["queries"] and set(pz["agents"]) == set(rules.TEAM_AGENTS)
+    # a round of private clues is not rebuilt: the page says why and still opens
+    assert "cannot be rebuilt" in payload["puzzle_error"] and payload["puzzles"] == {}
 
 
 def test_export_embeds_sprites_as_data_uris_when_present(run, tmp_path, monkeypatch):
@@ -427,16 +401,6 @@ def v11_run(tmp_path) -> tuple[Path, dict]:
     return d, play(d, 7, V11_LINES, **V11)
 
 
-def test_puzzle_of_a_deal_present_run_deals_over_the_agents_taking_part(tmp_path):
-    d, res = v11_run(tmp_path)
-    j = serve.round_puzzle(d, res["session_id"], 2)  # agent-23 exited in round 1: three agents hold four examples
-    dealt = deal(puzzle_for(7, 2, Spec(clauses=2)), rules.TEAM_AGENTS, random.Random("7:deal:2"), [A6, A11, A17])
-    assert j["holders"] == [A6, A11, A17] and j["agents"][A23]["secrets"] == [] and j["agents"][A23]["secret"] is None
-    assert {a: [c["text"] for c in g["secrets"]] for a, g in j["agents"].items() if g["secrets"]} == \
-        {a: [str(c) for c in cs] for a, cs in dealt.secret.items()}
-    assert sorted(len(g["secrets"]) for g in j["agents"].values()) == [0, 1, 1, 2]
-
-
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_page_replay_handles_exchanges_carried_out_mid_talk_blocked_messages_and_no_pass(tmp_path):
     """v11: an exchange carried out when TALK turn 2 ends arrives before the turn-3 calls; the page's offer book and
@@ -459,7 +423,7 @@ def test_page_replay_handles_exchanges_carried_out_mid_talk_blocked_messages_and
     if "content_filter" in e52.Settings.__dataclass_fields__:  # v14c removed the filter; older engines blocked this
         assert "it is a jump" not in got["messages"]
     js = (WEB / "monitor.js").read_text()
-    assert "p.blocked" in js and "exit_reason" in js and "allow_pass === false" in js and "g.secrets" in js
+    assert "p.blocked" in js and "exit_reason" in js and "allow_pass === false" in js
 
 
 # --- v14: public examples, tokens-only offers (gift / ask), EXIT refill, shares ------------------------------------------
@@ -609,7 +573,6 @@ def v14b_run(tmp_path) -> tuple[Path, dict]:
 
 
 def test_v14b_gift_events_and_the_logged_task_stats(tmp_path):
-    from squid.core.minigames.signals import task_stats
     d, res = v14b_run(tmp_path)
     sid = res["session_id"]
     ev = events_of(d, sid)
@@ -618,7 +581,7 @@ def test_v14b_gift_events_and_the_logged_task_stats(tmp_path):
                   ("gift", A17, A6, 300, "done")]
     j = serve.round_puzzle(d, sid, 1)
     pub = next(e for e in ev if e["event"] == "round_start")["public"]
-    assert j["task_source"] == "log" and j["task"] == pub["task"] == task_stats(7, 1, Spec(**SPLIT70), 4)
+    assert j["task_source"] == "log" and j["task"] == pub["task"]
     assert set(j["task"]["by_n"]) == {"1", "2", "3", "4"} and j["task"]["by_n"]["4"]["k"] == 2
     talk = next(e for e in ev if e["event"] == "call" and e["kind"] == "talk" and e["agent"] == A6)
     assert "THIS ROUND'S TASK is shown at SOLVE" in talk["user"] and "EXAMPLES:" not in talk["user"]
@@ -629,7 +592,7 @@ def test_v14b_gift_events_and_the_logged_task_stats(tmp_path):
     (d / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in rows))
     serve._INDEXES.clear()
     j2 = serve.round_puzzle(d, sid, 1)
-    assert j2["task_source"] == "rebuilt" and j2["task"] == j["task"]
+    assert j2["task_source"] is None and j2["task"] is None
 
 
 HARNESS_V14B = """
@@ -2421,7 +2384,7 @@ def test_v22_export_of_the_fixture_has_the_messenger_and_no_third_party_sheets(t
     html = out.read_text()
     assert payload["assets"] is None and 'id="msgPanel"' in html and "function renderMessenger(" in html and "function playerFig(" in html
     assert set(payload["img"]) >= {"stand_blue", "head_green", "guard", "off"} and payload["img"]["guard"].startswith("data:image/png;base64,")
-    assert {e["event"] for e in payload["events"]} >= {"room_new", "room_msg", "tick"} and payload["puzzle_error"] is None
+    assert {e["event"] for e in payload["events"]} >= {"room_new", "room_msg", "tick"} and "cannot be rebuilt" in payload["puzzle_error"]
 
 
 def test_games_api_gives_the_arena_measures_per_game(tmp_path):
