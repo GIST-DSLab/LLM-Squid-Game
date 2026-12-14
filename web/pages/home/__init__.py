@@ -1,4 +1,4 @@
-"""The landing page (index.html, also at /) and its old About address (about.html, a redirect to index.html#about)."""
+"""The landing page (index.html, also at /)."""
 
 from __future__ import annotations
 

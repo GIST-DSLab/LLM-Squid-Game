@@ -10,8 +10,6 @@ server's model calls generated, and the computers that run the arena, drawn as c
                                     enabled}: the workers answering the server's model calls (arena/workers.py; their
                                     own routes are web/pages/workers)
     each: 401 without a login, 403 for an account that is no admin
-
-computers.html and usage.html, the two pages this one replaced, send the browser here.
 """
 
 from __future__ import annotations

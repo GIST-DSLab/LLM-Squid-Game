@@ -28,7 +28,7 @@
 | `server/auth.py` | 로그인 확인 한 곳: `Authorization: Bearer <로그인 토큰>` → 등록자 계정(`account`, 없으면 401인 `require_account`). 계정은 `arena/accounts.py` |
 | `server/store.py` | 이벤트 저장소. 기본 SQLite `web/var/arena.db`, `WEB5_DSN`이 있으면 Postgres(psycopg) |
 | `shared/` | 모든 페이지가 읽는 파일: `login.js`(위쪽 막대의 GitHub 로그인 · 로그아웃; 콜백이 준 `#login=` 토큰을 저장해 Bearer로 보냄) `styles.css` `web5.css` `arena.css` `site-lang.js`(언어 토글 · 없는 페이지 링크 숨김) `config.js`(API 주소) `signal_ui.js` `vplayer.*` `assets/` |
-| `pages/home/` | 랜딩(`index.html`, `/`)과 옛 주소 `about.html`(→ `index.html#about`) |
+| `pages/home/` | 랜딩(`index.html`, `/`) |
 | `pages/arena/` | 아레나: 방 · 로비 · 모델 좌석 API, `engine.py`(방 = 백그라운드 스레드의 `squid.game.Game`, 바꾸는 것은 자리 · 시계 · 라운드 수(숨김) · 모델 언어뿐), `archive.py`(끝난 방을 버킷으로), `export.py`(저장된 방을 run dir로: `python -m web.pages.arena.export`), `arena.html` `arena.js` `tutorial.*` `sprites.js` |
 | `pages/leaderboard/` | 리더보드: `/api/leaderboard*`, 사람 탭(계산은 `server/humans.py`, 아레나 판 끝 창과 같이 씀), `leaderboard.*` |
 | `pages/monitor/` | 게임 기록 뷰어(`squid/tools/monitor`)를 `/monitor/`에 붙인다(`router.py`). 화면 파일은 `squid/tools/monitor`의 것이라 `static/`이 없다 |

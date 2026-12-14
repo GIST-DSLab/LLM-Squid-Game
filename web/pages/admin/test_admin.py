@@ -117,9 +117,7 @@ def test_the_workers_status_is_for_admins(client, github, monkeypatch, pool):
     assert s["server"]["evaluation_limit"] == arena_settings.CONCURRENT_GAMES + 3
 
 
-def test_the_page_loads_and_the_old_two_send_the_browser_to_it(client):
+def test_the_page_loads_and_the_two_pages_it_replaced_are_gone(client):
     r = client.get("/admin.html")
     assert r.status_code == 200 and 'data-langs="ko en"' in r.text
-    for old in ("computers.html", "usage.html"):
-        r = client.get(f"/{old}")
-        assert r.status_code == 200 and 'http-equiv="refresh"' in r.text and "admin.html" in r.text
+    assert [client.get(f"/{old}").status_code for old in ("computers.html", "usage.html", "about.html")] == [404, 404, 404]
