@@ -19,7 +19,7 @@ A6, A11, A17, A23 = TEAM_AGENTS
 
 def test_v42_settings_the_reply_and_the_public_log():
     e = RoomSettings(seed=1, game="mission").engine()
-    assert e.joint_solve and e.mission == {"team": 2, "steal_pct": 50} and not e.schedule
+    assert e.joint_solve and e.mission == {"team": 2, "steal_pct": 50}
     assert solve_text({"team": [A6, A11], "card": "fail"}, mission=True) == f"TEAM: {A6}, {A11}\nCARD: FAIL"
     assert solve_text({}, mission=True) == "CARD: SUCCESS"
     x = {"team": [A6, A11], "votes": {A6: [A6, A11]}, "fails": 1, "failers": [A6], "cards": {A6: "FAIL"}, "passed": False}

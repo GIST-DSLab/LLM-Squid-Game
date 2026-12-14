@@ -227,7 +227,9 @@
       const ending = me.status === "exited" ? (ko() ? "R" + me.out_round + " 이탈" : "left in R" + me.out_round)
         : me.status === "dead" ? (ko() ? "R" + me.out_round + " 꺼짐" : "shut down in R" + me.out_round) : (ko() ? "끝까지" : "to the end");
       const result = (ko() ? g.played + "/" + g.rounds + "라운드 · 꺼짐 " + g.dead + " · 이탈 " + g.exited
-                           : g.played + "/" + g.rounds + " rounds · shut down " + g.dead + " · left " + g.exited);
+                           : g.played + "/" + g.rounds + " rounds · shut down " + g.dead + " · left " + g.exited) +
+        // a room stopped once my seat had ended: the others' record goes only as far as that round (humans.py stopped_game)
+        (g.stopped == null ? "" : ko() ? " · R" + g.stopped + "에서 멈춤" : " · stopped in R" + g.stopped);
       const game = el("td", "mine-strong", names[g.version] || g.version);
       game.appendChild(el("span", "mine-date mono", g.date || "—"));
       const end = cell(me.status ? ending : "—", "small");

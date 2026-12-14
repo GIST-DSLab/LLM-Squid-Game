@@ -42,17 +42,61 @@
 @media (max-width: 860px) { .rp-hero-in { grid-template-columns: 1fr; } }
 @media (max-width: 420px) { .rp-types { grid-template-columns: 1fr; } }
 /* the EXP window after a game (arena.js renderExp) */
-.ex .ex-box { max-width: 540px; margin-top: calc(10vh / var(--z, 1)); }
+.ex .ex-box { max-width: 600px; margin-top: calc(6vh / var(--z, 1)); }
 .ex-title { margin: 0 0 10px; font-size: 18px; }
-.ex-rows { width: 100%; border-collapse: collapse; }
-.ex-rows th { text-align: left; font-weight: 600; padding: 6px 8px 6px 0; white-space: nowrap; }
-.ex-rows td { padding: 6px 0; vertical-align: baseline; }
-.ex-rows td.small { white-space: normal; }
-.ex-rows td.num { text-align: right; padding-right: 12px; white-space: nowrap; }
-.ex-rows tr.ex-sum { border-top: 1px solid var(--border); }
-.ex-rows tr.ex-sum td.num { color: var(--accent); font-size: 17px; }
+/* the four seats: sprite, state, one dot a round (lit where that seat and I were both at the task), end tokens */
+.ex-seats { display: grid; gap: 6px; margin: 0 0 12px; }
+.ex-seat { display: grid; grid-template-columns: 22px minmax(92px, auto) 1fr auto; align-items: center; gap: 10px; padding: 5px 12px 5px 10px;
+  border: 1px solid var(--border); border-left: 3px solid var(--c); border-radius: 10px; background: var(--panel-alt); }
+.ex-seat.me { background: color-mix(in srgb, var(--accent) 9%, var(--panel-alt)); }
+.ex-ava { display: grid; place-items: center; }
+.ex-ava .rp-sprite { width: 20px; }
+.ex-seat.dead .rp-sprite { filter: grayscale(1) brightness(.55); }
+.ex-seat.exited .rp-sprite { opacity: .5; }
+.ex-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.25; }
+.ex-who b { font-size: 13.5px; color: var(--c); }
+.ex-st { font-size: 11.5px; white-space: nowrap; color: var(--ok); }
+.ex-seat.dead .ex-st { color: var(--danger-color); }
+.ex-seat.exited .ex-st { color: var(--gold); }
+.ex-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ex-dots i, .ex-dot, .ex-fly.dot { display: inline-block; flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--border); }
+.ex-dots i.at, .ex-dot.at { border-color: var(--text-dim); }
+.ex-dots i.on, .ex-dot:not(.at), .ex-fly.dot { border: 0; background: linear-gradient(135deg, var(--accent), var(--gold)); }
+.ex-dots i.on.sent { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent); }
+.ex-bal { display: inline-flex; align-items: center; gap: 6px; min-width: 86px; justify-content: flex-end; font-size: 13px; white-space: nowrap; }
+.ex-alloc { font-size: 11.5px; color: #e9b866; }
+.ex-dg { display: inline-block; flex: none; width: 16px; height: 16px; }
+.ex-dg svg { display: block; }
+.ex-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 2px 0 0; }
+.ex-key .ex-dot { width: 9px; height: 9px; }
+.ex-key .ex-dot.at { margin-left: 10px; }
+/* the sum in one line: lit dots / all = score x per_score x difficulty = EXP */
+.ex-calc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; }
+.ex-chip { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.ex-chip .ex-dot { align-self: center; }
+.ex-op { color: var(--text-dim); }
+.ex-gain { font-size: 20px; color: var(--accent); }
+/* what flies: a dot in the bar's colours to the bar, a dalgona to the token box */
+.ex-fly { position: absolute; z-index: 3; pointer-events: none; }
+.ex-fly.dot { box-shadow: 0 0 8px 1px var(--glow-pink, rgba(255, 42, 133, .42)); }
+.ex-fly.dg { width: 22px; height: 22px; }
+.ex-fly.dg svg { display: block; }
+.ex-bar.hit { animation: ex-hit .22s ease-out; }
+@keyframes ex-hit { 40% { transform: scaleY(1.5); filter: brightness(1.5); } }
+.ex-tok { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 12px; border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, #dc9a3e 60%, var(--border)); }
+.ex-tok-ic { flex: none; width: 36px; height: 36px; }
+.ex-tok-ic .ex-dg { width: 100%; height: 100%; }
+.ex-tok-ic.hit { animation: ex-pop .22s ease-out; }
+@keyframes ex-pop { 40% { transform: scale(1.22); } }
+.ex-tok-k { font-size: 13px; font-weight: 600; }
+.ex-tok-n { font-size: 18px; color: #e9b866; }
+@media (max-width: 520px) {
+  .ex-seat { grid-template-columns: 22px 1fr auto; row-gap: 4px; }
+  .ex-dots { grid-column: 1 / -1; grid-row: 2; }
+}
 .ex-lv { margin: 12px 0 6px; }
-.ex-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.ex-bar { height: 14px; border-radius: 7px; background: var(--border); overflow: hidden; }
 .ex-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--gold)); }
 /* the level-up moment (arena.js expFill): the bar flashes, "LEVEL UP! Lv N" bursts with sparks in pink and gold */
 .ex-box { position: relative; }
@@ -69,7 +113,7 @@
 .ex-burst i { position: absolute; top: -8px; left: calc(50% - 3px); width: 7px; height: 7px; border-radius: 2px; background: var(--c); opacity: 0; }
 .ex-burst.on i { animation: ex-spark 1.1s cubic-bezier(.2, .7, .3, 1) forwards; }
 @keyframes ex-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(.4) rotate(180deg); } }
-@media (prefers-reduced-motion: reduce) { .ex-bar.flash, .ex-burst.on i { animation: none; } .ex-burst.on .ex-up { animation: none; opacity: 1; position: static; display: block; margin-top: 8px; } #ex-level.up .ex-lv { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ex-bar.flash, .ex-bar.hit, .ex-tok-ic.hit, .ex-burst.on i { animation: none; } .ex-burst.on .ex-up { animation: none; opacity: 1; position: static; display: block; margin-top: 8px; } #ex-level.up .ex-lv { opacity: 1; } }
 /* the play-type badge this game gave (the my-records page collects them) */
 .ex-badge { display: flex; align-items: center; gap: 14px; margin: 16px 0 6px; padding: 12px 14px; border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border)); background: radial-gradient(160px 80px at 0% 50%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 75%), var(--panel-alt); }

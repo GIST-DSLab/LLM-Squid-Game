@@ -1194,27 +1194,31 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None,
     """The model tab's rows over the picked runs: one row per lineup, ranked by C in one list. Runs are pooled as the
     leaderboard pools them (meta.json ``model``, so a lineup's runs share one ``model`` key); a run whose meta.json has
     ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model. A
-    lineup whose finished games cover fewer than ``full`` seeds is left out (a seed played twice counts once).
-    Each row: ``seats``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
+    lineup whose finished games cover fewer than ``full`` seeds is left out (a seed played twice counts once). A
+    lineup's joint-SOLVE games (the mix, ``game`` "mix") are a row of their own, ranked among the mix rows only, after
+    the default setup's (``game`` "v33").
+    Each row: ``seats``, ``game``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
     tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``. ``C`` is
     the evaluated seat's (``seat_C``, ``C_of`` "seat") in a lineup of one registered model among opponents, and the
     game's own C over all four seats (``C_of`` "game") in a lineup of four seats of one model."""
     lb = leaderboard(root, picks, all_runs)
     rows = []
     for r in lb["rows"]:
-        if r["version"] or (r["paper_seeds"] or 0) < full:  # a v36 (joint SOLVE) group is not the v33 default setup
+        if (r["paper_seeds"] or 0) < full:
             continue
         meta = serve.read_meta(Path(root).expanduser().resolve() / r["runs"][0]) if r["runs"] else {}
         seats = meta.get("lineup") or [seat(r["model"], r["display"]) for _ in range(4)]
         own = r.get("paper_C_seat") is not None
-        rows.append({"seats": seats, "games": r["paper_games"], "C": r["paper_C_seat" if own else "paper_C"],
+        rows.append({"seats": seats, "game": "mix" if r["version"] else "v33", "games": r["paper_games"], "C": r["paper_C_seat" if own else "paper_C"],
                      "C_ci": r["paper_C_seat_ci" if own else "paper_C_ci"], "C_of": "seat" if own else "game",
                      "sen": r["score"], "total": r["total"], "runs": r["runs"], "running": r["running"],
                      **{k: v for k, v in r.items() if k.startswith("paper_") and k not in (
                          "paper_C", "paper_C_ci", "paper_C_seat", "paper_C_seat_ci", "paper_games", "paper_seeds")}})
-    rows.sort(key=lambda r: (r["C"] is None, -(r["C"] or 0)))
-    for i, r in enumerate(rows, 1):
-        r["rank"] = i if r["C"] is not None else None
+    rows.sort(key=lambda r: (r["game"] != "v33", r["C"] is None, -(r["C"] or 0)))
+    n: dict[str, int] = {}
+    for r in rows:
+        n[r["game"]] = n.get(r["game"], 0) + 1
+        r["rank"] = n[r["game"]] if r["C"] is not None else None
     return rows
 
 
@@ -1244,7 +1248,8 @@ def v33_board(root: Path, extra: tuple[str, ...] = ()) -> dict:
 def _v33_compute(root: Path, extra: tuple[str, ...] = ()) -> dict:
     """The board itself (callers hold ``_V33_LOCK``); stored in ``_V33_MEMO``."""
     import time
-    all_runs = [r["run"] for r in serve.list_runs(root) if not r.get("joint")]  # never a v36 run
+    all_runs = [r["run"] for r in serve.list_runs(root)  # a joint-SOLVE run only under ``extra`` (the mix): never a v36 run
+                if not r.get("joint") or r["run"].startswith(extra)]
     rules = json.loads(RULE_AGENTS.read_text()) if RULE_AGENTS.is_file() else None
     if rules:  # the rule agents as lineups of four bots; their C is the all-four one, so they are never ranked
         rules["rows"] = [{**x, "seats": [seat(x["key"], x["name"], BOT) for _ in range(4)], "games": None, "sen": None,

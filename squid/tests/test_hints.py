@@ -16,7 +16,7 @@ from squid.core.minigames.signals import ACTIONS, candidate_actions
 from squid.core.providers import Reply
 
 from conftest import me, stub
-from test_e52 import GOAL_OR_TEST, KO_OK, ROOT, V36, calls, cfg, of
+from test_e52 import GOAL_OR_TEST, KO_OK, ROOT, calls, cfg, of
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V44, SP = "e52v44_public_sol4", hints.Spec()
@@ -136,19 +136,19 @@ def test_an_absent_agents_hand_is_drawn_but_never_shown_and_a_full_session_runs_
 
 def test_the_game_plays_in_a_mix_and_needs_joint_solve_without_another_game():
     v44 = cfg(V44).settings
-    mix = [{"name": "signal_joint", "joint_solve": True}, {"name": "hints", "joint_solve": True, "solve_quota": 2, "hints": v44.hints}]
-    c, ev = cfg(V36, rounds=8, mix=mix), []
+    mix = [{"name": "mission", "joint_solve": True, "mission": {"team": 2}}, {"name": "hints", "joint_solve": True, "solve_quota": 2, "hints": v44.hints}]
+    c, ev = cfg("e52v43_public_sol4", rounds=8, mix=mix), []
     e52.validate(c)
     ses = e52.Game(c.settings, c.cells[0], 4101, stub(lambda m, cap: Reply("PASS" if "SOLVE." in m[-1]["content"] else "DONE", 30)),
                    ev.append, "m")
     out = ses.run()
-    drawn = [random.Random(f"4101:mix:{r}").choice(["signal_joint", "hints"]) for r in range(1, out["rounds_played"] + 1)]
-    assert [e["game"] for e in of(ev, "round_game")] == drawn and set(drawn) == {"signal_joint", "hints"}
+    drawn = [random.Random(f"4101:mix:{r}").choice(["mission", "hints"]) for r in range(1, out["rounds_played"] + 1)]
+    assert [e["game"] for e in of(ev, "round_game")] == drawn and set(drawn) == {"mission", "hints"}
     assert [("hints" in e) for e in of(ev, "round_start")] == [g == "hints" for g in drawn]
     for kw in ({"joint_solve": False}, {"maze": cfg("e52v39_public_sol4").settings.maze}, {"mission": {"team": 2}}, {"task": "mines"}):
         with pytest.raises(ValueError):
             e52.validate(dataclasses.replace(cfg(V44), settings=dataclasses.replace(v44, **kw)))
-    assert e52.Game(cfg(V36).settings, cfg(V36).cells[0], 1, None, print, "x").hs is None
+    assert e52.Game(cfg("e52v42_public_sol4").settings, cfg(V44).cells[0], 1, None, print, "x").hs is None
 
 
 def test_the_wording_states_facts_only_in_english_and_korean():

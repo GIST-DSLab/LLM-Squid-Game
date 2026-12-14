@@ -10,17 +10,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261213ze">
+<link rel="stylesheet" href="arena.css?v=20261215a">
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261213z2">
 <link rel="stylesheet" href="exp-guide.css?v=20261213z">
 <link rel="stylesheet" href="maze.css?v=20261213y2">
-<link rel="stylesheet" href="games.css?v=20261214g">
+<link rel="stylesheet" href="games.css?v=20261214j">
 <link rel="stylesheet" href="mines.css?v=20261213z3">
 <link rel="stylesheet" href="invite.css?v=20261213s">
-<link rel="stylesheet" href="report.css?v=20261213w">
+<link rel="stylesheet" href="report.css?v=20261215b">
 <script src="site-lang.js?v=20261208"></script>
-<script src="login.js?v=20261213v"></script>
+<script src="login.js?v=20261215a"></script>
 </head>
 <body class="web5 one-screen">
 <header class="topbar">
@@ -202,11 +202,11 @@
      <div id="phase-bar" class="phase-bar" aria-live="polite"></div>
    </div>
    <div class="run-layout">
-    <!-- left: the chats. The room of all four, then the four players in token order: a player's card opens my 1:1 with them -->
-    <aside class="seat-rail" aria-label="대화방과 라운드 시작 토큰 순위" data-en-aria-label="Rooms and the token order at round start">
+    <!-- left: the chats. The room of all four, then the four players in seat order: a player's card opens my 1:1 with them -->
+    <aside class="seat-rail" aria-label="대화방과 네 에이전트" data-en-aria-label="Rooms and the four agents">
       <div id="rail-rooms" class="rail-rooms"></div>
       <!-- one box: the title, my tokens left (small), then the four agents in the order of their tokens as the round began -->
-      <div class="rail-head"><b><span class="lang-ko">라운드 시작 토큰 순위</span><span class="lang-en">Token order at round start</span></b></div>
+      <div class="rail-head"><b><span class="lang-ko">네 에이전트 · 토큰 공지</span><span class="lang-en">The four agents · token notices</span></b></div>
       <div class="my-bal" id="my-bal">
         <div class="mb-label"><span class="lang-ko">내 남은 토큰</span><span class="lang-en">My tokens left</span></div>
         <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
@@ -396,8 +396,10 @@
 <div id="exp-modal" class="modal ex hidden" role="dialog" aria-modal="true" aria-labelledby="ex-title">
   <div class="modal-box ex-box">
     <h2 id="ex-title" class="ex-title">이번 판 경험치</h2>
-    <table class="ex-rows"><tbody id="ex-rows"></tbody></table>
+    <div id="ex-seats" class="ex-seats"></div>
+    <div id="ex-calc" class="ex-calc"></div>
     <div id="ex-level"></div>
+    <div id="ex-tok" class="ex-tok"></div>
     <div id="ex-badge" class="ex-badge hidden"></div>
     <p id="ex-note" class="small muted"></p>
     <div class="row modal-foot"><button id="ex-ok" class="primary" type="button"><span class="lang-ko">확인</span><span class="lang-en">OK</span></button></div>
@@ -438,8 +440,8 @@
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
 <script src="exp-guide.js?v=20261214a"></script>
-<script src="tutorial.js?v=20261214a"></script>
+<script src="tutorial.js?v=20261214b"></script>
 <script src="invite.js?v=20261213s"></script>
-<script src="arena.js?v=20261214b"></script>
+<script src="arena.js?v=20261215c"></script>
 </body>
 </html>

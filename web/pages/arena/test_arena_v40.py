@@ -14,9 +14,9 @@ from web.testing import done, make_room, play, start
 
 from web.pages.arena.engine import RoomSettings
 
-KEYS = ["signal", "signal_joint", "signal_quota", "signal_hints", "mines", "maze", "trade", "mission", "mix"]
-VERSION_OF = dict(zip(KEYS, ["v33", "v36", "v37", "v44", "v38", "v39", "v41", "v42", "v43"]))
-OFFERED = [k for k in KEYS if k not in ("signal", "signal_joint", "signal_quota")]  # the lobby offers one signal game, the mix's
+KEYS = ["signal_hints", "mines", "maze", "trade", "mission", "mix"]
+VERSION_OF = dict(zip(KEYS, ["v44", "v38", "v39", "v41", "v42", "v43"]))
+OFFERED = KEYS  # the lobby offers every game
 
 
 def test_the_game_list_in_order(client):
@@ -34,9 +34,12 @@ def test_game_and_its_version_alias():
         by_game, by_version = RoomSettings(seed=1, game=k), RoomSettings(seed=1, version=v)
         assert (by_game.game, by_game.version, by_game.arena) == (k, v, "v40") == (by_version.game, by_version.version, "v40")
         assert by_game.engine() == by_version.engine()  # the same config, byte for byte
-    assert RoomSettings(seed=1).game == "signal"
+    assert RoomSettings(seed=1).game == "mix"
+    for gone in ("poker", "signal", "signal_joint", "signal_quota"):  # the last three: at git tag e52-v33-final
+        with pytest.raises(ValueError):
+            RoomSettings(seed=1, game=gone)
     with pytest.raises(ValueError):
-        RoomSettings(seed=1, game="poker")
+        RoomSettings(seed=1, version="v33")
 
 
 def test_the_mix_room_uses_its_runnable_engine_config():
@@ -75,7 +78,7 @@ def test_a_room_made_by_game_plays_one_round(client, runs_root, key):
     assert (web["arena"], web["game"], web["version"]) == ("v40", key, VERSION_OF[key])
     assert web["settings"]["game"] == key and web["settings"]["arena"] == "v40"
     meta = json.loads((d / "meta.json").read_text())
-    assert (meta["arena"], meta["game"]) == ("v40", key) and meta.get("version", "v33") == VERSION_OF[key]
+    assert (meta["arena"], meta["game"]) == ("v40", key) and meta["version"] == VERSION_OF[key]
 
 
 def test_the_version_alias_still_makes_a_room(client):

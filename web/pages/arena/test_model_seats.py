@@ -11,19 +11,26 @@ import re
 
 import httpx
 import pytest
-from web.testing import SEEDS, Player, answers_for, basic, make_room, play, start
+from web.testing import SEEDS, Player, basic, make_room, play, start
 
 from squid.core import providers, rules
 from web.pages.arena import engine
 
 A6, A11, A17, A23 = rules.TEAM_AGENTS
-SEED = 5  # agent-11 (a model) is round 1's solver, agent-6 (ann) round 2's
+SEED = 5
 SOLVE = re.compile(r"^(?:Round|라운드) (\d+): SOLVE\.")
+# a SOLVE reply that does nothing, by the answer line the message's last lines ask for (the mix draws the round's game)
+QUIET = (("MOVES:", "MOVES: STAY"), ("OPEN:", "OPEN: PASS"), ("BUILD:", "BUILD: PASS"), ("CARD:", "CARD: SUCCESS"),
+         ("REVEAL:", "REVEAL: NONE"), ("ACTIONS:", "ACTIONS: PASS"))
+
+
+def quiet(user: str) -> str:
+    tail = "\n".join(user.strip().split("\n")[-2:])
+    return next((reply for mark, reply in QUIET if mark in tail), "DONE")  # the mission's vote: no vote
 
 
 class FakeOllama:
-    """Stands in for ``httpx.post`` (TALK) and ``httpx.stream`` (a watched SOLVE): records every request, replies per
-    ``mode``."""
+    """Stands in for ``httpx.post``: records every request, replies per ``mode``."""
 
     def __init__(self, mode: str = "ok", tokens: int = 321):
         self.mode, self.tokens, self.requests = mode, tokens, []
@@ -33,8 +40,8 @@ class FakeOllama:
         user = payload["messages"][-1]["content"]
         if self.mode == "garbage":
             return "I am not sure what to do here."
-        if m := SOLVE.match(user):
-            return "BELIEF: go_left 25, go_right 25, stay 25, jump 25\nACTIONS: " + ", ".join(answers_for(SEED, int(m.group(1))))
+        if SOLVE.match(user):
+            return quiet(user)
         ask = re.search(rf"NEW \[round \d+, turn \d+, [a-zA-Z ]+\] {A6}: ASK ([\d,]+)", user)
         if me == A11 and ask:
             return f"GIVE {A6} {ask.group(1).replace(',', '')}: for you\nDONE"
@@ -51,39 +58,11 @@ class FakeOllama:
                 "eval_count": self.tokens, "prompt_eval_count": 1000, "done_reason": "stop"}
         return httpx.Response(200, json=body, request=req)
 
-    def stream(self, method, url, json=None, headers=None, timeout=None):
-        self.requests.append({"url": url, "json": json, "headers": headers, "timeout": timeout, "stream": True})
-        if self.mode == "down":
-            raise httpx.ConnectError("unavailable")
-        return _Stream([{"message": {"thinking": "Counting the rules. "}, "done": False},
-                        {"message": {"content": self.text(json)}, "done": False},
-                        {"message": {"content": ""}, "done": True, "eval_count": self.tokens, "prompt_eval_count": 1000,
-                         "done_reason": "stop"}])
-
-
-class _Stream:
-    def __init__(self, chunks):
-        self.chunks = chunks
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def raise_for_status(self):
-        return None
-
-    def iter_lines(self):
-        for c in self.chunks:
-            yield json.dumps(c)
-
 
 @pytest.fixture
 def fake(monkeypatch):
     f = FakeOllama()
     monkeypatch.setattr(providers.httpx, "post", f.post)
-    monkeypatch.setattr(engine.httpx, "stream", f.stream)
     monkeypatch.setattr(engine, "ENV_FILES", [])  # never the real .env
     monkeypatch.setenv("OLLAMA_API_KEY", "test-key-not-real")
     return f
@@ -109,10 +88,9 @@ def test_one_person_three_models_on_the_ollama_cloud_api(client, fake):
     assert req and all(r["url"] == "https://ollama.com/api/chat" for r in req)
     assert all(r["headers"]["Authorization"] == "Bearer test-key-not-real" for r in req)
     assert {r["json"]["model"] for r in req} == {"gpt-oss:20b"} and {r["json"]["think"] for r in req} == {"medium"}
-    assert any(r.get("stream") for r in req)  # agent-11's SOLVE streamed to the person watching
     gifts = [m for x in ps[0].screens("talk")[-1]["pending"]["view"]["rooms"] for m in x["msgs"] if m["kind"] == "give"]
     assert any(g["src"] == A11 and g["amount"] == 300 for g in gifts)
-    assert s["rounds"][0]["solved"] and s["rounds"][0]["solver"] == A11
+    assert s["rounds"][0]["solver"] is None and s["rounds"][0]["joint"]
     assert s["rounds"][0]["agents"][A11]["generated"] >= 321 and [r["tokens"] for r in s["seats"][1:]] != [None] * 3
 
 
@@ -138,7 +116,6 @@ def test_a_failed_model_call_is_an_empty_reply_and_the_room_goes_on(client, fake
     start(client, ps)
     s = play(ps, basic, max_s=90)
     assert s["status"] == "finished" and any("모델 호출 실패" in w["text"] for w in s["warnings"])
-    assert not s["rounds"][0]["solved"]
 
 
 def test_model_seats_need_the_key_and_take_any_api_model_per_seat(client, fake, monkeypatch, tmp_path):
@@ -177,12 +154,12 @@ def test_experiment_seats_are_the_run_configs_model_sections_called_as_the_runs_
 
     (tmp_path / "auth.json").write_text("{}")  # the sandbox's own codex login, not this machine's ~/.codex
     monkeypatch.setenv("SQUID5_CODEX_HOME", str(tmp_path))
-    gemma = yaml.safe_load((engine._cfg.CONFIGS / "e52v33_codex_gemma4.yaml").read_text())["model"]
+    gemma = yaml.safe_load((engine._cfg.CONFIGS / "e52v43_codex_gemma4.yaml").read_text())["model"]
     m = client.get("/api/models").json()
     seats = {s["seat"]: s for s in m["seats"]}
     assert {"public_opus", "public_sol", "codex_gemma", "codex_glm", "codex_deepseek", "ollama_gptoss"} <= set(seats)
     assert not any(n.startswith(("docker_", "ko_")) for n in seats)  # sandboxed runs and Korean copies are not seats
-    assert seats["codex_gemma"]["think"] == gemma["think"] and seats["codex_gemma"]["config"] == "e52v33_codex_gemma4.yaml"
+    assert seats["codex_gemma"]["think"] == gemma["think"] and seats["codex_gemma"]["config"] == "e52v43_codex_gemma4.yaml"
     monkeypatch.setattr(engine.shutil, "which", lambda name: None)
     assert "docker CLI is not on" in engine.seat_ready(engine.seat_config("codex_gemma"))  # CLI seats run in the sandbox
     r = client.post("/api/rooms", json={"settings": {"fill": "models", "seat": "codex_gemma"}})
@@ -201,8 +178,8 @@ def test_experiment_seats_are_the_run_configs_model_sections_called_as_the_runs_
         "codex_cli", gemma["model"], gemma["base_url"], gemma["think"], None, None, gemma["timeout"])
     talk = [c["think"] for c in FakeCli.calls if "SOLVE." not in c["user"].split("\n")[0]]
     solve = [c["think"] for c in FakeCli.calls if "SOLVE." in c["user"].split("\n")[0]]
-    assert set(talk) == {"high"} and solve == ["high"]  # v33 runs: one think level for every call (no tokctl think_talk / think_fit)
-    assert s["rounds"][0]["solved"] and [r["model"] for r in ps[0].state()["seats"][1:]] == [gemma["model"]] * 3
+    assert set(talk) == {"high"} and set(solve) == {"high"}  # one think level for every call (no tokctl think_talk / think_fit)
+    assert [r["model"] for r in ps[0].state()["seats"][1:]] == [gemma["model"]] * 3
     mixed = model_room(client, rounds=1, models=[{"seat": "codex_glm"}, {"model": "gpt-oss:20b"}])
     start(client, mixed)
     assert play(mixed, basic, max_s=90)["status"] == "finished"

@@ -4,12 +4,12 @@ run at once.
     CONCURRENT_GAMES games played at the same time by the queue's worker (one thread each); WEB5_EVAL_CONCURRENCY,
                  default 2
     GAMES        games per request (a lineup is on the leaderboard once it has all of them)
-    SEEDS        their seeds: the v33 default-setup experiment's (squid/configs/e52v33_public_*4.yaml: seed0 4101, reps 10)
+    SEEDS        their seeds: the mix experiment's (squid/configs/e52v43_public_*4.yaml: seed0 4101, reps 10)
     EXPERIMENT   the folder under the arena's runs root where every registered model's games are written
     SELF         the self-play lineup kind (the registered model in all four seats)
     DIFFICULTY   the request limits' group of the difficulty lineups (every key of DIFFICULTIES)
     DIFFICULTIES each difficulty's three opponents (spec: 조합과 난이도): an experiment seat's name (its run config
-                 squid/configs/e52v33_<name>4.yaml, whose ``model`` section is the seat's provider, think level and time
+                 squid/configs/e52v43_<name>4.yaml, whose ``model`` section is the seat's provider, think level and time
                  limit, as the arena's experiment seats use it), or a provider's settings written out (the tests' fakes)
     ROOM_DIFFICULTIES a person's room's difficulties (spec docs/history/plans/2026-12-05-arena-people-progression.md,
                  decision 7), by number: the three peers (experiment seats' names, as DIFFICULTIES; a room with fewer
@@ -47,7 +47,8 @@ import os
 CONCURRENT_GAMES = int(os.environ.get("WEB5_EVAL_CONCURRENCY") or 2)
 GAMES = 10
 SEEDS = tuple(range(4101, 4101 + GAMES))
-EXPERIMENT = "e52_v33_registered"
+EXPERIMENT = "e52_v33_registered"  # the folder keeps its first name (stored run paths point into it): its games played
+# before the mix are the one-solver signal game's, the ones after are the mix's
 SELF, DIFFICULTY = "self", "difficulty"
 DIFFICULTIES = {
     "low": ("public_astra", "public_astra", "public_fable"),

@@ -36,7 +36,6 @@ def test_v44_settings_and_the_reveal_reply():
     assert rs.version == "v44" and rs.hints and rs.joint
     assert rs.engine() == load(CONFIGS_BY_VERSION["v44"], EXPERIMENTS).settings
     assert MIX[0] == "signal_hints" and GAME_LIST["signal_hints"]["ko"] == "시그널" and GAME_LIST["signal_hints"].get("offered", True)
-    assert GAME_LIST["signal_joint"]["offered"] is False
     body = {"reveals": {"H4": [A11, A17], "H5": "ALL", "H6": [], "X": [A6], "H7": ["agent-6\nDONE"]}}
     text = solve_text(body, reveal=True)
     assert text == f"REVEAL H4: {A11}, {A17}\nREVEAL H5: ALL"
@@ -199,7 +198,7 @@ def test_the_public_log_keeps_held_examples_hidden():
     assert public_events([start, reveal]) == [{"event": "round_start", "round": 1, "hints": {"public": ["x -> stay"]}}]
 
 
-@pytest.mark.parametrize("key", ["signal", "signal_joint", "signal_quota", "signal_hints", "mines", "maze", "trade", "mission", "mix"])
+@pytest.mark.parametrize("key", ["signal_hints", "mines", "maze", "trade", "mission", "mix"])
 def test_the_rules_window_is_the_engines_rulebook(key):
     """engine.rulebooks (the rules window's text, state.system_texts) is the rulebook the engine sends, in both languages,
     with the room's ``chat_unchecked`` and without it."""
@@ -246,27 +245,33 @@ def test_a_blind_v44_room_never_names_its_peers(client, peers, runs_root):  # no
     assert not any(n in out for n in NAMES)
 
 
-def test_an_old_signal_joint_room_still_plays_and_keeps_its_label(client, github, runs_root):
-    """signal_joint (v36) is out of the lobby but its rooms and records still load: a room made by it plays, its state, its
-    record and the people board name it with its own label, and its stored settings load again. The report says whether
+def test_a_retired_signal_room_keeps_its_record_and_label_and_no_room_is_made_with_it(client, github, runs_root):
+    """signal_joint (v36) is at git tag e52-v33-final: no room is made with it, a stored room of it is not exported, and
+    the record of a room that played it still counts on the people board under its own label. The report says whether
     this was the account's first finished game (the survey window's cue)."""
-    from web.server.game import GAME_LIST
+    from web.server.game import RETIRED
     from web.testing import login
 
-    label = GAME_LIST["signal_joint"]["ko"]
+    assert client.post("/api/rooms", json={"settings": {"game": "signal_joint", "fill": "bots"}}).status_code == 400
+    assert client.post("/api/rooms", json={"settings": {"version": "v36", "fill": "bots"}}).status_code == 400
     token = login(client, github, "ann")
     for n in (1, 2):
-        ps = make_room(client, 1, seed=5, rounds=1, game="signal_joint", logins=(token,))
+        ps = make_room(client, 1, seed=5, rounds=1, game="signal_hints", logins=(token,))
         start(client, ps)
         s = play(ps, lambda p, pend: done() if pend["kind"] == "talk" else {"pass": True}, max_s=60)
         assert s["status"] == "finished", s["error"]
-        assert (s["game"]["key"], s["game"]["version"], s["game"]["name"]) == ("signal_joint", "v36", label)
+        assert (s["game"]["key"], s["game"]["version"], s["game"]["name"]) == ("signal_hints", "v44", "시그널")
         assert s["report"]["first_game"] is (n == 1)
         back = RoomSettings.from_stored(s["settings"])
-        assert (back.game, back.version) == ("signal_joint", "v36")
+        assert (back.game, back.version) == ("signal_hints", "v44")
         assert client.post(f"/api/rooms/{ps[0].code}/export").status_code == 200
+    cfg = Path(s["run_dir"]) / "config.yaml"  # the second room's run, as a room of v36 wrote it
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("version: v44", "version: v36"), encoding="utf-8")
     board = client.get("/api/leaderboard/humans").json()
-    assert {g["version"] for g in board["rows"]} == {"v36"} and next(g for g in board["games"] if g["version"] == "v36")["name"] == label
+    assert sorted(g["version"] for g in board["rows"]) == ["v36", "v44"]
+    assert next(g for g in board["games"] if g["version"] == "v36")["name"] == RETIRED["v36"]
+    with pytest.raises(ValueError):
+        RoomSettings.from_stored({**s["settings"], "game": "signal_joint", "version": "v36"})
     anon = make_room(client, 1, seed=5, rounds=1, game="signal_hints")
     start(client, anon)
     s = play(anon, lambda p, pend: done() if pend["kind"] == "talk" else {"pass": True}, max_s=60)

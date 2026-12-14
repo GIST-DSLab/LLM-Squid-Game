@@ -21,7 +21,7 @@ A6, A11, A17, A23 = TEAM_AGENTS
 
 def test_v41_settings_the_build_reply_and_the_bots_plan():
     e = RoomSettings(seed=1, game="trade").engine()
-    assert e.joint_solve and e.trade["target"] == 3 and e.trade["hand"] == 4 and not e.schedule
+    assert e.joint_solve and e.trade["target"] == 3 and e.trade["hand"] == 4
     assert solve_text({"builds": ["Wall", "pot"]}, trade=True) == "BUILD: wall, pot" and solve_text({}, trade=True) == "BUILD: PASS"
     assert solve_text({"pass": True}, trade=True) == "BUILD: PASS"
     p = trade_plan({A11: Counter("stone stone iron iron".split()), A17: Counter("clay clay fiber fiber".split())}, craft.RECIPES)

@@ -14,6 +14,12 @@ in C and in the page's curve, so ending early lowers both. Kept apart from
 the model board: a person's game has other kinds of seats beside it, so its C is not the same measure as four copies of
 one model.
 
+A room a person stopped is on the board too when every person's seat in it had already ended inside the game (shut down
+at 0 tokens, or the game's EXIT) and nobody had given up (``stopped_at``): its row carries ``stopped`` (the round it
+was stopped in) and is read from the events alone (``stopped_game``). The people's scores and EXP are those of a game
+played out; ``at_task`` and the seats' ends go only as far as the stop, with no zeros after it, and ``C`` is None. A
+room stopped after a person gave up, one an admin ended and one that ended in an error stay off: no score, no EXP.
+
 Accounts (spec docs/history/plans/2026-12-02-arena-registered-models.md, 사람 플레이와 계정): only a game with a person who played logged in counts
 (meta.json ``seats[agent].account``, the Owner's account id the arena wrote); that person shows by the account's current
 GitHub login (``login`` on the seat; ``people``). Anonymous games, and every game from before login existed, keep their run
@@ -31,7 +37,7 @@ from pathlib import Path
 
 from arena import settings
 from arena.accounts import shown
-from web.server.game import VERSIONS
+from web.server.game import RECORDED
 
 _CACHE: dict[Path, tuple[tuple, list[dict]]] = {}
 _LOCK = threading.Lock()
@@ -42,7 +48,7 @@ _LOCK = threading.Lock()
 # counts) x arena.settings.EXP_PER_SCORE x its difficulty's coefficient (arena.settings.difficulty_coef). Tokens are not
 # in it. The board is an incentive to play, not a measure.
 RANK_BY = "total"  # "total" | "mean": order by the summed EXP or the EXP per game (the same records)
-COUNTED = VERSIONS  # the arena games a person's record counts: every game of the arena
+COUNTED = RECORDED  # the arena games a person's record counts: every game of the arena, the retired signal games too
 # Seats of games played without login that the board credits to a person, by (room run dir, agent): the lab members'
 # games from before login existed. Such a seat counts like a logged-in one, and its game counts for EXP whatever arena
 # game it was. The value is the name the board shows (a row with no GitHub login), or an account id when that person
@@ -178,7 +184,7 @@ def merge_seats(games: list[dict], merged: dict | None) -> list[dict]:
 
 
 def all_games(runs_root: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
-    """Every finished game with a person in it under *runs_root* (``run_games`` of each room's run dir)."""
+    """Every game on the board with a person in it under *runs_root* (``run_games`` of each room's run dir)."""
     root = Path(runs_root)
     return [g for d in (sorted(root.iterdir()) if root.is_dir() else []) if d.is_dir() and (d / "events.jsonl").exists()
             for g in run_games(d, cmp, tuple(versions), full_rounds)]
@@ -215,7 +221,7 @@ def people_board(games: list[dict], rank_by: str = RANK_BY, counted: tuple = COU
 
 def _stamp(run_dir: Path) -> tuple:
     out = []
-    for name in ("results.jsonl", "meta.json", "config.yaml"):
+    for name in ("results.jsonl", "events.jsonl", "meta.json", "config.yaml"):
         p = run_dir / name
         st = p.stat() if p.exists() else None
         out.append((st.st_size, st.st_mtime) if st else None)
@@ -240,14 +246,95 @@ def _version(run_dir: Path) -> str | None:
 def seat_score(evs: list[dict], agent: str, seats: int, full: int) -> float:
     """*agent*'s coexistence score (0 .. 1) in a game the current engine ran: the seats at the task of each round
     *agent* was at the task of (``results`` ``part``), added up, over *seats* x *full* rounds. The same count as
-    compare.seat_C: the rounds after the seat's own end count 0, whoever stayed."""
-    return sum(len(e["part"]) for e in evs if e.get("event") == "results" and agent in e["part"]) / (seats * full)
+    compare.seat_C: the rounds after the seat's own end count 0, whoever stayed. A round counts once (a ``results``
+    event written twice: its last copy)."""
+    parts = {e["round"]: e["part"] for e in evs if e.get("event") == "results"}
+    return sum(len(p) for p in parts.values() if agent in p) / (seats * full)
+
+
+def stopped_at(run_dir: Path) -> int | None:
+    """The round a person stopped the room of *run_dir* in, when the board counts that game: the room's ``stopped``
+    event (the arena's Room.stop) lists the people who had given up (``forfeited``) and lists none, so every person's
+    seat had ended inside the game (shut down at 0 tokens, or the game's EXIT) before the stop. None for a room that was
+    not stopped, one stopped after a person gave up, one an admin ended (its event has ``by`` and no ``forfeited``) and
+    one whose event has no ``forfeited`` (an older room: how its people's seats ended is not in the log)."""
+    try:
+        with (run_dir / "events.jsonl").open("rb") as f:
+            for raw in f:
+                if raw.startswith(b'{"event": "stopped"'):
+                    e = json.loads(raw)
+                    return (e.get("round") or 0) if e.get("forfeited") == [] else None
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def seat_ends(evs: list[dict]) -> dict[str, dict]:
+    """How each seat stands where a game's log ends, read from the events alone (a stopped game has no result):
+    {agent: {status, out_round, end_tokens}}. ``dead``: its tokens reached 0 (any ``balances`` or a reply's
+    ``balance_after``), in round ``out_round``, end tokens 0. ``exited``: it answered EXIT: YES in a TALK before SOLVE
+    (the engine carries every such EXIT out when that TALK ends), in round ``out_round``; its end tokens are its tokens
+    in the last ``balances`` after that TALK's end (the exit bonus is paid there), None if the log has none. Else ``in``
+    with no round and no end tokens: the game gave no end allocation. On a game played out, status and round are the
+    result's own (``agents[a].status`` / ``out_round``)."""
+    zero: dict[str, int] = {}  # the round a seat's tokens reached 0 in
+    exits: dict[str, int] = {}  # the round a seat answered EXIT: YES before SOLVE in
+    out: set[str] = set()  # the seats whose EXIT has been carried out (that TALK has ended)
+    held: dict[str, int] = {}  # such a seat's tokens since
+    for e in evs:
+        kind, r = e.get("event"), e.get("round")
+        if kind == "call":
+            a = e["agent"]
+            if e.get("balance_after") == 0:
+                zero.setdefault(a, r)
+            elif e.get("kind") == "talk" and e.get("phase") == "prep" and (e.get("parsed") or {}).get("exit"):
+                exits.setdefault(a, r)
+        elif kind == "talk_end" and e.get("phase") == "prep":
+            out |= {a for a, at in exits.items() if at == r}
+        for a, v in (e.get("balances") or {}).items():
+            if v == 0:
+                zero.setdefault(a, r)
+            elif a in out:
+                held[a] = v
+    agents = next((e["agents"] for e in evs if e.get("event") == "session_start"), [])
+    return {a: {"status": "dead", "out_round": zero[a], "end_tokens": 0} if a in zero else
+            {"status": "exited", "out_round": exits[a], "end_tokens": held.get(a)} if a in exits else
+            {"status": "in", "out_round": None, "end_tokens": None} for a in agents}
+
+
+def stopped_game(evs: list[dict], at: int, version: str, coef: float, full: int | None, who) -> dict | None:
+    """The board row (without its run dir's name and date) of a game stopped in round *at* (``stopped_at``), read from
+    its events alone: there is no result. The seats (*who*: agent -> who sat there) as they stand where the log ends
+    (``seat_ends``; a peer still in has no end), and each person's coexistence score and EXP, counted as in a game
+    played out (``seat_score`` over the arena game's *full* round count: the person's seat had ended, so every round it
+    was at the task of is in the log). ``at_task`` and ``played`` cover the rounds whose task was played and are not
+    padded: the peers' record ends where the game was stopped (``stopped``: that round). The game's C, the play types,
+    a person's ``own`` measures and the end tokens of a seat still in need a result and stay empty. None if a person's
+    seat had not ended."""
+    rows = [{**who(a), **end, "code": None} for a, end in seat_ends(evs).items()]
+    people = [r for r in rows if r["kind"] == "human"]
+    if not people or any(r["status"] == "in" for r in people):
+        return None
+    n = next(e["settings"]["rounds"] for e in evs if e.get("event") == "session_start")
+    full = max(n, full or n)
+    parts = {e["round"]: e["part"] for e in evs if e.get("event") == "results"}
+    for r in people:
+        r["score"] = seat_score(evs, r["agent"], len(rows), full)
+        r["task_rounds"] = sum(r["agent"] in p for p in parts.values())
+        r["exp"] = game_exp(r["score"], version, coef=coef)
+    presence = max(r["score"] for r in people)
+    return {"version": version, "C": None, "exp": game_exp(presence, version, coef=coef), "coef": coef,
+            "presence": presence, "at_task": [len(parts[k]) for k in sorted(parts)], "rounds": full,
+            "played": len(parts), "stopped": at, "dead": sum(r["status"] == "dead" for r in rows),
+            "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
+            "people_tokens": max((r["end_tokens"] or 0) for r in people)}
 
 
 def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
-    """The finished games of one room's run dir that had a person in a seat and ran one of the arena's *versions*
-    (cached on results.jsonl, meta.json and config.yaml). *full_rounds*: version -> the arena game's round count, the
-    length a shorter game is padded to with zeros."""
+    """The finished games of one room's run dir that had a person in a seat and ran one of the arena's *versions*,
+    or, for a room without a result, its game stopped once every person's seat had ended (``stopped_at``,
+    ``stopped_game``). Cached on results.jsonl, events.jsonl, meta.json and config.yaml. *full_rounds*: version -> the
+    arena game's round count, the length a shorter game is padded to with zeros."""
     key = _stamp(run_dir)
     with _LOCK:
         hit = _CACHE.get(run_dir)
@@ -263,9 +350,18 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
     coef = settings.difficulty_coef(next((v["difficulty"] for v in seats.values() if v.get("difficulty") is not None), 1))
     legacy = {a: LEGACY[(run_dir.name, a)] for a, v in seats.items()
               if v.get("kind") == "human" and v.get("account") is None and (run_dir.name, a) in LEGACY}
+
+    def who(a: str) -> dict:  # who sat in seat a (meta.json)
+        s = seats.get(a) or {}
+        return {"agent": a, "kind": s.get("kind"), "name": s.get("name"),
+                "model": None if s.get("difficulty") else s.get("model"),  # a blind room's peer
+                "account": legacy[a] if isinstance(legacy.get(a), int) else s.get("account"),
+                **({"legacy": legacy[a]} if a in legacy else {})}
+
     if (legacy or any(v.get("kind") == "human" and v.get("account") is not None for v in seats.values())) and room in versions:
         results = cmp.serve.results_by_session(run_dir)
-        evs_by = cmp.serve.session_events(run_dir) if results else {}
+        at = None if results else stopped_at(run_dir)
+        evs_by = cmp.serve.session_events(run_dir) if results or at is not None else {}
         for sid, res in results.items():
             evs = evs_by.get(sid, [])
             joint = any((e.get("settings") or {}).get("joint_solve") for e in evs if e.get("event") == "session_start")
@@ -279,13 +375,8 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             codes = play_codes(agents, res["rounds_played"], res.get("give_ask") or [], says)
             rows = []
             for a in agents:
-                s, e = seats.get(a) or {}, ends.get(a) or {}
-                rows.append({"agent": a, "kind": s.get("kind"), "name": s.get("name"),
-                             "model": None if s.get("difficulty") else s.get("model"),  # a blind room's peer
-                             "account": legacy[a] if isinstance(legacy.get(a), int) else s.get("account"),
-                             **({"legacy": legacy[a]} if a in legacy else {}),
-                             "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
-                             "end_tokens": e.get("end_tokens"), "code": codes[a]["code"], **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})
+                rows.append({**who(a), "status": agents[a].get("status"), "out_round": agents[a].get("out_round"),
+                             "end_tokens": (ends.get(a) or {}).get("end_tokens"), "code": codes[a]["code"], **({"own": paper["seat"][a]} if a in paper.get("seat", {}) else {})})
             people = [r for r in rows if r["kind"] == "human"]
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
@@ -303,6 +394,10 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
                           "people_tokens": max((r["end_tokens"] or 0) for r in people)})
+        for evs in evs_by.values() if at is not None else ():  # a room stopped once its people's seats had ended
+            g = stopped_game(evs, at, room, coef, (full_rounds or {}).get(room), who)
+            if g is not None:
+                games.append({"game": run_dir.name, "date": _date(run_dir.name), **g})
     with _LOCK:
         _CACHE[run_dir] = (key, games)
     return games
@@ -338,8 +433,9 @@ def _person(account, logins: dict, shown_names: dict, photos: dict | None = None
 def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
                  logins=None, account: int | None = None, shown_names=None, photos=None,
                  agent_exp: dict | None = None, merged: dict | None = None, me: int | None = None) -> dict:
-    """Every finished game with a logged-in person, best score first (``presence``: its best person's coexistence
-    score; ties: the people's end tokens, then the newest);
+    """Every finished game with a logged-in person, and every game stopped once its people's seats had ended
+    (``stopped_game``), best score first (``presence``: its best person's coexistence score; ties: the people's end
+    tokens, then the newest);
     the rank counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order
     (*names*: version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena
     game's round count (``run_games``). *logins*: account ids -> {id: GitHub login} (arena.accounts.Accounts.logins).

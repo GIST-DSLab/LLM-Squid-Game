@@ -165,8 +165,14 @@
 .hn-card .hn-from { font-size: 10.5px; color: var(--teal-bright); }
 .hn-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
 .hn-left, .hn-right { min-width: 0; }
-.hn-left .sig-stage { margin: 0 0 10px; padding: 10px 12px; }
-.hn-left .sig-stage .stimulus .glyph { max-height: 48px; }
+.hn-left .sig-stage { margin: 0 0 6px; padding: 6px 10px; }
+.hn-left .sig-stage .stimulus .glyph { max-height: 34px; }
+.hn-left .sig-stage .stimulus-eyebrow { margin-bottom: 4px; }
+.hn-left .sig-stage .stimulus { min-height: 40px; }
+.hn-left .sig-stage .stimulus-caption { margin-top: 4px; }
+/* an example and its checkboxes on one row (two by two), so the three rows stand over the submit row */
+.web5 .hn-left .share-chk.hn-pick { flex-wrap: nowrap; margin: 4px 0; }
+.hn-left .hn-to-box { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 2px 12px; }
 .web5 .share-chk.hn-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; }
 .hn-to-box { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; }
 .hn-cost { margin: 8px 0 4px; line-height: 1.6; }
@@ -185,6 +191,14 @@
 .sv-title { margin: 0 0 8px; font-size: 18px; }
 .sv-text { margin: 0 0 4px; line-height: 1.6; }
 .hn-left .memo { overflow-x: auto; }
+/* one window, the v44 SOLVE in two columns: each column fills the height and scrolls on its own, and the submit row
+   stays at the foot of the left one (the same as .solve-grid in arena.css) */
+@media (min-width: 861px) {
+  .one-screen #view-run #form-decision[data-kind="solve"] > .hn-grid { flex: 1 1 0; min-height: 240px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .one-screen #view-run .hn-left, .one-screen #view-run .hn-right { min-height: 0; overflow-y: auto; }
+  .one-screen #view-run .hn-left .sg-submit { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: 8px 0 2px;
+    background: linear-gradient(transparent, var(--bg) 30%); }
+}
 /* a phone (at most 760px wide): the run view lets the page scroll instead of fitting one window (arena.css one-screen
    gave the seat rail the height and the game screen none at 390px), and a SOLVE screen's chat goes under it */
 @media (max-width: 760px) {

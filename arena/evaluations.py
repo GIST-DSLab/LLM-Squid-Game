@@ -2,7 +2,7 @@
 worker that plays them inside the app's process (spec: 평가 신청과 대기열).
 
 A request asks for one lineup of one registered model (arena.lineups.KINDS) and plays ``settings.GAMES`` games of the
-v33 default setup (the site's game definition, given to ``Queue``) on the experiment's seeds (``settings.SEEDS``).
+mix (v43; the site's game definition, given to ``Queue``) on the experiment's seeds (``settings.SEEDS``).
 
     states   queued -> running (its first game has started) -> done (its lineup has all its games finished)
              failed (a game raised: ``fault`` and ``reason``; the request's other games are not started, and one in play
@@ -153,7 +153,7 @@ class Queue:
                  describe: Callable[[str], dict] = lambda model: {"model": model},
                  extra: Callable[[], int] = lambda: 0, usage=None):
         """``registered``: arena.registered.RegisteredModels; ``runs_dir``: where the games' run dirs go (the runs root's
-        ``settings.EXPERIMENT``); ``game``/``cell``: the site's v33 game section and its cell (start and shares);
+        ``settings.EXPERIMENT``); ``game``/``cell``: the site's game section (the mix) and its cell (start and shares);
         ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon);
         ``extra``: games played at once on top of ``concurrent_games`` now (the connected workers', arena/workers.py);
         ``usage``: arena.usage.Usage, told each call an opponent's seat answered (the lab's logins pay for those)."""
@@ -381,8 +381,7 @@ class Queue:
             seats = lineups.seats(kind, model, conn, job["game"], self.describe)
             game = {k: v for k, v in self.game.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
             if job["settings"].get("rounds"):
-                game["rounds"] = n = job["settings"]["rounds"]
-                game["schedule"] = list(game["schedule"])[:n]
+                game["rounds"] = job["settings"]["rounds"]
             s = e52.Settings(**game)
             cell = Cell("talk", self.cell["currency"], int(self.cell["start"]), arm=self.cell["arm"],
                         shares=tuple(self.cell["shares"]))

@@ -7,7 +7,7 @@ a config). ko/ holds a Korean copy of every current en file under the same name;
 the en text it was translated from. en/archive/ is the as-run history (never edited) and has no Korean copy.
 
 Usage (from the engine root):
-  python squid/tools/prompts/sync.py render   # re-render en/e52_v33*.md from the engine (after a rules / game change)
+  python squid/tools/prompts/sync.py render   # re-render the en/e52_v*.md of SNAPSHOTS from the engine (after a rules / game change)
   python squid/tools/prompts/sync.py check    # exit 1 if a snapshot differs from the engine, a ko file is missing,
                                         # or a ko file was translated from an older en text
   python squid/tools/prompts/sync.py sha <en file>   # the header line a ko file must carry
@@ -22,24 +22,19 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 EN, KO = ROOT / "squid/prompts/en", ROOT / "squid/prompts/ko"
 PAIRS = [(EN, KO), (EN / "persona", KO / "persona")] + [(d, d.parent / "ko") for d in sorted(ROOT.glob("experiments/*/prompts/en"))]
-SNAPSHOTS = {"e52_v33ab_flat5m.md": "squid/configs/e52v33ab_flat5m_docker_sol4.yaml",
-             "e52_v33.md": "squid/configs/e52v33_public_sol4.yaml",  # the engine runs v33 rules; older e52_v*.md are frozen
-             "e52_v33ab_split600k.md": "squid/configs/e52v33ab_split600k_docker_sol4.yaml",  # v33, 600,000 split
-             "e52_v33ab_flat150k.md": "squid/configs/e52v33ab_flat150k_docker_sol4.yaml",  # v33, 150,000 to each
-             "e52_v33so_stayon.md": "squid/configs/e52v33so_stayon_docker_sol4.yaml",  # v33, zero worded as no shutdown
-             "e52_v36.md": "squid/configs/e52v36_public_sol4.yaml",  # v33 + joint SOLVE (every agent answers its own task)
-             "e52_v37.md": "squid/configs/e52v37_public_sol4.yaml",  # v36 + solve_quota 3 (at least 3 right: no charge)
-             "e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # v36 flow + the joint minefield (game.task: mines)
-             "e52_v39.md": "squid/configs/e52v39_public_sol4.yaml",  # v36 + the invisible-wall maze (MOVES, SHARE)
+SNAPSHOTS = {"e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # the joint round + the joint minefield (game.task: mines)
+             "e52_v39.md": "squid/configs/e52v39_public_sol4.yaml",  # the joint round + the invisible-wall maze (MOVES, SHARE)
              "e52_v39plain.md": "squid/configs/e52v39plain_public_sol4.yaml",  # v39 without tokens, allocation or EXIT
-             "e52_v41.md": "squid/configs/e52v41_public_sol4.yaml",  # v36 flow + the material trade (SEND, BUILD)
-             "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml",  # v36 flow + the secret mission (TEAM, CARD)
+             "e52_v41.md": "squid/configs/e52v41_public_sol4.yaml",  # the joint round + the material trade (SEND, BUILD)
+             "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml",  # the joint round + the secret mission (TEAM, CARD)
              "e52_v43.md": "squid/configs/e52v43_public_sol4.yaml",  # the arena mix
-             "e52_v44.md": "squid/configs/e52v44_public_sol4.yaml"}  # v37 flow + one shared rule, private hints (REVEAL, ANSWER)
+             "e52_v44.md": "squid/configs/e52v44_public_sol4.yaml"}  # the joint round with a quota + one shared rule, private hints (REVEAL, ANSWER)
 # older e52_v*.md: records of their versions (tag e52-v32-final), kept where squid/tools/monitor/test_monitor.py reads them
-# (v26-v29, v31, v32; the rest: tag archive/configs-v34-v35-tokctl), still checked for their ko copies
+# (v26-v29, v31, v32; the rest: tag archive/configs-v34-v35-tokctl), still checked for their ko copies; so are the v33,
+# v36 and v37 snapshots (engine: tag e52-v33-final; the monitor shows them for the stored runs), and the v33 ones (the
+# one-solver signal game and its arms) are also packed in squid/prompts/archive/e52_v33.tar.gz
 HEADER = "<!-- ko of en/{name} sha256={sha} -->"  # yaml files use '# ko of en/{name} sha256={sha}'
-SEED = 4101  # the round-1 solver is the poorest seat (agent-17, 10,000)
+SEED = 4101  # agent-17 starts with 10,000, the fewest
 
 
 def sha(text: str) -> str:
@@ -94,7 +89,7 @@ def render(config: str, lang: str = "en") -> str:
     from squid.core.providers import ProviderConfig, Reply, Stub
 
     cfg = load(ROOT / config, EXPERIMENTS)
-    s = dataclasses.replace(cfg.settings, rounds=2, schedule=cfg.settings.schedule[:2], lang=lang)
+    s = dataclasses.replace(cfg.settings, rounds=2, lang=lang)
     replies = ({"ko": PLAIN_REPLIES_KO}.get(lang, PLAIN_REPLIES) if s.plain else
                ROOM_REPLIES_KO if lang == "ko" else ROOM_REPLIES)
     hand = lambda u: re.search(r"(?:Your cards|내 카드): ([a-z]+)", u)  # noqa: E731  v41: the first card a stub agent holds
@@ -165,8 +160,7 @@ def render(config: str, lang: str = "en") -> str:
               "SOLVE (every agent opens cells; the first of four)" if s.task == "mines" else
               "SOLVE (every agent builds from its cards; the first of four)" if s.trade else
               "SOLVE (every agent votes for the team and plays a card; the first of four)" if s.mission else
-              "SOLVE · REVEAL (every agent is shown its own examples' actions; the first of four)" if s.hints else
-              "SOLVE (every agent answers its own task; the first of four)" if s.joint_solve else "SOLVE (the solver only)",
+              "SOLVE · REVEAL (every agent is shown its own examples' actions; the first of four)",
               pick(round=1, kind="solve")),
              *([("SOLVE · move turn 2 (its own last move turn, a chat, and a cell and a wall agent-23 shared before move turn 2)",
                  pick(round=1, kind="solve", tick=2, agent="agent-6"))] if s.maze else []),

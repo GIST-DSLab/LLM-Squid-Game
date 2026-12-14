@@ -22,14 +22,14 @@ SEED = 5
 
 def test_v38_settings_and_the_open_reply():
     e = RoomSettings(seed=1, version="v38").engine()
-    assert e.task == "mines" and e.joint_solve and mg.base(e.mines) == (mines.MINES | {"share_slots": True}) and not e.schedule
+    assert e.task == "mines" and e.joint_solve and mg.base(e.mines) == (mines.MINES | {"share_slots": True})
     assert [v["name"] for v in e.mines["variants"]][:2] == ["classic", "ring"]  # a different board each round
     assert solve_text({"cells": ["c3", "D4"]}, True) == "OPEN: C3, D4" and solve_text({"pass": True}, True) == "OPEN: PASS"
     assert solve_text({}, True) == "OPEN: PASS" and solve_text({"pass": True}) == "ACTIONS: PASS"
 
 
 def test_one_person_three_bots_v38_two_rounds(client, runs_root):
-    assert client.get("/api/models").json()["versions"] == ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43", "v44"]
+    assert client.get("/api/models").json()["versions"] == ["v38", "v39", "v41", "v42", "v43", "v44"]
     ps = make_room(client, 1, seed=SEED, rounds=2, version="v38")
     start(client, ps)
     seen = {}

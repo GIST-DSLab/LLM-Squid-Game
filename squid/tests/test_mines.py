@@ -16,7 +16,7 @@ from squid.core.protocol import FormatError, parse_open
 from squid.core.providers import Reply
 
 from conftest import me, stub
-from test_e52 import GOAL_OR_TEST, KO_OK, V36, calls, cfg, of, rounds
+from test_e52 import GOAL_OR_TEST, KO_OK, V44, calls, cfg, of, rounds
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V38 = "e52v38_public_sol4"
@@ -172,7 +172,7 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
         assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # TALK AT SOLVE, SHARE
-    s36 = cfg(V36).settings
+    s36 = cfg(V44).settings
     assert s36.task == "signals" and s36.mines == {} and e52.Settings().task == "signals"
     with pytest.raises(ValueError):  # mines needs the joint flow
         e52.validate(dataclasses.replace(cfg(V38), settings=dataclasses.replace(cfg(V38).settings, joint_solve=False)))

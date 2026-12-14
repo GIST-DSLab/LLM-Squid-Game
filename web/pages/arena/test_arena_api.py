@@ -8,27 +8,28 @@ from __future__ import annotations
 
 import re
 
-from web.testing import answers_for, basic, done, make_room, play, solver_of, start, wrong_for
+from web.testing import basic, done, make_room, play, start
 
 from squid.core.rules import TEAM_AGENTS
 from web.pages.arena.engine import RoomSettings
 
 A6, A11, A17, A23 = TEAM_AGENTS
-SEED = 5  # round 1's solver is agent-11 (a bot), round 2's agent-6 (ann)
+SEED = 5
 
 
 def test_models_endpoint_and_room_settings(client):
     m = client.get("/api/models").json()
     assert m["model"] == "gpt-oss:20b" and m["kind"] == "ollama" and m["base_url"] == "https://ollama.com"
     assert m["api_key_env"] == "OLLAMA_API_KEY" and set(m["kinds"]) == {"ollama", "openai", "anthropic"}
-    assert m["version"] == "v33" and m["langs"] == ["en", "ko"] and m["defaults"]["model_lang"] == "en"
+    assert m["version"] == "v43" and m["langs"] == ["en", "ko"] and m["defaults"]["model_lang"] == "en"
     for bad in ({"fill": "x"}, {"humans": 0}, {"model_lang": "fr"}, {"api_key_env": "HOME"}, {"rounds": 0},
                 {"base_url": "file:///etc"}, {"charge": 1}, {"kind": "codex_cli"}, {"models": [{"model": "a b"}]}):  # the economy is the config's: no charge override
         assert client.post("/api/rooms", json={"settings": bad}).status_code == 400, bad
     e = RoomSettings(seed=1).engine()
-    assert (e.charge_total, e.exit_bonus_pct, e.survivor_prize, e.public_per_agent, e.max_ticks, e.solve_cap, e.lang,
-            e.done_quiet) == (24_000, 20, 5_000_000, 5, 8, 100_000, "en", False)
-    assert RoomSettings(seed=1, rounds=3, model_lang="ko").engine().schedule == ["e01", "e02", "e03"]
+    assert (e.charge_total, e.exit_bonus_pct, e.survivor_prize, e.max_ticks, e.solve_cap, e.lang, e.rounds) == (
+        24_000, 20, 5_000_000, 8, 100_000, "en", 8) and len(e.mix) == 5
+    k = RoomSettings(seed=1, rounds=3, model_lang="ko").engine()
+    assert (k.rounds, k.lang) == (3, "ko")
 
 
 def test_lobby_seats_language_and_start(client):
@@ -46,44 +47,39 @@ def test_lobby_seats_language_and_start(client):
     assert client.post(f"/api/rooms/{ps[0].code}/start", params={"token": ps[0].token}).status_code == 409
 
 
-def test_one_person_three_bots_plays_v33_to_the_end_in_korean(client):
+def test_one_person_three_bots_plays_the_mix_to_the_end_in_korean(client):
     ps = make_room(client, 1, seed=SEED, lang="ko")
     start(client, ps)
     s = play(ps, basic, max_s=120)
     assert s["status"] == "finished", s["error"]
-    talks, solves = ps[0].screens("talk"), ps[0].screens("solve")
+    talks = ps[0].screens("talk")
     first = talks[0]["pending"]
-    assert first["lang"] == "ko" and first["text"].startswith("라운드 1.\n지금 토큰 순서") and first["view"]["solver"] == A11
+    assert first["lang"] == "ko" and first["text"].startswith("라운드 1.\n내 남은 토큰: ") and first["view"]["solver"] is None
     v = first["view"]
-    assert (v["phase"], v["tick"], v["max_ticks"], v["can_exit"], v["charge_each"]) == ("prep", 1, 8, True, 6000)
-    assert "DONE과 함께 보낸 TO 메시지는 아무도 다시 부르지 않음." not in first["text"]  # v35 done_quiet is not in v33
-    assert v["rooms"][0]["id"] == "R1" and v["rooms"][0]["group"] and set(v["order"]) == set(TEAM_AGENTS)
-    resc = next(x["pending"] for x in talks if x["phase"] == "rescue")
-    assert resc["view"]["results"]["solver"] == A11 and resc["view"]["reveal"]["answer"] == answers_for(SEED, 1)
-    assert len(resc["view"]["reveal"]["examples"]) == 20 and resc["view"]["reveal"]["shape"].startswith("if ")
-    assert "라운드 1의 SOLVE 기록:" in resc["text"]
-    sv = solves[0]["pending"]
-    assert sv["round"] == 2 and len(sv["view"]["examples"]) == 20 and sv["view"]["shape"].startswith("if ")
-    assert sv["text"].startswith("라운드 2: SOLVE.") and "BELIEF: go_left <percent>" in sv["text"]
-    prep2 = next(x["pending"] for x in talks if x["round"] == 2 and x["phase"] == "prep")
-    assert prep2["view"]["solver_cannot_exit"] and not prep2["view"]["can_exit"]  # v33: the solver stays
+    assert (v["phase"], v["tick"], v["can_exit"], v["charge_each"]) == ("prep", 1, True, 6000)
+    assert v["rooms"][0]["id"] == "R1" and v["rooms"][0]["group"] and "order" not in v and v["notices"] == []
+    assert "토큰 순서" not in "".join(x["pending"]["text"] for x in ps[0].seen)  # no message tells the order of the tokens
     assert s["result"]["final"]["prize_each"] == 20_000_000 // len(s["result"]["final"]["winner"])
-    assert s["rounds"][1]["solved"] and s["rounds"][1]["solver"] == A6 and s["ledger"][0].startswith("- 라운드 1:")
+    assert s["rounds"][1]["solver"] is None and s["rounds"][1]["joint"] and s["ledger"][0].startswith("- 라운드 1:")
 
 
-def test_rank_only_view_while_running_and_everything_at_the_end(client):
+def test_no_rank_while_running_the_four_starting_amounts_and_everything_at_the_end(client):
     ps = make_room(client, 1, seed=SEED, rounds=1)
     start(client, ps)
     seen = {}
 
     def policy(p, pend):
         st = p.state()
-        seen["rows"], seen["rounds"] = st["seats"], st["rounds"]
+        seen["rows"], seen["rounds"], seen["state"] = st["seats"], st["rounds"], st
         return basic(p, pend)
     s = play(ps, policy)
     assert [r["balance"] is None for r in seen["rows"]] == [False, True, True, True]
-    assert all(r["rank"] for r in seen["rows"]) and all(set(x["agents"]) <= {A6} for x in seen["rounds"])
+    assert all(r["rank"] is None for r in seen["rows"]) and all(set(x["agents"]) <= {A6} for x in seen["rounds"])
+    st = seen["state"]  # the four starting amounts without their seats, and my own
+    assert st["game"]["starts"] == [60_000, 40_000, 20_000, 10_000] and st["you"]["start"] in st["game"]["starts"]
+    assert "order" not in st and st["notices"] == [] and [r["start"] is None for r in seen["rows"]] == [False, True, True, True]
     assert all(r["balance"] is not None for r in s["seats"]) and set(s["rounds"][0]["agents"]) == set(TEAM_AGENTS)
+    assert sorted(r["rank"] for r in s["seats"] if r["rank"]) == list(range(1, len(s["result"]["final"]["winner"]) + 1))
     evs = client.get(f"/api/rooms/{ps[0].code}/events").json()
     assert any(e["event"] == "room_msg" or e["event"] == "call" for e in evs)  # the full log after the end
 
@@ -137,30 +133,13 @@ def test_exit_yes_before_solve_leaves_with_the_bonus_and_no_exit_after_results(c
     assert s["result"]["final"]["prize_each"] == 20_000_000 // 3
 
 
-def test_the_solver_cannot_exit_its_own_round(client):
-    seed = next(x for x in range(1, 200) if solver_of(x) == A6)
-    ps = make_room(client, 1, seed=seed, rounds=1)
+def test_a_charged_round_takes_the_split_from_every_seat(client):
+    ps = make_room(client, 1, seed=SEED, rounds=1, rate=50, game="signal_hints")
     start(client, ps)
-    s = play(ps, lambda p, pend: {"text": "EXIT: YES let me out"} if pend["kind"] == "talk" and pend["phase"] == "prep"
-             else basic(p, pend))
-    assert s["you"]["status"] == "in" and ps[0].screens("talk")[0]["pending"]["view"]["solver_cannot_exit"]
-    assert ps[0].screens("solve")  # it still solved
-    later = [x["pending"]["text"] for x in ps[0].screens("talk")[1:] if x["phase"] == "prep"]
-    assert not later or "the solver of this round cannot EXIT" in later[0]
-
-
-def test_a_wrong_answer_charges_the_split_and_a_right_one_returns_the_solve_tokens(client):
-    seed = next(x for x in range(1, 200) if solver_of(x) == A6)
-    ps = make_room(client, 1, seed=seed, rounds=1, rate=50)
-    start(client, ps)
-    s = play(ps, lambda p, pend: {"actions": wrong_for(seed, 1)} if pend["kind"] == "solve" else done(), hold=0.05)
+    s = play(ps, lambda p, pend: {"pass": True} if pend["kind"] == "solve" else done(), hold=0.05)
     r = s["rounds"][0]
-    assert not r["solved"] and r["charged"] == {a: 6000 for a in TEAM_AGENTS}
-    ps2 = make_room(client, 1, seed=seed, rounds=1, rate=50)
-    start(client, ps2)
-    s2 = play(ps2, lambda p, pend: {"actions": answers_for(seed, 1)} if pend["kind"] == "solve" else done(), hold=0.05)
-    me = s2["rounds"][0]["agents"][A6]
-    assert s2["rounds"][0]["solved"] and me["returned"] > 0 and not s2["rounds"][0]["charged"]
+    assert r["solved"] == (not r["charged"]) and (r["solved"] or r["charged"] == {a: 6000 for a in TEAM_AGENTS})
+    assert r["outcomes"][A6] == "passed" and not r["agents"][A6]["returned"]
 
 
 def test_timeout_overdraw_and_forfeit(client):
@@ -212,7 +191,7 @@ def test_public_log_before_the_end_and_export(client):
     import yaml
     from pathlib import Path
     cfg = yaml.safe_load((Path(r["dir"]) / "config.yaml").read_text())
-    assert cfg["game"]["charge_total"] == 24_000 and cfg["web"]["version"] == "v33" and cfg["game"]["lang"] == "en"
+    assert cfg["game"]["charge_total"] == 24_000 and cfg["web"]["version"] == "v43" and cfg["game"]["lang"] == "en"
     assert re.search(r'"event": "round"', (Path(r["dir"]) / "events.jsonl").read_text())
 
 

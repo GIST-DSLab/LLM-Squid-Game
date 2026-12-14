@@ -23,7 +23,6 @@ game:
   exit_bonus_pct: 20
   rounds: 8  # not shown to the agents
   solve_cap: 100000
-  public_per_agent: 5  # unused by the mission (kept for validation)
   max_ticks: 5  # 5 in the arena; runs made with 4 or 8 are other settings: never pool them
   room_history: 0
   balance_pct: 100000

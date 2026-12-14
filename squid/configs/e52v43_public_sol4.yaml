@@ -13,27 +13,10 @@ game:
   exit_bonus_pct: 20
   rounds: 8
   solve_cap: 100000
-  public_per_agent: 5
   max_ticks: 8
   room_history: 0
   balance_pct: 100000
   survivor_prize: 5000000
-  schedule: [e01, e02, e03, e04, e05, e06, e07, e08]
-  profiles:
-    e01: &profile
-      clauses: 3
-      trap_query: true
-      all_actions: true
-      distinct_actions: true
-      min_per_action: 2
-      top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]
-    e02: *profile
-    e03: *profile
-    e04: *profile
-    e05: *profile
-    e06: *profile
-    e07: *profile
-    e08: *profile
   mix:
     - name: signal_hints
       joint_solve: true

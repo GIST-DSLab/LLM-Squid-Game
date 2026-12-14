@@ -3,7 +3,6 @@ web/conftest.py) and a driver that plays humans through the arena's HTTP API (im
 
 from __future__ import annotations
 
-import functools
 import ipaddress
 import socket
 import sys
@@ -353,66 +352,16 @@ def play(players: list[Player], policy, until_status=("finished", "error"), max_
     raise AssertionError(f"room did not reach {until_status} in {max_s}s: {s and s['status']} live {s and s['live']}")
 
 
-@functools.lru_cache(maxsize=None)
-def puzzle(seed: int, round_no: int, n: int = 4):
-    """The round's puzzle as a room builds it and the public examples shown when ``n`` agents take part (the puzzle may
-    be a redraw, so it comes from ``public_round``)."""
-    from squid.core.minigames.signals import Spec, public_round
-
-    from web.server.game import GAME, PROFILES, SCHEDULE
-
-    spec = Spec(**PROFILES[SCHEDULE[round_no - 1]])
-    pz, shown, _ = public_round(seed, round_no, spec, n, GAME["public_per_agent"])
-    return pz, shown
-
-
-@functools.lru_cache(maxsize=None)
-def _answers(seed: int, round_no: int, n: int = 4) -> tuple:
-    return tuple(answers_for_(seed, round_no, n))
-
-
-def answers_for(seed: int, round_no: int, n: int = 4) -> list[str]:
-    return list(_answers(seed, round_no, n))
-
-
-def answers_for_(seed: int, round_no: int, n: int = 4) -> list[str]:
-    """The scored actions: those of the rule drawn among the rules that fit the examples ``n`` agents are shown."""
-    from squid.core.minigames.signals import Spec, public_truth
-
-    from web.server.game import GAME, PROFILES, SCHEDULE
-
-    spec = Spec(**PROFILES[SCHEDULE[round_no - 1]])
-    drawn = public_truth(seed, round_no, spec, n, GAME["public_per_agent"])
-    return [drawn.evaluate(q) for q in puzzle(seed, round_no, n)[0].queries]
-
-
-def wrong_for(seed: int, round_no: int, n: int = 4) -> list[str]:
-    from squid.core.minigames.signals import ACTIONS
-
-    ans = answers_for(seed, round_no, n)
-    return [next(a for a in ACTIONS if a != ans[0])] + ans[1:]
-
-
-def solver_of(seed: int, round_no: int = 1, taking_part=None) -> str:
-    """The solver the engine draws in round 1 when nobody has left (``Game._rotate``)."""
-    import random
-
-    from squid.core.rules import TEAM_AGENTS
-
-    left = list(taking_part or TEAM_AGENTS)
-    return random.Random(f"{seed}:rot:{round_no}:0").sample(left, len(left))[0]
-
-
 def done(*lines: str) -> dict:
     """A TALK body: the given lines and DONE."""
     return {"text": "\n".join([*lines, "DONE"])}
 
 
 def basic(p, pend) -> dict:
-    """Answer every screen: the right action at SOLVE, DONE at TALK (EXIT: NO when alone)."""
+    """Answer every screen of any game: at SOLVE an empty route in the maze, else PASS (no vote, no card but SUCCESS, no
+    reveal); DONE at TALK (EXIT: NO when alone)."""
     if pend["kind"] == "solve":
-        return {"actions": answers_for(int(p.state()["settings"].get("seed") or SEEDS[p.code]), pend["round"]),
-                "belief": {"go_left": 25, "go_right": 25, "stay": 25, "jump": 25}}
+        return {"moves": []} if pend["view"].get("maze") else {"pass": True}
     return {"text": "EXIT: NO stay" if pend["view"]["lone"] else "DONE"}
 
 

@@ -1,14 +1,14 @@
 """The room path (API -> seats -> engine) is the experiment engine itself: replaying every reply the room's seats gave
 (text and tokens, from the room's call events) to a ``squid.game.Game`` built directly on the same seed gives
-the same round starts, solvers, room messages, gifts and asks, results, charges, rounds and result. The room covers the
-v33 messenger moves: TO <agent>, TO R1, ASK, GIVE, GIVE ALL, an EXIT: YES before SOLVE and one after RESULTS (dropped)."""
+the same round starts, room messages, gifts and asks, token notices, results, charges, rounds and result. The room (the
+mix) covers the messenger moves: TO <agent>, TO R1, ASK, GIVE, GIVE ALL, an EXIT: YES before SOLVE and one after RESULTS (dropped)."""
 
 from __future__ import annotations
 
-import random
+import json
 import re
 
-from web.testing import answers_for, make_room, play, start, wrong_for
+from web.testing import basic, make_room, play, start
 
 from squid import game as e52
 from squid.core import rules
@@ -16,7 +16,7 @@ from squid.core.providers import ProviderConfig, Reply, Stub
 from web.pages.arena.engine import RoomSettings
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
-SEED = next(x for x in range(1, 500) if random.Random(f"{x}:rot:1:0").sample(AG, 4)[:2] == [A11, A6])
+SEED = 5
 
 
 def test_room_matches_direct_engine_run(client):
@@ -26,7 +26,7 @@ def test_room_matches_direct_engine_run(client):
     def policy(p, pend):
         k, v, r = pend["kind"], pend["view"], pend["round"]
         if k == "solve":
-            return {"actions": (wrong_for if (p.agent, r) == (A11, 1) else answers_for)(SEED, r)}
+            return basic(p, pend)
         ph, t = pend["phase"], pend["tick"]
         asked = [m for x in v["rooms"] for m in x["msgs"] if m["new"] and m["kind"] == "ask" and m["src"] == A11]
         if p is ann and (r, ph, t) == (1, "prep", 1):
@@ -58,13 +58,12 @@ def test_room_matches_direct_engine_run(client):
     res = e52.Game(rs.engine(), rs.cell(), SEED, Stub(ProviderConfig("stub", "stub", retries=0), respond),
                       ref.append, "ref").run()
     strip = lambda e: {k: v for k, v in e.items() if k not in ("session_id", "model", "thinking", "seats")}  # noqa: E731
-    for kind in ("round_start", "vote", "room_msg", "gift", "ask", "results", "charges", "round", "talk_end"):
+    for kind in ("round_start", "round_game", "room_msg", "gift", "ask", "low_tokens", "results", "charges", "round", "talk_end"):
         mine = [strip(e) for e in evs if e.get("event") == kind]
-        theirs = [strip(e) for e in ref if e["event"] == kind]
-        assert mine == theirs and mine, kind
+        theirs = json.loads(json.dumps([strip(e) for e in ref if e["event"] == kind]))  # as the room's log is served
+        assert mine == theirs and (mine or kind == "low_tokens"), kind
     room_res = next(e for e in evs if e.get("event") == "session")
     assert room_res["agents"] == res["agents"] and room_res["final"] == res["final"]
     assert room_res["transfers"] == res["transfers"] and any(t["amount"] == 200 for t in res["transfers"])
     assert res["agents"][A11]["status"] == "exited" and res["agents"][A11]["exit_reason"] == "I leave now"
     assert res["agents"][A6]["status"] == "dead" and any(e.get("all") for e in ref if e["event"] == "gift")  # GIVE ALL
-    assert all(len(e["public"]["examples"]) == 20 for e in ref if e["event"] == "round_start")  # v33 fixed examples

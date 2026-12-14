@@ -15,7 +15,7 @@ from web.testing import SEEDS, Player, login, play, start
 
 from web.pages.arena import engine
 
-NAMES = ("public_sol", "gpt-6-sol", "e52v33_public_sol4")  # the peers' seat, model and run config
+NAMES = ("public_sol", "gpt-6-sol", "e52v43_public_sol4")  # the peers' seat, model and run config
 
 
 @pytest.fixture

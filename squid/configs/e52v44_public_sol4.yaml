@@ -28,7 +28,6 @@ game:
   exit_bonus_pct: 20  # EXIT adds 20,000 (20% of 100,000) on top of the tokens the agent holds
   rounds: 8  # not shown to the agents
   solve_cap: 100000  # each SOLVE reply (REVEAL, ANSWER) is limited to 100,000 or the tokens the agent has
-  public_per_agent: 5  # unused by v44 (kept for validation)
   max_ticks: 5  # 5 in the arena; runs made with 4 or 8 are other settings: never pool them
   room_history: 0  # v22: every room shows all its messages (N: the last N and one '(m earlier messages)' line)
   balance_pct: 100000  # every balance also as its % of 100,000

@@ -1,5 +1,13 @@
 # web/ — 사람이 해 보는 squid5 (5.1 생존 동기 측정 + 5.2 아레나 · v33)
 
+> **2026-12-14 이후**: 아레나는 믹스(v43)와 그 다섯 게임(v38 · v39 · v41 · v42 · v44)만 돈다. 시그널 개인전(v33)과
+> v36 · v37은 엔진에서 지웠고(태그 `e52-v33-final`), 그 방은 더 만들 수 없다. 그 판을 둔 사람의 기록은 사람 탭과
+> EXP에 그대로 남는다(`server/game.py`의 `RETIRED`). 게임 정의는 `squid/configs/e52v43_public_sol4.yaml`,
+> 모델 자리는 `e52v43_<이름>4.yaml`에서 읽는다. 세션이 도는 동안 토큰 순위는 누구에게도 보이지 않는다. 화면은 시작할 때
+> 네 시작 금액 가운데 내 금액을 보여 주고, 어떤 자리의 토큰이 그 라운드 벌금 몫의 1.5배 아래로 내려가면 토큰 공지를
+> 띄운다(`state.notices`, `state.game.starts`). 아래 글에서 v33 · v36 · solver · "순서 rank" · `order` · `/watched`를
+> 말하는 대목은 그 전 판의 설명이다.
+
 옛 Web Arena(태그 `legacy-2026-09-22`)의 두 조각 배포 패턴(FastAPI 백엔드 + 정적 프런트엔드)을 그대로 두고, 엔진만
 현재 `squid5`로 바꾼 것이다. 아레나는 실험 엔진 `squid.game.Game`을 모델 실험과 **같은 게임**(5.2 v33, 논문의 기본 셋업 — 설정은
 `squid/configs/e52v33_public_sol4.yaml`에서 그대로 읽음; v35(TALK 최대 4틱 + `done_quiet`)는 11-07에 내림, 태그 `archive/configs-v34-v35-tokctl`; 옛 v17b 1:1 대화 게임과 그 코드는 지웠다, 태그 `e52-v32-final`)으로
@@ -184,12 +192,12 @@ solver를 뽑지 않는다(추첨 연출 · 달고나 없음). SOLVE 전 TALK에
 ```
 POST /api/rooms                       {host_name, lang, settings{rounds, seed, rate, talk_timeout_s, timeout_s, humans,
                                         fill(models|bots|empty), kind, model, models[{kind, model}], base_url, api_key_env, think, model_lang,
-                                        model_timeout, model_retries, watch_hold_s, plan, version(v33|v36)}}  (다른 키 = 400) -> {code, token, agent, name}
-GET  /api/models                      모델 자리 기본값(kind, model, kinds), 키가 있는지(available, why; 값은 주지 않음), version "v33", versions ["v33", "v36"], seats(실험 자리 목록과 이 서버에서 못 부르는 이유)
+                                        model_timeout, model_retries, watch_hold_s, plan, game(signal_hints|mines|maze|trade|mission|mix), version(v38 … v44)}}  (다른 키 = 400) -> {code, token, agent, name}
+GET  /api/models                      모델 자리 기본값(kind, model, kinds), 키가 있는지(available, why; 값은 주지 않음), version "v43", versions ["v38", … "v44"], games, seats(실험 자리 목록과 이 서버에서 못 부르는 이유)
 POST /api/rooms/{code}/join           {name, lang}                                    -> {token, agent, name}
 POST /api/rooms/{code}/start?token=   호스트만
 POST /api/rooms/{code}/lang?token=    {lang: en|ko}                                   -> {lang}
-GET  /api/rooms/{code}/state?token=   1초 폴링. live(엔진 단계·라운드·틱·단계·호출된 자리), seats(내 토큰만, 순서 rank), order,
+GET  /api/rooms/{code}/state?token=   1초 폴링. live(엔진 단계·라운드·틱·단계·호출된 자리), seats(내 토큰만; rank는 세션이 끝난 뒤에만), notices(토큰 공지), game.starts(네 시작 금액),
                                       pending(kind talk|solve, round, tick, phase, cap, balance, text(엔진 글, lang), view{rooms,
                                       order, solver, can_exit, solver_cannot_exit, lone, charge_each, results, reveal, ledger, ...}),
                                       last(내 마지막 답 + 엔진 파싱 + 내 GIVE/ASK), rounds(공개 정산 + 내 토큰), ledger,

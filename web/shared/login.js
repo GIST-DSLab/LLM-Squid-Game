@@ -247,14 +247,16 @@
       setPhoto(file).catch(function (e) { w.querySelector(".sw-photo").title = "사진을 저장하지 못했습니다 / Not saved: " + e.message; });
     });
 
-    // open or closed, as last left (my page: closed at first, and not kept); it sits under the top bar
+    // open or closed, as last left (my page: closed at first, and not kept; a phone-wide window: closed at first, the
+    // open drawer covers the page there); it sits under the top bar
     const tab = w.querySelector(".sw-tab"), mine = /(^|\/)mine\.html$/.test(location.pathname);
+    const narrow = matchMedia("(max-width: 640px)").matches;
     const setFold = (on) => {
       w.classList.toggle("folded", on);
       tab.querySelector(".sw-chev").textContent = on ? "‹" : "›";
       tab.setAttribute("aria-expanded", String(!on));
     };
-    setFold(mine || kept(FOLD) === "1");
+    setFold(mine || narrow || kept(FOLD) === "1");
     tab.addEventListener("click", function () { const on = !w.classList.contains("folded"); setFold(on); if (!mine) keep(FOLD, on ? "1" : null); });
     const bar = document.querySelector("header.topbar");
     w.style.top = ((bar ? bar.getBoundingClientRect().bottom / zoom() : 64) + 12) + "px";

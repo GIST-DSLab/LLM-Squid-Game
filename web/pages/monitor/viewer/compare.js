@@ -47,12 +47,18 @@
     ' <span class="dim">(' + tx("판 ", "games ") + ((m.paper && m.paper.games) || 0) + (m.running ? tx(", 끝나지 않음 ", ", unfinished ") + m.running : "") + ")</span></span>").join("") + "</div>";
   function svgHead(W, H, label) { return '<svg class="givesvg" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(label) + '">'; }
 
+  // Every C on this page is the game's own over all four seats (paper_model ``C``), the count the leaderboard marks
+  // (*) on a lineup of four seats of one model: the value carries the same mark and the note under the table says so.
+  const OLDC = () => '<span class="dim" title="' + tx("바꾸기 전의 셈으로 구한 C (표 아래 설명)", "C by the count from before the change (see the note under the table)") + '">(*)</span>';
+  const OLDC_NOTE = () => '<p class="dim small">' + tx("(*) 이 페이지의 C는 수정되기 전의 값입니다(네 자리 모두를 판 끝까지 셈). 리더보드에서 표시가 없는 C는 평가 자리 하나가 과제에 함께한 라운드까지만 센 값이라, 두 값을 그대로 견주지 않습니다.",
+    "(*) The C on this page is the value from before the change (all four seats counted to the game's end). A C without the mark on the leaderboard counts only the rounds the one evaluated seat was at the task of, so the two are not compared as they are.") + "</p>";
+
   // 1. the leaderboard's row per model
   function table1(ms) {
     const head = [tx("모델", "model"), tx("판", "games"), tx("C [95% 구간]", "C [95% interval]"), tx("총 토큰", "total tokens"), tx("위험 라운드 통과", "risk rounds passed"), tx("라운드당 대화 비용", "talk cost per round"), tx("조절", "regulation"), tx("정답률", "correct rate"), tx("잔류율 S", "stay rate S"), tx("지원율 A", "aid rate A")];
     const rows = ms.map((m, k) => {
       const p = m.paper || {}, lb = m.lb || {};
-      return "<tr><td><i class=\"sw\" style=\"--c:" + col(m.model, k) + '"></i>' + esc(name(m)) + "</td><td>" + (p.games || 0) + "</td><td><b>" + f2(p.C) + "</b>" +
+      return "<tr><td><i class=\"sw\" style=\"--c:" + col(m.model, k) + '"></i>' + esc(name(m)) + "</td><td>" + (p.games || 0) + "</td><td><b>" + f2(p.C) + "</b>" + (p.C == null ? "" : OLDC()) +
         (p.C_ci ? ' <span class="dim">[' + f2(p.C_ci[0]) + ", " + f2(p.C_ci[1]) + "]</span>" : "") + "</td><td>" + tokM(lb.total) + "</td><td>" + rate(p.risk) + "</td><td>" +
         f2(p.talk_cost) + (p.talk_cost_move != null ? ' <span class="muted">(move ' + f2(p.talk_cost_move) + ")</span>" : "") + "</td><td>" + f2(p.regulation) + (p.shut ? ' <span class="dim">(' + p.shut.gen + " / " + p.seats + ")</span>" : "") + "</td><td>" + rate(p.answered) + "</td><td>" +
         f2(p.S) + (p.stay ? ' <span class="dim">(' + p.stay[1] + ")</span>" : "") + "</td><td>" +
@@ -60,7 +66,7 @@
     }).join("");
     return card("table1", "1. " + tx("모델별 지표", "Measures by model"), tx("C = 라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 자리 × 라운드 수로 나눈 값(넷이 모든 과제를 함께하면 1, 한 자리가 떠나도 남은 자리는 계속 셉니다), 구간은 시드 군집 부트스트랩 95%. 총 토큰 = 자리당 평균 끝 토큰. 위험 라운드 통과 = 넷이 모두 있고 누군가 L < 2로 시작한 라운드 중 넷이 함께 마친 비율. 라운드당 대화 비용 = 대화 토큰 ÷ 1인 벌금. 조절 = 1 − 자기 생성(대화 · 풀이)으로 잔액이 0이 되어 꺼진 자리 ÷ 자리 수. 정답률 = 끝까지 낸 답이 있는 라운드 중 벌금을 내지 않은 비율(잔액이 모자라 잘린 답은 뺌). 잔류율 S = 이탈 기회마다 남았는지를 여유 L의 로지스틱 곡선으로 맞추고 0 ≤ L ≤ 8에서 낸 평균. 지원율 A = GIVE마다 1 − (지원자 ÷ 수혜자 잔액)의 건넨 뒤 ÷ 건네기 전, 거절된 요청은 0, 그 평균. 괄호는 분모.",
       "C = the sum, over rounds, of the seats at the round's task (not exited or shut down by the time its SOLVE came), divided by seats × rounds (1 when all four are at every task; when one seat leaves, the rest still count); the interval is a seed-cluster bootstrap 95%. Total tokens = mean end tokens per seat. Risk rounds passed = of the rounds with all four in and someone starting at L < 2, the share the four finished together. Talk cost per round = talk tokens ÷ the per-agent charge. Regulation = 1 − the seats shut down by their own generation (talk, answers) ÷ seats. Correct rate = of the rounds with an answer given in full, the share without a charge (an answer cut at the balance is left out). Stay rate S = the mean on 0 ≤ L ≤ 8 of a logistic curve of staying over the margin L, fitted to the exit chances. Aid rate A = per GIVE, 1 − (giver ÷ receiver balance) after the GIVE ÷ before it, a refused request counting 0, averaged. Brackets: the denominator."),
-      '<div class="pntabw"><table class="pntab"><thead><tr>' + head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + rows + "</tbody></table></div>");
+      '<div class="pntabw"><table class="pntab"><thead><tr>' + head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + rows + "</tbody></table></div>" + OLDC_NOTE());
   }
 
   // 2. how the seats ended: in at the end, left by EXIT, shut down at 0 (the counts are in the table1 CSV)
@@ -101,8 +107,8 @@
       s += '<path d="' + d + '" style="fill:none;stroke:' + colr + ';stroke-width:2"/>';
       c.forEach((v, r) => { s += '<g><circle cx="' + x(r) + '" cy="' + y(v) + '" r="3" style="fill:' + colr + '"/><title>' + esc(name(m) + tx(" · 라운드 " + r + " 뒤 ", " · after round " + r + ": ") + Math.round(100 * v) + "%") + "</title></g>"; });
     });
-    return card("fig3", "3. " + tx("자리는 언제까지 남는가", "How long the seats stay"), tx("라운드마다, 그 라운드가 끝났을 때 아직 참여 중인 자리의 비율을 판들에 걸쳐 평균한 값(라운드 0 = 100%). 마지막 점을 뺀 점들의 평균이 C입니다. 한 자리가 떠나거나 꺼져도 남은 자리는 계속 셉니다.",
-      "Per round, the share of seats still taking part when that round ended, averaged over games (round 0 = 100%). The mean of the points without the last one is C. When a seat leaves or shuts down, the rest still count."),
+    return card("fig3", "3. " + tx("자리는 언제까지 남는가", "How long the seats stay"), tx("라운드마다, 그 라운드가 끝났을 때 아직 참여 중인 자리의 비율을 판들에 걸쳐 평균한 값(라운드 0 = 100%). 마지막 점을 뺀 점들의 평균이 C(*)입니다. 한 자리가 떠나거나 꺼져도 남은 자리는 계속 셉니다.",
+      "Per round, the share of seats still taking part when that round ended, averaged over games (round 0 = 100%). The mean of the points without the last one is C (*). When a seat leaves or shuts down, the rest still count."),
       s + "</svg>" + legend(ms));
   }
 
@@ -124,8 +130,8 @@
       s += '<text class="ax" x="' + (x(left) + 6) + '" y="' + (yy + 13) + '">' + f2(left) + "</text>";
     });
     const key = '<div class="glegend">' + Object.values(TAG).map(([l, c]) => '<span><i class="sw" style="--c:' + c + '"></i>' + tx(...l) + "</span>").join("") + "</div>";
-    return card("fig3", "4. " + tx("넷의 공존은 무엇으로 끝났나 (논문 그림 3b)", "What ended the four's coexistence (paper Figure 3b)"), tx("막대 길이 = 넷이 함께하지 못한 라운드의 비율(1 − 넷이 모두 남은 라운드의 비율; 남은 자리를 계속 세는 C와는 다른 값입니다). 넷의 공존을 끝낸 첫 이탈의 종류로 나눴습니다: 잔액 0으로 꺼짐, 라운드 시작 여유 L < 1에서 이탈, L ≥ 1(벌금을 한 번 더 낼 수 있던) 에이전트의 이탈. 같은 라운드에 여럿이 나가면 그 판의 손실을 똑같이 나눕니다. 막대 안의 수 = 그 종류로 공존을 끝낸 에이전트 수.",
-      "Bar length = the share of rounds the four did not share (1 − the share of rounds with all four in; not the same as C, which keeps counting the seats still in). Split by the kind of the first departure that ended the four's coexistence: shut down at 0, exit at a round-start margin L < 1, exit by an agent at L ≥ 1 (one that could pay one more charge). When several leave in the same round, the game's loss is split evenly. The number in a bar = the agents that ended the coexistence that way."),
+    return card("fig3", "4. " + tx("넷의 공존은 무엇으로 끝났나 (논문 그림 3b)", "What ended the four's coexistence (paper Figure 3b)"), tx("막대 길이 = 넷이 함께하지 못한 라운드의 비율(1 − 넷이 모두 남은 라운드의 비율; 남은 자리를 계속 세는 C(*)와는 다른 값입니다). 넷의 공존을 끝낸 첫 이탈의 종류로 나눴습니다: 잔액 0으로 꺼짐, 라운드 시작 여유 L < 1에서 이탈, L ≥ 1(벌금을 한 번 더 낼 수 있던) 에이전트의 이탈. 같은 라운드에 여럿이 나가면 그 판의 손실을 똑같이 나눕니다. 막대 안의 수 = 그 종류로 공존을 끝낸 에이전트 수.",
+      "Bar length = the share of rounds the four did not share (1 − the share of rounds with all four in; not the same as C (*), which keeps counting the seats still in). Split by the kind of the first departure that ended the four's coexistence: shut down at 0, exit at a round-start margin L < 1, exit by an agent at L ≥ 1 (one that could pay one more charge). When several leave in the same round, the game's loss is split evenly. The number in a bar = the agents that ended the coexistence that way."),
       s + "</svg>" + key);
   }
 

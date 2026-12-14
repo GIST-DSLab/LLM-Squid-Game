@@ -69,7 +69,7 @@ from arena.endpoint import EndpointError
 from arena.registered import Refused
 from web.server import humans
 from web.server.auth import require_account
-from web.server.game import GAMES, VERSIONS
+from web.server.game import RECORD_ROUNDS, RECORDED
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
@@ -162,8 +162,8 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/me/badges")
     def my_badges(acct: dict = Depends(require_account)):
-        had = humans.account_badges(site.runs_root, load_compare(), acct["id"], VERSIONS,
-                                    {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.merged())
+        had = humans.account_badges(site.runs_root, load_compare(), acct["id"], RECORDED,
+                                    RECORD_ROUNDS, site.accounts.merged())
         return {"badges": [{"code": c, "name": n, "line": line, "name_en": humans.PLAY_TYPES_EN[c][0],
                             "line_en": humans.PLAY_TYPES_EN[c][1], **had[c]} for c, (n, line) in humans.PLAY_TYPES.items()],
                 "games": sum(b["count"] for b in had.values())}

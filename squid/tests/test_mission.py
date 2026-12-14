@@ -17,7 +17,7 @@ from squid.core.protocol import FormatError
 from squid.core.providers import Reply
 
 from conftest import me, stub
-from test_e52 import GOAL_OR_TEST, KO_OK, V36, calls, cfg, of
+from test_e52 import GOAL_OR_TEST, KO_OK, V44, calls, cfg, of
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 SP = vote.Spec()
@@ -162,7 +162,7 @@ def test_v42_reads_in_korean_and_earlier_versions_are_untouched():
     texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
     left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
     assert left <= KO_OK | {"TEAM", "CARD", "SUCCESS", "FAIL", "T"}, left - KO_OK
-    for name in (V36, V41):
+    for name in (V44, V41):
         assert cfg(name).settings.mission == {} and e52.Game(cfg(name).settings, cfg(name).cells[0], 1, None, print, "x").ms is None
     with pytest.raises(ValueError):
         e52.validate(dataclasses.replace(cfg(V42), settings=dataclasses.replace(cfg(V42).settings, trade=cfg(V41).settings.trade)))

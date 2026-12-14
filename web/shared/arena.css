@@ -85,6 +85,7 @@ main.arena { max-width: 1320px; overflow-x: clip; }
   border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; font-size: 14px;
 }
 .flash.info { background: var(--panel-alt); border-color: var(--border); border-left-color: var(--teal-bright); }
+#flash { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 80; margin: 0; max-width: min(720px, 92vw); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
 
 /* ---- a room left unfinished (arena.js checkUnfinished): a small strip over the page, above the invitation card ---- */
 .unfinished {
@@ -747,6 +748,7 @@ details.legend { margin-top: 12px; }
 .rc-bar i { display: block; height: 100%; background: var(--c); }
 .rc-act { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: var(--text-dim); }
 .rc-act.think, .rc-act.wait { color: var(--warn); }
+.rc-low { display: inline-block; margin-top: 3px; margin-right: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11.5px; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
 .sq .f1 { visibility: hidden; }
 .thinking .sq .f0, .rail-card.exited .sq .f0 { animation: sqA .5s steps(1) infinite; }
 .thinking .sq .f1, .rail-card.exited .sq .f1 { animation: sqB .5s steps(1) infinite; }
@@ -1177,6 +1179,9 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .meter-row { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; font-size: 13px; }
 .mr-label { color: var(--text-dim); font-size: 12px; }
 .mr-cost { font-size: 20px; }
+.meter-row .mono { font-variant-numeric: tabular-nums; }
+#m-cost { display: inline-block; min-width: 4ch; }
+#m-how { display: inline-block; min-width: 12em; }
 .mr-time { margin-left: auto; }
 .meter-slim .tbar-track { margin-top: 6px; }
 .decision-form { padding: 12px 14px; }
@@ -1269,6 +1274,7 @@ main.arena:has(#view-run:not(.hidden)) { max-width: 1760px; }
 .note-head { font-size: 20px; font-weight: 700; }
 .note.ok .note-head { color: #3ddc84; }
 .note.bad .note-head { color: #ff6b6b; }
+.note.low .note-head { color: var(--warn); }
 .note-sub { margin-top: 6px; color: var(--text-dim); }
 .lot-card.jr { position: relative; opacity: .25; transform: scale(.92); transition: opacity .3s, transform .3s, box-shadow .3s; }  /* v36 results */
 .lot-card.jr.shown { opacity: 1; transform: none; }
@@ -1796,6 +1802,10 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .splash.round .sp-card b { font-size: 56px; font-weight: 900; letter-spacing: .06em; color: var(--accent); line-height: 1; text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
 .splash.round .sp-card span { font-size: 16px; font-weight: 700; color: var(--text); }
 .splash.step .sp-card { padding: 12px 26px; }
+.splash.start .sp-card span { font-size: 16px; font-weight: 700; color: var(--text); }
+.splash.start .sp-starts { display: flex; align-items: baseline; gap: 14px; margin-top: 6px; }
+.splash.start .sp-starts i { font-style: normal; font-size: 20px; font-weight: 700; color: var(--text-dim); }
+.splash.start .sp-starts i.me { font-size: 48px; font-weight: 900; line-height: 1; color: var(--accent); text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
 .splash.step .sp-card b { font-size: 26px; font-weight: 800; color: var(--text); }
 .splash.out .sp-card { opacity: 0; transform: scale(.96); transition: opacity .25s ease, transform .25s ease; }
 @keyframes sp-in { from { opacity: 0; transform: translateY(14px) scale(.86); } }
@@ -1998,6 +2008,8 @@ body.one-screen:has(#view-run:not(.hidden)) > .topbar { display: none; }
 .one-screen #form-create .seg-pick.diff-list button { padding-top: 5px; padding-bottom: 5px; }
 .one-screen #view-lobby > form:not(.hidden) { position: relative; padding-top: 14px; }
 .one-screen #view-lobby > form > .lc-back { position: absolute; top: 14px; right: 16px; margin: 0; }
+/* a phone: the title's note runs under that corner, so the button takes its own line above the title */
+@media (max-width: 640px) { .one-screen #view-lobby > form > .lc-back { position: static; margin: 0 0 8px; } }
 .one-screen #form-create > h2.panel-title { display: inline-flex; align-items: baseline; gap: 6px; margin: 0 16px 8px 0; }
 .one-screen #form-create > .presets { display: inline-flex; margin: 0 0 8px; vertical-align: baseline; }
 /* one window, the rail: rooms not yet opened sit side by side as small "+ 6 · 11" chips under the open rooms */

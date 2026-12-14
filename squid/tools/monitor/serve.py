@@ -1157,7 +1157,14 @@ def run_system(run_dir: Path) -> dict:
         raise NotFound("no config.yaml in that run")
     try:
         return _run_system(str(p), p.stat().st_mtime)
-    except Exception as err:  # noqa: BLE001 - an old config the engine does not run
+    except Exception as err:  # noqa: BLE001 - a config the engine no longer runs: its version's snapshot, if kept
+        v = re.search(r"e52_?(v\d+[a-z]?)", p.resolve().as_posix())
+        en17, ko17 = (_snapshot_system(v.group(1), "en"), _snapshot_system(v.group(1), "ko")) if v else (None, None)
+        if en17:  # agent-17's copy under each agent's name
+            agents = ("agent-6", "agent-11", "agent-17", "agent-23")
+            return {"version": v.group(1), "en": {a: en17.replace("You are agent-17,", f"You are {a},", 1) for a in agents},
+                    "ko": ko17 and {a: ko17.replace("당신은 agent-17입니다.", f"당신은 {a}입니다.", 1) for a in agents},
+                    "note": f"엔진이 이 설정을 더 돌리지 않아 squid/prompts의 e52_{v.group(1)}.md 스냅샷(agent-17의 것)을 보여 줌"}
         return {"version": None, "en": None, "ko": None, "note": f"SYSTEM 프롬프트를 다시 만들지 못함: {err!r}"[:300]}
 
 

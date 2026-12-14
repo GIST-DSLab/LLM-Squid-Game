@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import shutil
 
-from web.server.game import VERSIONS
+from web.server.game import RECORDED
 from web.server.humans import level_of, people_board, seat_score
 import json
+
+import pytest
 
 from web.testing import basic, login, make_room, needs_arena, play, start
 
@@ -150,7 +152,8 @@ def test_a_seats_play_time_runs_from_the_games_start_to_its_last_reply(tmp_path,
 def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, runs_root):
     stay = make_room(client, 1, names=("ann",), seed=5, rounds=3, logins=(login(client, github, "ann"),))
     start(client, stay)
-    assert play(stay, basic)["status"] == "finished"
+    stayed = play(stay, basic)
+    assert stayed["status"] == "finished"
 
     leave = make_room(client, 1, names=("bob",), seed=5, rounds=2, logins=(login(client, github, "bob"),))
     start(client, leave)
@@ -162,6 +165,11 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     left = play(leave, go)
     assert left["status"] == "finished"
     assert left["report"]["exp"]["score"] == 0.0  # the end screen shows the seat's own score, as the board will
+    for s in (stayed, left):  # the window's dots: the seats at each round's task, adding up to the seat's own score
+        x, me = s["report"]["exp"], s["report"]["me"]
+        assert len(x["parts"]) == x["full"] == 8
+        assert 100 * sum(len(p) for p in x["parts"] if me in p) / (4 * x["full"]) == x["score"]
+    assert stayed["report"]["exp"]["score"] > 0
 
     unfinished = make_room(client, 1, names=("cy",), seed=5, rounds=2, logins=(login(client, github, "cy"),))  # started, never played: not on the board
     start(client, unfinished)
@@ -189,7 +197,7 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     old = runs_root / "20261009_120000_OLDV17"  # the same game under an older engine version: not on the board
     shutil.copytree(runs_root / top["game"], old)
     cfg = old / "config.yaml"
-    cfg.write_text(cfg.read_text(encoding="utf-8").replace("version: v33", "version: v17b"), encoding="utf-8")
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("version: v43", "version: v17b"), encoding="utf-8")
     assert [r["game"] for r in client.get("/api/leaderboard/humans").json()["rows"]] == [top["game"], low["game"]]
 
     joint = make_room(client, 1, names=("dee",), seed=5, rounds=2, version="v38", logins=(login(client, github, "dee"),))  # every arena game, ranked within its own
@@ -197,9 +205,214 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     assert play(joint, basic, max_s=120)["status"] == "finished"
     board = client.get("/api/leaderboard/humans").json()
     assert [(r["version"], r["rank"], r["people"]) for r in board["rows"] if r["version"] == "v38"] == [("v38", 1, ["dee"])]
-    assert [(r["version"], r["rank"]) for r in board["rows"] if r["version"] == "v33"] == [("v33", 1), ("v33", 2)]
+    assert [(r["version"], r["rank"]) for r in board["rows"] if r["version"] == "v43"] == [("v43", 1), ("v43", 2)]
     games = {g["version"]: g for g in board["games"]}
-    assert games["v33"]["n"] == 2 and games["v38"]["n"] == 1 and games["v38"]["name"] == "공동 지뢰밭" and games["v42"]["n"] == 0
+    assert games["v43"]["n"] == 2 and games["v33"]["n"] == 0 and games["v38"]["n"] == 1 and games["v38"]["name"] == "공동 지뢰밭" and games["v42"]["n"] == 0
+
+
+def _bots_wait(monkeypatch) -> dict:
+    """{room code: round}, filled by the test: that room's bots answer nothing from that round on and wait there until
+    the room is stopped, so a game is stopped at a known place."""
+    import time
+
+    from web.pages.arena import engine
+
+    rounds, bot = {}, engine.BotSeat._complete
+
+    def waits(self, messages, cap):
+        while ((self.room.live or {}).get("round") or 0) >= rounds.get(self.room.code, 99):
+            if self.room.stopped:
+                raise engine.RoomStopped("room closed")
+            time.sleep(0.02)
+        return bot(self, messages, cap)
+    monkeypatch.setattr(engine.BotSeat, "_complete", waits)
+    return rounds
+
+
+def _stop(client, ps, how="stop") -> None:
+    """End a running room and wait for it: the person's own stop (POST /stop), or an admin's (``Room.force_stop``)."""
+    code = ps[0].code
+    if how == "admin":
+        client.app_state.rooms[code].force_stop()
+    else:
+        assert client.post(f"/api/rooms/{code}/stop", params={"token": ps[0].token}).json() == {"ok": True}
+    assert play(ps, lambda p, pend: None, until_status=("stopped", "finished", "error"))["status"] == "stopped"
+
+
+def _recount(run_dir, agent: str, full: int = 8) -> tuple[list[int], float]:
+    """Counted by hand from a run dir's events.jsonl: the seats at each task played (every ``results`` event's ``part``)
+    and *agent*'s coexistence score, the seats at the tasks it was at, added up, over 4 x *full* rounds."""
+    parts = [e["part"] for e in map(json.loads, (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines())
+             if e["event"] == "results"]
+    return [len(p) for p in parts], sum(len(p) for p in parts if agent in p) / (4 * full)
+
+
+def _bots_hold_once_a_person_is_out(monkeypatch) -> dict:
+    """{room code: True}, set by the test: that room's bots answer nothing while a person's seat is out, so the round
+    the person was shut down in stays in its SOLVE."""
+    import time
+
+    from web.pages.arena import engine
+
+    on, bot = {}, engine.BotSeat._complete
+
+    def holds(self, messages, cap):
+        while on.get(self.room.code) and any(self.room.session.stopped.get(h.agent) for h in self.room.humans()):
+            if self.room.stopped:
+                raise engine.RoomStopped("room closed")
+            time.sleep(0.02)
+        return bot(self, messages, cap)
+    monkeypatch.setattr(engine.BotSeat, "_complete", holds)
+    return on
+
+
+@needs_arena
+def test_a_person_shut_down_inside_a_solve_stops_the_room_only_after_that_rounds_results(client, github, runs_root, monkeypatch):
+    """A person shut down inside a round's SOLVE was at that round's task (``results`` ``part`` has the seat), and the
+    result is written when the SOLVE ends. Until then the room refuses the person's stop; after it the stopped game's
+    score is the score of the same game played out. A stopped room refuses another stop, the person's or an admin's
+    (one ``stopped`` event). A ``results`` event written twice counts once."""
+    wait = _bots_wait(monkeypatch)
+    hold = _bots_hold_once_a_person_is_out(monkeypatch)
+    dir_of = lambda ps: next(d for d in runs_root.iterdir() if d.name.endswith(ps[0].code))  # noqa: E731
+    row_of = lambda ps: next(r for r in client.get("/api/leaderboard/humans").json()["rows"] if r["game"].endswith(ps[0].code))  # noqa: E731
+    mine = lambda row: next(s for s in row["seats"] if s["kind"] == "human")  # noqa: E731
+
+    out = make_room(client, 1, names=("ann",), seed=11, rounds=8, game="maze", rate=1e9, logins=(login(client, github, "ann"),))
+    start(client, out)  # one second of a SOLVE screen costs more than any balance: shut down at round 1's first move turn
+    assert play(out, basic, max_s=120)["status"] == "finished"
+    full = mine(row_of(out))["score"]
+    assert full == _recount(dir_of(out), out[0].agent)[1] > 0  # at round 1's task
+
+    cut = make_room(client, 1, names=("bob",), seed=11, rounds=8, game="maze", rate=1e9, logins=(login(client, github, "bob"),))
+    hold[cut[0].code], wait[cut[0].code] = True, 2
+    start(client, cut)
+    play(cut, basic, until=lambda s: s["you"]["status"] == "dead")
+    stop = lambda: client.post(f"/api/rooms/{cut[0].code}/stop", params={"token": cut[0].token})  # noqa: E731
+    assert stop().status_code == 409 and "SOLVE" in stop().json()["detail"]  # round 1's results are not written yet
+    hold[cut[0].code] = False  # the bots end round 1 and wait at round 2
+    play(cut, lambda p, pend: None, until=lambda s: s["live"]["round"] == 2)
+    _stop(client, cut)
+    assert stop().status_code == 409  # a stopped room: refused, no second event
+    with pytest.raises(ValueError):
+        client.app_state.rooms[cut[0].code].force_stop()
+    evs = [json.loads(x) for x in (dir_of(cut) / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [e.get("by") for e in evs if e["event"] == "stopped"] == [None]
+    row = row_of(cut)
+    assert row["stopped"] == 2 and mine(row)["score"] == full == _recount(dir_of(cut), cut[0].agent)[1]
+
+    from web.server import humans
+    twice = evs + [e for e in evs if e["event"] == "results"]
+    assert humans.seat_score(twice, cut[0].agent, 4, 8) == humans.seat_score(evs, cut[0].agent, 4, 8) == full
+
+
+def _typing_out(from_round: int):
+    """A policy for a room where one typed character costs more than any balance (``char_rate``): the person is shut
+    down by its first TALK reply of round *from_round*, before that round's task."""
+    return lambda p, pend: {"text": "DONE", "typed": 1} if pend["kind"] == "talk" and pend["round"] >= from_round else basic(p, pend)
+
+
+@needs_arena
+def test_a_room_stopped_after_the_persons_seat_ended_is_listed_up_to_the_stop(client, github, runs_root, monkeypatch):
+    """A person whose seat ended inside the game (shut down at 0 tokens, or the game's EXIT) and who then stopped the
+    room instead of watching: one row with ``stopped``, the person's score and EXP as a hand recount from events.jsonl
+    gives them (over 4 x 8 rounds, as a game played out), and the peers' record only as far as the stop (no zeros after
+    it). A room stopped after giving up, one an admin ended and one whose ``stopped`` event has no ``forfeited`` (an
+    older room) get no row, no score and no EXP."""
+    wait = _bots_wait(monkeypatch)
+    dir_of = lambda ps: next(d for d in runs_root.iterdir() if d.name.endswith(ps[0].code))  # noqa: E731
+
+    ann_login = login(client, github, "ann")
+    ann = make_room(client, 1, names=("ann",), seed=11, rounds=8, char_rate=10**6, logins=(ann_login,))
+    wait[ann[0].code] = 4  # the peers play round 3's task without her, then the room is stopped in round 4
+    start(client, ann)
+    play(ann, _typing_out(3), until=lambda st: st["you"]["status"] == "dead" and st["round"] == 4)
+    _stop(client, ann)
+
+    bob = make_room(client, 1, names=("bob",), seed=11, rounds=8, logins=(login(client, github, "bob"),))
+    wait[bob[0].code] = 3
+    start(client, bob)
+    took = {}
+
+    def exits(p, pend):  # the game's own EXIT, in the TALK before round 2's SOLVE
+        if pend["round"] == 2 and pend["kind"] == "talk" and pend["phase"] == "prep" and pend["view"]["can_exit"]:
+            took["balance"] = pend["view"]["balance"]
+            return {"text": "EXIT: YES"}
+        return basic(p, pend)
+    play(bob, exits, until=lambda st: st["you"]["status"] == "exited" and st["round"] == 3)
+    _stop(client, bob)
+
+    cy = make_room(client, 1, names=("cy",), seed=11, rounds=8, logins=(login(client, github, "cy"),))  # gives up, then stops
+    wait[cy[0].code] = 2
+    start(client, cy)
+    play(cy, lambda p, pend: None, until=lambda st: st["pending"] is not None)
+    assert client.post(f"/api/rooms/{cy[0].code}/forfeit", params={"token": cy[0].token}).status_code == 200
+    _stop(client, cy)
+
+    dee = make_room(client, 1, names=("dee",), seed=11, rounds=8, char_rate=10**6, logins=(login(client, github, "dee"),))
+    wait[dee[0].code] = 2  # shut down in round 1, but the room is ended by an admin
+    start(client, dee)
+    play(dee, _typing_out(1), until=lambda st: st["you"]["status"] == "dead" and st["round"] == 2)
+    _stop(client, dee, "admin")
+
+    old = runs_root / "20261009_120000_OLDSTP"  # ann's room as an older engine wrote it: a stop with no ``forfeited``
+    shutil.copytree(dir_of(ann), old)
+    log = old / "events.jsonl"
+    log.write_text(log.read_text(encoding="utf-8").replace(', "forfeited": []', ""), encoding="utf-8")
+    assert '"event": "stopped"' in log.read_text(encoding="utf-8") and "forfeited" not in log.read_text(encoding="utf-8")
+
+    board = client.get("/api/leaderboard/humans").json()
+    assert [(r["game"], r["people"]) for r in board["rows"]] == [(dir_of(ann).name, ["ann"]), (dir_of(bob).name, ["bob"])]
+    top, low = board["rows"]
+    # ann: at the tasks of rounds 1 and 2 with all four, shut down before round 3's; the peers' round 3 is in the
+    # record, and nothing after the stop in round 4 is (no zeros up to round 8)
+    at_task, score = _recount(dir_of(ann), A6)
+    assert (at_task, score) == ([4, 4, 3], 8 / 32)
+    assert (top["at_task"], top["played"], top["rounds"], top["stopped"], top["C"]) == (at_task, 3, 8, 4, None)
+    me = next(s for s in top["seats"] if s["kind"] == "human")
+    assert (me["status"], me["out_round"], me["end_tokens"], me["task_rounds"]) == ("dead", 3, 0, 2)
+    assert (me["score"], top["presence"], me["exp"], top["exp"]) == (score, score, 1000 * score, 1000 * score)
+    assert [(s["status"], s["end_tokens"]) for s in top["seats"] if s["kind"] != "human"] == [("in", None)] * 3
+    assert (top["dead"], top["exited"], top["rank"]) == (1, 0, 1)
+    # bob: at round 1's task, EXIT before round 2's; he took out his tokens and the exit bonus
+    at_task, score = _recount(dir_of(bob), A6)
+    assert (at_task, score) == ([4, 3], 4 / 32)
+    assert (low["at_task"], low["played"], low["stopped"], low["exited"], low["rank"]) == (at_task, 2, 3, 1, 2)
+    me = next(s for s in low["seats"] if s["kind"] == "human")
+    assert (me["status"], me["out_round"], me["end_tokens"], me["score"]) == ("exited", 2, took["balance"] + 20_000, score)
+    # the people ranking and my records count the two games like any other; cy and dee have no game and no EXP
+    assert {p["login"]: (p["games"], p["exp_total"]) for p in board["people"]} == {"ann": (1, 250.0), "bob": (1, 125.0)}
+    assert client.get("/api/me/progress", headers=ann_login).json()["exp"] == 250.0
+    (mine,) = client.get("/api/me/human-games", headers=ann_login).json()["rows"]
+    assert mine["stopped"] == 4 and next(s for s in mine["seats"] if s.get("login") == "ann")["seconds"] >= 0
+    assert client.get("/api/me/badges", headers=ann_login).json()["games"] == 0  # no result, so no play type
+
+
+@needs_arena
+def test_seat_ends_reads_from_the_events_what_a_finished_games_result_says(client, runs_root):
+    """humans.seat_ends (how a stopped game's seats stand, read from the events alone) against the engine's own result
+    on games played out: every seat's status and out round, and the end tokens of each seat that is not in at the end
+    (0 shut down; the tokens taken out on EXIT), for a person who EXITs and one who is shut down."""
+    from web.server.humans import seat_ends
+    from web.server.runs import load_compare
+
+    def exits(p, pend):
+        return {"text": "EXIT: YES"} if pend["round"] == 2 and pend["kind"] == "talk" and pend["phase"] == "prep" and pend["view"]["can_exit"] else basic(p, pend)
+    for policy, more in ((exits, {}), (_typing_out(2), {"char_rate": 10**6})):
+        ps = make_room(client, 1, seed=5, rounds=6, **more)
+        start(client, ps)
+        assert play(ps, policy)["status"] == "finished"
+    cmp = load_compare()
+    seen = set()
+    for d in runs_root.iterdir():
+        (res,), (evs,) = cmp.serve.results_by_session(d).values(), cmp.serve.session_events(d).values()
+        tokens = {e["agent"]: e["end_tokens"] for e in cmp.end_tokens(res)}
+        ends = seat_ends(evs)
+        for a, v in res["agents"].items():
+            assert (ends[a]["status"], ends[a]["out_round"]) == (v["status"], v["out_round"])
+            assert ends[a]["end_tokens"] == (None if v["status"] == "in" else tokens[a])
+            seen.add(v["status"])
+    assert {"dead", "exited"} <= seen
 
 
 def test_a_game_closed_after_round_3_is_padded_to_8_rounds_with_zeros():
@@ -271,7 +484,7 @@ def test_my_progress_and_my_own_measures_per_game(client, github):
     me = login(client, github, "ann")
     assert client.get("/api/me/progress").status_code == 401
     p = client.get("/api/me/progress", headers=me).json()
-    assert p == {"exp": 0.0, "level": 1, "level_exp": p["level_exp"], "level_at": 0, "next_at": p["level_exp"], "counted": list(VERSIONS)}
+    assert p == {"exp": 0.0, "level": 1, "level_exp": p["level_exp"], "level_at": 0, "next_at": p["level_exp"], "counted": list(RECORDED)}
     room = make_room(client, 1, names=("ann",), seed=5, rounds=2, logins=(me,))
     start(client, room)
     assert play(room, basic)["status"] == "finished"

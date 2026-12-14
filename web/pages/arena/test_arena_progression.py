@@ -37,7 +37,7 @@ def test_a_logged_in_mix_game_records_its_start_and_adds_its_exp(client, github,
 
 
 def test_an_anonymous_game_of_any_arena_game_shows_its_score_and_exp_but_keeps_none(client, runs_root):
-    me, s = _play(client, game="signal")
+    me, s = _play(client, game="signal_hints")
     x = s["report"]["exp"]
     assert (x["counted"], x["exp"], x["logged_in"]) == (True, 10 * x["score"], False) and 0 < x["score"] <= 100
     assert "before" not in x and "progression" not in json.loads((Path(s["run_dir"]) / "meta.json").read_text())["seats"][me.agent]

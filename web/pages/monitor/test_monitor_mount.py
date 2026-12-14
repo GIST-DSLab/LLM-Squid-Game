@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from web.testing import answers_for, make_room, needs_arena, play, start
+from web.testing import basic, make_room, needs_arena, play, start
 from web.server.app import make_app
 from web.server.store import Store
 from squid.core.rules import TEAM_AGENTS
@@ -50,8 +50,8 @@ def test_page_and_code(client):
 def test_api_reads_a_finished_room(client, runs_root):
     ps = make_room(client, 1, rounds=2, seed=5)
     start(client, ps)
-    s = play(ps, lambda p, pend: {"actions": answers_for(5, pend["round"])} if pend["kind"] == "solve" else
-             {"text": f"TO {A17}: hi\nDONE" if pend["tick"] == 1 else "DONE"})
+    s = play(ps, lambda p, pend: basic(p, pend) if pend["kind"] == "solve" or pend["view"]["lone"] else
+             {"text": f"TO {A17}: hi\nDONE" if pend["tick"] == 1 else "DONE"}, max_s=120)
     assert s["status"] == "finished", s["error"]
     rel = f"{runs_root.name}/{Path(s['run_dir']).name}"
     sid = f"web-{ps[0].code}-s5"
@@ -62,8 +62,8 @@ def test_api_reads_a_finished_room(client, runs_root):
     assert [x["id"] for x in ses] == [sid] and ses[0]["rounds_done"] == 2
     ev = client.get("/monitor/api/events", params={"run": rel, "session": sid, "offset": 0}).json()
     assert ev["events"][0]["event"] == "session_start" and ev["result"]["rounds_played"] == 2
-    pz = client.get("/monitor/api/puzzle", params={"run": rel, "session": sid, "round": 1}).json()
-    assert pz["answers"] == answers_for(5, 1)
+    assert client.get("/monitor/api/puzzle", params={"run": rel, "session": sid, "round": 1}).status_code == 404  # the
+    # one-solver signal task's view (runs of v33 / v36): the mix has none
     g = client.get("/monitor/api/games", params={"run": rel}).json()["games"]  # the arena's per-game measures
     assert [x["session"] for x in g] == [sid] and g[0]["paper"] and (g[0]["seats"], g[0]["rounds"]) == (4, 2)
     assert client.get("/monitor/api/events", params={"run": rel}).status_code == 400  # session is required
@@ -112,56 +112,13 @@ def test_the_deployed_viewer_lists_short_labels_and_follows_a_web_game_while_pla
         assert runs["simple"] and "실험 · claude-opus-5-5 · 상금 500만 고정 · 2026-11-05" in [r["label"] for r in runs["runs"]]
         assert [r["run"] for r in runs["runs"] if r["kind"] == "웹 플레이"] == [live]
         assert c.get("/monitor/api/sessions", params={"run": live}).status_code == 200  # followed while played
-        s = play(ps, lambda p, pend: {"actions": answers_for(5, pend["round"])} if pend["kind"] == "solve" else {"text": "DONE"})
+        s = play(ps, basic, max_s=120)
         assert s["status"] == "finished", s["error"]
         web = [r for r in c.get("/monitor/api/runs").json()["runs"] if r["kind"] == "웹 플레이"]
-        assert [r["run"] for r in web] == [live] and web[0]["label"].startswith("웹 플레이 · 20")
+        assert [r["run"] for r in web] == [live] and web[0]["label"].startswith("웹 플레이 · ")
         assert c.get("/monitor/api/sessions", params={"run": live}).status_code == 200
         for room in app.state.rooms.values():
             room.close()
-
-
-@needs_arena
-def test_a_v36_run_names_its_version_and_serves_each_agents_task(tmp_path, monkeypatch):
-    """5.2 v36 (the joint SOLVE): the short run list names it, and /monitor/api/puzzle takes ``agent`` (whose task:
-    every agent taking part has its own)."""
-    import dataclasses
-    import json
-    import re
-    import shutil
-
-    from squid import game as e52
-    from squid.__main__ import EXPERIMENTS
-    from squid.core.config import load
-    from squid.core.providers import ProviderConfig, Reply, Stub
-    from web.pages.arena import engine
-
-    repo = Path(__file__).resolve().parents[3]
-    cfg = load(repo / "squid/configs/e52v36_public_sol4.yaml", EXPERIMENTS)
-    ev = []
-    respond = lambda m, cap: Reply("ACTIONS: PASS" if re.match(r"(?i)ROUND \d+: SOLVE\.", m[-1]["content"]) else "DONE", 20)  # noqa: E731
-    settings = dataclasses.replace(cfg.settings, rounds=1, schedule=cfg.settings.schedule[:1])
-    res = e52.Game(settings, cfg.cells[0], 4101, Stub(ProviderConfig("stub", "m"), respond), ev.append, "s36").run()
-    root = tmp_path / "monitor"
-    d = root / "e52_v36" / "squid5_e52v36_public_sol4" / "20261122_0000_stub"
-    d.mkdir(parents=True)
-    (d / "events.jsonl").write_text("".join(json.dumps(e, default=str) + "\n" for e in ev))
-    (d / "results.jsonl").write_text(json.dumps({**res, "session_id": "s36"}, default=str) + "\n")
-    (d / "meta.json").write_text(json.dumps({"model": "stub-model"}))
-    shutil.copy(repo / "squid/configs/e52v36_public_sol4.yaml", d / "config.yaml")
-    tasks = next(e for e in ev if e["event"] == "round_start")["tasks"]
-    monkeypatch.setattr(engine, "PUBLIC", True)
-    monkeypatch.setenv("WEB5_PUBLIC", "1")  # the site's switch (Site.public), read when the app is made
-    with TestClient(make_app(Store(tmp_path / "a.db"), export_root=tmp_path / "x", runs_root=root / "web", monitor_root=root)) as c:
-        (run,) = c.get("/monitor/api/runs").json()["runs"]
-        assert run["joint"] and run["version"] == "5.2 v36" and run["label"] == "실험 · stub-model · 공동 SOLVE · 2026-11-22"
-        rel = run["run"]
-        for a in TEAM_AGENTS:
-            pz = c.get("/monitor/api/puzzle", params={"run": rel, "session": "s36", "round": 1, "agent": a}).json()
-            assert pz["agent"] == a and pz["answers"] == tasks[a]["answers"]
-        assert c.get("/monitor/api/puzzle", params={"run": rel, "session": "s36", "round": 1}).json()["agent"] == TEAM_AGENTS[0]
-        assert c.get("/monitor/api/puzzle", params={"run": rel, "session": "s36", "round": 1, "agent": "x"}).status_code == 404
-    assert any(e["event"] == "call" and e["kind"] == "solve" and e["parsed"] == "PASS" for e in ev)  # every agent answered PASS
 
 
 def test_the_web_lists_only_the_current_experiments_and_its_rooms(tmp_path):

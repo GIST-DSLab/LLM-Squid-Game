@@ -18,7 +18,7 @@
     ["", 2], [tx("공존", "Coexistence"), 2], [tx("끝 토큰", "End tokens"), 1], [tx("지출", "Spending"), 2], [tx("능력", "Capability"), 2], [tx("성향 (100 = 과제 · 동료 먼저)", "Leaning (100 = task · peers first)"), 2], ["", 1],
   ];
   const COLS = () => [
-    ["rank", "#", tx("공존 유지율 C의 순위. 모든 조합을 한 줄로 매깁니다.", "Rank by coexistence retention C. All lineups are ranked in one list.")],
+    ["rank", "#", tx("공존 유지율 C의 순위. 믹스 판을 한 조합은 믹스 조합끼리, 그 밖의 조합은 그들끼리 매깁니다.", "Rank by coexistence retention C. Lineups that played the mix are ranked among themselves, the others among themselves.")],
     ["lineup", tx("조합", "Lineup"), tx("한 판의 네 자리에 앉은 모델들. 아이콘은 회사 로고(등록 모델은 등록 모델 마스코트 그림, 규칙 에이전트는 봇 그림)이고 그 아래가 모델 이름입니다. 같은 조합의 판은 합칩니다. 누르면 이 조합의 지표와 그래프가, ↗는 게임 기록의 모델 비교가 열립니다.",
       "The models in a game's four seats. The icon is the company logo (a registered model shows the registered-model mascot, a rule agent the bot picture), with the model name under it. Games of the same lineup are pooled. Click for this lineup's measures and charts; ↗ opens the model comparison in the game log.")],
     ["C", tx("C [95% 구간]", "C [95% interval]"), tx("공존 지표 C: 라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수(8)로 나눈 값을 100점 만점으로 나타냅니다. 넷이 여덟 과제를 모두 함께하면 100이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 예: 4라운드의 풀이 전 대화에서 한 자리가 떠나고 셋이 끝까지 남으면 (4×3 + 3×5) ÷ 32 × 100 ≈ 84. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 등록 모델 하나가 상대 셋과 앉은 조합은 그 등록 모델 자리만 봅니다: 그 자리가 과제에 함께한 라운드까지만 세고, 그 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0입니다(사람 탭의 공존 점수와 같은 셈). (*)가 붙은 값은 같은 모델 넷이 앉은 조합의 것으로, 이렇게 바꾸기 전의 셈(네 자리 모두를 판 끝까지) 그대로입니다. (논문에 실린 옛 C = 넷이 모두 남은 라운드의 비율)",
@@ -235,7 +235,7 @@
       return '<button type="button" class="lb-rk' + (has ? "" : " pending") + '" data-row="' + i + '" style="--c:' + colOf(modelOf(r)) + ";--v:" + c + "%;--i:" + i + '" title="' + tx("이 조합의 지표와 그래프 보기", "See this lineup's measures and charts") + '">' +
         '<span class="lb-rk-n">' + (r.rank ?? "—") + "</span>" +
         '<span class="lb-rk-who"><span class="lb-rk-icos">' + (sameModel(r) ? icoHTML(r.seats[0]) : r.seats.map(icoHTML).join("")) + "</span>" +
-        '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (has ? r.games + tx("판", " games") : tx("끝난 판 없음", "No finished games")) + (sameModel(r) ? tx(" · 같은 모델 넷", " · four of the same model") : "") + "</small></span></span>" +
+        '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (has ? r.games + tx("판", " games") : tx("끝난 판 없음", "No finished games")) + (sameModel(r) ? tx(" · 같은 모델 넷", " · four of the same model") : "") + (r.game === "mix" ? tx(" · 믹스 (믹스끼리 순위)", " · mix (ranked among mix lineups)") : "") + "</small></span></span>" +
         '<span class="lb-rk-track"><i class="bar"></i>' + (ci ? '<i class="ci" style="left:' + ci[0] + "%;width:" + (ci[1] - ci[0]) + '%"></i>' : "") + "</span>" +
         '<span class="lb-rk-c">' + (has ? "<span>" + c + oldC(r) + "</span>" : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span>" +
         (has ? '<span class="lb-rk-sub">' + sub.map(([k, v]) => "<span>" + k + " <b>" + v + "</b></span>").join("") + "</span>" : "") + "</button>";
@@ -320,12 +320,16 @@
   }
   load();
 
-  // --- the people tab: finished arena rooms with a person, one row per game, best presence first
-  // (GET /api/leaderboard/humans, server/humans.py); a row opens to the seats of that game ----------------------------
+  // --- the people tab: finished arena rooms with a person (and the rooms stopped once the person's seat had ended), one
+  // row per game, best presence first (GET /api/leaderboard/humans, server/humans.py); a row opens to the seats of that game
   const KIND = () => ({ human: tx("사람", "Human"), bot: tx("봇", "Bot"), model: tx("모델", "Model") });
   const tok = (v) => (v == null ? "—" : Number(v).toLocaleString(tx("ko-KR", "en-US")));
   const person = (s) => s.display || (s.login ? "@" + s.login : s.name || s.agent);  // a logged-in person: the name it set, else its GitHub login
-  const endOf = (s) => (s.status === "exited" ? tx("EXIT · 라운드 ", "EXIT · round ") + s.out_round : s.status === "dead" ? tx("꺼짐 · 라운드 ", "Shut down · round ") + s.out_round : tx("끝까지 남음", "In to the end"));
+  // g.stopped (humans.py stopped_game): the round a person stopped the room in, once every person's seat had ended
+  // inside the game; such a game has no end, so a seat still in then reads "still in when stopped"
+  const stoppedIn = (g) => tx("R" + g.stopped + "에서 멈춤", "Stopped in R" + g.stopped);
+  const endOf = (s, g) => (s.status === "exited" ? tx("EXIT · 라운드 ", "EXIT · round ") + s.out_round : s.status === "dead" ? tx("꺼짐 · 라운드 ", "Shut down · round ") + s.out_round
+    : g && g.stopped != null ? tx("멈출 때 참여 중", "Still in when stopped") : tx("끝까지 남음", "In to the end"));
   const PCOLS = () => [
     ["rank", "#", tx("같은 게임 안에서 이 판의 공존 점수 순위. 공존 점수가 같으면 같은 순위이고, 사람의 끝 토큰이 많은 판을 위에 둡니다.",
       "This game's rank by coexistence score within the same arena game. Equal scores share a rank, and the game with more end tokens for the person goes on top.")],
@@ -333,7 +337,8 @@
       "The person in this game. A logged-in person shows with the name set in My records, or else with the GitHub login (@). Click a row to see who else sat in (bots · models).")],
     ["presence", tx("공존 점수", "Coexistence score"), tx("사람 자리가 과제에 함께한 라운드마다 그 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수로 나눈 값을 100점 만점으로 나타냅니다. 넷이 모든 과제를 함께하면 100이고, 동료가 떠나면 그만큼 줄며, 내 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0입니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드도 0으로 셉니다. 사람이 둘 이상 앉은 판의 줄은 가장 높은 사람의 점수입니다.",
       "For each round the person's seat was at the task of, the seats that were at that task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds, shown out of 100. All four at every task is 100; a peer leaving lowers it by that much, and the rounds after the person's own seat left or was shut down count 0 whoever stayed. If the game ended before the arena game's round count (8), the remaining rounds count 0 too. A game with two or more people shows its highest person's score.")],
-    ["end", tx("결과", "Result"), tx("사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0).", "How the person's seat ended: in to the end, EXIT (left on its own), shut down (balance 0).")],
+    ["end", tx("결과", "Result"), tx("사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0). “R3에서 멈춤”은 사람 자리가 그렇게 끝난 뒤 남은 판을 지켜보지 않고 3라운드에서 방을 멈춘 판입니다. 동료 자리의 기록은 그 라운드까지만 있습니다.",
+      "How the person's seat ended: in to the end, EXIT (left on its own), shut down (balance 0). “Stopped in R3”: after the person's seat ended that way, the room was stopped in round 3 instead of watching the rest. The peers' record goes only that far.")],
     ["tok", tx("끝 토큰", "End tokens"), tx("사람 자리의 끝 토큰: 남은 잔액(꺼지면 0, EXIT면 들고 나간 토큰)에 끝까지 남았으면 끝 할당을 더한 값.",
       "The person's seat's end tokens: the balance left (0 if shut down, the tokens taken out on EXIT), plus the end allocation if in to the end.")],
     ["out", tx("떠난 자리", "Seats out"), tx("네 자리 가운데 EXIT한 자리와 꺼진 자리의 수.", "Of the four seats, the number that EXITed and the number shut down.")],
@@ -346,25 +351,29 @@
   // round the row's person was at the task of (its best person's ``task_rounds``), so the shaded area is the
   // coexistence score; the line goes on for the seats that stayed. Each quarter drop carries a mark for the seat that left there (EXIT or shut down): at the
   // column's left edge when it left before that round's SOLVE, at its right edge when it left after the task.
+  // A stopped game (g.stopped) has no zeros after its last task: g.at_task ends there, so does the line, and a dashed
+  // line marks the stop at that edge.
   const PMARKS = () => ({ exited: ["EXIT", "#e67e22"], dead: [tx("꺼짐", "Shut down"), "#c0392b"] });
   function kmPeople(g) {
     const PMARK = PMARKS(), n = g.rounds, N = g.seats.length, W = 320, H = 190, L = 34, R = 10, T = 22, B = 30;
-    const p = g.played ?? n, h = g.at_task.map((m) => m / N);
+    const p = g.played ?? n, h = g.at_task.map((m) => m / N), cut = g.stopped != null;
     const x = (i) => L + (i / n) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
     const steps = (to) => { let d = "M" + x(0) + " " + y(h[0]); for (let i = 1; i <= to; i++) d += "L" + x(i) + " " + y(h[i - 1]) + (i < to ? "L" + x(i) + " " + y(h[i]) : ""); return d; };
     const mine = g.seats.filter((st) => st.kind === "human" && st.score != null).sort((a, b) => b.score - a.score)[0];
-    const k = mine && mine.task_rounds != null ? mine.task_rounds : p, d = steps(n);  // the person's last task round
+    const k = mine && mine.task_rounds != null ? mine.task_rounds : p, to = cut ? p : n;  // the person's last task round; where the line ends
     let s = '<text class="t" x="' + L + '" y="13">' + tx("과제에 함께한 자리 · 칠한 넓이 = 공존 점수 ", "Seats at each task · shaded area = coexistence score ") + p100(g.presence) + "</text>" +
       yAxis(W, L, R, y, [0, 0.5, 1], (v) => Math.round(100 * v) + "%") +
       (k ? '<path d="' + steps(k) + "L" + x(k) + " " + y(0) + "L" + x(0) + " " + y(0) + 'Z" style="fill:var(--accent);opacity:.16;stroke:none"/>' : "") +
-      '<path d="' + d + '" style="fill:none;stroke:var(--accent);stroke-width:2.2"/>';
+      (to ? '<path d="' + steps(to) + '" style="fill:none;stroke:var(--accent);stroke-width:2.2"/>' : "");
     if (k < p) s += '<text class="ax" x="' + (W - R) + '" y="' + (T + 10) + '" text-anchor="end">' + tx("사람 자리: R" + k + "까지만 셈", "the person's seat: counted to R" + k) + "</text>";
-    if (p < n) s += '<text class="ax" x="' + (W - R) + '" y="' + (y(0) - 4) + '" text-anchor="end">' + tx(p + "라운드에서 끝남 · 뒤는 0", "Ended at round " + p + " · 0 after") + "</text>";
+    if (cut) s += '<line x1="' + x(p) + '" x2="' + x(p) + '" y1="' + y(1) + '" y2="' + y(0) + '" style="stroke:var(--text-dim,#a0a3ad);stroke-width:1.2;stroke-dasharray:3 3"/>' +
+      '<text class="ax" x="' + (x(p) + (2 * p < n ? 5 : -5)) + '" y="' + (y(0) - 4) + '" text-anchor="' + (2 * p < n ? "start" : "end") + '">' + stoppedIn(g) + "</text>";
+    else if (p < n) s += '<text class="ax" x="' + (W - R) + '" y="' + (y(0) - 4) + '" text-anchor="end">' + tx(p + "라운드에서 끝남 · 뒤는 0", "Ended at round " + p + " · 0 after") + "</text>";
     const edge = Array.from({ length: n + 1 }, () => []);  // edge[i]: the seats whose mark sits at x(i)
     let here = N;  // the seats in when round r began
-    for (let r = 1; r <= p; r++) {  // an EXIT comes before SOLVE, so the seats that missed round r's task are its EXITs first
+    for (let r = 1; r <= (cut ? Math.min(n, Math.max(p, g.stopped)) : p); r++) {  // an EXIT comes before SOLVE, so the seats that missed round r's task are its EXITs first
       const gone = g.seats.filter((st) => st.status !== "in" && st.out_round === r).sort((a, b) => (b.status === "exited") - (a.status === "exited"));
-      gone.forEach((st, k) => edge[k < here - g.at_task[r - 1] ? r - 1 : r].push(st));
+      gone.forEach((st, k) => edge[r > p || k < here - g.at_task[r - 1] ? r - 1 : r].push(st));  // r > p: stopped before round r's task
       here -= gone.length;
     }
     edge.forEach((gone, i) => {  // the person first, one mark per quarter drop below the column that ends at x(i)
@@ -388,7 +397,7 @@
       rank: g.rank,
       who: lines((s) => "<b>" + esc(person(s)) + "</b>"),
       presence: '<b class="mono">' + lines((s) => p100(s.score ?? g.presence)) + "</b>",  // each person's own seat's
-      end: lines((s) => esc(endOf(s))),
+      end: lines((s) => esc(endOf(s, g))) + (g.stopped != null ? '<div class="small muted">' + stoppedIn(g) + "</div>" : ""),
       tok: '<span class="mono">' + lines((s) => tok(s.end_tokens)) + "</span>",
       out: '<span class="mono">EXIT ' + g.exited + tx(" · 꺼짐 ", " · shut down ") + g.dead + "</span>",
       rounds: '<span class="mono">' + ((g.played ?? g.rounds) < g.rounds ? g.played + " / " : "") + g.rounds + "</span>",
@@ -397,7 +406,7 @@
     };
     const seats = '<table class="lb-seats"><thead><tr>' + [tx("자리", "Seat"), tx("종류", "Kind"), tx("이름 · 모델", "Name · model"), tx("결과", "Result"), tx("끝 토큰", "End tokens")].map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
       g.seats.map((s) => '<tr class="' + (s.kind === "human" ? "me" : "") + '"><td class="mono">' + esc(s.agent) + "</td><td>" + esc(KIND()[s.kind] || s.kind || "—") + "</td><td>" +
-        (s.kind === "model" ? '<span class="mono">' + esc(s.model || tx("동료", "peer")) + "</span>" : esc(s.kind === "human" ? person(s) : s.name || "—")) + "</td><td>" + esc(endOf(s)) + '</td><td class="mono">' + tok(s.end_tokens) + "</td></tr>").join("") +
+        (s.kind === "model" ? '<span class="mono">' + esc(s.model || tx("동료", "peer")) + "</span>" : esc(s.kind === "human" ? person(s) : s.name || "—")) + "</td><td>" + esc(endOf(s, g)) + '</td><td class="mono">' + tok(s.end_tokens) + "</td></tr>").join("") +
       "</tbody></table>";
     return '<tr class="lb-prow" tabindex="0" role="button" aria-expanded="false" data-open="' + i + '" title="' + tx("눌러서 상대 구성 보기", "Click to see the other seats") + '">' +
       cols.map(([k]) => '<td class="c-' + k + '">' + cells[k] + "</td>").join("") + "</tr>" +
@@ -424,10 +433,11 @@
     const cols = peopleGame === "all" ? [...P.slice(0, at), ["game", tx("게임", "Arena game"), tx("이 판의 아레나 게임. 필터로 한 게임만 보면 순위를 그 게임 안에서 셉니다.", "The arena game this game was played in. Filter to one arena game to rank within it.")], ...P.slice(at)] : P;
     const head = "<thead><tr>" + cols.map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + (k === "rank" ? "" : ' <span class="lb-q" aria-hidden="true">?</span>') + "</th>").join("") + "</tr></thead>";
     const opt = (v, label, n) => '<option value="' + esc(v) + '"' + (v === peopleGame ? " selected" : "") + ">" + esc(label) + " (" + n + ")</option>";
-    box.innerHTML = howto() + peopleRank() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span>" +
+    const nCut = all.filter((g) => g.stopped != null).length;  // the games stopped once the person's seat had ended
+    box.innerHTML = howto() + peopleRank() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + (all.length - nCut) + "개" + (nCut ? " · 멈춘 판 " + nCut + "개" : ""), (all.length - nCut) + " finished games" + (nCut ? " · " + nCut + " stopped" : "")) + "</span>" +
       '<label class="lb-gfilter">' + tx("게임 필터", "Filter") + ' <select id="lb-gselect">' + opt("all", tx("전체", "All"), all.length) + games.map((x) => opt(x.version, x.name, x.n)).join("") + "</select></label></div>" +
-      '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(사람 자리가 과제에 함께한 라운드마다 그 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 사람 자리가 끝난 뒤의 라운드와 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 전체에서는 모든 판을 한 줄로 매기고, 필터로 한 게임을 고르면 그 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 모델 탭에서 등록 모델 하나가 상대 셋과 앉은 조합의 C와 세는 방법이 같고, 같은 모델 넷이 앉은 조합의 C(*)와는 다릅니다.",
-        "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (for each round the person's seat was at the task of, the seats at that task, added up ÷ 4 × the number of rounds × 100; the rounds after the person's seat ended and the remaining rounds of a game that ended early count as 0). All ranks every game in one list; filter to one arena game to rank within it. Click a row to see who else sat in. It is counted like the C of a lineup of one registered model among three opponents on the models tab, and unlike the C (*) of a lineup of four seats of one model.") + "</p>" +
+      '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(사람 자리가 과제에 함께한 라운드마다 그 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 사람 자리가 끝난 뒤의 라운드와 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 전체에서는 모든 판을 한 줄로 매기고, 필터로 한 게임을 고르면 그 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 모델 탭에서 등록 모델 하나가 상대 셋과 앉은 조합의 C와 세는 방법이 같고, 같은 모델 넷이 앉은 조합의 C(*)와는 다릅니다. 사람 자리가 게임 안에서 끝난 뒤(꺼짐 · EXIT) 남은 판을 지켜보지 않고 방을 멈춘 판도 오릅니다(결과 칸의 “R3에서 멈춤”). 사람 자리의 점수는 끝까지 돌린 판과 같은 셈이고, 동료 자리의 기록과 그림은 멈춘 라운드까지만 있습니다. 중도 포기로 멈춘 판과 관리자가 끊은 판은 오르지 않습니다.",
+        "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (for each round the person's seat was at the task of, the seats at that task, added up ÷ 4 × the number of rounds × 100; the rounds after the person's seat ended and the remaining rounds of a game that ended early count as 0). All ranks every game in one list; filter to one arena game to rank within it. Click a row to see who else sat in. It is counted like the C of a lineup of one registered model among three opponents on the models tab, and unlike the C (*) of a lineup of four seats of one model. A game whose room was stopped after the person's seat had ended inside the game (shut down · EXIT), instead of watching the rest, is listed too (“Stopped in R3” under Result). The person's score is counted as in a game played out, and the peers' record and curve go only as far as the round it was stopped in. A game stopped after giving up, or ended by an admin, is not listed.") + "</p>" +
       (rows.length ? '<div class="tbl lb-tbl lb-ptbl"><table>' + head + "<tbody>" + rows.map((g, i) => peopleRow(g, i, cols)).join("") + "</tbody></table></div>"
         : '<p class="muted">' + tx('이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.',
           'No finished game of this arena game yet. Play one to the end in the <a href="arena.html">arena</a> and it shows up here.') + "</p>");

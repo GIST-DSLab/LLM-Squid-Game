@@ -38,6 +38,9 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mg-sunburst { height: clamp(96px, calc(13vw / var(--z, 1)), 168px); width: auto; flex: none; }
 .mg-dalgona { height: clamp(64px, calc(8.5vw / var(--z, 1)), 110px); width: auto; flex: none; align-self: flex-end; margin-left: calc(-1 * clamp(6px, calc(1.5vw / var(--z, 1)), 18px)); transform: rotate(-8deg); }
 .mg-body .mg-goal { margin: 0 0 4px; font-weight: 600; color: var(--text); }
+/* a narrow window stacks the page: the title block keeps its own height above the cards (the one-window frame in
+   arena.css gives a section the height left, which is none here) */
+body.one-screen > main.arena.mg-page > .lobby-hero { flex: none; }
 
 /* One window (body.one-screen, the frame in arena.css): on a wide screen the five cards fill the top row's left and the
    title with the doll and the dalgona stands at its right; the open game's panel takes the height left and scrolls

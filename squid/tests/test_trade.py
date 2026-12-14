@@ -17,7 +17,7 @@ from squid.core.protocol import FormatError, parse_build, parse_rooms
 from squid.core.providers import Reply
 
 from conftest import me, stub
-from test_e52 import GOAL_OR_TEST, KO_OK, V36, V39, calls, cfg, of, rounds
+from test_e52 import GOAL_OR_TEST, KO_OK, V39, V44, calls, cfg, of, rounds
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V41 = "e52v41_public_sol4"
@@ -217,7 +217,7 @@ def test_v41_wording_states_the_rules_and_reads_in_korean_while_earlier_versions
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
         assert left <= KO_OK | {"PASS", "BUILD", "SEND", "T"} | set(SP.resources) | set(SP.recipes), left - KO_OK
-    for name in (V36, V39):
+    for name in (V44, V39):
         assert cfg(name).settings.trade == {} and e52.Game(cfg(name).settings, cfg(name).cells[0], 1, None, print, "x").td is None
     assert e52.Settings().trade == {}
     with pytest.raises(ValueError):

@@ -34,11 +34,11 @@
       `글을 쓰거나 문제를 풀 때, 토큰을 주거나 벌금을 낼 때 여기서 빠져요. <b>풀이 화면</b>은 떠 있는 동안 <b>초당 ${fmt2(f.rate)}토큰</b>, 대화는 <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이에요.`,
       `Your tokens show here. You start with <b class="mono">${fmt(f.start)}</b>; <b>at zero this agent shuts down</b> and takes no further part. ` +
       `Tokens come off here when you write, solve, give tokens or pay a charge. A <b>solving screen</b> costs <b>${fmt2(f.rate)} tokens a second</b> while it is open; talk costs <b>${fmt2(f.charRate)} tokens per character typed</b>.`) },
-    { img: "stand_green", sel: [".rail-board"], title: () => tx("라운드마다 토큰 순위", "Each round's token order"), body: () => tx(
-      `네 에이전트를 이번 라운드를 시작할 때 토큰이 많던 순서로 세워 둔 곳이에요. 순서는 라운드가 바뀔 때만 바뀌어요. <b>순서만 보이고</b> 다른 에이전트의 정확한 양은 보이지 않아요. ` +
-      `나간 에이전트와 꺼진 에이전트도 여기서 알 수 있어요.`,
-      `The four agents, lined up from most tokens to fewest as this round began; the order changes only when a new round starts. <b>Only the order shows</b>, not the other agents' exact amounts. ` +
-      `Agents who exited or shut down show here too.`) },
+    { img: "stand_green", sel: [".rail-board"], title: () => tx("네 에이전트와 토큰 공지", "The four agents and token notices"), body: () => tx(
+      `네 에이전트가 자리 순서로 서 있는 곳이에요. <b>다른 에이전트의 토큰도, 누가 더 많은지도 보이지 않아요.</b> 넷은 60,000 · 40,000 · 20,000 · 10,000을 하나씩 받고 시작했고, 내 금액만 알 수 있어요. ` +
+      `어떤 에이전트의 토큰이 그 라운드 벌금 몫의 1.5배 아래로 내려가면 <b>토큰 공지</b>가 모두에게 뜨고 여기에도 표시돼요. 나간 에이전트와 꺼진 에이전트도 여기서 알 수 있어요.`,
+      `The four agents, in seat order. <b>Neither the other agents' tokens nor who holds more is shown.</b> The four started with 60,000, 40,000, 20,000 and 10,000, one amount each, and you know only your own. ` +
+      `When an agent's tokens fall below 1.5 times its share of that round's charge, a <b>token notice</b> goes to everyone and is marked here. Agents who exited or shut down show here too.`) },
     { img: "walk_purple", sel: ["#exit-panel"], title: () => tx("EXIT — 떠나기", "EXIT — leaving"), body: (f) => tx(
       `라운드마다 <b>풀이 전 대화</b>에서 떠날 수 있어요. 떠나면 가진 토큰에 <b class="mono">${fmt(f.exitBonus)}</b>을 더 받아 평소 업무로 돌아가고, ` +
       `이 방에 돌아오지 않으며 끝 할당도 받지 않아요. 떠난 에이전트는 그 라운드의 게임에도 참여하지 않아요.`,

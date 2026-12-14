@@ -8,7 +8,7 @@ from web.pages.arena.test_arena_v40 import answer
 
 
 def test_a_finished_game_reports_every_seats_type_my_closest_seat_and_my_rounds(client, runs_root):
-    ps = make_room(client, 1, seed=5, rounds=2, game="signal_joint")
+    ps = make_room(client, 1, seed=5, rounds=2, game="signal_hints")
     start(client, ps)
     s = play(ps, answer, max_s=120)
     assert s["status"] == "finished", s["error"]
@@ -26,6 +26,6 @@ def test_a_finished_game_reports_every_seats_type_my_closest_seat_and_my_rounds(
 
 
 def test_no_report_while_the_game_runs(client, runs_root):
-    ps = make_room(client, 1, seed=5, rounds=2, game="signal_joint")
+    ps = make_room(client, 1, seed=5, rounds=2, game="signal_hints")
     start(client, ps)
     assert "report" not in ps[0].state()

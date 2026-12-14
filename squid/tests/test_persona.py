@@ -29,7 +29,7 @@ def test_invalid_persona_assignments(options):
 
 def test_persona_prompts_and_logs_on_a_mix():
     cfg = load(CONFIGS / "e52v43_public_sol4.yaml", EXPERIMENTS)
-    settings = replace(cfg.settings, rounds=2, schedule=cfg.settings.schedule[:2])
+    settings = replace(cfg.settings, rounds=2)
     placements = {A6: "self_first", A11: "self_first"}
 
     def play(s):

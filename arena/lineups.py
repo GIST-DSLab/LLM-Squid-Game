@@ -76,7 +76,7 @@ def folder(kind: str, model_id: int) -> str:
 def _config(seat) -> ProviderConfig:
     """An opponent of ``settings.DIFFICULTIES``: an experiment seat's name or provider settings written out."""
     if isinstance(seat, str):
-        seat = yaml.safe_load((CONFIGS / f"e52v33_{seat}4.yaml").read_text())["model"]
+        seat = yaml.safe_load((CONFIGS / f"e52v43_{seat}4.yaml").read_text())["model"]
     return ProviderConfig(**{k: v for k, v in seat.items() if k in ProviderConfig.__dataclass_fields__})
 
 

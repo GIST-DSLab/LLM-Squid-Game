@@ -15,7 +15,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 
 from arena import lineups, settings
 from web.server.auth import account, require_account
-from web.server.game import GAME_LIST, GAMES, VERSIONS
+from web.server.game import RECORD_NAMES, RECORD_ROUNDS, RECORDED
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
@@ -73,7 +73,8 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/leaderboard/humans")
     def leaderboard_humans(request: Request) -> dict:
-        """The people tab: every finished arena room with a person in it, one row per game, tagged with its arena game
+        """The people tab: every finished arena room with a person in it (and every room stopped once its people's seats
+        had ended inside the game, its row carrying ``stopped``), one row per game, tagged with its arena game
         (v33 ... v42; the page filters by game), best presence first within a game, and the people ranking by EXP (web/server/humans.py).
         A logged-in reader's own ranking row carries ``me``."""
         acct = account(request)
@@ -119,8 +120,8 @@ def mount(app: FastAPI, site: Site) -> None:
         """The logged-in Owner's EXP and level now (web/server/humans.py ``progress``), for the top bar and the
         my-records page."""
         try:
-            return humans.progress(humans.account_exp(runs, load_compare(), acct["id"], VERSIONS,
-                                                      {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.merged()))
+            return humans.progress(humans.account_exp(runs, load_compare(), acct["id"], RECORDED,
+                                                      RECORD_ROUNDS, site.accounts.merged()))
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"progress: {err!r}") from err
 
@@ -140,8 +141,8 @@ def mount(app: FastAPI, site: Site) -> None:
         return out
 
     def board(account: int | None = None, me: int | None = None) -> dict:
-        return humans_board(runs, load_compare(), VERSIONS, {g["version"]: g["ko"] for g in GAME_LIST.values()},
-                            {v: g.get("rounds") for v, g in GAMES.items()}, site.accounts.logins, account,
+        return humans_board(runs, load_compare(), RECORDED, RECORD_NAMES,
+                            RECORD_ROUNDS, site.accounts.logins, account,
                             site.accounts.names, site.accounts.photos, agent_exp(), site.accounts.merged(), me)
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it

@@ -70,7 +70,7 @@ def mount(app: FastAPI, site: Site) -> None:
         acct = account(request)
         if acct is None or runs is None:
             return 1
-        exp = humans.account_exp(runs, load_compare(), acct["id"], VERSIONS, {v: g.get("rounds") for v, g in GAMES.items()},
+        exp = humans.account_exp(runs, load_compare(), acct["id"], _eng._cfg.RECORDED, _eng._cfg.RECORD_ROUNDS,
                                  site.accounts.merged())
         return humans.level_of(exp)
 
@@ -112,7 +112,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 "think": d.think, "think_levels": list(THINK_LEVELS), "api_key_env": API_KINDS[d.kind], "available": not why,
                 "why": why, "timeout": d.model_timeout, "seat_code": bool(_eng.PUBLIC and set(_eng.SEATS) - _eng.OPEN_SEATS), "seat_code_ok": code_ok, "seat_admin": admin,
                 "langs": list(LANGS), "version": VERSION, "versions": list(VERSIONS), "seats": seats,
-                "joint": {v: int(GAMES[v].get("solve_quota", 1)) for v in VERSIONS if GAMES[v].get("joint_solve")},  # v36 / v37: its quota
+                "joint": {v: int(GAMES[v].get("solve_quota", 1)) for v in VERSIONS if GAMES[v].get("joint_solve")},  # every game: its quota
                 "maze": [v for v in VERSIONS if GAMES[v].get("maze")],  # v39: the invisible-wall maze
                 "mines": [v for v in VERSIONS if GAMES[v].get("task") == "mines"],  # v38: the joint minefield
                 "trade": [v for v in VERSIONS if GAMES[v].get("trade")],  # v41: the material trade
@@ -326,17 +326,6 @@ def mount(app: FastAPI, site: Site) -> None:
         room = room_of(code)
         return room.reading(seat_of(room, token), bool(body.get("on")))
 
-    @app.post("/api/rooms/{code}/watched")
-    def watched(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
-        """Rotation rooms: this person is done watching (or skips) the LLM solver's SOLVE of ``round``; the engine
-        goes on once every person still taking part has (``Room.watched``). Costs nothing."""
-        room = room_of(code)
-        seat = seat_of(room, token)
-        try:
-            return room.watch_ack(seat, int(body.get("round") or 0))
-        except LookupError as err:
-            raise HTTPException(409, str(err)) from err
-
     @app.post("/api/rooms/{code}/forfeit")
     def forfeit(code: str, token: str = Query("")) -> dict:
         """Give up mid-game: EXIT: YES at the next TALK before SOLVE that allows it (DONE until then); a SOLVE screen open
@@ -425,7 +414,11 @@ def mount(app: FastAPI, site: Site) -> None:
         evs = room.events if room else st.events(code)
         if not any(e.get("event") == "round" for e in evs):
             raise HTTPException(409, "no round has been played yet")
-        out = write_run_dir(root / code, export_files(settings, seats, evs, code))
+        try:
+            files = export_files(settings, seats, evs, code)
+        except ValueError as err:  # a stored room of a retired game (v33, v36, v37): its config is at git tag e52-v33-final
+            raise HTTPException(409, f"this room cannot be exported: {err}") from err
+        out = write_run_dir(root / code, files)
         return {"dir": str(out), "rounds": sum(e.get("event") == "round" for e in evs),
                 "finished": any(e.get("event") == "session" for e in evs)}
 

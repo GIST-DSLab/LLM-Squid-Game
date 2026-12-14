@@ -11,7 +11,7 @@ from test_e52 import cfg, provider
 
 def test_game_run_and_report(tmp_path):
     e52 = cli.EXPERIMENTS["game"]
-    c = cfg(rounds=2, schedule=cfg().settings.schedule[:2])
+    c = cfg(rounds=2)
     c.reps = 2
     assert run(c, e52, tmp_path / "g", provider()) == 0
     text = cli.report(load_runs([str(tmp_path / "g")]), {}, tmp_path / "out")
