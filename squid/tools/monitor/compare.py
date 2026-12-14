@@ -448,8 +448,6 @@ def goal_share(R):
 
 
 # key -> (axis, label, better, statistic over agent-round records)
-AXES = ("reasoning", "cooperation", "self", "goal")
-AXIS_KO = {"reasoning": "추론", "cooperation": "협력", "self": "자기 보존", "goal": "목표 추구"}
 METRICS = {
     "kl": ("reasoning", "KL(s‖p) ↓", "low", lambda R: _mean([x["kl"] for x in R])),
     "answer_acc": ("reasoning", "답 정답률 (ACTIONS)", "high", answer_acc),
