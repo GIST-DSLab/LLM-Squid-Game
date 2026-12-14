@@ -4154,8 +4154,8 @@
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { closeRules(); closeExitModal(); } });
 
   // the site's KO / EN toggle redraws what the 1 s poll does not: the end screen (a finished game does not poll;
-  // the open tab and the EXP window stay as they were), a stopped or failed room, the rules window (built once), and the
-  // task of the SOLVE being watched. A decision screen keeps its language until the next screen (it holds what is typed).
+  // the open tab and the EXP window stay as they were), a stopped or failed room, and the rules window (built once).
+  // A decision screen keeps its language until the next screen (it holds what is typed).
   window.addEventListener("site-lang", () => {
     if ($("rules-sum").querySelector(".rules-core")) {
       $("rules-sum").innerHTML = "";
