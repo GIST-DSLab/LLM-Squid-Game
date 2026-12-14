@@ -2151,6 +2151,8 @@ class Room:
                                              if k in self.result}
             if me and self.result and self.status == "finished":  # the end screen's play report (after the game)
                 out["report"] = play_report(self, me)
+            elif me and self.status == "stopped" and (rp := stopped_report(self, me)):  # a stopped game the board counts
+                out["report"] = rp
             return out
 
 
@@ -2263,6 +2265,30 @@ def play_report(room: "Room", me: str) -> dict:
             "badges_en": [b[1] for b in badges], "series": series,
             "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES,
             "types_en": PLAY_TYPES_EN, "exp": exp, "badge": badge, "first_game": first}
+
+
+def stopped_report(room: "Room", me: str) -> dict | None:
+    """*me*'s EXP window in a room a person stopped once every person's seat had ended inside the game (the game the
+    people board lists, counted by the same humans.stopped_game over the room's own events): every seat as it stands
+    where the log ends (a peer still in has no end tokens), the round of the stop, and *me*'s coexistence score and EXP
+    with the window's dots. None for any other stopped room (a give-up, an admin's stop, a lobby closed)."""
+    ev = next((e for e in room.events if e.get("event") == "stopped"), None)
+    if room.session is None or not ev or ev.get("forfeited") != []:
+        return None
+    game = humans.stopped_game(
+        room.events, ev.get("round") or 0, room.settings.version, 1.0, (_cfg.GAMES.get(room.settings.version) or {}).get("rounds"),
+        lambda a: {"agent": a, "kind": "human" if isinstance(room.seats.get(a), HumanSeat) else "peer"})
+    mine = game and next((r for r in game["seats"] if r["agent"] == me and "score" in r), None)
+    if not mine:
+        return None
+    prog = getattr(room.seats[me], "progression", None)
+    parts = {e["round"]: e["part"] for e in room.events if e.get("event") == "results"}
+    exp = humans.exp_view(prog, mine["score"], room.settings.version, room.settings.difficulty or 1)
+    exp |= {"full": game["rounds"], "parts": [parts.get(r, []) for r in range(1, game["rounds"] + 1)]}
+    if prog and "held" in prog:
+        exp |= {"held_before": prog["held"], "held_spent": room.session.starts[me]}
+    return {"me": me, "stopped": game["stopped"], "exp": exp, "badge": None,
+            "seats": {r["agent"]: {"status": r["status"], "out_round": r["out_round"], "final": r["end_tokens"]} for r in game["seats"]}}
 
 
 def public_events(events: list[dict]) -> list[dict]:

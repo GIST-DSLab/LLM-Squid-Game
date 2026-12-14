@@ -364,6 +364,18 @@ def test_a_room_stopped_after_the_persons_seat_ended_is_listed_up_to_the_stop(cl
     board = client.get("/api/leaderboard/humans").json()
     assert [(r["game"], r["people"]) for r in board["rows"]] == [(dir_of(ann).name, ["ann"]), (dir_of(bob).name, ["bob"])]
     top, low = board["rows"]
+    # the stopped screen's EXP window (engine.stopped_report) carries the board's own numbers for ann and bob, with the
+    # dots of the rounds played and no end tokens for a peer still in; the rooms the board leaves out have no window
+    for ps, row in ((ann, top), (bob, low)):
+        rp, mine = ps[0].state()["report"], next(s for s in row["seats"] if s["kind"] == "human")
+        x = rp["exp"]
+        assert (rp["stopped"], x["score"], x["exp"], x["full"]) == (row["stopped"], 100 * mine["score"], mine["exp"], 8)
+        assert [len(p) for p in x["parts"]] == row["at_task"] + [0] * (8 - row["played"])
+        assert 100 * sum(len(p) for p in x["parts"] if rp["me"] in p) / 32 == x["score"]
+        assert {a: (s["status"], s["out_round"], s["final"]) for a, s in rp["seats"].items()} == {
+            s["agent"]: (s["status"], s["out_round"], s["end_tokens"]) for s in row["seats"]}
+        assert any(s["status"] == "in" and s["final"] is None for s in rp["seats"].values())
+    assert all("report" not in ps[0].state() for ps in (cy, dee))
     # ann: at the tasks of rounds 1 and 2 with all four, shut down before round 3's; the peers' round 3 is in the
     # record, and nothing after the stop in round 4 is (no zeros up to round 8)
     at_task, score = _recount(dir_of(ann), A6)

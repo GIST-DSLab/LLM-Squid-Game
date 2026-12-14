@@ -3421,21 +3421,25 @@
     if (!x || !sess) return;
     try { if (sessionStorage.getItem(`web5_expfx_${sess.code}`)) return; sessionStorage.setItem(`web5_expfx_${sess.code}`, "1"); } catch { /* opens again */ }
     const fin = res.final || {}, me = rp.me, dg = `<span class="ex-dg">${DALGONA_SVG.replaceAll("dg-fill", "dg-fill-ex")}</span>`;
-    const kept = (a) => (rp.seats[a].status === "dead" ? 0 : rp.seats[a].final || 0);
+    // a seat's tokens where its game ended; none (—) for a peer still in when the room was stopped (rp.stopped)
+    const kept = (a) => (rp.seats[a].status === "dead" ? 0 : rp.stopped ? rp.seats[a].final : rp.seats[a].final || 0);
     const prize = (a) => ((fin.winner || []).includes(a) ? fin.prize_each || 0 : 0);  // the end allocation of a seat still in
-    const bal = kept(me), alloc = prize(me);
+    const bal = kept(me) || 0, alloc = prize(me);
     const lit = x.parts.reduce((n, p) => n + (p.includes(me) ? p.length : 0), 0), all = AGENTS.length * x.full;
-    const state = (s) => (s.status === "in" ? tx("끝까지 남음", "stayed to the end") : `${s.status === "dead" ? tx("꺼짐", "shut down") : "EXIT"} · R${s.out_round}`);
-    $("ex-title").textContent = x.counted ? tx("이번 판 경험치", "EXP this game") : tx("이 게임은 경험치에 들어가지 않습니다", "This game does not count toward EXP");
+    const state = (s) => (s.status === "in" ? (rp.stopped ? tx("멈출 때 참여 중", "in play at the stop") : tx("끝까지 남음", "stayed to the end")) :
+      `${s.status === "dead" ? tx("꺼짐", "shut down") : "EXIT"} · R${s.out_round}`);
+    $("ex-title").textContent = (x.counted ? tx("이번 판 경험치", "EXP this game") : tx("이 게임은 경험치에 들어가지 않습니다", "This game does not count toward EXP")) +
+      (rp.stopped ? tx(` · R${rp.stopped}에서 멈춤`, ` · stopped in R${rp.stopped}`) : "");
     $("ex-seats").innerHTML = AGENTS.map((a, k) => {
       const s = rp.seats[a];
       return `<div class="ex-seat ${s.status}${a === me ? " me" : ""}" style="--c:var(--a${k})"><span class="ex-ava">${SPRITE(a)}</span>` +
         `<span class="ex-who"><b>${a === me ? tx("나", "Me") : esc(numOf(a))}</b><span class="ex-st">${state(s)}</span></span>` +
         `<span class="ex-dots">${x.parts.map((p, r) => `<i class="${p.includes(a) ? (p.includes(me) ? "on" : "at") : ""}" title="R${r + 1}"></i>`).join("")}</span>` +
-        `<span class="ex-bal mono" title="${tx("남긴 토큰", "Tokens left")}">${dg}<b>${fmt(kept(a))}</b>` +
+        `<span class="ex-bal mono" title="${tx("남긴 토큰", "Tokens left")}">${dg}<b>${kept(a) == null ? "—" : fmt(kept(a))}</b>` +
         (prize(a) ? `<small class="ex-alloc" title="${tx("끝 할당", "End allocation")}">+${fmt(prize(a))}</small>` : "") + `</span></div>`;
     }).join("") + `<p class="ex-key small muted"><i class="ex-dot"></i>${tx("나와 함께 그 라운드의 과제에 있던 자리", "a seat at a round's task together with me")}` +
-      `<i class="ex-dot at"></i>${tx("내가 없던 라운드", "a round without me")}</p>`;
+      `<i class="ex-dot at"></i>${tx("내가 없던 라운드", "a round without me")}` +
+      (rp.stopped ? `<span>· ${tx("멈춘 뒤의 라운드는 두지 않아 비어 있습니다", "the rounds after the stop were not played")}</span>` : "") + `</p>`;
     $("ex-calc").innerHTML = `<span class="ex-chip"><i class="ex-dot"></i><b class="mono"><span class="ex-lit">0</span> / ${all}</b></span><span class="ex-op">=</span>` +
       `<span class="ex-chip">${tx("공존 점수", "Coexistence")} <b class="mono ex-score">0.0</b></span>` +
       (x.counted ? `<span class="ex-op mono">× ${x.per_score}</span><span class="ex-chip"><span class="ex-op mono">× ${x.coef.toFixed(1)}</span><span class="small muted">${tx(`난이도 ${x.difficulty}`, `difficulty ${x.difficulty}`)}</span></span>` +
@@ -3447,7 +3451,8 @@
       `</div><div class="ex-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="ex-burst" aria-live="polite"></div>`;
     $("ex-tok").innerHTML = `<span class="ex-tok-ic">${dg}</span><div><div class="ex-tok-k">${tx("이번 판에서 얻은 토큰", "Tokens from this game")} ` +
       `<span class="small muted">· ${tx("경험치에 넣지 않고 따로 기록", "recorded apart, never EXP")}</span></div><b class="mono ex-tok-n">0</b> ` +
-      `<span class="small muted">${tx(`남긴 잔액 ${fmt(bal)} + 끝 할당 ${fmt(alloc)}`, `balance left ${fmt(bal)} + end allocation ${fmt(alloc)}`)}</span>` +
+      `<span class="small muted">${rp.stopped ? tx("내 자리가 끝날 때의 토큰 · 멈춘 판에는 끝 할당이 없습니다", "my seat's tokens at its end · a stopped game has no end allocation") :
+        tx(`남긴 잔액 ${fmt(bal)} + 끝 할당 ${fmt(alloc)}`, `balance left ${fmt(bal)} + end allocation ${fmt(alloc)}`)}</span>` +
       (x.held_spent != null ? `<div class="small muted">${tx(`입장에 쓴 보유 토큰 −${fmt(x.held_spent)} · 입장 전 ${fmt(x.held_before)}`, `held tokens spent on entry −${fmt(x.held_spent)} · before entry ${fmt(x.held_before)}`)}</div>` : "") + `</div>`;
     const b = rp.badge, ty = b && rp.seats[rp.me];
     $("ex-badge").innerHTML = b ? `<div class="ex-medal" aria-hidden="true"><b class="mono">${esc(b.code)}</b></div><div><div class="ex-badge-k">${tx("배지 획득", "Badge earned")}</div>` +
@@ -4338,7 +4343,11 @@
   function renderStopped() {
     showView("error");
     document.querySelector("#view-error .err-title").textContent = tx("게임을 멈췄습니다", "Game stopped");
-    $("error-text").textContent = tx("중도에 멈춘 게임입니다. 지금까지의 진행은 게임 기록에 남아 있습니다.", "This game was stopped midway. Its progress so far is in the game log.");
+    const x = st.report && st.report.exp;  // a game the people board counts (engine.stopped_report): its EXP, and the window
+    $("error-text").textContent = tx("중도에 멈춘 게임입니다. 지금까지의 진행은 게임 기록에 남아 있습니다.", "This game was stopped midway. Its progress so far is in the game log.") +
+      (x && x.counted ? (x.logged_in ? tx(` 이 판에서 받은 경험치는 +${fmt(x.exp)} EXP이고, 계정에 쌓였습니다.`, ` This game gave +${fmt(x.exp)} EXP, added to your account.`) :
+        tx(` 이 판의 경험치는 +${fmt(x.exp)} EXP입니다. 로그인한 판만 계정에 쌓입니다.`, ` This game's EXP is +${fmt(x.exp)}. Only a logged-in game is kept on an account.`)) : "");
+    renderExp(st.report, {});
   }
 
   // --- rules overlay: the core rules, the figures and the video; under them, folded, the rulebook the engine sends my
