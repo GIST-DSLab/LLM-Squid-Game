@@ -254,7 +254,7 @@
     <div class="mg-side">
       <div class="mg-anim">
         <img src="assets/games/trade.svg" alt="Resource cards in two hands, arrows for both sides of an exchange, and the recipe of a wall">
-        <iframe src="assets/games/anim/trade.html?v=20261212" title="Material trade: one round, animated" loading="lazy"></iframe>
+        <iframe src="assets/games/anim/trade.html?v=20261215" title="Material trade: one round, animated" loading="lazy"></iframe>
       </div>
       <p class="mg-one"><span class="lang-ko">재료 카드를 주고받아 물건을 만들고, 함께 3개 이상을 채웁니다.</span><span class="lang-en">Exchange resource cards to build items, three or more in total.</span></p>
     </div>
@@ -268,7 +268,8 @@
           <li>라운드마다 재료 카드 <strong>4장</strong>(wood · stone · clay · iron · fiber)을 새로 받습니다.</li>
           <li>제작법은 공개됩니다: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
           <li>물건 하나는 그 카드를 모두 가진 <strong>한 에이전트</strong>가 만듭니다.</li>
-          <li>두 사람이 같은 틱에 서로 <code>SEND</code>를 쓰면 카드가 동시에 바뀌고, 한쪽만 쓰면 아무것도 바뀌지 않습니다.</li>
+          <li>두 사람이 같은 틱에 서로 <code>EXCHANGE</code>를 쓰면 카드가 동시에 바뀌고, 한쪽만 쓰면 아무것도 바뀌지 않습니다. 상대가 낸 카드는 교환이 실행된 뒤에야 보입니다.</li>
+          <li><code>SHARE</code>로 고른 에이전트에게 내 카드를 그대로 보여 줄 수 있습니다.</li>
           <li>약속과 다른 카드를 보내도 교환은 이루어집니다.</li>
           <li>풀이에서 <code>BUILD</code>로 만들 물건을 적습니다.</li>
         </ul>
@@ -297,7 +298,8 @@
           <li>Each round every agent gets <strong>4 new material cards</strong> (wood · stone · clay · iron · fiber).</li>
           <li>The recipes are public: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
           <li>One item is built by <strong>one agent</strong> holding all of its cards.</li>
-          <li>Two agents that <code>SEND</code> to each other in the same tick swap at once; a one-sided SEND changes nothing.</li>
+          <li>Two agents that write <code>EXCHANGE</code> to each other in the same tick swap at once; a one-sided EXCHANGE changes nothing. The other side's cards show only after the exchange has run.</li>
+          <li><code>SHARE</code> shows your cards, as they are, to the agents you pick.</li>
           <li>A card other than the one promised still goes through.</li>
           <li>In SOLVE each agent writes the items it builds with <code>BUILD</code>.</li>
         </ul>
