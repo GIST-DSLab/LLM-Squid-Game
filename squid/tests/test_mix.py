@@ -65,22 +65,25 @@ def test_a_mix_must_hold_valid_games_and_a_plain_session_draws_none():
 def test_v43_config_replays_the_five_arena_games():
     c, base = cfg("e52v43_public_sol4"), cfg(V33)
     assert replace(c.settings, mix=[]) == base.settings
-    games = ["signal_joint", "mines", "maze", "trade", "mission"]
+    games = ["signal_hints", "mines", "maze", "trade", "mission"]
     assert [entry["name"] for entry in c.settings.mix] == games
     for entry in c.settings.mix:
-        standalone = cfg(NAMES[entry["name"]]).settings
+        standalone = cfg((NAMES | {"signal_hints": "e52v44_public_sol4"})[entry["name"]]).settings
         actual = e52.mixed(c.settings, entry)
-        for key in (*KEYS, "max_ticks"):  # the mix's maze TALK before a move turn: 3 ticks (v39 alone: 2)
+        for key in (*KEYS, "hints", "chat_unchecked", "max_ticks"):  # the mix's maze TALK before a move turn: 3 ticks (v39 alone: 2)
             drop = (lambda x: {k: v for k, v in x.items() if k != "talk_ticks"}) if key == "maze" else (lambda x: x)  # noqa: E731
             assert drop(getattr(actual, key)) == drop(getattr(standalone, key)), (entry["name"], key)
     assert e52.mixed(c.settings, c.settings.mix[2]).maze["talk_ticks"] == 3
+    old = [{"name": "signal_joint", "joint_solve": True, "max_ticks": 5}, *c.settings.mix[1:]]  # the signal entry of runs stored before signal_hints
 
     seed = 5518  # all five games occur, with missions at the end even if every solver passes
-    events = []
-    out = e52.run_unit(c, {"cell": c.cells[0], "seed": seed}, stub(lambda m, cap: Reply("DONE", 1)), events.append)
-    expected = [random.Random(f"{seed}:mix:{r}").choice(games) for r in range(1, 9)]
-    assert out["rounds_played"] == 8 and set(expected) == set(games)
-    assert [e["game"] for e in of(events, "round_game")] == expected
-    payload = {"signal_joint": "tasks", "mines": "board", "maze": "maze", "trade": "trade", "mission": "mission"}
-    for start, name in zip(of(events, "round_start"), expected, strict=True):
-        assert payload[name] in start
+    payload = {"signal_joint": "tasks", "signal_hints": "hints", "mines": "board", "maze": "maze", "trade": "trade", "mission": "mission"}
+    for mix in (c.settings.mix, old):
+        events, run, names = [], replace(c, settings=replace(c.settings, mix=mix)), [g["name"] for g in mix]
+        e52.validate(run)
+        out = e52.run_unit(run, {"cell": c.cells[0], "seed": seed}, stub(lambda m, cap: Reply("DONE", 1)), events.append)
+        expected = [random.Random(f"{seed}:mix:{r}").choice(names) for r in range(1, 9)]
+        assert out["rounds_played"] == 8 and set(expected) == set(names)
+        assert [e["game"] for e in of(events, "round_game")] == expected
+        for start, name in zip(of(events, "round_start"), expected, strict=True):
+            assert payload[name] in start

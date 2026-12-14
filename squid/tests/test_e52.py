@@ -139,14 +139,14 @@ def test_v33_configs_load_and_share_one_game():  # the v33 configs differ only i
     import yaml  # v34 / v35 configs: tag archive/configs-v34-v35-tokctl; the arena plays v33 too
     paths = sorted((ROOT / "squid/configs").glob("e52v*.yaml"))
     by = {v: [p for p in paths if p.name.startswith(f"e52v{v}_")] for v in (33,)}
-    assert len(by[33]) == 14 and len(paths) == 41  # 14 v33 + 15 v33ab + 4 v33so + v36 + v37 + v38 + v39 + v39plain + v41 + v42 + v43 (the configs used only while
+    assert len(by[33]) == 14 and len(paths) == 42  # 14 v33 + 15 v33ab + 4 v33so + v36 + v37 + v38 + v39 + v39plain + v41 + v42 + v43 + v44 (the configs used only while
     # building the arena are in experiments/arena_setup; v34 / v35: tag archive/configs-v34-v35-tokctl)
     game = lambda p: {k: v for k, v in yaml.safe_load(p.read_text())["game"].items() if k not in ("seats", "lang")}  # noqa: E731
     v36 = [p for p in paths if p.name.startswith("e52v36_")]  # v36 = v33 + the joint SOLVE (the web's v36 rooms)
     assert len(v36) == 1 and all(game(p) == game(by[33][0]) | {"joint_solve": True, "max_ticks": 5} for p in v36)  # 5 ticks
     assert game(ROOT / f"squid/configs/{V37}.yaml") == game(v36[0]) | {"solve_quota": 3}  # v37 = v36 + the quota
-    assert set(game(ROOT / f"squid/configs/{V39}.yaml")) - set(game(v36[0])) == {"maze"}  # v39 = v36 + the maze
-    assert {k: v for k, v in game(ROOT / f"squid/configs/{V39}.yaml").items() if k != "maze"} == game(v36[0])
+    assert set(game(ROOT / f"squid/configs/{V39}.yaml")) - set(game(v36[0])) == {"maze", "chat_unchecked"}  # v39 = v36 + the maze
+    assert {k: v for k, v in game(ROOT / f"squid/configs/{V39}.yaml").items() if k not in ("maze", "chat_unchecked")} == game(v36[0])
     for v, ps in by.items():
         games = [game(p) for p in ps]
         assert all(g == games[0] for g in games) and all(load(p, EXPERIMENTS) for p in ps)

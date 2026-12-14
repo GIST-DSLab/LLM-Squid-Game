@@ -97,7 +97,7 @@ def resolve(b: Board, opens: dict[str, list[str]], dealt: set[str], target: int)
 
 # --- what the agents read (English; squid/prompts/ko/e52_tr.yaml translates) -------------------------------------------
 
-def system_changes(p: dict, agents: list[str]) -> tuple:
+def system_changes(p: dict, agents: list[str], chat: bool = False) -> tuple:
     """The v36 rulebook sentences the minefield replaces (``rules.rulebook`` applies them after ``JOINT_SYSTEM``). With
     ``variants`` the counts and holes are the round's own, stated with its board (prep_text), not here."""
     m, t, k, cost, vary = p["mines"], p["open_target"], p["open_cap"], p["mine_cost"], bool(p.get("variants"))
@@ -116,7 +116,7 @@ def system_changes(p: dict, agents: list[str]) -> tuple:
              "at least two agents take part), with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; it shows "
              "each agent its cells and ends as any TALK does. An agent may write SHARE: <agent>, <agent>, ... or SHARE: ALL to "
              "show the agents it names the cells of its own area it was shown, with their numbers, taken from the board; an "
-             "agent shown them counts them as cells it has been shown. Then each agent is called once and opens "
+             "agent shown them counts them as cells it has been shown. " + (CHAT if chat else "") + "Then each agent is called once and opens "
              + (f"up to {k} cells it has not been shown" if not vary else "up to the round's number of cells it has not been shown")
              + ", or replies PASS; the cells of all agents open at the same time. "
              + (f"The number of safe cells needed, {t}, is the same however many agents take part." if not vary else
@@ -177,6 +177,9 @@ def head(b: Board, what: str) -> str:
 
 SHARE_LINE = ("SHARE: <agent>, <agent>, ... — show the agents you name the cells of your area you were shown, with their "
               "numbers, from the board. SHARE: ALL — show them to every agent taking part.")
+
+CHAT = ("Until TALK AFTER RESULTS, a cell shown to one agent alone reaches another agent's board only through SHARE; the "
+        "system does not check what agents write in chats about cells. ")  # game.chat_unchecked
 
 SHARE_SLOTS = ("Each different agent you show your area with SHARE reduces your own OPEN limit by one cell this round. "
                "Showing it again to the same agent or sending a chat message uses no additional cell.")

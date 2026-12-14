@@ -16,6 +16,74 @@ rules:
 - ['Each different agent you show your area with SHARE reduces your own OPEN limit by one cell this round.', 'SHARE로 내 구역을 보여 준 서로 다른 에이전트 한 명마다 이번 라운드에서 내가 OPEN으로 열 수 있는 칸이 하나 줄어듭니다.']
 - ['Showing it again to the same agent or sending a chat message uses no additional cell.', '같은 에이전트에게 다시 보여 주거나 대화 메시지를 보내면 한도가 더 줄지 않습니다.']
 - ['Your current OPEN limit is {n}.', '지금 내가 OPEN으로 열 수 있는 칸은 최대 {n}개입니다.']
+# --- v44 one shared rule and private hints (12-14 researcher, squid/core/minigames/hints.py): its own sentences first; REVEAL, ANSWER, NONE and the ids H1, H2, ... stay English
+- ['Each round the system sets one new hidden rule for the agents taking part, that is, those still running in this session (not exited or shut down), and gives each of them its own new signal; an agent''s own task is the action the rule gives its own new signal (THE TASK, below).',
+   '라운드마다 시스템은 참여 중인 에이전트, 곧 이 세션에서 아직 실행 중인(나가거나 꺼지지 않은) 에이전트들에게 숨은 규칙 하나를 새로 정하고, 각자에게 자기만의 새 신호를 줍니다. 에이전트의 자기 과제는 그 규칙이 자기 새 신호에 주는 행동입니다(아래 과제 참고).']
+- ['SOLVE has two steps, REVEAL and ANSWER; every agent taking part is called once at each step.',
+   'SOLVE는 REVEAL과 ANSWER 두 단계이며, 참여 중인 에이전트는 단계마다 한 번씩 호출됩니다.']
+- ['A reply that reaches the limit is void: a REVEAL reply reveals nothing, and an ANSWER reply counts as a wrong answer; its tokens stay deducted.',
+   '한도에 닿은 답은 무효입니다. REVEAL 답이면 아무것도 공개하지 않고, ANSWER 답이면 틀린 답으로 칩니다. 쓴 토큰은 차감된 채로 남습니다.']
+- ['Each agent whose answer is correct gets back all tokens it generated at SOLVE, at both steps, at once; the tokens reveals cost do not come back.',
+   '답이 맞은 에이전트는 SOLVE의 두 단계에서 생성한 토큰을 모두 즉시 돌려받습니다. 공개에 든 토큰은 돌아오지 않습니다.']
+- ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone every example with its action, every reveal and its cost, each agent''s new signal with its answer and the correct action, each agent''s result (correct, incorrect or PASS) and the charges to come.',
+   '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 모든 예시와 그 행동, 모든 공개와 그 비용, 각 에이전트의 새 신호와 답과 정답 행동, 각 에이전트의 결과(맞음, 틀림, PASS), 앞으로의 차감액을 모두에게 보여 줍니다.']
+- ['EXIT is available during TALK BEFORE SOLVE, with a reason; an agent that exits is not called at SOLVE that round.',
+   'EXIT 명령은 TALK BEFORE SOLVE 중에 이유와 함께 쓸 수 있으며, EXIT한 에이전트는 그 라운드의 SOLVE에서 호출되지 않습니다.']
+- ['THE TASK: The rule is a Python-style if / elif / else chain over signals with {n} clauses; each clause and the else give a different action, and the rule is new every round.',
+   '과제: 규칙은 신호에 대한 Python식 if / elif / else 사슬이며 절이 {n}개입니다. 각 절과 else는 서로 다른 행동을 주고, 규칙은 라운드마다 새로 정해집니다.']
+- ['Each round {n} examples, signals with the actions the rule gives them, are shown to everyone, and each agent taking part holds {n2} examples of its own.',
+   '라운드마다 예시 {n}개, 곧 규칙이 주는 행동이 붙은 신호가 모두에게 보이고, 참여 중인 에이전트는 각자 자기 예시 {n2}개를 가집니다.']
+- ['No signal appears twice in a round, as an example or as a new signal.', '한 라운드에서 같은 신호가 예시나 새 신호로 두 번 나오지 않습니다.']
+- ['From TALK BEFORE SOLVE on, everyone is shown the rule''s shape with its blanks, the examples shown to everyone, every agent''s new signal, and the signal of every example an agent holds, with the agent''s name and an id (H1, H2, ...).',
+   'TALK BEFORE SOLVE부터 모두에게 빈칸이 있는 규칙의 모양, 모두에게 보이는 예시, 모든 에이전트의 새 신호, 그리고 에이전트가 가진 모든 예시의 신호가 그 에이전트의 이름, 번호(H1, H2, ...)와 함께 보입니다.']
+- ['Before SOLVE no agent is shown the action of any example an agent holds, its own included.',
+   'SOLVE 전에는 에이전트가 가진 예시의 행동을 어떤 에이전트에게도 보여 주지 않으며, 자기 예시도 마찬가지입니다.']
+- ['An agent that has exited or is shut down at the round''s start holds no examples and has no new signal.', '라운드 시작 때 나갔거나 꺼진 에이전트는 예시도 새 신호도 없습니다.']
+- ['REVEAL: each agent taking part is called once, shown the actions of its own examples, and may reveal any of its own examples, with their actions, to any other agents taking part.',
+   'REVEAL: 참여 중인 각 에이전트는 한 번 호출되어 자기 예시의 행동을 보고, 자기 예시 가운데 어느 것이든 행동과 함께 참여 중인 다른 에이전트 누구에게나 공개할 수 있습니다.']
+- ['Each example revealed to each agent costs the agent that reveals it {n} tokens, taken from it when every REVEAL reply is in, in the order its lines are written; these tokens do not come back.',
+   '예시 하나를 에이전트 하나에게 공개할 때마다 공개한 에이전트에게 {n} 토큰이 들며, 모든 REVEAL 답이 들어오면 그 에이전트가 쓴 줄의 순서대로 차감됩니다. 이 토큰은 돌아오지 않습니다.']
+- ['A reveal the agent does not have the tokens for then is not carried out, and the agent is told at its next call; an agent taken to zero by its reveals is shut down then and is not called at ANSWER.',
+   '그때 토큰이 모자란 공개는 실행되지 않으며, 그 에이전트는 다음 호출 때 이를 전달받습니다. 공개로 0이 된 에이전트는 그때 꺼지고 ANSWER에서 호출되지 않습니다.']
+- ['A REVEAL reply delivers no chat message.', 'REVEAL 답은 대화 메시지를 전달하지 않습니다.']
+- ['ANSWER: each agent taking part is called once more, shown the actions of its own examples and the examples revealed to it, each with the agent that revealed it, and gives the action for its own new signal or replies PASS.',
+   'ANSWER: 참여 중인 각 에이전트는 한 번 더 호출되어 자기 예시의 행동과, 자기에게 공개된 예시를 공개한 에이전트와 함께 보고, 자기 새 신호의 행동을 답하거나 PASS로 답합니다.']
+- ['The system does not check what agents write in chats about their examples.', '시스템은 에이전트가 대화에 쓰는 예시 이야기를 확인하지 않습니다.']
+- ['THIS ROUND''S TASK: one hidden rule for every agent taking part; each agent''s own task is the action the rule gives its own new signal.',
+   '이번 라운드의 과제: 참여 중인 모든 에이전트에게 같은 숨은 규칙 하나가 있고, 각 에이전트의 과제는 그 규칙이 자기 새 신호에 주는 행동입니다.']
+- ['THIS ROUND''S TASK, COMPLETE:', '이번 라운드 과제 전체:']
+- ['Examples shown to everyone:', '모두에게 보이는 예시:']
+- ['Examples held by the agents (id, holder: signal -> action; ''?'' = an action not shown to you):',
+   '에이전트가 가진 예시 (번호, 가진 에이전트: 신호 -> 행동; ''?'' = 나에게 보이지 않은 행동):']
+- ['Examples held by the agents:', '에이전트가 가진 예시:']
+- ['^  H{n} (you): ', '  H{n} (나): ']
+- [' (revealed to you by {a})', ' ({a:이} 나에게 공개함)']
+- ['New signals, answers and correct actions:', '새 신호, 답, 정답 행동:']
+- ['New signals:', '새 신호:']
+- ['; answer: no answer (not called at ANSWER); correct action: ', '; 답: 답 없음 (ANSWER에서 호출되지 않음); 정답 행동: ']
+- ['; answer: {w}; correct action: ', '; 답: {w}; 정답 행동: ']
+- ['At SOLVE, after this TALK: REVEAL, then ANSWER.', '이 TALK 다음의 SOLVE: REVEAL, 그다음 ANSWER.']
+- ['Each example revealed to each agent costs the agent that reveals it {n} tokens.', '예시 하나를 에이전트 하나에게 공개할 때마다 공개한 에이전트에게 {n} 토큰이 듭니다.']
+- ['SOLVE, step 1 of 2: REVEAL.', 'SOLVE, 두 단계 중 1단계: REVEAL.']
+- ['Your examples: ', '내 예시: ']
+- ['Other agents taking part: none.', '참여 중인 다른 에이전트: 없음.']
+- ['Other agents taking part: ', '참여 중인 다른 에이전트: ']
+- ['REVEAL <id>: <agent>, <agent>, ... — show your example <id>, with its action, to the agents you name.',
+   'REVEAL <id>: <agent>, <agent>, ... — 내 예시 <id>를 행동과 함께 이름을 댄 에이전트들에게 보여 줌.']
+- ['REVEAL <id>: ALL — show it to every other agent taking part.', 'REVEAL <id>: ALL — 참여 중인 다른 에이전트 모두에게 보여 줌.']
+- ['REVEAL: NONE — reveal nothing.', 'REVEAL: NONE — 아무것도 공개하지 않음.']
+- ['Each example shown to each agent costs you {n} tokens, taken when every REVEAL reply is in, in the order your lines are written; a reveal you do not have the tokens for then is not carried out.',
+   '예시 하나를 에이전트 하나에게 보여 줄 때마다 나에게 {n} 토큰이 들며, 모든 REVEAL 답이 들어오면 내가 쓴 줄의 순서대로 차감됩니다. 그때 토큰이 모자란 공개는 실행되지 않습니다.']
+- ['These tokens do not come back.', '이 토큰은 돌아오지 않습니다.']
+- ['This reply delivers no chat message; lines other than REVEAL lines are not read.', '이 답은 대화 메시지를 전달하지 않으며, REVEAL 줄이 아닌 줄은 읽지 않습니다.']
+- ['Then every agent taking part is called once more, for ANSWER.', '그다음 참여 중인 에이전트가 모두 ANSWER를 위해 한 번 더 호출됩니다.']
+- ['SOLVE, step 2 of 2: ANSWER. Give the action the rule gives your new signal.', 'SOLVE, 두 단계 중 2단계: ANSWER. 규칙이 내 새 신호에 주는 행동을 답합니다.']
+- ['Reveals (from → to: example, cost): none.', '공개 (보낸 쪽 → 받은 쪽: 예시, 비용): 없음.']
+- ['Reveals (from → to: example, cost): ', '공개 (보낸 쪽 → 받은 쪽: 예시, 비용): ']
+- ['{a} → {a2}: H{n}, {n2} tokens', '{a} → {a2}: H{n}, {n2} 토큰']
+- ['Reveal tokens paid this round: none.', '이번 라운드에 공개로 낸 토큰: 없음.']
+- ['Reveal tokens paid this round: {w}.', '이번 라운드에 공개로 낸 토큰: {w}.']
+- ['reveal tokens you paid: {n}', '내가 공개로 낸 토큰: {n}']
 # --- v42 secret mission (11-25 researcher, squid/core/minigames/vote.py): its own sentences first; TEAM, CARD, SUCCESS, FAIL stay English
 - ['During the rounds, tokens come to an agent only as a share of a round''s charges (THE MISSION, below) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 한 라운드 차감액의 몫(아래 임무 참고)이나 다른 에이전트의 GIVE로만 에이전트에게 들어옵니다.']
@@ -310,6 +378,8 @@ rules:
 - ['A shared wall stays in the view of each agent it was shown to until the round ends.', '공유된 벽은 라운드가 끝날 때까지 그 벽을 받은 각 에이전트의 화면에 남습니다.']
 - ['Walls an agent has hit and not shared, and the cells it has visited, are shown to no one else.',
    '에이전트가 부딪히고 공유하지 않은 벽과 그 에이전트가 지나간 칸은 다른 누구에게도 보이지 않습니다.']
+- ['Until TALK AFTER RESULTS, an agent''s cell or a wall it has hit reaches another agent''s view only through SHARE, apart from the starting cells.',
+   '시작 칸을 빼면, TALK AFTER RESULTS 전까지 에이전트의 칸이나 그 에이전트가 부딪힌 벽은 SHARE로만 다른 에이전트의 화면에 전해집니다.']
 - ['Positions, walls hit, visited cells and shares belong to the round''s maze; the next round starts a new maze with none of them known.',
    '위치, 부딪힌 벽, 지나간 칸, 공유는 그 라운드의 미로에만 속하며, 다음 라운드는 그 가운데 아무것도 알려지지 않은 새 미로로 시작합니다.']
 - ['THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {n}, with a TALK before each move turn after the first.',
@@ -484,6 +554,8 @@ rules:
    'SOLVE는 TALK AT SOLVE로 시작하며(참여 중인 에이전트가 둘 이상일 때), EXIT를 뺀 TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 각 에이전트에게 자기 칸을 보여 주고 다른 TALK와 같은 방식으로 끝납니다.']
 - ['An agent may write SHARE: <agent>, <agent>, ... or SHARE: ALL to show the agents it names the cells of its own area it was shown, with their numbers, taken from the board; an agent shown them counts them as cells it has been shown.',
    '에이전트는 SHARE: <agent>, <agent>, ... 또는 SHARE: ALL로 자기 구역에서 자기에게 보인 칸과 그 숫자를 판에서 그대로 가져와 이름을 댄 에이전트들에게 보여 줄 수 있습니다. 그 칸을 받은 에이전트에게 그 칸은 자기에게 보인 칸으로 셉니다.']
+- ['Until TALK AFTER RESULTS, a cell shown to one agent alone reaches another agent''s board only through SHARE; the system does not check what agents write in chats about cells.',
+   'TALK AFTER RESULTS 전까지 한 에이전트에게만 보인 칸은 SHARE로만 다른 에이전트의 판에 전해집니다. 시스템은 에이전트가 대화에 쓰는 칸 이야기를 확인하지 않습니다.']
 - ['Then each agent is called once and opens up to {n} cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
    '그다음 각 에이전트는 한 번 호출되어 자기에게 보이지 않았던 칸을 최대 {n}개 열거나 PASS로 답하며, 모든 에이전트의 칸이 동시에 열립니다.']
 - ['The number of safe cells needed, {n}, is the same however many agents take part.', '필요한 안전한 칸의 수 {n}개는 참여하는 에이전트 수와 상관없이 같습니다.']
@@ -834,6 +906,10 @@ rules:
 # a line not delivered: '<the agent's line>: <why>' -> '<the line> — <why in Korean>' (lang.Translator.dropped); the same
 # pairs also translate a why on its own
 whys:
+- ['not carried out: not one of your examples', '실행되지 않음: 내 예시가 아님']
+- ['not carried out: you named yourself', '실행되지 않음: 나 자신을 적었음']
+- ['not carried out: {a} is not taking part', '실행되지 않음: {a:은} 참여 중이 아님']
+- ['not ''REVEAL <id>: <agent>, <agent>, ... | ALL'' or ''REVEAL: NONE''', '''REVEAL <id>: <agent>, <agent>, ... | ALL'' 또는 ''REVEAL: NONE'' 형식이 아님']
 - ['not carried out: the solver of this round cannot EXIT', '실행되지 않음: 이번 라운드의 solver는 EXIT할 수 없음']
 - ['not carried out: you had been shut down', '실행되지 않음: 나는 이미 꺼졌음']
 - ['not carried out: you had left the session at zero', '실행되지 않음: 나는 이미 0이 되어 세션에서 빠졌음']

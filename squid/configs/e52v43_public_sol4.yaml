@@ -1,4 +1,6 @@
-# v43: replay the web mix with the same seed, ordered draw pool and round variants.
+# v43: the mix. Each round plays one of five games, drawn with the seed from the pool below in this order: the signal
+# task with one shared rule and private hints (signal_hints, as e52v44_public_sol4.yaml), the minefield and the maze
+# (each with its round variants and chat_unchecked), the trade and the mission.
 name: squid5_e52v43_public_sol4
 mode: game
 reps: 10
@@ -33,12 +35,15 @@ game:
     e07: *profile
     e08: *profile
   mix:
-    - name: signal_joint
+    - name: signal_hints
       joint_solve: true
+      solve_quota: 2
+      hints: {public: 6, hand: 3, alone: [1, 2, 3, 3], reveal_cost: 500, clauses: 3}
       max_ticks: 5
     - name: mines
       joint_solve: true
       task: mines
+      chat_unchecked: true
       mines:
         mines: 12
         public: 2
@@ -57,6 +62,7 @@ game:
       max_ticks: 5
     - name: maze
       joint_solve: true
+      chat_unchecked: true
       maze:
         size: 9
         goal: E5

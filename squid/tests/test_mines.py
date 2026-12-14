@@ -165,7 +165,7 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
         texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
         if lang == "en":
             sys = ses.systems[A6]
-            assert all(new in sys for _, new in mines.system_changes(P, AG)) and not any("solver" in t.lower() for t in texts)
+            assert all(new in sys for _, new in mines.system_changes(P, AG, True)) and not any("solver" in t.lower() for t in texts)
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             assert "12 mines" in sys and "up to 4 cells" in sys and "at least 10 safe cells" in sys and "6,000 tokens" in sys
             assert all("OPEN: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
@@ -176,6 +176,15 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
     assert s36.task == "signals" and s36.mines == {} and e52.Settings().task == "signals"
     with pytest.raises(ValueError):  # mines needs the joint flow
         e52.validate(dataclasses.replace(cfg(V38), settings=dataclasses.replace(cfg(V38).settings, joint_solve=False)))
+
+
+def test_chat_unchecked_adds_one_sentence_to_the_minefield_and_the_maze_rulebook_in_english_and_korean():
+    from squid.core.minigames import maze
+    for name, chat in ((V38, mines.CHAT), ("e52v39_public_sol4", maze.CHAT)):
+        sys = {(on, lang): e52.Game(cfg(name, chat_unchecked=on, lang=lang).settings, cfg(name).cells[0], 1, None, print, "x").systems[A6]
+               for on in (True, False) for lang in ("en", "ko")}
+        assert chat in sys[True, "en"] and sys[True, "en"].replace(chat, "") == sys[False, "en"] and cfg(name).settings.chat_unchecked
+        assert "SHARE로만" in sys[True, "ko"] and "SHARE로만" not in sys[False, "ko"] and not re.search(GOAL_OR_TEST, chat, re.I)
 
 
 # --- a different board each round (mines.variants, in order) ------------------------------------------------------------
@@ -205,7 +214,7 @@ def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in
         texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
         if lang == "en":
             sys = ses.systems[A6]
-            assert all(new in sys for _, new in mines.system_changes(VARIANTS, AG)) and "12 mines" not in sys
+            assert all(new in sys for _, new in mines.system_changes(VARIANTS, AG, True)) and "12 mines" not in sys
             assert "holes, marked #" in sys and "at least the round's number of safe cells" in sys and "6,000 tokens" in sys
             prep = [c["user"] for c in calls(ev, "talk", A6, 2) if c.get("phase") == "prep"][0]
             assert ("This round's board: 10 mines; everyone is shown 2 safe cells and each agent taking part 3 of its own area; "

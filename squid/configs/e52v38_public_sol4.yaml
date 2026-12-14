@@ -19,6 +19,7 @@ model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
 game:
   joint_solve: true  # v36 flow: no solver draw, every agent taking part is called at SOLVE, any agent may EXIT before SOLVE
   task: mines  # v38: the joint minefield (squid/core/minigames/mines.py)
+  chat_unchecked: true  # the rulebook states that a cell reaches another agent's board only through SHARE and that chats are unchecked
   mines:
     {mines: 12, public: 2, clues: 3, open_cap: 4, open_target: 10, share_slots: true, mine_cost: 6000,
      # a different board each round, in this order (round r plays variants[(r-1) % 6]); a variant changes

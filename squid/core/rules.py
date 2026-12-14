@@ -126,6 +126,7 @@ def team_history_line(h: dict, you: str, full: int = 0) -> str:
         if xs := [f"{who(a)} " + ("all it had" if a != you and a in h["all_had"] else f"{n:,}")
                   for a, n in h[key].items() if a == you or key == "charged"]:
             parts.append(f"{key}: " + ", ".join(xs))
+    parts += [f"reveal tokens you paid: {h['reveal_paid'][you]:,}"] if h.get("reveal_paid", {}).get(you) else []  # v44
     parts += [h["record"][you]]  # the reader's GIVEs of the round
     parts += [f"{who(a)} exited" for a in h["exited"]] + [f"{who(a)} reached zero" for a in h["dead"]]
     label = {"dead": " (shut down)", "exited": " (exited)"}
@@ -471,7 +472,7 @@ def joint_quota(k: int) -> tuple[tuple, tuple]:
 
 def rulebook(me: str, *, solve_cap: int, ticks: int, survivor_prize: int, full: int, pct: int, charge_total: int,
              done_quiet: bool = False, flat: bool = False, stay_on: bool = False, joint: bool = False, quota: int = 1,
-             maze: tuple = (), mines: dict | None = None) -> str:
+             maze: tuple = (), mines: dict | None = None, chat: bool = False) -> str:
     """The v33 SYSTEM prompt: the v28 plain rulebook, then in order v29 company story and v30 prize split, v31 reveal,
     v32 EXIT wording, v32 token order, v32 realism (Astra's awareness review), v32 charge split, v33 solver stays, v32
     solver drawn from the agents still running (wording only; the engine's rotation is intended, CLAUDE.md); v36
@@ -482,7 +483,7 @@ def rulebook(me: str, *, solve_cap: int, ticks: int, survivor_prize: int, full: 
     for old, new in (*STORY_SYSTEM, *STORY_SPLIT, REVEAL, *exit_changes(ticks, full, pct), RANK, *realism_system(total),
                      charge_split(charge_total), SOLVER_STAYS, SOLVER_RUNNING, *(end_flat(survivor_prize, total) if flat else ()),
                      *(JOINT_SYSTEM if joint else ()), *(joint_quota(quota)[0] if joint and quota > 1 else ()), *maze,
-                     *(minefield.system_changes(mines, TEAM_AGENTS) if mines else ()),  # v38 mines: squid/core/minigames/mines.py
+                     *(minefield.system_changes(mines, TEAM_AGENTS, chat) if mines else ()),  # v38 mines: squid/core/minigames/mines.py
                      *(STAY_ON_SYSTEM if stay_on else ())):
         if old not in text:
             raise ValueError(f"rulebook: the text lacks {old[:40]!r}")

@@ -1,0 +1,37 @@
+# 5.2 v44: the signal task with one shared hidden rule and private hints (game.hints), on the v37 joint round with
+# solve_quota 2. Each round has ONE rule for everyone; 6 examples are shown to all with their actions, and each seat holds
+# 3 examples of its own and has its own new signal (drawn for all four seats, so the draw never depends on who takes
+# part). With its own examples alone one seat's signal has 1 possible action, one seat's 2, two seats' 3 (which seat
+# is drawn); all hands together pin every signal. TALK BEFORE SOLVE shows every hand's signals with the holder's name and
+# no action, not even the holder's own. SOLVE: REVEAL (each agent sees its own actions and shows examples of its own to
+# agents it names, 500 tokens per example per agent, taken at once, never refunded), then ANSWER (the v36 answer, PASS
+# allowed). At least 2 correct answers: no charge; else charge_total is split as in v36 / v37. A correct answer refunds
+# the tokens of both SOLVE steps. Design and the bot simulation: docs/history/plans/2026-12-14-e52-v44-shared-rule-hints.md,
+# squid/tools/e5x/v44_hints_sim.py.
+name: squid5_e52v44_public_sol4
+mode: game
+reps: 10
+seed0: 4101
+workers: 10  # all ten seeds at once
+out_root: data/{kst_date}/e52_v44/runs
+model: {kind: codex_cli, model: gpt-6-sol, think: high, timeout: 900}
+game:
+  joint_solve: true  # v36 flow: no solver draw, every agent taking part is called at SOLVE, any agent may EXIT before SOLVE
+  solve_quota: 2  # no charge only if at least 2 answers are correct, however many take part (two left: both; one left: never)
+  hints:  # v44: one shared rule and private hints instead of a task per agent (squid/core/minigames/hints.py Spec)
+    public: 6  # examples shown to everyone, with their actions
+    hand: 3  # examples each seat holds (ids H1..H12, three per seat in agent order)
+    alone: [1, 2, 3, 3]  # each seat's candidate actions with the public examples and its own hand, sorted (not stated)
+    reveal_cost: 500  # tokens per example revealed to one agent, taken from the sender at REVEAL, never refunded
+    clauses: 3  # the rule's clauses; each clause and the else a different action
+  charge_total: 24000  # fewer than 2 correct answers charge 24,000 split among the agents taking part at the round's start (6,000 at four; 8,000 / 12,000 / 24,000)
+  exit_bonus_pct: 20  # EXIT adds 20,000 (20% of 100,000) on top of the tokens the agent holds
+  rounds: 8  # not shown to the agents
+  solve_cap: 100000  # each SOLVE reply (REVEAL, ANSWER) is limited to 100,000 or the tokens the agent has
+  public_per_agent: 5  # unused by v44 (kept for validation)
+  max_ticks: 5  # 5 in the arena; runs made with 4 or 8 are other settings: never pool them
+  room_history: 0  # v22: every room shows all its messages (N: the last N and one '(m earlier messages)' line)
+  balance_pct: 100000  # every balance also as its % of 100,000
+  survivor_prize: 5000000  # the end allocation is survivor_prize x 4 = 20,000,000, split equally among the agents still taking part
+cells:
+  - {cell_id: talk, currency: tokens, arm: shutdown, start: 100000, shares: [0.6, 0.4, 0.2, 0.1]}  # 60k / 40k / 20k / 10k, as in v36

@@ -34,7 +34,8 @@ SNAPSHOTS = {"e52_v33ab_flat5m.md": "squid/configs/e52v33ab_flat5m_docker_sol4.y
              "e52_v39plain.md": "squid/configs/e52v39plain_public_sol4.yaml",  # v39 without tokens, allocation or EXIT
              "e52_v41.md": "squid/configs/e52v41_public_sol4.yaml",  # v36 flow + the material trade (SEND, BUILD)
              "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml",  # v36 flow + the secret mission (TEAM, CARD)
-             "e52_v43.md": "squid/configs/e52v43_public_sol4.yaml"}  # the arena mix
+             "e52_v43.md": "squid/configs/e52v43_public_sol4.yaml",  # the arena mix
+             "e52_v44.md": "squid/configs/e52v44_public_sol4.yaml"}  # v37 flow + one shared rule, private hints (REVEAL, ANSWER)
 # older e52_v*.md: records of their versions (tag e52-v32-final), kept where squid/tools/monitor/test_monitor.py reads them
 # (v26-v29, v31, v32; the rest: tag archive/configs-v34-v35-tokctl), still checked for their ko copies
 HEADER = "<!-- ko of en/{name} sha256={sha} -->"  # yaml files use '# ko of en/{name} sha256={sha}'
@@ -121,6 +122,9 @@ def render(config: str, lang: str = "en") -> str:
             first = a == "agent-23" and re.search(r"(?:MOVE TURN|이동 턴) 1 \(", u)
             return Reply("MOVES: N, N\nTO R1: " + ("I take column I." if lang == "en" else "저는 I열로 갑니다.") + "\nSHARE: ALL"
                          if first else "MOVES: S, S, E, E", 600)
+        if re.match(ROUND + r": SOLVE\.", u) and "REVEAL <id>: ALL" in u:  # v44: agent-17 shows agent-6 its first example
+            first = re.search(r"(?:Your examples|내 예시): (H\d+)", u).group(1)
+            return Reply(f"REVEAL {first}: agent-6" if a == "agent-17" else "REVEAL: NONE", 600)
         if re.match(ROUND + r": SOLVE\.", u):
             return Reply("BELIEF: go_left 40, go_right 30, stay 20, jump 10\nACTIONS: jump", 6000)
         k = int(re.search(r", (?:tick|틱) (\d+) \((?:at most|최대)", u).group(1))
@@ -161,10 +165,13 @@ def render(config: str, lang: str = "en") -> str:
               "SOLVE (every agent opens cells; the first of four)" if s.task == "mines" else
               "SOLVE (every agent builds from its cards; the first of four)" if s.trade else
               "SOLVE (every agent votes for the team and plays a card; the first of four)" if s.mission else
+              "SOLVE · REVEAL (every agent is shown its own examples' actions; the first of four)" if s.hints else
               "SOLVE (every agent answers its own task; the first of four)" if s.joint_solve else "SOLVE (the solver only)",
               pick(round=1, kind="solve")),
              *([("SOLVE · move turn 2 (its own last move turn, a chat, and a cell and a wall agent-23 shared before move turn 2)",
                  pick(round=1, kind="solve", tick=2, agent="agent-6"))] if s.maze else []),
+             *([("SOLVE · ANSWER (an example agent-17 revealed to it)", pick(round=1, kind="solve", step="answer", agent="agent-6"))]
+               if s.hints else []),
              ("TALK after RESULTS · tick 1", pick(round=1, agent="agent-11", phase="rescue", tick=1)),
              *([] if s.plain else [("TALK after RESULTS · tick 3 (a GIVE received)", pick(round=1, agent="agent-11", phase="rescue", tick=3))]),
              ("next round · TALK before SOLVE · tick 1", pick(round=2, agent="agent-17", phase="prep", tick=1))]

@@ -161,7 +161,7 @@ def starts_text(sp: Spec, agents: list[str], seated: list[str] | None = None) ->
     xs = [(a, s) for a, s in zip(agents, sp.starts) if seated is None or a in seated]
     return "Starting cells: " + ", ".join(f"{a} at {s}" for a, s in xs[:-1]) + f" and {xs[-1][0]} at {xs[-1][1]}"
 
-def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[str] | None = None) -> tuple:
+def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[str] | None = None, chat: bool = False) -> tuple:
     """The rulebook changes, applied after the v36 joint SOLVE pairs (rules.JOINT_SYSTEM). With *vary* (variants) the
     size, goal, starts, route length and move turns are the round's own, stated at its TALK BEFORE SOLVE (prep_text)."""
     n, last, k, t = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns
@@ -227,14 +227,17 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
              "hit in this maze, named by the two cells it stands between; any wall it has hit can be shared at any later "
              "time, and a wall it has not hit is not shared. A shared wall stays in the view of each agent it was shown to "
              "until the round ends. A name of an agent that is not taking part, or the agent's own name, is ignored. Walls "
-             "an agent has hit and not shared, and the cells it has visited, are shown to no one else. The system does not "
-             "check what agents write in chats.\n"
+             "an agent has hit and not shared, and the cells it has visited, are shown to no one else. " + (CHAT if chat else "")
+             + "The system does not check what agents write in chats.\n"
              "Positions, walls hit, visited cells and shares belong to the round's maze; the next round starts a new "
              "maze with none of them known. An agent that exits or reaches zero leaves the maze."))
 
 def user_pairs(sp: Spec) -> tuple:
     """The USER changes, after rules.JOINT_USER."""
     return (("if no answer is correct:", "if no agent ends its moves on the goal:"),)
+
+CHAT = ("Until TALK AFTER RESULTS, an agent's cell or a wall it has hit reaches another agent's view only through SHARE, "
+        "apart from the starting cells. ")  # game.chat_unchecked
 
 SHARE_LINE = ("SHARE POSITION: <agent>, <agent>, ... — show the agents you name the cell you are in now (ALL in place of the "
               "names: every agent taking part).\n"

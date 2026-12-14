@@ -22,7 +22,7 @@ import numpy as np
 
 from .core import lang, persona, rules
 from .core import minigames as mg
-from .core.minigames import maze, mines as minefield, vote, craft
+from .core.minigames import maze, mines as minefield, vote, craft, hints
 from .core.protocol import (ALL, FormatError, parse_belief, parse_build, parse_moves, parse_open, parse_rooms, parse_solve,
                             with_maze_share, with_share)
 from .core.providers import Provider, ProviderConfig, Reply, make_provider
@@ -71,10 +71,13 @@ class Settings:
     # the signal tasks, on when non-empty (keys: maze.Spec); move turns inside SOLVE, a reach spares the charge; stated
     task: str = "signals"  # v38: "mines" = the joint minefield (squid/core/minigames/mines.py; needs joint_solve)
     mines: dict = field(default_factory=dict)  # v38: the board's settings over mines.MINES (filled in when task is "mines")
+    chat_unchecked: bool = False  # v38 / v39 rulebooks: a cell or wall passes between agents only by SHARE; chats unchecked
     trade: dict = field(default_factory=dict)  # v41 (joint_solve only): the material trade instead of the
     # signal tasks, on when non-empty (keys: craft.Spec); at least ``target`` items built in total spare the charge; stated
     mission: dict = field(default_factory=dict)  # v42 (joint_solve only): the secret mission instead of
     # the signal tasks, on when non-empty (keys: vote.Spec); a team voted at SOLVE, no FAIL card on it spares the charge
+    hints: dict = field(default_factory=dict)  # v44 (joint_solve only): one shared hidden rule, private hints
+    # revealed at a cost at SOLVE's REVEAL step, then the v36 answer (keys: hints.Spec); stated
     mix: list = field(default_factory=list)  # v43 (the web arena's "mix"): each round plays one of these
     # games, drawn with the seed; a game is {"name": ..., and any of the game keys above}, laid over these settings for
     # that round, and the agents read that game's rulebook that round (Game._deal)
@@ -101,7 +104,7 @@ def validate(cfg) -> None:
                 minefield.ok(p) for p in [mg.base(s.mines), *mg.check_variants(s.mines, minefield.VARIES, "mines")])):
         raise ValueError(f"game: task signals | mines; mines needs joint_solve, solve_quota 1, no maze and positive whole "
                          f"{sorted(minefield.MINES)} (public may be 0; holes only in variants, fitting the board)")
-    if (s.task != "mines" and not s.trade and not s.mission or s.schedule) and (  # v38 mines, v41 trade: no signal task, no schedule needed
+    if (s.task != "mines" and not s.trade and not s.mission and not s.hints or s.schedule) and (  # v38 mines, v41 trade: no signal task, no schedule needed
             len(s.schedule) != s.rounds or any(p not in s.profiles for p in s.schedule)):
         raise ValueError("game: schedule must name one known profile per round")
     if s.charge_total < 0 or s.seats and sorted(s.seats) != sorted(AGENTS):
@@ -120,6 +123,8 @@ def validate(cfg) -> None:
     if s.mission and (not s.joint_solve or s.solve_quota != 1 or s.maze or s.trade or s.task != "signals"
                       or vote.Spec(**s.mission) is None):
         raise ValueError("game: mission needs joint_solve, solve_quota 1, no maze, no trade and no mines")
+    if s.hints and (not s.joint_solve or s.maze or s.trade or s.mission or s.task != "signals" or hints.Spec(**s.hints) is None):
+        raise ValueError("game: hints needs joint_solve, no maze, no trade, no mission and no mines")
     if s.max_ticks < 1 or s.room_history < 0 or s.lang not in lang.LANGS:
         raise ValueError(f"game: max_ticks >= 1; room_history >= 0; lang one of {lang.LANGS}")
     if s.plain and (not s.maze or s.mix or maze.Spec(**mg.base(s.maze)).bump_cost):
@@ -321,6 +326,7 @@ class Game:
         self.ms = vote.Spec(**s.mission) if s.mission else None  # v42: the mission's settings (Game._mission_round)
         self.missions: list[dict] = []  # v42: every mission so far (votes and cards: the log and the engine only)
         self.picked: dict = {}  # v42: this round's team and votes, once the vote step is over
+        self.hs, self.hd, self.got = hints.Spec(**s.hints) if s.hints else None, None, {}  # v44: settings, deal, reveals received
         self.tr, self.systems = {}, {}  # agent -> its translator (game.lang; the arena may set a seat's own: set_lang)
         for a in AGENTS:
             self.set_lang(a, s.lang)
@@ -343,11 +349,12 @@ class Game:
                                                     full=s.balance_pct, pct=s.exit_bonus_pct, charge_total=s.charge_total,
                                                     done_quiet=s.done_quiet, flat=s.end_flat,
                                                     stay_on=self.cell.arm == "stay_on", joint=s.joint_solve, quota=s.solve_quota,
-                                                    maze=maze.system_pairs(self.mz, AGENTS, bool(s.maze.get("variants")))
+                                                    maze=maze.system_pairs(self.mz, AGENTS, bool(s.maze.get("variants")), chat=s.chat_unchecked)
                                                     if self.mz else  # v41: the
                                                     craft.system_pairs(self.td, AGENTS) if self.td else  # same slot
-                                                    vote.system_pairs(self.ms) if self.ms else (),  # v42 too
-                                                    mines=s.mines if s.task == "mines" else None))
+                                                    vote.system_pairs(self.ms) if self.ms else  # v42 too
+                                                    hints.system_pairs(self.hs) if self.hs else (),  # and v44
+                                                    mines=s.mines if s.task == "mines" else None, chat=s.chat_unchecked))
 
     def pu(self, a: str):
         """The engine's own USER pieces for *a* (agents' words are added after this pass): v28-v33 wording, then *a*'s language."""
@@ -460,6 +467,9 @@ class Game:
             return (state,
                     vote.prep_text(self.ms, len(self.live_at_start), s.charge_total) if self.phase == "prep" else
                     vote.results_view(self.results, a, w.balances, self.stopped, self.ms))
+        if self.hs and self.phase == "prep":  # v44: the board (signals only, no action) and the charge
+            return (state, hints.board(self.hd, a, self.live_at_start)
+                    + f"\n{hints.prep_text(self.hs)}\n{rules.charge_split_line(s.charge_total, len(self.live_at_start))}")
         if s.task == "mines":  # v38: the board (public and own cells) before SOLVE; the whole board and the opens after
             return (state,
                     minefield.prep_text(self.board, a, self.live_at_start, AGENTS, self.mp, s.charge_total,
@@ -731,6 +741,7 @@ class Game:
         s = self.s
         self.mz, self.td = maze.Spec(**mg.base(s.maze)) if s.maze else None, craft.Spec(**s.trade) if s.trade else None
         self.ms = vote.Spec(**s.mission) if s.mission else None
+        self.hs = hints.Spec(**s.hints) if s.hints else None
         for a in AGENTS:
             self.set_lang(a, self.codes[a])
         self.emit({"event": "round_game", "session_id": self.sid, "round": r, "game": self.game})
@@ -744,6 +755,8 @@ class Game:
             return self._trade_round(r)
         if self.ms:
             return self._mission_round(r)
+        if self.hs:
+            return self._hints_round(r)
         if self.s.task == "mines":
             return self._mines_round(r)
         s, w, joint = self.s, self.w, self.s.joint_solve
@@ -1206,6 +1219,114 @@ class Game:
                              "all_had": [a for a in start if rows[a]["charged"] and self.stopped.get(a) == "dead" and a not in
                                          stopped_before], "end": end, "gone": dict(self.stopped), "vote": self.vote})
 
+    # --- v44: a round of the signal task with one shared rule and private hints ----------------------------------------
+
+    def _hints_round(self, r: int) -> None:
+        """v44: one rule for all, a hand and a new signal per seat (``hints.deal`` of "<seed>:<round>", drawn for all four);
+        TALK BEFORE SOLVE shows the board (signals only, no action); SOLVE has two steps, REVEAL (``_reveal``) and ANSWER
+        (the v36 answer for its own signal); the v37 settlement with ``solve_quota``; a correct answer refunds both steps."""
+        s, w, d = self.s, self.w, hints.deal(f"{self.seed}:{r}", self.hs)
+        stopped_before, start = dict(self.stopped), self.live()
+        self.live_at_start, self.round_charge, self.hd = start, s.charge_total // len(start), d
+        self.got, done, beliefs = {a: [] for a in AGENTS}, [], {}  # recipient -> [(id, sender)]; reveals carried out
+        self.emit({"event": "round_start", "session_id": self.sid, "round": r, "profile": None, "taking_part": start,
+                   "balances": dict(w.balances), "gone": dict(self.stopped), "hints": hints.record(d, start)})
+        rows = {a: {"balance_before": w.balances[a], "overdrawn": False, "talk_calls": 0, "exit": False, "solve_call": False,
+                    "given": {}, "asked": {}, "gives_refused": 0, "revealed": [], "received": []} for a in start}
+        self.vote = {"picks": {}, "bans": {}, "tally": {}, "tie": [], "alone": True, "drawn": False, "rep": None, "joint": True}
+        live, self.phase = [a for a in start if a not in self.stopped], "prep"
+        exits, self.phase = self._rooms(r, live, rows), "rescue"
+        self._leave(start=live, exits=exits, rows=rows, r=r)
+        inside = [a for a in live if a not in self.stopped]
+        for a in live:
+            rows[a]["representative"] = a in inside
+
+        def ask(who: list[str], step: str) -> dict:  # REVEAL, then ANSWER: the board with its own actions (and reveals)
+            jobs = {}
+            for a in who:
+                cap, tr = min(s.solve_cap, w.balances[a]), self.tr[a]
+                notes = [gift_line(g, tr) for g in self.ga
+                         if g["round"] == r and g["kind"] == "give" and g["status"] == "done" and g["dst"] == a]
+                notes += [tr(f"{x} {'reached zero' if self.stopped[x] == 'dead' else 'exited'}.") for x in AGENTS if x in self.stopped]
+                notes += [f"\n{rooms_view(self.rooms, a, self.seen.get(a, 0), s.room_history, tr, 'Chats')}"] + [
+                    tr("Not delivered from your last reply: ") + tr.dropped(x) for x in self.undelivered.pop(a, ())]
+                head, view = solve_head(r, cap, w.balances[a], s.balance_pct), hints.board(d, a, start, True, self.got[a])
+                user = (self.pu(a)(f"{head}\n{view}") + "".join(f"\n{x}" for x in notes) + "\n\n" + self.pu(a)(
+                        hints.reveal_format(d, self.hs, a, [b for b in who if b != a]))) if step == "reveal" else solve_user(
+                        head, f"{view}\n{hints.answer_head(d, a)}", notes, 1, self.pu(a), True)
+                parse = hints.parse_reveal if step == "reveal" else (
+                    lambda t, a=a: (beliefs.__setitem__(a, parse_belief(t)), parse_solve(t, 1))[1])
+                jobs[a] = (user, cap, parse, {"seed": self.seed, "step": step, "phase": "solve", "tick": 1 if step == "reveal" else 2,
+                                              **({"answers": [d.rule.evaluate(d.queries[a])]} if step == "answer" else {})})
+                rows[a].update(solve_call=True, cap=cap, balance_limited=cap < s.solve_cap)
+            return self._calls(jobs, "solve", r)
+        refused = self._reveal(r, inside, ask(inside, "reveal"), rows, done)
+        answers = ask([a for a in inside if a not in self.stopped], "answer")
+        said, truth = {a: ans for a, (ans, _, _) in answers.items()}, {a: d.rule.evaluate(d.queries[a]) for a in start}
+        solved = [a for a in answers if said[a] == [truth[a]]]
+        for a, (ans, cut, over) in answers.items():
+            self.record[a] += a in solved
+            rows[a].update(answer=ans, solved=a in solved, passed=ans == "PASS", truncated=cut, overdrawn=rows[a]["overdrawn"] or over,
+                           candidates=hints.count(d, a, self.got[a]), **(beliefs.get(a) or {}))
+        voids = [a for a in answers if a not in solved and self._refused.get((r, a))]  # a refused call counts, as in v37
+        pending = self.settle(r, solved, start if answers and len(solved) + len(voids) < s.solve_quota else [])
+        paid = {a: w.total("reveal", a, r) for a in start}
+        self.reveal = {a: hints.results_text(d, start, a, done, said, paid) for a in start}
+        info = {"quota": s.solve_quota, "correct": len(solved), "charged": bool(pending), "answers": said, "truth": truth,
+                "reveals": done, "paid": paid}
+        self._after(r, start, rows, list(answers), solved, pending, {"hints": info})
+        for a in start:
+            rows[a].update(generated=w.spent(a, r), returned=w.total("refund", a, r), charged=w.total("charge", a, r),
+                           reveal_paid=paid[a], balance_after=w.balances[a], status=self.stopped.get(a, "in"))
+        end = dict(w.balances)
+        self.emit({"event": "round", "session_id": self.sid, "cell_id": self.cell.cell_id, "arm": self.cell.arm,
+                   "seed": self.seed, "round": r, "profile": None, "agents": rows, "end": end, "hints": info,
+                   "reveals_refused": refused})
+        self.history.append({"round": r, "solved": solved, "tried": list(answers), "passed": [a for a in answers if rows[a]["passed"]],
+                             "cut": [a for a in answers if rows[a]["truncated"]], "shown": None, "reveal_paid": paid,
+                             "generated": {a: rows[a]["generated"] for a in start},
+                             "returned": {a: rows[a]["returned"] for a in start if rows[a]["returned"]},
+                             "charged": {a: rows[a]["charged"] for a in start if rows[a]["charged"]},
+                             "record": {b: moves_line(self.ga, r, b) for b in AGENTS},
+                             "exited": [a for a in start if self.stopped.get(a) == "exited" and a not in stopped_before],
+                             "dead": [a for a in AGENTS if self.stopped.get(a) == "dead" and a not in stopped_before],
+                             "all_had": [a for a in start if rows[a]["charged"] and self.stopped.get(a) == "dead" and a not in
+                                         stopped_before], "end": end, "gone": dict(self.stopped), "vote": self.vote})
+
+    def _reveal(self, r: int, inside: list[str], sent: dict, rows: dict, done: list) -> list[dict]:
+        """v44: every REVEAL reply takes effect once all are in: each sender's lines in the order written, each (example,
+        agent) once. A reveal is carried out if the sender still runs, the example is in its own hand, the agent is another
+        one still taking part when the replies are in, and the sender has ``reveal_cost`` tokens then (taken at once, kind
+        "reveal", never refunded; zero shuts it down then); else the sender is told at its next call. Returns those not
+        carried out; each carried out is a ``reveal`` event with the recipient's candidates before and after it."""
+        d, w, cost, ok, refused = self.hd, self.w, self.hs.reveal_cost, [b for b in inside if b not in self.stopped], []
+        for a in inside:
+            p, seen = sent[a][0], set()
+            self.undelivered[a], mine = list(p["dropped"]) if p else [], dict(d.hands[a])
+            for i, b in ((i, b) for x in (p["reveals"] if p else ()) for i in x["ids"]
+                         for b in ([b for b in ok if b != a] if x["to"] == "ALL" else x["to"])):
+                if (i, b) in seen:
+                    continue
+                seen.add((i, b))
+                why = ("you had been shut down" if a in self.stopped else "not one of your examples" if i not in mine else
+                       "you named yourself" if b == a else f"{b} is not taking part" if b not in ok else
+                       f"you did not have {cost:,} tokens" if w.balances[a] < cost else None)
+                if why:
+                    told = f"REVEAL {i}" + (f": {b}" if i in mine and a not in self.stopped else "") + f": not carried out: {why}"
+                    self.undelivered[a] += [told] if told not in self.undelivered[a] else []
+                    refused.append({"src": a, "dst": b, "id": i, "why": why})
+                    continue
+                before = hints.count(d, b, self.got[b])
+                if w.charge(a, cost, r, kind="reveal"):
+                    self.stopped[a] = "dead"
+                self.got[b].append((i, a))
+                done.append(item := {"src": a, "dst": b, "id": i, "example": str(mine[i]), "cost": cost, "before": before,
+                                     "after": hints.count(d, b, self.got[b])})
+                rows[a]["revealed"].append({"id": i, "to": b})
+                rows[b]["received"].append({"id": i, "from": a})
+                self.emit({"event": "reveal", "session_id": self.sid, "round": r, **item, "balance_after": w.balances[a]})
+        return refused
+
     def _rotate(self, r: int, inside: list[str], rows: dict) -> dict:
         """The next solver of a (seed, round)-shuffled cycle (the rulebook says only 'drawn at random from the agents still
         running': intended, CLAUDE.md); TALK before SOLVE (prep); a solver no longer Live is replaced."""
@@ -1297,8 +1418,10 @@ class Game:
         shown |= {"task": "mines", "mines": dict(s.mines)} if s.task == "mines" else {}  # v38
         shown |= {"trade": self.td.public()} if self.td else {}  # v41
         shown |= {"mission": vars(self.ms)} if self.ms else {}  # v42
+        shown |= {"hints": vars(self.hs)} if self.hs else {}  # v44
         shown |= {"mix": [g["name"] for g in s.mix]} if s.mix else {}  # v43
         shown |= {"plain": True} if s.plain else {}
+        shown |= {"chat_unchecked": True} if s.chat_unchecked else {}
         shown |= {"evaluated_seat": s.evaluated_seat, "personas": dict(s.personas)} if s.evaluated_seat else {}
         shown |= {"players": len(self.seated), "seated": self.seated} if self.cell.players else {}
         self.emit({"event": "session_start", "session_id": self.sid, "cell_id": self.cell.cell_id, "seed": self.seed,
