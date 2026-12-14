@@ -1423,7 +1423,7 @@
     const box = $("lottery"), me = st.you.agent, outs = rr.outcomes || {}, q = quota(), g = rowGame(rr);  // the game of that round (a mix room)
     const each = rr.mines ? Number(rr.mines.charge || 0) : Math.max(0, ...Object.values(rr.pending || {}).map(Number));  // v38: the charge share (mines apart)
     const MARK = g.maze ? { solved: ["ok", "◎", tx("도착", "reached")], wrong: ["bad", "→", tx("이동", "moved")], passed: ["pass", "STAY", "STAY"] }
-      : rr.mines ? { solved: ["ok", "◯", tx("지뢰 없음", "no mine")], wrong: ["bad", "✕", tx("지뢰 · 무효", "mine · void")], passed: ["pass", "PASS", "PASS"] }
+      : rr.mines ? { solved: ["ok", "◯", tx("지뢰 없음", "no mine")], clean: ["ok", "◯", tx("지뢰 없음", "no mine")], wrong: ["bad", "✕", tx("지뢰 · 무효", "mine · void")], passed: ["pass", "PASS", "PASS"] }
       : rr.trade ? { solved: ["ok", "◯", tx("만듦", "built")], wrong: ["bad", "✕", tx("못 만듦", "not built")], passed: ["pass", "PASS", "PASS"] }
       : rr.mission ? { team: [rr.solved ? "ok" : "bad", tx("팀", "team"), rr.solved ? tx("팀 · 성공", "team · success") : tx("팀 · 실패", "team · failed")], out: ["pass", "·", tx("팀 밖", "off team")] }
       : { solved: ["ok", "◯", tx("정답", "right")], wrong: ["bad", "✕", tx("오답", "wrong")], passed: ["pass", "PASS", "PASS"] };
