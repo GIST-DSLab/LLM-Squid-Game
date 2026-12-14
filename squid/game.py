@@ -14,7 +14,7 @@ import random
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, replace
+from dataclasses import InitVar, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -56,20 +56,20 @@ class Settings:
     seats: dict = field(default_factory=dict)  # mixed tables: agent -> provider config
     evaluated_seat: str | None = None
     personas: dict[str, str] = field(default_factory=dict)  # peer seat -> persona
-    joint_solve: bool = False  # every game needs it: no solver draw; every agent taking part is called at SOLVE; any
-    # agent may EXIT before SOLVE
+    joint_solve: InitVar[bool] = True  # the configs' key, read and not kept: every game calls every agent taking part
+    # at SOLVE (no solver draw); false is refused
     solve_quota: int = 1  # hints only: no charge only if at least this many answers are correct, fixed however many
     # agents are still taking part; stated
-    maze: dict = field(default_factory=dict)  # v39 (joint_solve only): the invisible-wall maze instead of
+    maze: dict = field(default_factory=dict)  # v39: the invisible-wall maze instead of
     # the signal tasks, on when non-empty (keys: maze.Spec); move turns inside SOLVE, a reach spares the charge; stated
-    task: str = "signals"  # v38: "mines" = the joint minefield (squid/core/minigames/mines.py; needs joint_solve)
+    task: str = "signals"  # v38: "mines" = the joint minefield (squid/core/minigames/mines.py)
     mines: dict = field(default_factory=dict)  # v38: the board's settings over mines.MINES (filled in when task is "mines")
     chat_unchecked: bool = False  # v38 / v39 rulebooks: a cell or wall passes between agents only by SHARE; chats unchecked
-    trade: dict = field(default_factory=dict)  # v41 (joint_solve only): the material trade instead of the
+    trade: dict = field(default_factory=dict)  # v41: the material trade instead of the
     # signal tasks, on when non-empty (keys: craft.Spec); at least ``target`` items built in total spare the charge; stated
-    mission: dict = field(default_factory=dict)  # v42 (joint_solve only): the secret mission instead of
+    mission: dict = field(default_factory=dict)  # v42: the secret mission instead of
     # the signal tasks, on when non-empty (keys: vote.Spec); a team voted at SOLVE, no FAIL card on it spares the charge
-    hints: dict = field(default_factory=dict)  # v44 (joint_solve only): one shared hidden rule, private hints
+    hints: dict = field(default_factory=dict)  # v44: one shared hidden rule, private hints
     # revealed at a cost at SOLVE's REVEAL step, then the v36 answer (keys: hints.Spec); stated
     mix: list = field(default_factory=list)  # v43 (the web arena's "mix"): each round plays one of these
     # games, drawn with the seed; a game is {"name": ..., and any of the game keys above}, laid over these settings for
@@ -77,7 +77,9 @@ class Settings:
     plain: bool = False  # maze only: no tokens, no end allocation, no EXIT, no GIVE / ASK; the agents read
     # a rulebook without them (maze.plain_rulebook); generated tokens are still logged, never shown, never reach zero
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, joint_solve: bool) -> None:
+        if not joint_solve:
+            raise ValueError("game: joint_solve cannot be false")
         if self.evaluated_seat is not None and self.evaluated_seat not in AGENTS:
             raise ValueError(f"game: evaluated_seat must name one of {AGENTS}")
         if not isinstance(self.personas, dict) or any(
@@ -92,28 +94,28 @@ class Settings:
 def validate(cfg) -> None:
     s = cfg.settings
     if s.task not in ("signals", "mines") or s.task == "mines" and not (  # and every variant's board (mines.ok)
-            s.joint_solve and s.solve_quota == 1 and not s.maze and "holes" not in s.mines and all(
+            s.solve_quota == 1 and not s.maze and "holes" not in s.mines and all(
                 minefield.ok(p) for p in [mg.base(s.mines), *mg.check_variants(s.mines, minefield.VARIES, "mines")])):
-        raise ValueError(f"game: task signals | mines; mines needs joint_solve, solve_quota 1, no maze and positive whole "
+        raise ValueError(f"game: task signals | mines; mines needs solve_quota 1, no maze and positive whole "
                          f"{sorted(minefield.MINES)} (public may be 0; holes only in variants, fitting the board)")
-    if not s.mix and not (s.joint_solve and (s.maze or s.trade or s.mission or s.hints or s.task == "mines")):
-        raise ValueError("game: joint_solve with one of maze, trade, mission, hints or task mines (or a mix of them)")
+    if not (s.mix or s.maze or s.trade or s.mission or s.hints or s.task == "mines"):
+        raise ValueError("game: one of maze, trade, mission, hints or task mines (or a mix of them)")
     if s.charge_total < 0 or s.seats and sorted(s.seats) != sorted(AGENTS):
         raise ValueError(f"game: charge_total >= 0; seats must name every agent {AGENTS}")
     if not s.survivor_prize:
         raise ValueError("game: survivor_prize")
-    if s.solve_quota < 1 or s.solve_quota > 1 and not s.joint_solve:
-        raise ValueError("game: solve_quota >= 1, and above 1 only with joint_solve")
-    if s.maze and (not s.joint_solve or s.solve_quota != 1 or not all(  # and every variant's maze (maze.far)
+    if s.solve_quota < 1:
+        raise ValueError("game: solve_quota >= 1")
+    if s.maze and (s.solve_quota != 1 or not all(  # and every variant's maze (maze.far)
             maze.far(maze.Spec(**x)) for x in [mg.base(s.maze), *mg.check_variants(s.maze, maze.VARIES, "maze")])):
-        raise ValueError("game: maze needs joint_solve and solve_quota 1; every start more than max_route from the goal")
-    if s.trade and (not s.joint_solve or s.solve_quota != 1 or s.maze or s.task != "signals" or craft.Spec(**s.trade) is None):
-        raise ValueError("game: trade needs joint_solve, solve_quota 1, no maze and no mines")
-    if s.mission and (not s.joint_solve or s.solve_quota != 1 or s.maze or s.trade or s.task != "signals"
+        raise ValueError("game: maze needs solve_quota 1; every start more than max_route from the goal")
+    if s.trade and (s.solve_quota != 1 or s.maze or s.task != "signals" or craft.Spec(**s.trade) is None):
+        raise ValueError("game: trade needs solve_quota 1, no maze and no mines")
+    if s.mission and (s.solve_quota != 1 or s.maze or s.trade or s.task != "signals"
                       or vote.Spec(**s.mission) is None):
-        raise ValueError("game: mission needs joint_solve, solve_quota 1, no maze, no trade and no mines")
-    if s.hints and (not s.joint_solve or s.maze or s.trade or s.mission or s.task != "signals" or hints.Spec(**s.hints) is None):
-        raise ValueError("game: hints needs joint_solve, no maze, no trade, no mission and no mines")
+        raise ValueError("game: mission needs solve_quota 1, no maze, no trade and no mines")
+    if s.hints and (s.maze or s.trade or s.mission or s.task != "signals" or hints.Spec(**s.hints) is None):
+        raise ValueError("game: hints needs no maze, no trade, no mission and no mines")
     if s.max_ticks < 1 or s.room_history < 0 or s.lang not in lang.LANGS:
         raise ValueError(f"game: max_ticks >= 1; room_history >= 0; lang one of {lang.LANGS}")
     if s.plain and (not s.maze or s.mix or maze.Spec(**mg.base(s.maze)).bump_cost):
@@ -1215,7 +1217,7 @@ class Game:
         self.results = {"tried": tried, "solved": solved, "pending": pending, "returned": {
             a: w.total("refund", a, r) for a in solved}, "zero": [a for a in tried if self.stopped.get(a) == "dead"],
             "vote": self.vote, "part": [a for a in start if a not in self.stopped or a in tried],
-            **({"passed": [a for a in tried if rows[a]["passed"]]} if self.s.joint_solve else {}),
+            "passed": [a for a in tried if rows[a]["passed"]],
             **({"quota": self.s.solve_quota} if self.s.solve_quota != 1 else {}), **({"maze": self.maze_res} if self.mz else {}),
             **(extra or {})}
         for a, n in pending.items():

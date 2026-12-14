@@ -1476,7 +1476,7 @@ def label(kind: str, tick: int | None, lang: str = "ko") -> str:
 
 def run_config(rs: RoomSettings, seats: dict, code: str) -> dict:
     """config.yaml of a room's run directory: the engine settings as ``game`` (what squid/tools/monitor rebuilds tasks from)."""
-    game = {k: v for k, v in asdict(rs.engine()).items() if k != "seats"}
+    game = {**{k: v for k, v in asdict(rs.engine()).items() if k != "seats"}, "joint_solve": True}  # serve.run_joint reads it
     cell = rs.cell()
     return {"name": f"squid5_web_arena_{rs.version}_{code}", "mode": "game", "reps": 1,
             "seed0": rs.seed, "workers": 1, "model": {"kind": "web", "model": "web arena"}, "game": game,
@@ -2104,7 +2104,7 @@ class Room:
             out["pct"] = es.balance_pct
             now = GAME_OF.get(getattr(s, "now", ""), s.game)  # v43: the game being played (a mix room: the round's)
             out["game"] = {"arena": ARENA, "key": s.game, "name": GAME_LIST[s.game]["ko"], "now": now, "now_name": GAME_LIST[now]["ko"],
-                           "version": s.version, "joint": es.joint_solve, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
+                           "version": s.version, "joint": True, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
                            "mines": dict(es.mines) if es.task == "mines" else None, "trade": pre.td.public() if pre.td else None,
                            "mission": vars(pre.ms) if pre.ms else None,
                            "hints": {k: getattr(pre.hs, k) for k in ("public", "hand", "reveal_cost", "clauses")}

@@ -31,7 +31,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     m = client.get("/api/models").json()
     assert m["maze"] == ["v39"] and m["joint"]["v39"] == 1
     e = RoomSettings(seed=1, version="v39").engine()
-    assert e.joint_solve and e.maze["max_route"] == 6 and e.maze["max_turns"] == 7 and e.maze["bump_cost"] == 300
+    assert e.maze["max_route"] == 6 and e.maze["max_turns"] == 7 and e.maze["bump_cost"] == 300
     assert not {"explore_target", "min_path", "maze_rounds"} & set(e.maze)
     ps = make_room(client, 1, seed=7, rounds=2, version="v39", rate=50)
     start(client, ps)

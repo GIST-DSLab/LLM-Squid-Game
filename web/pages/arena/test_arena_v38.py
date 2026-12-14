@@ -22,7 +22,7 @@ SEED = 5
 
 def test_v38_settings_and_the_open_reply():
     e = RoomSettings(seed=1, version="v38").engine()
-    assert e.task == "mines" and e.joint_solve and mg.base(e.mines) == (mines.MINES | {"share_slots": True})
+    assert e.task == "mines" and mg.base(e.mines) == (mines.MINES | {"share_slots": True})
     assert [v["name"] for v in e.mines["variants"]][:2] == ["classic", "ring"]  # a different board each round
     assert solve_text({"cells": ["c3", "D4"]}, True) == "OPEN: C3, D4" and solve_text({"pass": True}, True) == "OPEN: PASS"
     assert solve_text({}, True) == "OPEN: PASS" and solve_text({"pass": True}) == "ACTIONS: PASS"

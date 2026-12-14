@@ -17,7 +17,7 @@ from conftest import me, stub
 from test_e52 import V39, V44, cfg, of
 
 AG = rules.TEAM_AGENTS
-KEYS = ("joint_solve", "solve_quota", "maze", "task", "mines", "trade", "mission", "hints")
+KEYS = ("solve_quota", "maze", "task", "mines", "trade", "mission", "hints")
 V43 = "e52v43_public_sol4"  # its own settings name no game: each mix entry does
 NAMES = {"signal_hints": V44, "mines": "e52v38_public_sol4", "maze": V39, "trade": "e52v41_public_sol4",
          "mission": "e52v42_public_sol4"}
@@ -55,7 +55,7 @@ def test_each_round_plays_the_game_drawn_for_it_under_its_own_rulebook():
 
 def test_a_mix_must_hold_valid_games_and_a_plain_session_draws_none():
     with pytest.raises(ValueError):
-        e52.validate(cfg(V43, mix=[{"name": "bad", "maze": {"size": 9}}]))  # a maze needs joint_solve
+        e52.validate(cfg(V43, mix=[{"name": "bad", "joint_solve": False, "mission": {"team": 2}}]))  # no game turns it off
     with pytest.raises(ValueError):
         e52.validate(cfg(V43, mix=[{"name": "none", "joint_solve": True}]))  # an entry names its game
     c, ev = cfg(V44, rounds=1), []
