@@ -18,3 +18,17 @@ window.WEB5_RULES_DRAMA_VIDEO = "assets/rules/arena_rules_drama.mp4";
 // The evaluation video (what the arena measures and the main results), made by web/tools/make_eval_video.py; shown on
 // the leaderboard page in a disclosure (leaderboard.js). Empty = not shown (nothing is requested).
 window.WEB5_EVAL_VIDEO = "assets/rules/arena_eval.mp4";
+// The survey a person is offered after their first finished game in the arena (arena.js surveyLink / maybeSurvey): a
+// public Google Form, pre-filled with the room code and the game. Swapping the form is this one edit: its address, the
+// two entry ids, and for each arena game (web/server/game.py GAME_LIST key) the form's option, written exactly as the
+// form has it; a game without an option here is sent without one.
+window.WEB5_SURVEY = {
+  url: "https://docs.google.com/forms/d/e/1FAIpQLSda_wSHwb9YGr7qU02kfa2s3S-evbb2IXDvUHUMce13wjJzEg/viewform",
+  room: "entry.1258725399",
+  game: "entry.1537807599",
+  games: {
+    signal: "시그널 Signals", signal_joint: "시그널 Signals", signal_quota: "시그널 Signals", signal_hints: "시그널 Signals",
+    mines: "공동 지뢰밭 Joint minefield", maze: "보이지 않는 벽 미로 Invisible-wall maze", trade: "재료 거래 Material trade",
+    mission: "비밀 임무 Secret mission", mix: "믹스 Mix",
+  },
+};

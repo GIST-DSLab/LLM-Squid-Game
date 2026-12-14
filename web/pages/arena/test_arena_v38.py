@@ -29,7 +29,7 @@ def test_v38_settings_and_the_open_reply():
 
 
 def test_one_person_three_bots_v38_two_rounds(client, runs_root):
-    assert client.get("/api/models").json()["versions"] == ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43"]
+    assert client.get("/api/models").json()["versions"] == ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43", "v44"]
     ps = make_room(client, 1, seed=SEED, rounds=2, version="v38")
     start(client, ps)
     seen = {}

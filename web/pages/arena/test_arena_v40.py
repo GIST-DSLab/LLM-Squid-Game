@@ -14,9 +14,9 @@ from web.testing import done, make_room, play, start
 
 from web.pages.arena.engine import RoomSettings
 
-KEYS = ["signal", "signal_joint", "signal_quota", "mines", "maze", "trade", "mission", "mix"]
-VERSION_OF = dict(zip(KEYS, ["v33", "v36", "v37", "v38", "v39", "v41", "v42", "v43"]))
-OFFERED = [k for k in KEYS if k not in ("signal", "signal_quota")]  # the lobby offers one signal game, the mix's
+KEYS = ["signal", "signal_joint", "signal_quota", "signal_hints", "mines", "maze", "trade", "mission", "mix"]
+VERSION_OF = dict(zip(KEYS, ["v33", "v36", "v37", "v44", "v38", "v39", "v41", "v42", "v43"]))
+OFFERED = [k for k in KEYS if k not in ("signal", "signal_joint", "signal_quota")]  # the lobby offers one signal game, the mix's
 
 
 def test_the_game_list_in_order(client):
@@ -100,7 +100,8 @@ def test_a_mix_room_plays_a_drawn_game_each_round(client, runs_root):
         seen[pend["round"]] = g["now"]
         assert g["key"] == "mix" and bool(g["mines"]) == (g["now"] == "mines") and bool(g["maze"]) == (g["now"] == "maze")
         assert bool(g["trade"]) == (g["now"] == "trade") and bool(g["mission"]) == (g["now"] == "mission")
-        assert g["joint"] and g["now"] != "signal"  # the mix plays the everyone-solves signal game (v36)
+        assert g["joint"] and g["now"] not in ("signal", "signal_joint")  # the mix plays the shared-rule signal game (v44)
+        assert bool(g["hints"]) == (g["now"] == "signal_hints")
         return answer(p, pend)
 
     s = play(ps, watch, max_s=240)

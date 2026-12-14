@@ -148,3 +148,54 @@
   .mb-stamp.press, .mi-cardpick.press { animation: none; }
   .mi-cardpick { transition: none; }
 }
+
+/* v44: one shared rule, private hints (arena.js hintsBoardHTML / buildHints / hintsResultsHTML). The board reuses the
+   signal cards (web/shared/arena.css .sg-seat, .sg-card): a held example carries its id, a hidden action is ❔ on a
+   dashed card, an example shown to me carries who showed it; the REVEAL rows reuse the SHARE boxes (maze.css .share-chk). */
+.hn-board { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hn-top { display: flex; flex-direction: column; gap: 8px; }
+.hn-shape .spec-shape { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hn-legend { margin-top: 2px; }
+.hn-hands { margin: 0; }
+.hn-seat .sg-seat-h { flex-wrap: wrap; }
+.hn-q { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; color: var(--text-dim); }
+.sg-card.hn-card { position: relative; min-width: 70px; padding-top: 14px; }
+.hn-card .hn-id { position: absolute; top: 2px; left: 6px; font-size: 10.5px; color: var(--text-dim); }
+.hn-card.got { border-color: var(--teal); }
+.hn-card .hn-from { font-size: 10.5px; color: var(--teal-bright); }
+.hn-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
+.hn-left, .hn-right { min-width: 0; }
+.hn-left .sig-stage { margin: 0 0 10px; padding: 10px 12px; }
+.hn-left .sig-stage .stimulus .glyph { max-height: 48px; }
+.web5 .share-chk.hn-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; }
+.hn-to-box { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; }
+.hn-cost { margin: 8px 0 4px; line-height: 1.6; }
+.hn-draft { margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: var(--band, rgba(255, 255, 255, .03)); white-space: pre-wrap; }
+.hn-mine, .hn-reveals { margin: 8px 0; line-height: 1.9; }
+.hn-panel .hn-board { margin-top: 10px; }
+.rules-book { margin-top: 12px; }
+.rules-book-text { max-height: calc(50vh / var(--z, 1)); }
+@media (max-width: 860px) { .hn-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  .sg-card.hn-card { min-width: 60px; padding: 14px 6px 6px; }
+}
+
+/* the first-play survey window (arena.js maybeSurvey): the EXP window's size and place */
+.sv .sv-box { max-width: 460px; margin-top: calc(14vh / var(--z, 1)); }
+.sv-title { margin: 0 0 8px; font-size: 18px; }
+.sv-text { margin: 0 0 4px; line-height: 1.6; }
+.hn-left .memo { overflow-x: auto; }
+/* a phone (at most 760px wide): the run view lets the page scroll instead of fitting one window (arena.css one-screen
+   gave the seat rail the height and the game screen none at 390px), and a SOLVE screen's chat goes under it */
+@media (max-width: 760px) {
+  body.one-screen:has(#view-run:not(.hidden)) { height: auto; overflow: visible; }
+  body.one-screen:has(#view-run:not(.hidden)) > main.arena, .one-screen #view-run:not(.hidden) { flex: none; }
+  .one-screen #view-run .run-layout { flex: none; grid-template-rows: none; }
+  .one-screen #view-run .run-stage, .one-screen #view-run #form-decision, .one-screen #view-run .talk-split .talk-game { overflow: visible; }
+  .one-screen #view-run .run-stage, .one-screen #view-run #decision:not(.hidden), .one-screen #view-run #open-screen:not(.hidden),
+  .one-screen #view-run #form-decision, .one-screen #view-run #form-decision[data-kind="talk"] > .talk-split,
+  .one-screen #view-run #form-decision[data-kind="talk"] > .talk-side, .one-screen #view-run .talk-side > .talk-chat,
+  .one-screen #view-run .talk-chat > .kchat { flex: none; }
+  .one-screen #view-run .run-main:has(#form-decision[data-kind="solve"]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .one-screen #view-run .talk-chat > .kchat { height: clamp(320px, 60vh, 520px); }
+}

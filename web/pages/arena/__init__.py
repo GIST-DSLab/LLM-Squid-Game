@@ -117,6 +117,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 "mines": [v for v in VERSIONS if GAMES[v].get("task") == "mines"],  # v38: the joint minefield
                 "trade": [v for v in VERSIONS if GAMES[v].get("trade")],  # v41: the material trade
                 "mission": [v for v in VERSIONS if GAMES[v].get("mission")],  # v42: the secret mission
+                "hints": [v for v in VERSIONS if GAMES[v].get("hints")],  # v44: one shared rule and private hints
                 "arena": ARENA, "game": GAME_DEFAULT, "games": games(),  # v40: the lobby picks one of these, in order
                 "difficulties": difficulties(request),
                 "public": _eng.PUBLIC, "models": _eng.PUBLIC_MODELS if _eng.PUBLIC else None, "defaults": {k: v for k, v in asdict(d).items() if k != "seed"}}

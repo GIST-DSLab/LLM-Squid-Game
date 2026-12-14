@@ -19,7 +19,7 @@ SEED = 5
 
 def test_v37_one_person_three_bots_the_round_passes_only_with_three_right(client, runs_root):
     m = client.get("/api/models").json()
-    assert m["joint"] == {"v36": 1, "v37": 3, "v38": 1, "v39": 1, "v41": 1, "v42": 1}
+    assert m["joint"] == {"v36": 1, "v37": 3, "v38": 1, "v39": 1, "v41": 1, "v42": 1, "v44": 2}
     e = RoomSettings(seed=1, version="v37").engine()
     assert e.joint_solve and e.solve_quota == 3 and RoomSettings(seed=1, version="v36").engine().solve_quota == 1
     ps = make_room(client, 1, seed=SEED, rounds=2, version="v37", rate=50)

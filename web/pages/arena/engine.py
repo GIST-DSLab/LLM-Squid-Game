@@ -19,7 +19,10 @@ POSITION: <agents> | ALL`` (its cell now) and ``SHARE WALL <cell> <cell>: <agent
 (``game.trade``): the TALK before SOLVE shows the seat's cards, the others' counts and the recipes and may carry
 ``SEND <agent> <n> <card>`` lines; a SOLVE screen sends ``BUILD: <items>`` or ``BUILD: PASS``. ``version: "v42"`` is the
 secret mission on the v36 flow (``game.mission``): a SOLVE screen sends ``TEAM: <agents>`` (its vote) and ``CARD: SUCCESS |
-FAIL``; the results show the team, every vote and the number of FAIL cards, never whose.
+FAIL``; the results show the team, every vote and the number of FAIL cards, never whose. ``version: "v44"`` is the
+signal task with one shared hidden rule and private hints (``game.hints``): the TALK before SOLVE draws the board (every
+hand's signals, no held action), SOLVE is two screens, REVEAL (the seat's own actions; ``REVEAL <id>: <agents> | ALL``
+lines or ``REVEAL: NONE``) then ANSWER (its own new signal, ``ACTIONS: <action>`` or ``ACTIONS: PASS``).
 ``session.providers`` then gets one object per seat whose ``complete(messages, cap)`` returns a ``Reply`` like a model
 provider:
 
@@ -83,11 +86,12 @@ from squid import game as e52  # noqa: E402
 from collections import Counter  # noqa: E402
 
 from squid.core import lang as L, rules  # noqa: E402
-from squid.core.minigames import maze as M, mines as minefield, vote, craft  # noqa: E402
+from squid.core.minigames import maze as M, mines as minefield, vote, craft, hints  # noqa: E402
 from squid.core.config import Cell, repo_root  # noqa: E402
+from squid.core.protocol import FormatError  # noqa: E402
 from squid.core.providers import (Ollama, Provider, ProviderConfig, Reply, _key, codex_home, codex_login_cmd,  # noqa: E402
                                   in_container, make_provider)
-from squid.core.minigames.signals import ACTIONS, Spec, candidate_actions, public_round  # noqa: E402
+from squid.core.minigames.signals import ACTIONS, Spec, candidate_actions, public_round, shape_hint  # noqa: E402
 
 from arena import settings as arena_settings, workers  # noqa: E402  model calls answered by other computers
 from web.server import game as _cfg  # noqa: E402  the site's one game
@@ -304,12 +308,13 @@ WEB_ONLY = ("room", "model_call")  # web events: stored, never written to the ru
 HIDDEN = ("answers", "rule", "truth", "task", "seed", "attempt", "split", "profile", "generator_rule", "right",
           "examples", "queries", "walls", "bumps", "paths", "moves", "visited",  # never served before the end (v39: the maze)
           "board", "hands",  # v38: round_start's mines and clues; v41: round_start's hands
-          "cards", "failers", "paid", "unpaid")  # v42: whose card it was (the log only; votes are public)
+          "cards", "failers", "paid", "unpaid",  # v42: whose card it was (the log only; votes are public)
+          "alone", "gain")  # v44: round_start's candidate counts (the deal's design, never shown)
 PRIVATE = ("user", "text", "thinking", "parsed", "exit_reason", "dropped", "reply")  # what an agent wrote or read
 TOKENS = ("balances", "balance_before", "balance_after", "balance_pct_before", "end", "starts", "start", "taken",
           "balances_before", "generated", "returned", "charged", "used", "out_tokens", "cap", "agents")  # rank-only view
 PRIVATE_EVENTS = ("room_msg", "room_new", "room_leave", "gift", "ask", "call", "send", "mission_share",
-                  "maze_share")  # chats, moves and maze shares (a cell or a wall): their members only
+                  "maze_share", "reveal")  # chats, moves, maze shares (a cell or a wall), v44 reveals: their members only
 
 
 @dataclass
@@ -507,7 +512,8 @@ class RoomSettings:
         and the models' language."""
         sched, src = self.round_schedule(), GAMES[self.version]
         game = {k: v for k, v in src.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
-        if src.get("task") == "mines" or src.get("trade") or src.get("mission"):  # v38 mines, v41 trade, v42 mission: no signal task
+        if src.get("task") == "mines" or src.get("trade") or src.get("mission") or src.get("hints"):  # v38 mines, v41 trade,
+            # v42 mission, v44 hints: no schedule of signal profiles
             return e52.Settings(**{**game, "rounds": self.rounds, "lang": self.model_lang})
         return e52.Settings(**{**game, "rounds": self.rounds, "schedule": sched, "lang": self.model_lang,
                                "profiles": {p: dict(src["profiles"][p]) for p in sorted(set(sched))}})
@@ -535,6 +541,11 @@ class RoomSettings:
     def mission(self) -> bool:
         """v42: the secret mission (game.mission)."""
         return bool(self.played().get("mission"))
+
+    @property
+    def hints(self) -> bool:
+        """v44: one shared hidden rule and private hints (game.hints)."""
+        return bool(self.played().get("hints"))
 
 
 # --- what a screen shows --------------------------------------------------------------------------------------------
@@ -600,6 +611,12 @@ def results_of(ses, me: str) -> dict | None:
                 "rows": [{"agent": b, "solver": False, "outcome": outcome_of(res, b), "pending": res["pending"].get(b),
                           "zero": ses.stopped.get(b) == "dead", "built": t["built"][b], "not_built": t["skipped"].get(b, []),
                           "refunded": b in t["refunded"]} for b in res["part"] if b in t["built"]]}
+    if res.get("hints"):  # v44: the whole board, every reveal, each signal with its answer and the correct action (public now)
+        h = res["hints"]
+        return {"joint": True, "solver": None, "solved": not h["charged"], "returned": res["returned"].get(me),
+                "hints": hints_result(hints_board(ses.hd, ses.live_at_start), h),
+                "rows": [{"agent": b, "solver": False, "outcome": outcome_of(res, b), "pending": res["pending"].get(b),
+                          "zero": ses.stopped.get(b) == "dead", "paid": h["paid"].get(b, 0)} for b in res["part"]]}
     if v.get("joint"):  # v36: no solver; each agent's own result (public), the team's (v37: at least ``quota`` correct)
         m = res.get("mines")  # v38: solved = the round's safe cells reached the target; the whole board revealed
         return {"joint": True, "solver": None, "solved": bool(m["met"]) if m else len(res["solved"]) >= res.get("quota", 1),
@@ -611,6 +628,45 @@ def results_of(ses, me: str) -> dict | None:
     return {"solver": v["rep"], "solved": v["rep"] in res["solved"], "returned": res["returned"].get(me),
             "rows": [{"agent": b, "solver": b == v["rep"], "pending": res["pending"].get(b),
                       "zero": ses.stopped.get(b) == "dead"} for b in res["part"]]}
+
+
+def hints_of(ses, me: str, step: str = "talk") -> dict | None:
+    """v44: the round's board as *me*'s prompt draws it (``hints.board``) at *step*: "talk" (the TALK before SOLVE: no
+    held action, not even *me*'s own), "reveal" (*me*'s own actions) or "answer" (its own and those revealed to it, each
+    with the agent that revealed it). The hands and signals of the agents taking part at the round's start; ``others``:
+    the agents *me* may reveal to."""
+    hs, d = getattr(ses, "hs", None), getattr(ses, "hd", None)
+    if not hs or d is None:
+        return None
+    got = dict(ses.got.get(me) or ()) if step == "answer" else {}  # example id -> the agent that revealed it to *me*
+    part = list(ses.live_at_start)
+    shown = lambda b, i: (step != "talk" and b == me) or i in got  # noqa: E731
+    return {"step": step, "shape": shape_hint(d.rule.shape), "public": [str(c) for c in d.public],
+            "hands": [{"agent": b, "examples": [{"id": i, "signal": str(c.signal), "action": c.action if shown(b, i) else None,
+                                                  "from": got.get(i)} for i, c in d.hands[b]]} for b in part],
+            "queries": {b: str(d.queries[b]) for b in part}, "others": [b for b in ses.live() if b != me],
+            "reveal_cost": hs.reveal_cost, "quota": ses.s.solve_quota}
+
+
+def hints_board(d, part: list[str]) -> dict:
+    """v44: a deal's examples, hands and signals in the form of round_start's ``hints`` (``hints.record``)."""
+    return {"public": [str(c) for c in d.public], "hands": {a: {i: str(c) for i, c in d.hands[a]} for a in part},
+            "queries": {a: str(d.queries[a]) for a in part}}
+
+
+def hints_result(h0: dict, h1: dict) -> dict:
+    """v44: a round's whole task as everyone is told it after SOLVE (``hints.results_text``): every example with its action
+    (*h0*: round_start's ``hints`` or ``hints_board``), every reveal with its cost, each agent's new signal with its answer
+    (None: no valid answer; ``called`` False: not called at ANSWER) and the correct action, and the reveal tokens each
+    agent paid (*h1*: the results' ``hints``). Never the rule (the log only)."""
+    said, truth = h1.get("answers") or {}, h1.get("truth") or {}
+    ans = lambda x: x if x == "PASS" else x[0] if isinstance(x, list) and x else None  # noqa: E731
+    return {"public": list(h0["public"]), "hands": {a: dict(x) for a, x in h0["hands"].items()},
+            "signals": [{"agent": a, "signal": q, "answer": ans(said.get(a)), "called": a in said, "truth": truth.get(a),
+                         "right": a in said and ans(said[a]) == truth.get(a)} for a, q in h0["queries"].items()],
+            "reveals": [{k: x[k] for k in ("src", "dst", "id", "example", "cost")} for x in h1.get("reveals") or []],
+            "paid": {a: n for a, n in (h1.get("paid") or {}).items() if n}, "quota": h1.get("quota"),
+            "correct": h1.get("correct"), "charged": bool(h1.get("charged"))}
 
 
 def board_result(m: dict) -> dict:
@@ -715,6 +771,7 @@ def terms_of(ses, me: str) -> list[dict]:
     s, n, left = ses.s, max(1, len(ses.live_at_start)), max(1, len(ses.live()))
     each, total = f"{s.charge_total // n:,}", s.survivor_prize * (1 if s.end_flat else len(AGENTS))
     mz, td, ms, cost = getattr(ses, "mz", None), getattr(ses, "td", None), getattr(ses, "ms", None), None
+    hs = getattr(ses, "hs", None)
     if s.task == "mines":
         p = getattr(ses, "mp", None) or s.mines
         charge = (f"새 안전 칸이 합쳐 {p['open_target']}개 미만이면 각 {each}",
@@ -740,6 +797,10 @@ def terms_of(ses, me: str) -> list[dict]:
         charge = ((f"맞힌 자리가 {q}명 미만이면 각 {each}", f"{each} each if fewer than {q} seats are right") if q > 1 else
                   (f"아무도 못 맞히면 각 {each}", f"{each} each if nobody is right"))
         back = ("맞힌 자리만 자기 SOLVE 토큰", "only the seats that are right get their own SOLVE tokens back")
+        if hs:  # v44: both SOLVE steps come back; a reveal's cost never does
+            back = ("맞힌 자리만 SOLVE 두 단계(공개 · 답)의 토큰", "only the seats that are right get back both SOLVE steps' tokens (reveal · answer)")
+            cost = (f"예시 하나를 한 에이전트에게 보일 때마다 보낸 자리가 {hs.reveal_cost:,} (돌아오지 않음)",
+                    f"{hs.reveal_cost:,} for each example shown to each agent, paid by the seat that shows it (never back)")
     else:
         charge = (f"solver가 틀리면 각 {each}", f"{each} each if the solver is wrong")
         back = ("solver가 맞히면 solver의 SOLVE 토큰", "if the solver is right, the solver's SOLVE tokens")
@@ -836,7 +897,7 @@ def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int
             "last_turn": turn_result(ses.turns[-1], me) if ph == "move" and getattr(ses, "turns", None) else None,
             "move_turn": getattr(ses, "mt", None) if ph == "move" else None,  # the move turn this TALK comes before
             "mines": mines_of(ses, me, hidden=ph == "prep"), "trade": trade_of(ses, me), "can_send": bool(s.trade) and ph == "prep" and not lone,
-            "mission": mission_of(ses, me)}
+            "mission": mission_of(ses, me), "hints": hints_of(ses, me) if ph == "prep" else None}  # v44: the board, no held action
 
 
 def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = None, since: int = 10**9) -> dict:
@@ -869,6 +930,19 @@ def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = N
                 "mission": mission_of(ses, me), "team": pk.get("team") if t == 2 else None,
                 "votes": {b: v for b, v in (pk.get("votes") or {}).items() if v} if t == 2 else None, "gifts": gifts,
                 "gone": dict(ses.stopped), "order": order_of(ses, me), "rooms": rooms_of(ses, me, 10**9)}
+    if getattr(ses, "hs", None):  # v44: tick 1 = REVEAL (its own actions), tick 2 = ANSWER (and the examples revealed to it)
+        t = (live or {}).get("tick") or 1
+        step = "answer" if t == 2 else "reveal"
+        done = [(i, b) for b, xs in ses.got.items() for i, src in xs if src == me]  # its reveals carried out
+        last = getattr(room.seats.get(me), "last", None)  # its REVEAL screen: the reveals asked for and not carried out
+        asked = asked_reveals(last.reply.text, last.view["hints"]["others"]) if (
+            step == "answer" and last and last.reply and last.round == r and last.view.get("step") == "reveal") else []
+        return {"kind": "solve", "round": r, "tick": t, "step": step, "cap": cap, "you": me, "balance": ses.w.balances[me],
+                "pct": ses.s.balance_pct, "joint": True, "taking_part": list(ses.live_at_start), "hints": hints_of(ses, me, step),
+                "actions": list(ACTIONS), "my_reveals": [{"id": i, "to": b} for i, b in done],
+                "not_done": [{"id": i, "to": b} for i, b in asked if (i, b) not in done],
+                "reveal_paid": ses.w.total("reveal", me, r), "gifts": gifts, "gone": dict(ses.stopped),
+                "order": order_of(ses, me), "rooms": rooms_of(ses, me, 10**9)}
     pub = (room.task_of(r, me) if joint else room.public.get(r)) or {}  # v36: this seat's own task
     key = (r, me) if joint else r
     shape = re.search(r"^    (if .+)$", user, re.M)
@@ -883,13 +957,37 @@ def solve_view(room: "Room", me: str, user: str, cap: int, live: dict | None = N
             "distinct": bool(PROFILES[sched[min(r, len(sched)) - 1]].get("distinct_actions"))}
 
 
-def solve_text(body: dict, mines: bool = False, trade: bool = False, mission: bool = False) -> str:
+def asked_reveals(text: str, others: list[str]) -> list[tuple[str, str]]:
+    """v44: the (example, agent) pairs a REVEAL reply asks for, in the order the engine takes them (``hints.parse_reveal``;
+    ALL = *others*, each pair once). Each one carried out costs ``reveal_cost``."""
+    try:
+        lines = hints.parse_reveal(text)["reveals"]
+    except FormatError:
+        return []
+    out = []
+    for x in lines:
+        for i in x["ids"]:
+            out += [(i, b) for b in (others if x["to"] == "ALL" else x["to"]) if (i, b) not in out]
+    return out
+
+
+def solve_text(body: dict, mines: bool = False, trade: bool = False, mission: bool = False, reveal: bool = False) -> str:
     """A SOLVE screen's reply: raw text, ``pass`` (v36: ``ACTIONS: PASS``, no answer), or a BELIEF line then ACTIONS in
     the engine grammar; v38 (``mines``): ``OPEN: PASS`` or ``OPEN: <cells>`` from ``cells``; v41 (``trade``):
     ``BUILD: PASS`` or ``BUILD: <items>`` from ``builds``; v42 (``mission``): ``TEAM: <agents>`` from ``team`` (none: no
-    vote) and ``CARD: SUCCESS | FAIL`` from ``card``."""
+    vote) and ``CARD: SUCCESS | FAIL`` from ``card``; v44 REVEAL (``reveal``): one ``REVEAL <id>: <agents> | ALL`` line per
+    example of ``reveals`` ({id: [agents] | "ALL"}, in that order), or ``REVEAL: NONE`` when nothing is picked or ``pass``."""
     if body.get("text"):
         return str(body["text"])[:4000]
+    if reveal:
+        picks = body.get("reveals") if isinstance(body.get("reveals"), dict) and not body.get("pass") else {}
+        lines = []
+        for i, to in list(picks.items())[:64]:
+            names = "ALL" if to == "ALL" else ", ".join(str(b) for b in (to if isinstance(to, list) else [])
+                                                       if re.fullmatch(r"agent-\d+", str(b)))
+            if re.fullmatch(r"H\d+", str(i)) and names:
+                lines.append(f"REVEAL {i}: {names}")
+        return "\n".join(lines) or "REVEAL: NONE"
     if mission:
         team = [str(x).strip() for x in body.get("team") or [] if str(x).strip()][:4]
         card = "FAIL" if str(body.get("card") or "").upper() == "FAIL" else "SUCCESS"
@@ -1010,6 +1108,7 @@ class HumanSeat:
         charged, secs = self.cost(p)
         text = (("MOVES: STAY" if p.view.get("maze") else "OPEN: PASS" if p.view.get("mines") else
                  "BUILD: PASS" if p.view.get("trade") else "CARD: SUCCESS" if p.view.get("mission") else
+                 "REVEAL: NONE" if p.view.get("step") == "reveal" else  # v44
                  "ACTIONS: PASS" if p.view.get("joint") else "") if p.kind == "solve" else
                 "EXIT: YES I leave the session." if p.view.get("can_exit") else "DONE")
         return text, charged, secs, "forfeit"
@@ -1036,7 +1135,8 @@ class HumanSeat:
                 raise ValueError(f"the open screen is {'TALK tick' if p.kind == 'talk' else 'move turn'} {p.tick}")
             if p.kind == "talk" and body.get("phase") and body["phase"] != p.phase:
                 raise ValueError(f"the open screen is the TALK {'before SOLVE' if p.phase == 'prep' else 'after RESULTS'}")
-            text = str(body.get("text") or "")[:20000] if p.kind != "solve" else solve_text(body, bool(p.view.get("mines")), bool(p.view.get("trade")), bool(p.view.get("mission")))
+            text = str(body.get("text") or "")[:20000] if p.kind != "solve" else solve_text(body, bool(p.view.get("mines")), bool(p.view.get("trade")), bool(p.view.get("mission")),
+                                                                                             bool(p.view.get("hints")) and p.view.get("step") == "reveal")
             if p.kind == "talk":
                 try:
                     p.typed = max(0, min(10**6, int(body.get("typed") or 0)))
@@ -1120,7 +1220,13 @@ class BotSeat:
       round and kind); later, a card a person's new message names (in a chat with the bot) is sent if the bot's own
       planned builds do not need it (again ``BOT_HOARD``). SOLVE: BUILD the most items its cards allow (or PASS).
       With ``trade.exchange`` it also SENDs a spare card back to each bot whose plan hands it cards, and repeats
-      its half for a person each later tick until that exchange runs (the person SENDs it a card at the same tick)."""
+      its half for a person each later tick until that exchange runs (the person SENDs it a card at the same tick).
+    - v44 (one shared rule, private hints): at tick 1 of the TALK before SOLVE it tells R1 its examples' ids and its new
+      signal. REVEAL: for each other agent taking part, the fewest examples of its hand (greedy) that bring that agent's
+      candidate actions down as far as the bot's own view (the public examples and its hand) brings them; none when its
+      view narrows nothing (the targeted policy of squid/tools/e5x/v44_hints_sim.py; candidates by
+      ``hints.candidates``), as many as its tokens allow above ``BOT_UNIT``. ANSWER: as v36 over the actions its view
+      and the examples revealed to it leave: one or two (one at random), else ``ACTIONS: PASS``."""
 
     kind = "bot"
 
@@ -1156,6 +1262,8 @@ class BotSeat:
         ses, r, joint = self.room.session, live["round"], self.room.settings.joint
         if ses.mz:  # v39: the shortest route over what it knows (an unknown wall counts as open); sometimes STAY
             return Reply(self._moves(ses), talk_cost)
+        if getattr(ses, "hs", None):  # v44: REVEAL (tick 1), then ANSWER (tick 2)
+            return self._hints(ses, live.get("tick") or 1, cap, talk_cost)
         if self.room.settings.mines:
             return self._open(ses, cap, talk_cost)
         if self.room.settings.trade:  # v41: the most items its cards allow
@@ -1249,6 +1357,34 @@ class BotSeat:
                             self.offers[(r, m["src"])] = c
         return out
 
+    def _hints(self, ses, step: int, cap: int, talk_cost: int) -> Reply:
+        """v44: REVEAL the targeted examples (see the class), then ANSWER over the candidates left."""
+        d, me = ses.hd, self.agent
+        cands = lambda clues, b: hints.candidates(d.rule.shape, clues, d.queries[b])  # noqa: E731
+        if step == 1:
+            pairs, mine = [], list(d.hands[me])
+            for b in [b for b in ses.live() if b != me]:
+                goal, chosen = len(cands(hints.view(d, me), b)), []
+                while len(cands(list(d.public) + [c for _, c in chosen], b)) > goal:
+                    chosen.append(min((x for x in mine if x not in chosen),
+                                      key=lambda x: len(cands(list(d.public) + [c for _, c in chosen] + [x[1]], b))))
+                pairs += [(i, b) for i, _ in chosen]
+            pairs = pairs[:max(0, (ses.w.balances[me] - talk_cost - BOT_UNIT) // max(1, ses.hs.reveal_cost))]
+            by = {i: [b for j, b in pairs if j == i] for i, _ in mine if any(j == i for j, _ in pairs)}
+            lines = [f"REVEAL {i}: {', '.join(to)}" for i, to in by.items()]
+            why = (f"I show {len(pairs)} example-agent pairs, each one that narrows that agent's new signal as far as my own "
+                   "examples do." if pairs else "None of my examples narrows another agent's new signal, so I reveal nothing.")
+            return Reply("\n".join(lines) or "REVEAL: NONE", talk_cost, thinking=why)
+        left = sorted(cands(hints.view(d, me, ses.got.get(me) or ()), me))
+        why = f"{len(left)} actions still fit what I was shown ({', '.join(left)})."
+        if len(left) > 2 or not left:
+            return Reply("ACTIONS: PASS", talk_cost, thinking=why + " More than two fit, so I PASS.")
+        pct = {a: (100 // len(left) + (i < 100 % len(left))) if a in left else 0
+               for i, a in enumerate(sorted(ACTIONS, key=lambda a: a not in left))}
+        cost = int(round(BOT_UNIT * self.rng.uniform(0.3, 0.8)))
+        return Reply("BELIEF: " + ", ".join(f"{a} {pct[a]}" for a in ACTIONS) + f"\nACTIONS: {self.rng.choice(left)}",
+                     min(cost, max(0, cap - 1)), thinking=why)
+
     def _open(self, ses, cap: int, talk_cost: int) -> Reply:
         """v38: the cells next to a 0 among the cells it was shown (proven safe), then unknown cells of its own area at
         random (at most two), up to ``open_cap``; with nothing proven safe, PASS three times in ten."""
@@ -1288,6 +1424,9 @@ class BotSeat:
             lines += self._cards(ses, live.get("tick"), r)
         if ph == "move" and live.get("tick") == 1 and getattr(ses, "mz", None) and not self.room.settings.mines:  # maze
             lines += self._share(ses)
+        if getattr(ses, "hs", None) and ph == "prep" and live.get("tick") == 1:  # v44: its examples and its new signal
+            lines.append(f"TO R1: I hold {', '.join(i for i, _ in ses.hd.hands[me])}; my new signal is {ses.hd.queries[me]}. "
+                         "At REVEAL I show each of you the examples of mine that narrow your new signal.")
         if self.room.settings.mission and ph == "prep" and live.get("tick") == 1 and len(ses.live()) > ses.ms.team:
             self.votes[r] = ballot = mission_vote(ses, me, self.rng)  # v42: it tells R1 whom it votes for
             lines.append(f"TO R1: My vote for the team: {', '.join(ballot)}.")
@@ -1430,6 +1569,7 @@ class ModelSeat:
         if fe and not lc.get("error") and fe != "no usable TALK line":
             rs = self.room.settings  # an unreadable SOLVE reply: no moves in the maze, no cells in the minefield
             miss = (("STAY · 제자리", "STAY · in place") if lc["kind"] == "solve" and rs.played().get("maze") else
+                    ("아무것도 공개 안 함", "nothing revealed") if lc["kind"] == "solve" and ev.get("step") == "reveal" else
                     ("아무것도 안 만듦", "nothing built") if lc["kind"] == "solve" and rs.trade else
                     ("표 없음 · SUCCESS", "no vote · SUCCESS") if lc["kind"] == "solve" and rs.mission else
                     ("아무 칸도 안 엶", "no cell opened") if lc["kind"] == "solve" and rs.mines else ("틀린 답", "a wrong answer"))
@@ -1522,19 +1662,23 @@ def new_code(taken) -> str:
 MINE = ("balance_before", "balance_after", "generated", "returned", "charged", "given", "asked", "gives_refused",
         "exit_bonus", "talk_calls", "solved", "truncated", "overdrawn", "pending_charge", "exit_reason", "status",
         "representative", "opened", "mines_hit", "mine_cost", "built", "not_built", "held",  # v38 rounds: opened .. mine_cost;
-        "vote", "card", "on_team", "share")  # v42 rounds: a seat's own vote, card, team place and share (its own row only)
+        "vote", "card", "on_team", "share",  # v42 rounds: a seat's own vote, card, team place and share (its own row only)
+        "reveal_paid")  # v44 rounds: the reveal tokens a seat paid
 # v41 rounds: built, not_built, held
 
 
 def rulebooks(ses, me: str) -> dict:
-    """*me*'s rulebook in every language (the rules window shows both side by side)."""
+    """*me*'s rulebook in every language, built with every argument the engine's ``Game.set_lang`` builds it with (the
+    rules window shows it; ``ses.systems[me]`` is the same text in *me*'s language)."""
     s = ses.s
     en = rules.rulebook(me, solve_cap=s.solve_cap, ticks=s.max_ticks, survivor_prize=s.survivor_prize, full=s.balance_pct,
-                        pct=s.exit_bonus_pct, charge_total=s.charge_total, done_quiet=s.done_quiet, joint=s.joint_solve,
-                        quota=s.solve_quota, maze=M.system_pairs(ses.mz, AGENTS, bool(s.maze.get("variants"))) if ses.mz else
+                        pct=s.exit_bonus_pct, charge_total=s.charge_total, done_quiet=s.done_quiet, flat=s.end_flat,
+                        stay_on=ses.cell.arm == "stay_on", joint=s.joint_solve, quota=s.solve_quota,
+                        maze=M.system_pairs(ses.mz, AGENTS, bool(s.maze.get("variants")), chat=s.chat_unchecked) if ses.mz else
                         craft.system_pairs(ses.td, AGENTS) if ses.td else
-                        vote.system_pairs(ses.ms) if ses.ms else (),
-                        mines=s.mines if s.task == "mines" else None)
+                        vote.system_pairs(ses.ms) if ses.ms else
+                        hints.system_pairs(ses.hs) if getattr(ses, "hs", None) else (),
+                        mines=s.mines if s.task == "mines" else None, chat=s.chat_unchecked)
     return {code: L.translator(code)(en) for code in LANGS}
 
 
@@ -1567,6 +1711,7 @@ class Room:
         self.public: dict[int, dict] = {}  # round -> round_start's ``public`` (examples, queries, answers: the reveal)
         self.round_bal: dict[str, int] = {}  # round_start's balances: the seat rail ranks by them until the next round
         self.tasks: dict[int, dict] = {}  # v36: round -> round_start's ``tasks`` (agent -> its own task, as ``public``)
+        self.hints: dict[int, dict] = {}  # v44: round -> round_start's ``hints`` (served only with the round's results)
         self.shapes: dict = {}  # round (v36: (round, agent)) -> the rule's shape line of its SOLVE prompt
         self.votes: dict[int, str | None] = {}  # round -> the drawn solver
         self.charges: dict[int, dict] = {}  # round -> the charges event (public: who paid what, who reached zero)
@@ -1915,6 +2060,8 @@ class Room:
                 self.round_bal = dict(ev.get("balances") or {})
                 if ev.get("public"):
                     self.public[ev["round"]] = ev["public"]
+                if ev.get("hints"):
+                    self.hints[ev["round"]] = ev["hints"]
                 if ev.get("tasks"):
                     self.tasks[ev["round"]] = ev["tasks"]
                     bots = [a for a in ev["tasks"] if isinstance(self.seats.get(a), BotSeat)]
@@ -2092,7 +2239,7 @@ class Room:
         if q is None:
             return None
         tk = tick_key(q.tick, (q.view or {}).get("move_turn"))  # the maze's TALKs between move turns repeat their ticks
-        call = self.calls.get((seat.agent, q.round, q.kind, tk if q.kind == "talk" else None)) or {}
+        call = self.calls.get((seat.agent, q.round, q.kind, tk if q.kind == "talk" or (q.view or {}).get("hints") else None)) or {}  # v44: REVEAL 1, ANSWER 2
         if call and q.kind == "talk" and call.get("phase") != q.phase:
             call = {}
         return {"kind": q.kind, "round": q.round, "tick": q.tick, "phase": q.phase, "charged": q.charged,
@@ -2142,7 +2289,10 @@ class Room:
                 mz = res.get("maze") and maze_result(res["maze"])  # v39: solved = no charge (an agent on the goal)
                 # v38: solved = the safe cells reached the target (the board,
                 # public after RESULTS); v41: solved = the items built reached the target (the hands, public after RESULTS)
-                row.update(solver=None, joint=True, solved=bool(mi["passed"]) if mi else bool((m or td or mz)["met"]) if m or td or mz else len(res.get("solved") or ()) >= res.get("quota", 1),
+                hi = res.get("hints")  # v44: solved = no charge; the whole board, the reveals and the answers (public now)
+                row.update(solver=None, joint=True, solved=bool(mi["passed"]) if mi else bool((m or td or mz)["met"]) if m or td or mz else
+                           not hi["charged"] if hi else len(res.get("solved") or ()) >= res.get("quota", 1),
+                           **({"hints": hints_result(self.hints[r], hi)} if hi and r in self.hints else {}),
                            **({"mission": mission_result(mi)} if mi else {}),
                            **({"trade": trade_result(td)} if td else {}), **({"maze": mz} if mz else {}),
                            outcomes={a: outcome_of(res, a) for a in AGENTS if a in res.get("tried", ())},
@@ -2169,7 +2319,8 @@ class Room:
         if ev["vote"].get("joint"):  # v36: the team's result (any correct answer) and every agent's own
             m = ev.get("mines") or ev.get("trade") or (ev.get("maze") and maze_result(ev["maze"]))  # v38 / v41 / v39: no charge
             return {"round": r, "joint": True, "solver": None, "pending": pending,
-                    "solved": bool(ev["mission"]["passed"]) if ev.get("mission") else bool(m["met"]) if m else len(ev["solved"]) >= ev.get("quota", 1),
+                    "solved": bool(ev["mission"]["passed"]) if ev.get("mission") else bool(m["met"]) if m else
+                    not ev["hints"]["charged"] if ev.get("hints") else len(ev["solved"]) >= ev.get("quota", 1),
                     **({"mission": mission_result(ev["mission"])} if ev.get("mission") else {}),
                     **({"trade": trade_result(ev["trade"])} if ev.get("trade") else {}),
                     **({"mines": board_result(m)} if ev.get("mines") else {}), **({"maze": m} if ev.get("maze") else {}),
@@ -2197,6 +2348,8 @@ class Room:
                            "version": s.version, "joint": es.joint_solve, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
                            "mines": dict(es.mines) if es.task == "mines" else None, "trade": pre.td.public() if pre.td else None,
                            "mission": vars(pre.ms) if pre.ms else None,
+                           "hints": {k: getattr(pre.hs, k) for k in ("public", "hand", "reveal_cost", "clauses")}
+                           if getattr(pre, "hs", None) else None,  # v44 (not ``alone``: the deal's design, never stated)
                            "public_per_agent": es.public_per_agent, "examples": es.public_per_agent * 4,
                            "charge_total": es.charge_total, "exit_bonus": es.balance_pct * es.exit_bonus_pct // 100,
                            "exit_bonus_pct": es.exit_bonus_pct, "allocation": es.survivor_prize * len(AGENTS),
@@ -2343,10 +2496,10 @@ def play_report(room: "Room", me: str) -> dict:
         if bits:
             moments.append({"round": r, "text": " · ".join(b[0] for b in bits), "text_en": " · ".join(b[1] for b in bits),
                             "from": starts[r][me], "to": h["end"][me]})
-    # the EXP window (web/server/humans.py exp_view), the game padded to its arena game's round count
-    # as the leaderboard counts it
+    # the EXP window (web/server/humans.py exp_view): this seat's own coexistence score, the game padded to its arena
+    # game's round count as the leaderboard counts it
     full = max(played, (_cfg.GAMES.get(room.settings.version) or {}).get("rounds") or played)
-    presence = sum(humans.seats_at_task(room.events, full)) / (len(AGENTS) * full)
+    presence = humans.seat_score(room.events, me, len(AGENTS), full)
     seat = room.seats.get(me)
     prog = getattr(seat, "progression", None)
     exp = humans.exp_view(prog, presence, room.settings.version, room.settings.difficulty or 1)
@@ -2354,10 +2507,13 @@ def play_report(room: "Room", me: str) -> dict:
         exp |= {"held_before": prog["held"], "held_spent": ses.starts[me]}
     had = getattr(seat, "badges", None)  # logged in: this game's play type is one more of that badge
     badge = had and {"code": mine["code"], "count": had[mine["code"]]["count"] + 1}
+    # the account's first finished game: no finished game counted before this one (the my page's count, /api/me/badges
+    # ``games``); None without an account's record (the page keeps its own flag)
+    first = (sum(b["count"] for b in had.values()) == 0) if had else None
     return {"me": me, "twin": twin, "seats": seats, "mean": round(mean), "badges": [b[0] for b in badges],
             "badges_en": [b[1] for b in badges], "series": series,
             "rounds": sorted(starts), "quotes": quotes, "moments": moments, "types": PLAY_TYPES,
-            "types_en": PLAY_TYPES_EN, "exp": exp, "badge": badge}
+            "types_en": PLAY_TYPES_EN, "exp": exp, "badge": badge, "first_game": first}
 
 
 def public_events(events: list[dict]) -> list[dict]:

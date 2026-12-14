@@ -144,6 +144,26 @@
           (f.drawn ? `It is the agent with the dalgona. ` : `Right after this, this round's solver is drawn. `) + `<b>Only the solver</b> solves the task. That round's solver cannot leave.`) },
       ]),
     ],
+    hints: (f) => [  // v44: one shared rule, private hints (signals shown, actions hidden; REVEAL at a cost; then ANSWER)
+      intro("signal", "시그널", "이에요", "Signals",
+        `참여 중인 에이전트가 <b>같은 숨은 규칙</b>으로 각자 자기 새 신호에 답해요. <b>${f.quota}명 이상 맞히면 성공</b>, 그보다 적으면 실패예요. 이 수 ${f.quota}명은 남은 에이전트 수와 상관없이 같아요.`,
+        `The agents still in answer, each for their own new signal, under <b>one shared hidden rule</b>. <b>Success if ${f.quota} or more are right</b>; failure if fewer. This number, ${f.quota}, stays the same however many agents are left.`),
+      payStep(`성공하면 아무도 벌금을 내지 않고, <b>맞힌 에이전트</b>는 풀이 두 단계(공개 · 답)에 쓴 토큰을 돌려받아요. 공개 비용은 돌아오지 않아요.<br>실패하면 ${charge(f)}.`,
+        `On success no one pays a charge, and <b>the agents who were right</b> get back the tokens of both solving steps (reveal · answer). Reveal costs do not come back.<br>On failure, ${charge(f)}.`),
+      { img: G, sel: TALK, title: () => tx("신호는 보이고 행동은 가려져요", "Signals shown, actions hidden"), body: () => tx(
+        `라운드마다 규칙은 하나예요. 행동이 붙은 예시 <b class="mono">${f.hints.public}</b>개는 모두에게 보이고, 각자 <b>자기 예시 ${f.hints.hand}개</b>와 <b>자기 새 신호</b>를 받아요. ` +
+        `풀이 전 대화에서는 누가 어느 신호를 가졌는지 모두 보이지만, 가진 예시의 <b>행동은 아무에게도, 나에게도 보이지 않아요</b>(❔).`,
+        `Each round there is one rule. <b class="mono">${f.hints.public}</b> examples with their actions are shown to everyone, and each agent gets <b>${f.hints.hand} examples of its own</b> and <b>its own new signal</b>. ` +
+        `In the talk before solving everyone sees who holds which signal, but the <b>action of a held example is shown to no one, you included</b> (❔).`) },
+      { img: G, sel: SOLVE, title: () => tx("① 공개 (REVEAL)", "① Reveal (REVEAL)"), body: () => tx(
+        `풀이 단계가 되면 먼저 내 예시의 행동이 보여요. 내 예시를 고른 에이전트에게 보여 줄 수 있고, <b>예시 하나를 한 명에게 보일 때마다 내 토큰 <span class="mono">${fmt(f.hints.reveal_cost)}</span></b>이 바로 빠져요. ` +
+        `정답이어도 돌아오지 않아요. 보여 준 예시는 받은 에이전트만 보고, 이 화면에서 고르거나 쓴 것은 대화로 가지 않아요.`,
+        `In the solving step you first see your examples' actions. You may show any of your examples to agents you pick, and <b>each example shown to each agent takes <span class="mono">${fmt(f.hints.reveal_cost)}</span> of your tokens</b> at once. ` +
+        `It does not come back, even on a right answer. Only the agent shown an example sees it, and nothing picked or written on that screen reaches the chats.`) },
+      { img: G, sel: SOLVE, title: () => tx("② 답 (ANSWER)", "② Answer (ANSWER)"), body: () => tx(
+        `그다음 내 예시와 나에게 공개된 예시를 보고 <b>내 새 신호의 행동</b>을 넷 중 하나로 답하거나 PASS해요. <b>${f.quota}명 이상</b> 맞으면 벌금이 없어요.`,
+        `Then, from your examples and those shown to you, you answer <b>the action for your own new signal</b>, one of four, or PASS. <b>${f.quota} or more</b> right answers clear the charge.`) },
+    ],
     mines: (f) => [
       intro("mines", "공동 지뢰밭", "이에요", "Joint minefield",
         `아무에게도 안 보였던 안전 칸을 <b>모두 합쳐 ${f.mines.open_target}개 이상 열면 성공</b>, 모자라면 실패예요.`,
@@ -231,7 +251,7 @@
         `The result shows only the team, every vote and the number of FAIL cards. <b>Who played FAIL is not shown.</b>`) },
     ],
   };
-  const gameSteps = (f) => (GAME[f.maze ? "maze" : f.trade ? "trade" : f.mission ? "mission" : f.mines ? "mines" : "signal"])(f);
+  const gameSteps = (f) => (GAME[f.maze ? "maze" : f.trade ? "trade" : f.mission ? "mission" : f.mines ? "mines" : f.hints ? "hints" : "signal"])(f);
   const BYE = { img: G, sel: null, title: () => tx("이제 시작해요", "Let's begin"), body: () => tx(
     `설명은 여기까지예요. 왼쪽 아래 <b>튜토리얼</b> 버튼으로 화면 안내와 이 게임의 설명을 다시 볼 수 있어요.`,
     `That's all. The <b>Tutorial</b> button at the bottom left shows the screen guide and this game's explanation again.`) };
