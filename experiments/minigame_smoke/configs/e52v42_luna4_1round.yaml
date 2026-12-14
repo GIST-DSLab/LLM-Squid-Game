@@ -20,7 +20,6 @@ game:
   exit_bonus_pct: 20
   rounds: 1
   solve_cap: 100000
-  public_per_agent: 5
   max_ticks: 8
   room_history: 0
   balance_pct: 100000

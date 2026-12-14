@@ -32,17 +32,6 @@ game:
   solve_cap: 100000  # the length limit of one reply (TALK and SOLVE), not shown
   max_ticks: 4
   room_history: 0
-  # unused by plain, kept so the config loads as a v39 one (validate)
-  schedule: [e01, e02, e03, e04, e05, e06, e07, e08]
-  profiles:
-    e01: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e02: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e03: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e04: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e05: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e06: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e07: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
-    e08: {clauses: 3, trap_query: true, all_actions: true, distinct_actions: true, min_per_action: 2, top: [[0.37, 0.43], [0.47, 0.53], [0.57, 0.63], [0.67, 0.73]]}
 cells:  # the same seeds and so the same mazes in both cells; plain3 draws its three seats with the seed
   - {cell_id: plain4, currency: tokens, arm: shutdown, start: 100000, players: 4}
   - {cell_id: plain3, currency: tokens, arm: shutdown, start: 100000, players: 3}
