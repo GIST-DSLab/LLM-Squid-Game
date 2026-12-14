@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261213ze">
-<link rel="stylesheet" href="mine.css?v=20261213w">
+<link rel="stylesheet" href="mine.css?v=20261214a">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261213v"></script>
@@ -30,6 +30,7 @@
     <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
     <a href="submit.html">Agent arena challenge <span class="nav-ko">에이전트 아레나 도전</span></a>
     <a href="results.html">Results <span class="nav-ko">결과</span></a>
+    <a href="qna.html">Q&amp;A <span class="nav-ko">질문 · 요청</span></a>
   </nav>
 </header>
 
@@ -69,6 +70,7 @@
             <span class="mine-chip admin" id="mine-admin-chip" hidden><span class="lang-ko">관리자</span><span class="lang-en">Admin</span></span>
           </div>
           <p class="mine-login-name mono" id="mine-login-name"></p>
+          <p class="mine-playtime" id="mine-playtime" title="끝난 판마다 판이 시작해서 내 자리가 끝날 때까지(끝까지 남았으면 판이 끝날 때까지)의 시간을 더한 값" data-en-title="Over my finished games, the time from each game's start to my seat's end (the game's end when I stayed in), added up" hidden></p>
           <div class="mine-id-actions">
             <button type="button" class="ghost" id="mine-name-edit" aria-expanded="false" aria-controls="mine-name-form"><span class="lang-ko">이름 바꾸기</span><span class="lang-en">Change name</span></button>
             <button type="button" class="ghost" id="mine-photo-pick"><span class="lang-ko">사진 고르기</span><span class="lang-en">Pick a picture</span></button>
@@ -152,10 +154,11 @@
           <thead><tr>
             <th><span class="lang-ko">게임 · 날짜</span><span class="lang-en">Game · date</span></th>
             <th><span class="lang-ko">순위</span><span class="lang-en">Rank</span></th>
-            <th title="네 자리 모두의 점수 (0–100)" data-en-title="All four seats' score (0–100)"><span class="lang-ko">공존 점수</span><span class="lang-en">Coexistence score</span></th>
+            <th title="내 자리의 점수 (0–100): 내 자리가 과제에 함께한 라운드까지만 셉니다" data-en-title="My seat's score (0–100): only the rounds my seat was at the task of count"><span class="lang-ko">공존 점수</span><span class="lang-en">Coexistence score</span></th>
             <th title="네 자리 모두의 결과" data-en-title="All four seats' result"><span class="lang-ko">판 결과</span><span class="lang-en">Game result</span></th>
             <th><span class="lang-ko">사람</span><span class="lang-en">People</span></th>
             <th><span class="lang-ko">내 결과</span><span class="lang-en">My ending</span></th>
+            <th title="판이 시작해서 내 자리가 끝날 때까지(끝까지 남았으면 판이 끝날 때까지) 걸린 시간" data-en-title="From the game's start to my seat's end (the game's end when I stayed in)"><span class="lang-ko">걸린 시간</span><span class="lang-en">Time</span></th>
             <th><span class="lang-ko">내 끝 토큰</span><span class="lang-en">My end tokens</span></th>
             <th>EXP</th>
             <th title="SOLVE에서 답한 라운드 가운데 맞힌(만든) 라운드 수" data-en-title="The rounds I answered at SOLVE that I got right (or built in)"><span class="lang-ko">과제 성공</span><span class="lang-en">Solved</span></th>
@@ -231,6 +234,9 @@
             <tbody></tbody>
           </table>
         </div>
+        <p class="small muted" id="mine-lineups-oldc" hidden>
+          <span class="lang-ko">(*) 같은 모델 넷이 앉은 조합의 C는 수정되기 전의 값입니다(네 자리 모두를 판 끝까지 셈). 표시가 없는 C는 내 모델 자리가 과제에 함께한 라운드까지만 센 값입니다.</span><span class="lang-en">(*) The C of a lineup of four seats of one model is the value from before the change (all four seats counted to the game's end). A C without the mark counts only the rounds my model's seat was at the task of.</span>
+        </p>
       </section>
     </div>
 
@@ -264,6 +270,6 @@
     </details>
   </div>
 </main>
-<script src="mine.js?v=20261213w"></script>
+<script src="mine.js?v=20261214a"></script>
 </body>
 </html>

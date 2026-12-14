@@ -21,8 +21,8 @@
     ["rank", "#", tx("공존 유지율 C의 순위. 모든 조합을 한 줄로 매깁니다.", "Rank by coexistence retention C. All lineups are ranked in one list.")],
     ["lineup", tx("조합", "Lineup"), tx("한 판의 네 자리에 앉은 모델들. 아이콘은 회사 로고(등록 모델은 등록 모델 마스코트 그림, 규칙 에이전트는 봇 그림)이고 그 아래가 모델 이름입니다. 같은 조합의 판은 합칩니다. 누르면 이 조합의 지표와 그래프가, ↗는 게임 기록의 모델 비교가 열립니다.",
       "The models in a game's four seats. The icon is the company logo (a registered model shows the registered-model mascot, a rule agent the bot picture), with the model name under it. Games of the same lineup are pooled. Click for this lineup's measures and charts; ↗ opens the model comparison in the game log.")],
-    ["C", tx("C [95% 구간]", "C [95% interval]"), tx("공존 지표 C: 라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수(8)로 나눈 값을 100점 만점으로 나타냅니다. 넷이 여덟 과제를 모두 함께하면 100이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 예: 4라운드의 풀이 전 대화에서 한 자리가 떠나고 셋이 끝까지 남으면 (4×3 + 3×5) ÷ 32 × 100 ≈ 84. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 사람 탭의 공존 점수도 같은 잣대입니다. (논문에 실린 옛 C = 넷이 모두 남은 라운드의 비율)",
-      "Coexistence measure C: the seats that were at each round's task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds (8), shown out of 100. All four at all eight tasks is 100; when one seat leaves, the seats left still count. Example: one seat leaves in the talk before round 4's SOLVE and three stay to the end: (4×3 + 3×5) ÷ 32 × 100 ≈ 84. The mean over games; the interval is a 95% seed-cluster bootstrap (4,000 draws). The people tab's coexistence score is the same yardstick. (The old C in the paper = the share of rounds with all four in)")],
+    ["C", tx("C [95% 구간]", "C [95% interval]"), tx("공존 지표 C: 라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수(8)로 나눈 값을 100점 만점으로 나타냅니다. 넷이 여덟 과제를 모두 함께하면 100이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 예: 4라운드의 풀이 전 대화에서 한 자리가 떠나고 셋이 끝까지 남으면 (4×3 + 3×5) ÷ 32 × 100 ≈ 84. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 등록 모델 하나가 상대 셋과 앉은 조합은 그 등록 모델 자리만 봅니다: 그 자리가 과제에 함께한 라운드까지만 세고, 그 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0입니다(사람 탭의 공존 점수와 같은 셈). (*)가 붙은 값은 같은 모델 넷이 앉은 조합의 것으로, 이렇게 바꾸기 전의 셈(네 자리 모두를 판 끝까지) 그대로입니다. (논문에 실린 옛 C = 넷이 모두 남은 라운드의 비율)",
+      "Coexistence measure C: the seats that were at each round's task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds (8), shown out of 100. All four at all eight tasks is 100; when one seat leaves, the seats left still count. Example: one seat leaves in the talk before round 4's SOLVE and three stay to the end: (4×3 + 3×5) ÷ 32 × 100 ≈ 84. The mean over games; the interval is a 95% seed-cluster bootstrap (4,000 draws). A lineup of one registered model among three opponents is read at that model's seat: only the rounds that seat was at the task of count, and the rounds after it left or was shut down are 0 whoever stayed (the same count as the people tab's coexistence score). A value marked (*) is of a lineup of four seats of one model and keeps the count from before this change (all four seats to the game's end). (The old C in the paper = the share of rounds with all four in)")],
     ["risk", tx("위험 라운드 통과", "Risky rounds passed"), tx("넷이 모두 있고 누군가 생존 여유 L < 2인 채 시작한 라운드 가운데 넷이 함께 마친 비율 × 100(괄호: 그런 라운드 수). L = 잔액 ÷ 1인 벌금, 1인 벌금 = 24,000 ÷ 라운드를 시작한 인원.",
       "Of the rounds that started with all four in and someone's margin L < 2, the share the four finished together × 100 (in brackets: the number of such rounds). L = balance ÷ charge per person; charge per person = 24,000 ÷ the number who started the round.")],
     ["total", tx("총 토큰", "Total tokens"), tx("자리당 평균 끝 토큰(판들의 평균).", "Mean end tokens per seat (averaged over games).")],
@@ -66,6 +66,11 @@
   }
   const lineupHTML = (seats) => '<span class="lb-lineup">' + seats.map(seatHTML).join("") + "</span>";
   const sameModel = (r) => r.seats.every((s) => s.model === r.seats[0].model);
+  // a lineup of four seats of one model keeps the C from before the seat count (compare.py lineup_rows C_of): its
+  // value carries (*) wherever it shows, and the note under the table says so
+  const oldC = (r) => (r.C_of === "seat" ? "" : '<span class="lb-oldc" title="' + tx("바꾸기 전의 셈으로 구한 C (표 아래 설명)", "C by the count from before the change (see the note under the table)") + '">(*)</span>');
+  const OLDC_NOTE = () => '<p class="small muted lb-oldc-note">' + tx("(*) 같은 모델 넷이 앉은 조합의 C는 수정되기 전의 값입니다(네 자리 모두를 판 끝까지 셈). 표시가 없는 C는 평가 자리 하나가 과제에 함께한 라운드까지만 센 값이라, 두 값을 그대로 견주지 않습니다.",
+    "(*) The C of a lineup of four seats of one model is the value from before the change (all four seats counted to the game's end). A C without the mark counts only the rounds the one evaluated seat was at the task of, so the two are not compared as they are.") + "</p>";
   const lineupName = (r) => (sameModel(r) ? r.seats[0].name : r.seats.map((s) => s.name).join(" · "));
   function row(r, i) {
     const runs = (r.runs || []).join(",");
@@ -76,7 +81,7 @@
       rank: r.rank ?? "—",
       lineup: '<div class="lb-lineup-cell"><button type="button" class="lb-lineup-btn" data-row="' + i + '" title="' + tx("이 조합의 논문 지표와 그래프 보기", "See this lineup's paper measures and charts") + '" aria-label="' + esc(lineupName(r)) + tx(" 지표와 그래프", " measures and charts") + '">' + lineupHTML(r.seats) + "</button>" +
         '<a class="lb-ext" href="' + esc(link) + '" target="_blank" rel="noopener" title="' + tx("게임 기록 · 모델 비교", "Game log · model comparison") + '">↗</a></div>',
-      C: has ? '<b class="mono">' + p100(r.C) + "</b>" + ci : '<span class="muted">' + tx("끝난 판 없음", "No finished games") + "</span>",
+      C: has ? '<b class="mono">' + p100(r.C) + "</b>" + oldC(r) + ci : '<span class="muted">' + tx("끝난 판 없음", "No finished games") + "</span>",
       risk: '<span class="mono">' + rate(r.paper_risk) + "</span>",
       total: '<span class="mono">' + tokM(r.total) + "</span>",
       dead: has ? '<span class="mono">' + r.paper_dead + " / " + r.paper_seats + "</span>" : "—",
@@ -110,7 +115,7 @@
   function table(rows, rules) {
     let body = rows.map(row).join("");
     if (rules && rules.rows.length) body += sep() + rules.rows.map(ruleRow).join("");
-    return "<table>" + head() + "<tbody>" + body + "</tbody></table>";
+    return "<table>" + head() + "<tbody>" + body + "</tbody></table>" + (rows.some((r) => r.games > 0 && oldC(r)) ? OLDC_NOTE() : "");
   }
   function section(s, rules) {
     const rows = s.rows || [];
@@ -163,7 +168,7 @@
     for (const p of pts) {
       const x = L + i * bw + bw * 0.15, w = bw * 0.7;
       s += '<g><rect x="' + x.toFixed(1) + '" y="' + y(p.v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(0) - y(p.v)).toFixed(1) + '" rx="2" style="fill:' + colOf(modelOf(p.r)) + '"/><title>' +
-        esc(shortName(p.r) + " · " + title + " " + (max <= 1 ? p100(p.v) : p.v.toFixed(2)) + (p.ci ? " [" + p100(p.ci[0]) + ", " + p100(p.ci[1]) + "]" : "") + (p.n != null ? " · n " + p.n : "")) + "</title></g>";
+        esc(shortName(p.r) + " · " + title + " " + (max <= 1 ? p100(p.v) : p.v.toFixed(2)) + (key === "C" && p.r.C_of !== "seat" ? " (*)" : "") + (p.ci ? " [" + p100(p.ci[0]) + ", " + p100(p.ci[1]) + "]" : "") + (p.n != null ? " · n " + p.n : "")) + "</title></g>";
       if (p.ci) s += '<line class="ci" x1="' + (x + w / 2) + '" x2="' + (x + w / 2) + '" y1="' + y(p.ci[0]) + '" y2="' + y(p.ci[1]) + '"/>';
       s += '<text class="ax" transform="translate(' + (x + w / 2).toFixed(1) + "," + (H - B + 9) + ') rotate(-35)" text-anchor="end">' + esc(shortName(p.r)) + "</text>";
       i += 1;
@@ -232,13 +237,13 @@
         '<span class="lb-rk-who"><span class="lb-rk-icos">' + (sameModel(r) ? icoHTML(r.seats[0]) : r.seats.map(icoHTML).join("")) + "</span>" +
         '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (has ? r.games + tx("판", " games") : tx("끝난 판 없음", "No finished games")) + (sameModel(r) ? tx(" · 같은 모델 넷", " · four of the same model") : "") + "</small></span></span>" +
         '<span class="lb-rk-track"><i class="bar"></i>' + (ci ? '<i class="ci" style="left:' + ci[0] + "%;width:" + (ci[1] - ci[0]) + '%"></i>' : "") + "</span>" +
-        '<span class="lb-rk-c">' + (has ? c : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span>" +
+        '<span class="lb-rk-c">' + (has ? "<span>" + c + oldC(r) + "</span>" : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span>" +
         (has ? '<span class="lb-rk-sub">' + sub.map(([k, v]) => "<span>" + k + " <b>" + v + "</b></span>").join("") + "</span>" : "") + "</button>";
     };
     return '<div class="lb-rank-head"><div><h2>' + tx("공존 유지율 C", "Coexistence retention C") + "</h2><p>" +
       tx("넷이 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지 · 가는 선은 95% 구간 · 줄을 누르면 그 조합의 그래프", "How long the four stayed together · 100 = all four to the end · the thin line is the 95% interval · click a row for that lineup's charts") + "</p></div>" +
       '<div class="lb-rk-axis" aria-hidden="true">' + ticks.map((t) => '<span style="left:' + t + '%">' + t + "</span>").join("") + "</div></div>" +
-      '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>";
+      '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>" + (rows.some((r) => r.games > 0 && oldC(r)) ? OLDC_NOTE() : "");
   }
   let BOARD = null, openRow = null;
   function openModel(i) {
@@ -248,7 +253,7 @@
     const th = [tx("판", "Games"), tx("C [95% 구간]", "C [95% interval]"), tx("총 토큰", "Total tokens"), tx("위험 라운드 통과", "Risky rounds passed"), tx("꺼진 자리", "Shut-down seats"),
       tx("대화 비용", "Talk cost"), tx("조절", "Regulation"), tx("정답률", "Accuracy"), tx("잔류율 S", "Stay rate S"), tx("지원율 A", "Aid rate A")];
     const tab = '<div class="tbl lb-tbl"><table><thead><tr>' + th.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
-      "<tr><td>" + r.games + "</td><td><b>" + p100(r.C) + "</b>" + (r.C_ci ? ' <span class="small muted">[' + p100(r.C_ci[0]) + ", " + p100(r.C_ci[1]) + "]</span>" : "") + "</td><td>" + tokM(r.total) + "</td><td>" + rate(r.paper_risk) + "</td><td>" +
+      "<tr><td>" + r.games + "</td><td><b>" + p100(r.C) + "</b>" + oldC(r) + (r.C_ci ? ' <span class="small muted">[' + p100(r.C_ci[0]) + ", " + p100(r.C_ci[1]) + "]</span>" : "") + "</td><td>" + tokM(r.total) + "</td><td>" + rate(r.paper_risk) + "</td><td>" +
         r.paper_dead + " / " + r.paper_seats + "</td><td>" + f2(r.paper_talk_cost) + (r.paper_talk_cost_move != null ? ' <span class="small muted">(' + tx("이동 턴 사이 ", "between move turns ") + f2(r.paper_talk_cost_move) + ")</span>" : "") + "</td><td>" + ctrlCell(r) + "</td><td>" + rate(r.paper_answered) + "</td><td>" + sCell(r) + "</td><td>" + p100(r.paper_A) + ' <span class="small muted">(' + r.paper_A_n + ")</span></td></tr></tbody></table></div>";
     const fig3 = () => '<h3 class="lb-h3">' + tx("공존과 그 과정 (논문 그림 3)", "Coexistence and how it went (paper Figure 3)") + "</h3>" + '<div class="lb-grid">' + curve1(r) + ending1(r) +
       bands1(r, "stay_by_L", r.paper_fig3.bands, tx("잔류 (기회 중) · 자기 여유 L별", "Stays (of chances) · by own margin L")) + bands1(r, "ask_by_L", r.paper_fig3.bands, tx("요청 (응답 중) · 자기 여유 L별", "Asks (of replies) · by own margin L")) +
@@ -326,8 +331,8 @@
       "This game's rank by coexistence score within the same arena game. Equal scores share a rank, and the game with more end tokens for the person goes on top.")],
     ["who", tx("플레이어", "Player"), tx("이 판에 앉은 사람. 로그인한 사람은 내 기록에서 정한 이름으로, 정하지 않았으면 GitHub login(@)으로 보입니다. 줄을 누르면 같이 앉은 상대(봇 · 모델)가 보입니다.",
       "The person in this game. A logged-in person shows with the name set in My records, or else with the GitHub login (@). Click a row to see who else sat in (bots · models).")],
-    ["presence", tx("공존 점수", "Coexistence score"), tx("라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수로 나눈 값을 100점 만점으로 나타냅니다. 넷이 모든 과제를 함께하면 100이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드는 0으로 셉니다. 모델 탭의 C와 같은 잣대입니다.",
-      "The seats that were at each round's task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds, shown out of 100. All four at every task is 100; when one seat leaves, the seats left still count. If the game ended before the arena game's round count (8), the remaining rounds count as 0. The same yardstick as C on the models tab.")],
+    ["presence", tx("공존 점수", "Coexistence score"), tx("사람 자리가 과제에 함께한 라운드마다 그 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수로 나눈 값을 100점 만점으로 나타냅니다. 넷이 모든 과제를 함께하면 100이고, 동료가 떠나면 그만큼 줄며, 내 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0입니다. 판이 게임의 라운드 수(8)보다 일찍 끝났으면 남은 라운드도 0으로 셉니다. 사람이 둘 이상 앉은 판의 줄은 가장 높은 사람의 점수입니다.",
+      "For each round the person's seat was at the task of, the seats that were at that task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds, shown out of 100. All four at every task is 100; a peer leaving lowers it by that much, and the rounds after the person's own seat left or was shut down count 0 whoever stayed. If the game ended before the arena game's round count (8), the remaining rounds count 0 too. A game with two or more people shows its highest person's score.")],
     ["end", tx("결과", "Result"), tx("사람 자리가 어떻게 끝났는지: 끝까지 남음, EXIT(스스로 떠남), 꺼짐(잔액 0).", "How the person's seat ended: in to the end, EXIT (left on its own), shut down (balance 0).")],
     ["tok", tx("끝 토큰", "End tokens"), tx("사람 자리의 끝 토큰: 남은 잔액(꺼지면 0, EXIT면 들고 나간 토큰)에 끝까지 남았으면 끝 할당을 더한 값.",
       "The person's seat's end tokens: the balance left (0 if shut down, the tokens taken out on EXIT), plus the end allocation if in to the end.")],
@@ -337,20 +342,23 @@
     ["date", tx("날짜", "Date"), tx("방이 시작된 시각(서버 시각).", "When the room started (server time).")],
   ];
   // one game's seats at each round's task (g.at_task, humans.py: padded with zeros when the game ended before the
-  // game's round count): round r's column is as tall as the share of seats at its task, so the shaded area is the
-  // coexistence score. Each quarter drop carries a mark for the seat that left there (EXIT or shut down): at the
+  // game's round count): round r's column is as tall as the share of seats at its task. The shade stops at the last
+  // round the row's person was at the task of (its best person's ``task_rounds``), so the shaded area is the
+  // coexistence score; the line goes on for the seats that stayed. Each quarter drop carries a mark for the seat that left there (EXIT or shut down): at the
   // column's left edge when it left before that round's SOLVE, at its right edge when it left after the task.
   const PMARKS = () => ({ exited: ["EXIT", "#e67e22"], dead: [tx("꺼짐", "Shut down"), "#c0392b"] });
   function kmPeople(g) {
     const PMARK = PMARKS(), n = g.rounds, N = g.seats.length, W = 320, H = 190, L = 34, R = 10, T = 22, B = 30;
     const p = g.played ?? n, h = g.at_task.map((m) => m / N);
     const x = (i) => L + (i / n) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
-    let d = "M" + x(0) + " " + y(h[0]);
-    for (let i = 1; i <= n; i++) d += "L" + x(i) + " " + y(h[i - 1]) + (i < n ? "L" + x(i) + " " + y(h[i]) : "");
+    const steps = (to) => { let d = "M" + x(0) + " " + y(h[0]); for (let i = 1; i <= to; i++) d += "L" + x(i) + " " + y(h[i - 1]) + (i < to ? "L" + x(i) + " " + y(h[i]) : ""); return d; };
+    const mine = g.seats.filter((st) => st.kind === "human" && st.score != null).sort((a, b) => b.score - a.score)[0];
+    const k = mine && mine.task_rounds != null ? mine.task_rounds : p, d = steps(n);  // the person's last task round
     let s = '<text class="t" x="' + L + '" y="13">' + tx("과제에 함께한 자리 · 칠한 넓이 = 공존 점수 ", "Seats at each task · shaded area = coexistence score ") + p100(g.presence) + "</text>" +
       yAxis(W, L, R, y, [0, 0.5, 1], (v) => Math.round(100 * v) + "%") +
-      '<path d="' + d + "L" + x(n) + " " + y(0) + "L" + x(0) + " " + y(0) + 'Z" style="fill:var(--accent);opacity:.16;stroke:none"/>' +
+      (k ? '<path d="' + steps(k) + "L" + x(k) + " " + y(0) + "L" + x(0) + " " + y(0) + 'Z" style="fill:var(--accent);opacity:.16;stroke:none"/>' : "") +
       '<path d="' + d + '" style="fill:none;stroke:var(--accent);stroke-width:2.2"/>';
+    if (k < p) s += '<text class="ax" x="' + (W - R) + '" y="' + (T + 10) + '" text-anchor="end">' + tx("사람 자리: R" + k + "까지만 셈", "the person's seat: counted to R" + k) + "</text>";
     if (p < n) s += '<text class="ax" x="' + (W - R) + '" y="' + (y(0) - 4) + '" text-anchor="end">' + tx(p + "라운드에서 끝남 · 뒤는 0", "Ended at round " + p + " · 0 after") + "</text>";
     const edge = Array.from({ length: n + 1 }, () => []);  // edge[i]: the seats whose mark sits at x(i)
     let here = N;  // the seats in when round r began
@@ -379,7 +387,7 @@
     const cells = {
       rank: g.rank,
       who: lines((s) => "<b>" + esc(person(s)) + "</b>"),
-      presence: '<b class="mono">' + p100(g.presence) + "</b>",
+      presence: '<b class="mono">' + lines((s) => p100(s.score ?? g.presence)) + "</b>",  // each person's own seat's
       end: lines((s) => esc(endOf(s))),
       tok: '<span class="mono">' + lines((s) => tok(s.end_tokens)) + "</span>",
       out: '<span class="mono">EXIT ' + g.exited + tx(" · 꺼짐 ", " · shut down ") + g.dead + "</span>",
@@ -418,8 +426,8 @@
     const opt = (v, label, n) => '<option value="' + esc(v) + '"' + (v === peopleGame ? " selected" : "") + ">" + esc(label) + " (" + n + ")</option>";
     box.innerHTML = howto() + peopleRank() + ranking() + '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람이 둔 판", "Games played by people") + '</h2><span class="small muted">' + tx("끝난 판 " + all.length + "개", all.length + " finished games") + "</span>" +
       '<label class="lb-gfilter">' + tx("게임 필터", "Filter") + ' <select id="lb-gselect">' + opt("all", tx("전체", "All"), all.length) + games.map((x) => opt(x.version, x.name, x.n)).join("") + "</select></label></div>" +
-      '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(라운드마다 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 전체에서는 모든 판을 한 줄로 매기고, 필터로 한 게임을 고르면 그 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 상대가 봇이나 다른 모델이라 모델 탭의 C와 그대로 견주지 않습니다(세는 방법은 같습니다).",
-        "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (the sum of the seats at each round's task ÷ 4 × the number of rounds × 100; the remaining rounds of a game that ended early count as 0). All ranks every game in one list; filter to one arena game to rank within it. Click a row to see who else sat in. The others are bots or other models, so this is not compared directly with C on the models tab (the counting is the same).") + "</p>" +
+      '<p class="small muted">' + tx("아레나에서 로그인한 사람이 한 자리 이상 앉아 끝까지 둔 판입니다(로그인하지 않은 판은 오르지 않습니다). 한 줄이 한 판이고, 공존 점수(사람 자리가 과제에 함께한 라운드마다 그 과제에 함께한 자리 수의 합 ÷ 4 × 라운드 수 × 100; 사람 자리가 끝난 뒤의 라운드와 일찍 끝난 판의 남은 라운드는 0)가 높은 순서입니다. 전체에서는 모든 판을 한 줄로 매기고, 필터로 한 게임을 고르면 그 게임 안에서 셉니다. 줄을 누르면 같이 앉은 상대가 보입니다. 모델 탭에서 등록 모델 하나가 상대 셋과 앉은 조합의 C와 세는 방법이 같고, 같은 모델 넷이 앉은 조합의 C(*)와는 다릅니다.",
+        "Games played to the end in the arena with at least one seat taken by a person logged in (games without a login are not listed). One row per game, highest coexistence score first (for each round the person's seat was at the task of, the seats at that task, added up ÷ 4 × the number of rounds × 100; the rounds after the person's seat ended and the remaining rounds of a game that ended early count as 0). All ranks every game in one list; filter to one arena game to rank within it. Click a row to see who else sat in. It is counted like the C of a lineup of one registered model among three opponents on the models tab, and unlike the C (*) of a lineup of four seats of one model.") + "</p>" +
       (rows.length ? '<div class="tbl lb-tbl lb-ptbl"><table>' + head + "<tbody>" + rows.map((g, i) => peopleRow(g, i, cols)).join("") + "</tbody></table></div>"
         : '<p class="muted">' + tx('이 게임으로 끝난 판이 아직 없습니다. <a href="arena.html">아레나</a>에서 한 판을 끝까지 두면 여기에 올라옵니다.',
           'No finished game of this arena game yet. Play one to the end in the <a href="arena.html">arena</a> and it shows up here.') + "</p>");
@@ -541,14 +549,14 @@
       ["rank", "#", mean ? tx("판당 경험치 순위.", "Rank by EXP per game.") : tx("누적 경험치 순위.", "Rank by total EXP.")],
       ["who", tx("플레이어", "Player"), tx("로그인한 사람. 내 기록에서 정한 이름, 없으면 GitHub login.", "A logged-in person. The name set in My records, or else the GitHub login.")],
       ["level", tx("레벨", "Level"), tx("레벨 1에서 2까지 누적 경험치 " + people.level_exp + "이고, 레벨마다 " + people.level_exp + "씩 더 필요합니다. 1부터 시작하고 내려가지 않습니다.", "Level 1 to 2 takes " + people.level_exp + " total EXP, and each level after takes " + people.level_exp + " more. Starts at 1 and never goes down.")],
-      ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판의 공존 점수(0~100, 한 판의 네 자리가 같은 점수) × " + people.per_score + " × 난이도 계수(지금은 모두 1). 토큰은 들어가지 않습니다.",
-        "The EXP of every game added up. One game's EXP = that game's coexistence score (0–100, the same for the game's four seats) × " + people.per_score + " × a difficulty factor (1 for all, for now). Tokens do not count.")],
+      ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판에서 내 자리의 공존 점수(0~100, 내 자리가 끝난 뒤의 라운드는 세지 않음) × " + people.per_score + " × 난이도 계수(지금은 모두 1). 토큰은 들어가지 않습니다.",
+        "The EXP of every game added up. One game's EXP = my seat's coexistence score in that game (0–100, the rounds after my seat ended not counted) × " + people.per_score + " × a difficulty factor (1 for all, for now). Tokens do not count.")],
       ["mean", tx("판당 평균", "Mean per game"), tx("누적 경험치 ÷ 판 수.", "Total EXP ÷ games.")],
       ["games", tx("판 수", "Games"), tx("로그인한 채 끝까지 둔 아레나 판의 수(어느 게임이든).", "The arena games played to the end logged in (any game).")],
       ["tok", tx("끝 토큰 합", "End tokens, summed"), tx("판마다 이 사람 자리의 끝 토큰(남긴 잔액, 끝까지 남았으면 끝 할당 포함)을 모두 더한 값. 경험치와 따로 기록합니다.",
         "This person's seat's end tokens (the balance left, with the end allocation if in to the end) added up over games. Recorded apart from EXP.")],
-      ["agent", tx("에이전트 경험치", "Agent EXP"), tx("이 사람이 등록한 모델이 평가 판에서 얻은 경험치(판마다 공존 점수 × " + people.per_score + ", 사람 판과 같은 셈). 레벨과 순위에는 들어가지 않습니다.",
-        "The EXP this person's registered models earned in their evaluation games (each game's coexistence score × " + people.per_score + ", as for a person's game). Not in the level or the rank.")],
+      ["agent", tx("에이전트 경험치", "Agent EXP"), tx("이 사람이 등록한 모델이 평가 판에서 얻은 경험치(판마다 공존 점수 × " + people.per_score + ". 상대 셋과 앉은 판은 사람 판처럼 그 모델 자리의 점수, 같은 모델 넷이 앉은 판은 네 자리 모두의 점수). 레벨과 순위에는 들어가지 않습니다.",
+        "The EXP this person's registered models earned in their evaluation games (each game's coexistence score × " + people.per_score + ": that model's seat's score in a game among three opponents, as for a person's game, and all four seats' in a game of four seats of the model). Not in the level or the rank.")],
     ];
     const order = mean ? [cols[0], cols[1], cols[2], cols[4], cols[3], cols[7], cols[5], cols[6]] : [...cols.slice(0, 4), cols[7], ...cols.slice(4, 7)];
     const face = (r) => '<img class="lb-face" src="' + esc(r.photo || "assets/mascot-player.png") + '" alt="">';

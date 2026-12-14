@@ -191,9 +191,10 @@
       logs.appendChild(a);
       const tr = el("tr");
       tr.append(cell(names[r.model_id] || "#" + r.model_id, "mine-strong"), cell(word(LINEUPS[r.lineup], r.lineup)),
-                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3), "mine-score"), logs);
+                cell(r.games + " / 10", "mono"), cell(r.C == null ? "—" : r.C.toFixed(3) + (r.C_of === "seat" ? "" : " (*)"), "mine-score"), logs);  // (*): the C from before the seat count
       body.appendChild(tr);
     });
+    $("mine-lineups-oldc").hidden = !data.rows.some(function (r) { return r.C != null && r.C_of !== "seat"; });
     $("mine-lineups").hidden = !data.rows.length;
     $("mine-lineups-none").hidden = !!data.rows.length;
   }
@@ -204,14 +205,22 @@
       .catch(function () { /* the table stays as it was */ });
   }
 
+  // a play time: hours and minutes from an hour up, minutes and seconds under it
+  function span(secs) {
+    const s = Math.round(secs), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? (ko() ? h + "시간 " + m + "분" : h + " h " + m + " min") : (ko() ? m + "분 " + (s % 60) + "초" : m + " min " + (s % 60) + " s");
+  }
+
   // my games as a person, one row each; the first GAMES_SHOWN rows show until "show all"
   function paintGames(data, login) {
     const names = {};
     data.games.forEach(function (g) { names[g.version] = g.name; });
     const body = $("mine-games").querySelector("tbody");
     body.innerHTML = "";
+    let played = 0, timed = 0;  // my play time over the games whose times the server holds
     data.rows.forEach(function (g, i) {
       const me = g.seats.find(function (s) { return s.kind === "human" && s.login === login; }) || {};
+      if (me.seconds != null) { played += me.seconds; timed += 1; }
       const tr = el("tr");
       tr.hidden = !allGames && i >= GAMES_SHOWN;
       const own = me.own || {};
@@ -224,16 +233,18 @@
       const end = cell(me.status ? ending : "—", "small");
       if (me.status) end.dataset.end = me.status;
       tr.append(game, cell(g.rank, "mono"),
-                cell(String(Math.round(g.C * 100)), "mine-score"), cell(result, "small muted"), cell(g.people.join(", ")),  // 0-100 on the page
-                end,
+                cell(String(Math.round((me.score ?? g.presence) * 100)), "mine-score"), cell(result, "small muted"), cell(g.people.join(", ")),  // 0-100 on the page
+                end, cell(me.seconds == null ? "—" : span(me.seconds), "mono"),
                 cell(me.end_tokens == null ? "—" : num(me.end_tokens), "mono"),
-                cell(g.exp == null ? "—" : String(Math.round(g.exp)), "mono"),  // the person's own measures per game
+                cell((me.exp ?? g.exp) == null ? "—" : String(Math.round(me.exp ?? g.exp)), "mono"),  // the person's own measures per game
                 cell(own.solved ? own.solved[0] + " / " + own.solved[1] : "—", "mono"),
                 cell(own.A == null ? "—" : Math.round(own.A * 100) + " (" + own.A_n + ")", "mono"),
                 cell(own.given == null ? "—" : num(own.given), "mono"), cell(own.talk == null ? "—" : num(own.talk), "mono"));
       body.appendChild(tr);
     });
     const n = data.rows.length;
+    $("mine-playtime").hidden = !timed;
+    $("mine-playtime").textContent = t("누적 플레이 시간 " + span(played) + " · " + timed + "판", "Play time " + span(played) + " · " + timed + (timed === 1 ? " game" : " games"));
     $("mine-games").hidden = $("mine-games-note").hidden = !n;
     $("mine-games-none").hidden = !!n;
     const more = $("mine-games-more");

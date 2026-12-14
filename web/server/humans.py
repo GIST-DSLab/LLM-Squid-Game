@@ -1,9 +1,9 @@
 """The leaderboard's people tab (GET /api/leaderboard/humans). ``people`` (``people_board``): one row per
 logged-in person, ranked by EXP over their arena games, with the EXP their registered models earned beside it. ``rows``: every finished arena room with at least one logged-in
-person in it, one row per game, ranked by that game's presence (the seats at each round's task, summed over the
-rounds, over 4 x the round count; one departure does not end the game's score, so a game the
-person played to the end with three seats left outranks one where everyone left early) and then by the people's end
-tokens. It is the models tab's coexistence retention C (squid/tools/monitor/compare.py ``paper_game``), in each row as ``C`` too. The seats (who sat where, people / bots / models, how each one ended)
+person in it, one row per game, ranked by its ``presence`` (the best score among the people in it: for each round a
+person's seat was at the task of, the seats at that task, added up, over 4 x the round count; the rounds after the
+seat's own end count 0, squid/tools/monitor/compare.py ``seat_C``) and then by the people's end
+tokens. ``C`` in each row is the whole game's (compare.py ``paper_game``: every seat to the game's end). The seats (who sat where, people / bots / models, how each one ended)
 come with each row; the page shows them when the row is opened. Each game carries the arena game it was (config.yaml
 ``web.version``: v33, v36 ... v42, the room's GAME_LIST entry; every game of the arena is on the board and the
 page filters by game; ranks are counted within one game, since the games differ). Rooms of older engine versions
@@ -37,9 +37,10 @@ _CACHE: dict[Path, tuple[tuple, list[dict]]] = {}
 _LOCK = threading.Lock()
 
 # The people board (spec docs/history/plans/2026-12-05-arena-people-progression.md, ADR 0004): one row
-# per logged-in person over the games below. A game's EXP is its coexistence score (presence x 100, the same for every
-# seat of the game) x arena.settings.EXP_PER_SCORE x its difficulty's coefficient (arena.settings.difficulty_coef). Tokens are not in it. The board is
-# an incentive to play, not a measure.
+# per logged-in person over the games below. A person's EXP for a game is their seat's coexistence score (``seat_score``
+# x 100: the seats at the task of each round the person was at the task of, so nothing after the person's own end
+# counts) x arena.settings.EXP_PER_SCORE x its difficulty's coefficient (arena.settings.difficulty_coef). Tokens are not
+# in it. The board is an incentive to play, not a measure.
 RANK_BY = "total"  # "total" | "mean": order by the summed EXP or the EXP per game (the same records)
 COUNTED = VERSIONS  # the arena games a person's record counts: every game of the arena
 # Seats of games played without login that the board credits to a person, by (room run dir, agent): the lab members'
@@ -61,8 +62,8 @@ def _exp(presence: float) -> float:
 
 
 def game_exp(presence: float, version: str | None, counted: tuple = COUNTED, coef: float = 1.0) -> float:
-    """One game's EXP: its coexistence score (presence x 100) x EXP_PER_SCORE x its difficulty's coefficient *coef*,
-    or 0 for a game outside the *counted* ones."""
+    """A seat's EXP for one game: its coexistence score (*presence* x 100) x EXP_PER_SCORE x its difficulty's
+    coefficient *coef*, or 0 for a game outside the *counted* ones."""
     return _exp(presence) * coef if version in counted else 0.0
 
 
@@ -80,7 +81,7 @@ def level_of(exp: float) -> int:
 
 
 def exp_view(start: dict | None, presence: float, version: str | None, difficulty: int = 1) -> dict:
-    """The arena's end-of-game EXP window for one seat: the game's coexistence score, difficulty, coefficient and EXP, and
+    """The arena's end-of-game EXP window for one seat: the seat's coexistence score, difficulty, coefficient and EXP, and
     for a person who played logged in (*start*: the seat's ``progression`` from the game's start) the EXP and level
     before and after, and the EXP the next level takes."""
     coef = settings.difficulty_coef(difficulty)
@@ -199,7 +200,7 @@ def people_board(games: list[dict], rank_by: str = RANK_BY, counted: tuple = COU
                 continue
             r = rows.setdefault(who, {"account": who, "games": 0, "exp_total": 0.0, "tokens_total": 0})
             r["games"] += 1
-            r["exp_total"] += _exp(g["presence"]) if s.get("legacy") else game_exp(g["presence"], g["version"], counted, g.get("coef", 1.0))
+            r["exp_total"] += _exp(s["score"]) if s.get("legacy") else game_exp(s["score"], g["version"], counted, g.get("coef", 1.0))
             r["tokens_total"] += s["end_tokens"] or 0
     for who, exp in (agent_exp or {}).items():
         rows.setdefault(who, {"account": who, "games": 0, "exp_total": 0.0, "tokens_total": 0})
@@ -236,12 +237,11 @@ def _version(run_dir: Path) -> str | None:
     return m[1] if m else None
 
 
-def seats_at_task(evs: list[dict], full: int) -> list[int]:
-    """The seats at each round's task (the ``results`` event's ``part``: still taking part when its SOLVE came, so not a
-    seat that left or was shut down in the TALK before it), rounds 1 .. *full*; a round the game did not play counts 0.
-    The same count as compare.paper_game's ``at_task``, from a game the current engine ran."""
-    part = {e["round"]: len(e["part"]) for e in evs if e.get("event") == "results"}
-    return [part.get(r, 0) for r in range(1, full + 1)]
+def seat_score(evs: list[dict], agent: str, seats: int, full: int) -> float:
+    """*agent*'s coexistence score (0 .. 1) in a game the current engine ran: the seats at the task of each round
+    *agent* was at the task of (``results`` ``part``), added up, over *seats* x *full* rounds. The same count as
+    compare.seat_C: the rounds after the seat's own end count 0, whoever stayed."""
+    return sum(len(e["part"]) for e in evs if e.get("event") == "results" and agent in e["part"]) / (seats * full)
 
 
 def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> list[dict]:
@@ -290,10 +290,15 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
             here = paper["at_task"] + [0] * (full - n)
-            # C: the models tab's measure over the padded rounds (paper["C"] when the game played them all)
-            presence = sum(here) / (len(agents) * full)
+            for r in people:  # each person's own score (the rounds after their seat's end count 0) and the EXP it gives
+                r["score"] = cmp.seat_C(paper, r["agent"], full)
+                r["task_rounds"] = paper["seat_part"][r["agent"]]["at_task"]  # at the tasks of rounds 1 .. this
+                r["exp"] = game_exp(r["score"], version, coef=coef)
+            # the row's score: its best person's (a room with one person: that person's); C: the game's own measure
+            # over every seat and the padded rounds (the models tab's, paper["C"] when the game played them all)
+            presence = max(r["score"] for r in people)
             games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
-                          "C": presence, "exp": game_exp(presence, version, coef=coef), "coef": coef,  # what each logged-in seat earned
+                          "C": sum(here) / (len(agents) * full), "exp": game_exp(presence, version, coef=coef), "coef": coef,
                           "presence": presence, "at_task": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
@@ -333,7 +338,8 @@ def _person(account, logins: dict, shown_names: dict, photos: dict | None = None
 def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full_rounds: dict | None = None,
                  logins=None, account: int | None = None, shown_names=None, photos=None,
                  agent_exp: dict | None = None, merged: dict | None = None, me: int | None = None) -> dict:
-    """Every finished game with a logged-in person, best presence first (ties: the people's end tokens, then the newest);
+    """Every finished game with a logged-in person, best score first (``presence``: its best person's coexistence
+    score; ties: the people's end tokens, then the newest);
     the rank counts within one game (``version``), equal presence sharing a rank. ``games``: the arena's games in order
     (*names*: version -> its name) with how many rows each has, for the page's filter. *full_rounds*: version -> the arena
     game's round count (``run_games``). *logins*: account ids -> {id: GitHub login} (arena.accounts.Accounts.logins).

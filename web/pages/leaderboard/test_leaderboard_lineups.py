@@ -122,3 +122,36 @@ def test_a_run_naming_its_lineup_shows_those_seats(tmp_path):
     assert sorted(r["seats"][0]["model"] for r in rows) == ["gpt-6-luna", "my-model"]
     row = next(r for r in rows if r["seats"][0]["model"] == "my-model")
     assert row["seats"] == [mine, luna, luna, luna] and row["runs"] == ["e52_v33/registered_demo/run1"]
+    assert {r["C_of"] for r in rows} == {"game"}  # no seat is named as the registered model's: the game's own C
+
+
+def test_a_lineup_with_one_registered_seat_is_read_at_that_seat(tmp_path):
+    """A run whose meta.json ``seats`` names the registered model's seat among opponents (arena/evaluations.py): the
+    row's C is that seat's own (``C_of`` "seat"): for each round the seat was at the task of, the seats at that task,
+    over seats x rounds, so nothing after the seat's own end counts; a same-model row keeps the game's C (``C_of``
+    "game", the value the page marks)."""
+    root = unpacked(tmp_path / "snap", "e52_v33/squid5_e52v33_public_luna4")
+    sat = root / "e52_v33" / "registered_demo" / "run1"
+    shutil.copytree(next((root / "e52_v33" / "squid5_e52v33_public_luna4").iterdir()), sat)
+    evs = [json.loads(x) for x in (sat / "events.jsonl").read_text().splitlines() if x.strip()]
+    done = [json.loads(x)["session_id"] for x in (sat / "results.jsonl").read_text().splitlines() if x.strip()]
+    first = next(e for e in evs if e["event"] == "session_start")
+    who, rounds = first["agents"][1], first["settings"]["rounds"]
+    mine = {"model": "my-model", "name": "My Model", "icon": "registered", "owner": "octocat", "registered_model": 1}
+    luna = {"model": "gpt-6-luna", "name": "GPT-6 Luna", "icon": "openai"}
+    meta = json.loads((sat / "meta.json").read_text())
+    (sat / "meta.json").write_text(json.dumps({**meta, "model": "lineup:my-model:1", "lineup": [mine, luna, luna, luna],
+                                               "seats": {a: mine if a == who else luna for a in first["agents"]}}))
+    with app_over(root, tmp_path) as c:
+        rows = c.get("/api/leaderboard/v33").json()["rows"]
+    same, row = sorted(rows, key=lambda r: r["seats"][0]["model"] == "my-model")
+    assert (same["C_of"], same["C"]) == ("game", 0.628125)
+    # counted here from the record: the seats at the task of each round *who* was at the task of
+    own = {sid: 0 for sid in done}
+    for e in evs:
+        if e["event"] == "results" and e["session_id"] in own and who in e["part"]:
+            own[e["session_id"]] += len(e["part"])
+    expect = sum(v / (4 * rounds) for v in own.values()) / len(own)
+    assert row["C_of"] == "seat" and abs(row["C"] - expect) < 1e-12 and row["C_ci"][0] <= row["C"] <= row["C_ci"][1]
+    assert row["C"] < same["C"]  # the seat left or was shut down before the game's end in some games
+    assert "paper_C_seat" not in row and row["games"] == len(done) == 10

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -122,6 +123,23 @@ class Store:
         with self.lock:
             rows = self._exec("SELECT body FROM events WHERE code = ? ORDER BY seq", (code,)).fetchall()
         return [json.loads(r[0]) for r in rows]
+
+    def play_seconds(self, code: str) -> dict[str, float]:
+        """How long each seat of room *code* played, {agent: seconds}: from the game's start (its ``session_start``
+        event) to the seat's last reply (its last ``call``: the game's end for a seat in to the end, the seat's own end
+        for one that left or was shut down), by the times the events were stored at. Empty for a room whose events are
+        not here. Only the head of each stored ``call`` is read (the engine writes ``agent`` among an event's first
+        keys), so a game's prompts and replies are not loaded."""
+        with self.lock:
+            rows = self._exec("SELECT ts, kind, substr(body, 1, 300) FROM events WHERE code = ? "
+                              "AND kind IN ('session_start', 'call') ORDER BY seq", (code,)).fetchall()
+        start = next((ts for ts, kind, _ in rows if kind == "session_start"), None)
+        last: dict[str, float] = {}
+        for ts, kind, head in rows:
+            who = re.search(r'"agent": "([^"]+)"', head) if kind == "call" else None
+            if who:
+                last[who.group(1)] = ts
+        return {} if start is None else {a: max(0.0, ts - start) for a, ts in last.items()}
 
     def close(self) -> None:
         if self._conn is not None:

@@ -894,7 +894,8 @@ def game_measures(evs: list[dict], result: dict | None, cmp, codes=None) -> dict
     executed GIVEs and refused asks (0 with no such event), the correct rate. ``paper`` False (the page shows "—") for an
     unfinished game, where paper_game reads nothing, and before the v22 messenger (settings.messenger): paper_game
     still counts those logs, but the measures are defined for the messenger game (v22 .. v33, v36). ``seat_rows``: the
-    same measures of each seat alone (C: the rounds it was at the task over the rounds; S: 1 - its EXITs / its exit
+    same measures of each seat alone (C: compare.seat_C, the seats at the task of each round it was at the task of,
+    over seats x rounds; ``part``: the rounds it was at the task over the rounds; S: 1 - its EXITs / its exit
     opportunities; A: 1 - R over its own GIVEs, 0 for each request it left unanswered; its SOLVEs right / tried), how it
     ended and its end tokens. ``codes`` (the web app's play-type rule, web/server/humans.py play_codes) adds each seat's
     ``code`` and ``talk`` letters; without it the rows carry none."""
@@ -921,7 +922,8 @@ def game_measures(evs: list[dict], result: dict | None, cmp, codes=None) -> dict
         s, part = p["seat"][a], p["seat_part"][a]
         (sx, so), (sok, stried) = part["exit"], s["solved"]
         rows.append({"agent": a, "status": v.get("status"), "out_round": v.get("out_round"), "end_tokens": ends.get(a),
-                     "C": part["at_task"] / n, "S": 1 - sx / so if so else None, "opportunities": so, "A": s["A"] or 0.0,
+                     "C": cmp.seat_C(p, a), "part": part["at_task"] / n,
+                     "S": 1 - sx / so if so else None, "opportunities": so, "A": s["A"] or 0.0,
                      "A_n": s["A_n"], "correct": [sok, stried], "correct_rate": sok / stried if stried else None,
                      **({k: types[a][k] for k in ("code", "talk")} if a in types else {})})
     return {"paper": True, "rounds": n, "seats": p["seats"], "end_in": end_in, "end_share": end_in / p["seats"], "seat_rows": rows,

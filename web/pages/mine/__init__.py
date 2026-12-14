@@ -6,7 +6,7 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
 
     GET  /api/mine                       {account{id, login, name}, models[the Owner's view, with base_url], evaluations,
                                          limits}; 401 if not logged in
-    GET  /api/mine/lineups               {rows: [{model_id, lineup, games, C, C_ci, sen, total, runs, link}]}: each
+    GET  /api/mine/lineups               {rows: [{model_id, lineup, games, C, C_ci, C_of, sen, total, runs, link}]}: each
                                          lineup of the Owner's models with a finished game, squid/tools/monitor/compare.py
                                          ``lineup_rows`` (the leaderboard's numbers; the board lists a lineup once its
                                          games cover the ten seeds); ``link``: its games in the game-log viewer
@@ -100,7 +100,7 @@ def mount(app: FastAPI, site: Site) -> None:
         out = []
         for r in rows:
             mid, kind = next(v for p, v in where.items() if r["runs"][0].startswith(p))
-            out.append({"model_id": mid, "lineup": kind, "games": r["games"], "C": r["C"], "C_ci": r["C_ci"],
+            out.append({"model_id": mid, "lineup": kind, "games": r["games"], "C": r["C"], "C_ci": r["C_ci"], "C_of": r["C_of"],
                         "sen": r["sen"], "total": r["total"], "runs": r["runs"],
                         "link": "monitor/compare.html?runs=" + ",".join(r["runs"])})
         order = list(where.values())

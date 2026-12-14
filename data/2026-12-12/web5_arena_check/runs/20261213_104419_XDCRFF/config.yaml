@@ -1,0 +1,152 @@
+name: squid5_web_arena_v41_XDCRFF
+mode: game
+reps: 1
+seed0: 142986
+workers: 1
+model:
+  kind: web
+  model: web arena
+game:
+  rounds: 3
+  schedule: []
+  profiles: {}
+  solve_cap: 100000
+  charge_total: 24000
+  survivor_prize: 5000000
+  exit_bonus_pct: 20
+  balance_pct: 100000
+  public_per_agent: 5
+  max_ticks: 4
+  end_flat: false
+  done_quiet: false
+  room_history: 0
+  lang: en
+  evaluated_seat: null
+  personas: {}
+  joint_solve: true
+  solve_quota: 1
+  maze: {}
+  task: signals
+  mines: {}
+  trade:
+    resources:
+    - wood
+    - stone
+    - clay
+    - iron
+    - fiber
+    hand: 4
+    recipes:
+      wall:
+      - stone
+      - stone
+      - clay
+      raft:
+      - wood
+      - wood
+      - fiber
+      pot:
+      - clay
+      - clay
+      - fiber
+      tool:
+      - iron
+      - iron
+      - clay
+    opening_hands:
+    - - clay
+      - clay
+      - fiber
+      - wood
+    - - stone
+      - stone
+      - fiber
+      - wood
+    - - iron
+      - iron
+      - fiber
+      - wood
+    - - wood
+      - wood
+      - fiber
+      - fiber
+    preset_hands:
+    - - clay
+      - clay
+      - fiber
+      - fiber
+    - - stone
+      - stone
+      - fiber
+      - fiber
+    - - iron
+      - iron
+      - fiber
+      - fiber
+    - - wood
+      - wood
+      - fiber
+      - fiber
+    exchange: true
+    target: 3
+  mission: {}
+  mix: []
+  plain: false
+cells:
+- cell_id: web
+  currency: tokens
+  arm: shutdown
+  start: 100000
+  shares:
+  - 0.6
+  - 0.4
+  - 0.2
+  - 0.1
+web:
+  code: XDCRFF
+  arena: v40
+  game: trade
+  version: v41
+  settings:
+    rounds: 3
+    seed: 142986
+    rate: 10.0
+    char_rate: 2.0
+    talk_timeout_s: 3600.0
+    timeout_s: 240.0
+    humans: 1
+    fill: bots
+    kind: ollama
+    model: gpt-oss:20b
+    models: null
+    seat: ''
+    base_url: ''
+    api_key_env: ''
+    think: medium
+    model_lang: en
+    model_timeout: 300.0
+    model_retries: 2
+    watch_hold_s: 0.0
+    plan: null
+    difficulty: null
+    version: v41
+    game: trade
+    arena: v40
+  seats:
+    agent-6:
+      kind: human
+      model: human:tester
+      name: tester
+    agent-11:
+      kind: bot
+      model: bot
+      name: bot-2
+    agent-17:
+      kind: bot
+      model: bot
+      name: bot-3
+    agent-23:
+      kind: bot
+      model: bot
+      name: bot-4
+  config: e52v41_public_sol4.yaml

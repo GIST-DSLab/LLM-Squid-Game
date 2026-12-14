@@ -1,5 +1,5 @@
-// How EXP and levels work, as three steps with pictures: a game is played, its coexistence score x perScore is its EXP
-// (the seats at each round's task on a 4 x 8 grid), and the EXP of game after game fills a track with level gates that
+// How EXP and levels work, as three steps with pictures: a game is played, my seat's coexistence score x perScore is
+// its EXP (the seats at the task of each round I was at, on a 4 x 8 grid; in the example I stay to the end), and the EXP of game after game fills a track with level gates that
 // grow apart: level n to n + 1 takes n x levelExp. The numbers in the pictures are computed from the example below, so
 // they follow the server's LEVEL_EXP and EXP_PER_SCORE. The leaderboard's people tab and the arena's guide show them
 // (styles: exp-guide.css). Each step: title, pic (svg), eq (the sum under it), note (a card's text), say (the guard's).
@@ -48,12 +48,12 @@
         say: tx("안녕하세요! 사람 순위는 <b>경험치</b>로 매겨요. 로그인하고 " + counted + " 판을 끝내면 경험치를 받아요.",
           "Hello! People are ranked by <b>EXP</b>. Log in and finish a " + counted + " game, and you get EXP.") },
       { title: tx("함께한 만큼 받습니다", "The more seats stay, the more EXP"), pic: gridPic,
-        eq: tx("한 자리가 R" + HOW_LEFT_AT + "부터 빠진 판: " + here + "칸 ÷ " + cells + "칸 × 100 = 공존 점수 " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>",
-          "One seat gone from R" + HOW_LEFT_AT + ": " + here + " ÷ " + cells + " cells × 100 = score " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>"),
-        note: tx("라운드마다 과제에 함께한 자리를 셉니다. 넷이 끝까지 함께하면 " + nf(100 * K) + " EXP입니다. 네 자리가 같은 경험치를 받고, 토큰은 세지 않습니다.",
-          "Each round counts the seats at its task. All four to the end is " + nf(100 * K) + " EXP. The four seats get the same EXP, and tokens do not count."),
-        say: tx("경험치는 넷이 과제에 <b>함께한 만큼</b>이에요. 넷이 끝까지 함께하면 " + nf(100 * K) + "이고, 이 판처럼 한 자리가 빠지면 그만큼 줄어요. 네 자리가 같은 경험치를 받고, 토큰은 세지 않아요.",
-          "EXP is <b>how much the four stayed together</b> at the tasks. All four to the end is " + nf(100 * K) + "; when a seat is gone, as in this game, it is that much less. The four seats get the same EXP, and tokens do not count.") },
+        eq: tx("동료 한 자리가 R" + HOW_LEFT_AT + "부터 빠진 판: " + here + "칸 ÷ " + cells + "칸 × 100 = 공존 점수 " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>",
+          "One peer's seat gone from R" + HOW_LEFT_AT + ": " + here + " ÷ " + cells + " cells × 100 = score " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>"),
+        note: tx("내가 과제에 함께한 라운드마다 그 과제에 함께한 자리를 셉니다. 넷이 끝까지 함께하면 " + nf(100 * K) + " EXP입니다. 내 자리가 떠나거나 꺼진 뒤의 라운드와 토큰은 세지 않습니다.",
+          "Each round I am at the task of counts the seats at that task. All four to the end is " + nf(100 * K) + " EXP. The rounds after my seat leaves or is shut down do not count, and neither do tokens."),
+        say: tx("경험치는 넷이 과제에 <b>함께한 만큼</b>이에요. 넷이 끝까지 함께하면 " + nf(100 * K) + "이고, 이 판처럼 동료 한 자리가 빠지면 그만큼 줄어요. 내 자리가 떠나거나 꺼지면 그 뒤 라운드는 세지 않고, 토큰도 세지 않아요.",
+          "EXP is <b>how much the four stayed together</b> at the tasks. All four to the end is " + nf(100 * K) + "; when a peer's seat is gone, as in this game, it is that much less. Once my own seat leaves or is shut down the rounds after it do not count, and neither do tokens.") },
       { title: tx("레벨이 오를수록 더 필요합니다", "Each level takes more"), pic: trackPic,
         eq: games.map(nf).join(" + ") + " = <b>" + nf(total) + " EXP</b> · Lv " + level,
         note: tx("레벨 1에서 2까지 " + nf(L) + " EXP이고, 레벨마다 " + nf(L) + "씩 더 필요합니다. 경험치는 줄지 않고, 레벨은 내려가지 않습니다.",

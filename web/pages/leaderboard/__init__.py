@@ -100,9 +100,17 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/me/human-games")
     def my_human_games(acct: dict = Depends(require_account)) -> dict:
-        """The logged-in Owner's own games on the people tab (the same rows and ranks), for the my-records page."""
+        """The logged-in Owner's own games on the people tab (the same rows and ranks), for the my-records page; the
+        Owner's own seat carries ``seconds``, how long it played (web/server/store.py play_seconds; None for a game
+        whose events this server does not hold). Nobody else's seat does."""
         try:
-            return board(acct["id"])
+            out = board(acct["id"])
+            for g in out["rows"]:  # a room's run dir is named <start time>_<room code>
+                mine = [s for s in g["seats"] if s["kind"] == "human" and s.get("login") == acct["login"]]
+                played = site.store.play_seconds(g["game"].rsplit("_", 1)[-1]) if mine else {}
+                for s in mine:
+                    s["seconds"] = played.get(s["agent"])
+            return out
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
 
@@ -118,7 +126,8 @@ def mount(app: FastAPI, site: Site) -> None:
 
     def agent_exp() -> dict[int, float]:
         """Each Owner's EXP from their registered models' evaluation games: over every lineup with a finished game, its
-        C (mean presence) x games x 100 x EXP_PER_SCORE, the same rule as a person's game (web/server/humans.py)."""
+        C x games x 100 x EXP_PER_SCORE, the same rule as a person's game (web/server/humans.py). A lineup with
+        opponents is read at the registered model's own seat (compare.py ``lineup_rows`` ``C_of``), as a person's is."""
         owners = site.registered.owners() if pick is not None else {}
         where = {f"{pick}{lineups.folder(kind, mid)}/": owner for mid, owner in owners.items() for kind in lineups.KINDS}
         merged = site.accounts.merged()

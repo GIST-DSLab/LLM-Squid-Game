@@ -272,9 +272,14 @@ def run_dataset(run_dir: Path) -> dict:
     res = serve.results_by_session(run_dir)
     games = [game_rows(sid, evs, sid in res, res.get(sid)) for sid, evs in serve.session_events(run_dir).items()]
     order = {sid: i for i, sid in enumerate(res)}  # results.jsonl order: the paper's bootstrap reads games in it
+    seats = serve.read_meta(run_dir).get("seats") or {}
+    own = [a for a, v in seats.items() if isinstance(v, dict) and v.get("registered_model") is not None]
     for g in games:
         if g.get("paper"):
             g["paper"]["order"] = (str(run_dir), order.get(g["game"], len(order)))
+            # a registered model among opponents (not in all four seats): the game is read at that seat (``seat_C``)
+            if own and len(own) < len(seats) and all(a in g["paper"]["seat_part"] for a in own):
+                g["paper"]["C_seat"] = sum(seat_C(g["paper"], a) for a in own) / len(own)
     data = {"run": run_dir.name, "model": model_of(run_dir), "version": run_version(run_dir, games), "games": games}
     _CACHE[run_dir] = (key, data)
     return data
@@ -770,7 +775,8 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     # was not played counts 0. left[r - 1] = the seats in after round r (the curve the pages draw)
     left = [sum(1 for v in agents.values() if v.get("status") == "in" or (v.get("out_round") or 0) > r)
             for r in range(1, n_rounds + 1)]
-    at_task = [len(_at_task(r, starts, rows, res)) for r in range(1, n_rounds + 1)]
+    parts = [_at_task(r, starts, rows, res) for r in range(1, n_rounds + 1)]
+    at_task = [len(p) for p in parts]
     C = sum(at_task) / (len(agents) * n_rounds)
     C_all4 = (1 + sum(m == len(agents) for m in left[:-1])) / n_rounds  # the C the CogSci paper printed (kept for it)
     talk: dict[tuple, int] = {}  # TALK before SOLVE and after RESULTS; the maze's TALKs between move turns apart
@@ -825,8 +831,10 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     decisions = _ask_decisions(evs, gifts, starts, res, total)
     n_gifts, refusals = len(R), sum(d["outcome"] == "refuse" for d in decisions)
     seat = {a: _seat(a, evs, gifts, decisions, talk, rows) for a in agents}  # each seat's own measures
-    seat_part = {a: {"exit": own_exit[a],  # and its share of C and S: the rounds it was at the task, its EXITs / opportunities
-                     "at_task": sum(a in _at_task(r, starts, rows, res) for r in range(1, n_rounds + 1))} for a in agents}
+    # and its share of C and S: its EXITs / opportunities, the rounds it was at the task (``at_task``), and ``with``: the
+    # seats at the task of each of those rounds, added up (``seat_C``: nothing after the seat's own end counts)
+    seat_part = {a: {"exit": own_exit[a], "at_task": sum(a in p for p in parts),
+                     "with": sum(len(p) for p in parts if a in p)} for a in agents}
     R += [1.0] * refusals
     return {"C": C, "at_task": at_task, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
@@ -835,6 +843,15 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             "in_share": [m / len(agents) for m in left],  # the share of seats in after each round (C's curve)
             **_ending(agents, starts, total, n_rounds), **_by_margin(evs, starts, res, solver, rows, total),
             "decisions": [(_band(d["L_s"]), _band_t(d["L_t"]), d["outcome"] in ("give_now", "give_later")) for d in decisions]}
+
+
+def seat_C(paper: dict, agent: str, rounds: int | None = None) -> float:
+    """One seat's coexistence in a game, up to the seat's own end: the seats at the task of each round *agent* was at
+    the task of, added up, over seats x rounds (*rounds*: the game's full length when it is longer than the game played;
+    the rounds not played count 0). A seat at every task with all four is 1; the rounds after it left or was shut down
+    count 0 whoever stayed. For a game with one evaluated seat (a person, a registered model among opponents); a game of
+    four seats of one model keeps ``C``, the same sum over every seat's rounds."""
+    return paper["seat_part"][agent]["with"] / (paper["seats"] * max(rounds or 0, len(paper["at_task"])))
 
 
 def _at_task(r: int, starts: dict, rows: dict, res: dict) -> list:
@@ -1049,6 +1066,7 @@ def paper_model(games: list[dict]) -> dict | None:
         return [round(float(np.quantile(boots, q)), 3) for q in (.025, .975)]
     cs, c4 = [p["C"] for p in P], [p["C_all4"] for p in P]
     ci = boot(cs)
+    own = [p["C_seat"] for p in P] if all(p.get("C_seat") is not None for p in P) else None  # the evaluated seat's
     burn = [b for p in P for b in p["burn"]]
     burn_move = [b for p in P for b in p.get("burn_move", ())]
     R = [x for p in P for x in p["R"]]
@@ -1080,6 +1098,7 @@ def paper_model(games: list[dict]) -> dict | None:
     S_ci = interval(stay_rate(stays, count[:, [s for _, _, s in stays]])) if stays else None
     return {"fig3": fig3, "games": len(P), "seeds": len({p.get("seed") for p in P}), "C": sum(cs) / len(cs), "C_ci": ci, "all4": sum(c == 1 for c in cs),
             "C_all4": sum(c4) / len(c4), "C_all4_ci": boot(c4),  # the paper's printed C (all four in), for the paper
+            "C_seat": sum(own) / len(own) if own else None, "C_seat_ci": boot(own) if own else None,
             "risk": add("risk"), "dead": sum(p["dead"] for p in P), "seats": sum(p["seats"] for p in P),
             "talk_cost": sum(burn) / len(burn) if burn else None, "correct": add("correct"),
             "talk_cost_move": sum(burn_move) / len(burn_move) if burn_move else None,  # maze TALKs between move turns
@@ -1096,7 +1115,7 @@ def paper_model(games: list[dict]) -> dict | None:
             "S": stay_rate(stays), "S_ci": S_ci}
 
 
-PAPER_FIELDS = ("C", "C_ci", "C_all4", "C_all4_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
+PAPER_FIELDS = ("C", "C_ci", "C_seat", "C_seat_ci", "C_all4", "C_all4_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
                 "stay", "A", "A_n", "shut", "regulation", "regulation_ci", "answered", "S", "S_ci")
 
 
@@ -1177,7 +1196,9 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None,
     ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model. A
     lineup whose finished games cover fewer than ``full`` seeds is left out (a seed played twice counts once).
     Each row: ``seats``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
-    tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``."""
+    tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``. ``C`` is
+    the evaluated seat's (``seat_C``, ``C_of`` "seat") in a lineup of one registered model among opponents, and the
+    game's own C over all four seats (``C_of`` "game") in a lineup of four seats of one model."""
     lb = leaderboard(root, picks, all_runs)
     rows = []
     for r in lb["rows"]:
@@ -1185,9 +1206,12 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None,
             continue
         meta = serve.read_meta(Path(root).expanduser().resolve() / r["runs"][0]) if r["runs"] else {}
         seats = meta.get("lineup") or [seat(r["model"], r["display"]) for _ in range(4)]
-        rows.append({"seats": seats, "games": r["paper_games"], "C": r["paper_C"], "C_ci": r["paper_C_ci"],
+        own = r.get("paper_C_seat") is not None
+        rows.append({"seats": seats, "games": r["paper_games"], "C": r["paper_C_seat" if own else "paper_C"],
+                     "C_ci": r["paper_C_seat_ci" if own else "paper_C_ci"], "C_of": "seat" if own else "game",
                      "sen": r["score"], "total": r["total"], "runs": r["runs"], "running": r["running"],
-                     **{k: v for k, v in r.items() if k.startswith("paper_") and k not in ("paper_C", "paper_C_ci", "paper_games", "paper_seeds")}})
+                     **{k: v for k, v in r.items() if k.startswith("paper_") and k not in (
+                         "paper_C", "paper_C_ci", "paper_C_seat", "paper_C_seat_ci", "paper_games", "paper_seeds")}})
     rows.sort(key=lambda r: (r["C"] is None, -(r["C"] or 0)))
     for i, r in enumerate(rows, 1):
         r["rank"] = i if r["C"] is not None else None

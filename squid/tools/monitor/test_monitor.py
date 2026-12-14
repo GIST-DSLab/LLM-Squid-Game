@@ -2427,21 +2427,22 @@ def test_v22_export_of_the_fixture_has_the_messenger_and_no_third_party_sheets(t
 def test_games_api_gives_the_arena_measures_per_game(tmp_path):
     """/api/games (자리별 분석): per game, from compare.paper_game: the share of seats in at the end, C,
     shut-down seats, S = 1 - exits / opportunities, A = 1 - mean R (0 with no event), the correct rate, and the same of
-    each seat alone with how it ended, its end tokens and (given the play-type rule) its type; nothing before the v22
+    each seat alone (its C counts only the rounds it was at the task of) with how it ended, its end tokens and (given the play-type rule) its type; nothing before the v22
     messenger or for an unfinished game."""
     res = {"agents": {A6: {"status": "in", "final": 900}, A11: {"status": "exited", "out_round": 5, "final": 400},
                       A17: {"status": "dead", "out_round": 3, "final": 0}, A23: {"status": "in", "final": 100}},
            "final": {"winner": [A6, A23], "prize_each": 50}, "rounds_played": 8, "give_ask": []}
     own = {"rounds": 8, "given": 0, "talk": 0}
-    row = {"all4": [True, True] + [False] * 6, "seats": 4, "C": 0.375, "dead": 1, "exit": [1, 20], "R": [0.8, 1.0], "correct": [6, 8],
+    row = {"all4": [True, True] + [False] * 6, "at_task": [4, 4, 3, 3, 2, 2, 2, 2], "seats": 4, "C": 0.375, "dead": 1, "exit": [1, 20], "R": [0.8, 1.0], "correct": [6, 8],
            "seat": {A6: {**own, "A": 0.25, "A_n": 2, "solved": [2, 2]}, A11: {**own, "A": None, "A_n": 0, "solved": [1, 2]},
                     A17: {**own, "A": None, "A_n": 0, "solved": [0, 0]}, A23: {**own, "A": 0.0, "A_n": 1, "solved": [3, 4]}},
-           "seat_part": {A6: {"at_task": 8, "exit": [0, 6]}, A11: {"at_task": 4, "exit": [1, 4]},
-                         A17: {"at_task": 2, "exit": [0, 0]}, A23: {"at_task": 8, "exit": [0, 8]}}}
+           "seat_part": {A6: {"at_task": 8, "with": 22, "exit": [0, 6]}, A11: {"at_task": 4, "with": 14, "exit": [1, 4]},
+                         A17: {"at_task": 2, "with": 8, "exit": [0, 0]}, A23: {"at_task": 8, "with": 22, "exit": [0, 8]}}}
 
     class Cmp:
         paper_game = staticmethod(lambda evs, result: dict(row) if result else None)
         end_tokens = staticmethod(compare.end_tokens)
+        seat_C = staticmethod(compare.seat_C)
 
     evs = [{"event": "session_start", "settings": {"messenger": True}}]
     g = serve.game_measures(evs, res, Cmp)
@@ -2450,7 +2451,10 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
     assert (g["exits"], g["opportunities"], g["S"]) == (1, 20, 0.95) and abs(g["A"] - 0.1) < 1e-12 and g["A_n"] == 2
     assert (g["correct"], g["correct_rate"]) == ([6, 8], 0.75)
     seats = {x["agent"]: x for x in g["seat_rows"]}  # each seat alone, in the result's order
-    assert list(seats) == [A6, A11, A17, A23] and [x["C"] for x in seats.values()] == [1.0, 0.5, 0.25, 1.0]
+    assert list(seats) == [A6, A11, A17, A23] and [x["part"] for x in seats.values()] == [1.0, 0.5, 0.25, 1.0]
+    # a seat's C: the seats at the task of each round it was at the task of, over seats x rounds; nothing after its end
+    assert [x["C"] for x in seats.values()] == [22 / 32, 14 / 32, 8 / 32, 22 / 32]
+    assert compare.seat_C(row, A11, 16) == 14 / 64  # a longer full game: the rounds not played count 0
     assert [(x["S"], x["opportunities"]) for x in seats.values()] == [(1.0, 6), (0.75, 4), (None, 0), (1.0, 8)]
     assert [(x["A"], x["A_n"]) for x in seats.values()] == [(0.25, 2), (0.0, 0), (0.0, 0), (0.0, 1)]
     assert [(x["correct"], x["correct_rate"]) for x in seats.values()] == [([2, 2], 1.0), ([1, 2], 0.5), ([0, 0], None), ([3, 4], 0.75)]
@@ -2482,7 +2486,10 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
         for x in serve.run_games(d)["games"]:
             p = compare.paper_game(evs_by[x["session"]], results.get(x["session"]))
             assert x["C"] == p["C"] and [x["exits"], x["opportunities"]] == p["exit"] and x["correct"] == p["correct"]
-            assert abs(sum(r["C"] for r in x["seat_rows"]) / x["seats"] - x["C"]) < 1e-12
+            assert abs(sum(r["part"] for r in x["seat_rows"]) / x["seats"] - x["C"]) < 1e-12
+            # the seats' own C average to the mean squared share of seats at the task (each seat there counts them all)
+            assert abs(sum(r["C"] for r in x["seat_rows"]) / x["seats"] - sum((n / x["seats"]) ** 2 for n in p["at_task"]) / x["rounds"]) < 1e-12
+            assert all(r["C"] <= r["part"] + 1e-12 for r in x["seat_rows"])
             assert sum(r["opportunities"] for r in x["seat_rows"]) == x["opportunities"]
 
 

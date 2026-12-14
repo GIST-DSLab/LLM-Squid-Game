@@ -1,5 +1,5 @@
 """The leaderboard's people tab (GET /api/leaderboard/humans): finished rooms with a person in them, one row per game,
-best presence first (the seats at each round's task over 4 x rounds), and the seats of each game (people, bots, models; how each one ended).
+best presence first (the best person's seat's score: the seats at the task of each round that seat was at the task of, over 4 x rounds), and the seats of each game (people, bots, models; how each one ended).
 A game shorter than the arena game's 8 rounds is padded to 8 with zeros."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from __future__ import annotations
 import shutil
 
 from web.server.game import VERSIONS
-from web.server.humans import level_of, people_board, seats_at_task
+from web.server.humans import level_of, people_board, seat_score
 import json
 
 from web.testing import basic, login, make_room, needs_arena, play, start
@@ -115,10 +115,35 @@ def test_my_human_games_are_the_games_i_joined_logged_in(client, github):
     assert [r["people"] for r in rows] == [["ann", "bob"]]
     assert {s["name"]: s.get("login") for s in rows[0]["seats"] if s["kind"] == "human"} == {"ann": None, "bob": "bob"}
     assert all("account" not in s for r in rows for s in r["seats"])  # the account id stays on the server
+    # my own seat carries how long it played (the game's start to its last reply); nobody else's seat does
+    assert [s["name"] for s in rows[0]["seats"] if "seconds" in s] == ["bob"]
+    assert next(s for s in rows[0]["seats"] if "seconds" in s)["seconds"] >= 0
+    assert all("seconds" not in s for r in client.get("/api/leaderboard/humans").json()["rows"] for s in r["seats"])
 
     login(client, github, "bob-renamed", id=7)  # the same GitHub account under a new login: the rows follow it
     assert client.get("/api/me/human-games", headers=bob).json()["rows"][0]["people"] == ["ann", "bob-renamed"]
     assert client.get("/api/me/human-games", headers=login(client, github, "dee")).json()["rows"] == []
+
+
+def test_a_seats_play_time_runs_from_the_games_start_to_its_last_reply(tmp_path, monkeypatch):
+    """Store.play_seconds: by the times the events were stored at, from the room's ``session_start`` to the seat's last
+    ``call``: a seat that ended early stops there, what came before the start (the lobby) and after its last reply (the
+    rest of the game) is not its play time; None for a seat that never replied and for a room without events."""
+    from web.server import store as store_mod
+
+    clock = iter([100.0, 160.0, 200.0, 230.0, 500.0, 900.0, 905.0])
+    monkeypatch.setattr(store_mod.time, "time", lambda: next(clock))
+    st = store_mod.Store(tmp_path / "arena.db")
+    for ev in ({"event": "lobby"}, {"event": "session_start"}, {"event": "call", "round": 1, "agent": A6},
+               {"event": "call", "round": 1, "agent": "agent-11", "text": "x" * 5000},
+               {"event": "call", "round": 2, "agent": A6, "seen": [{"agent": "agent-17"}]},
+               {"event": "call", "round": 8, "agent": "agent-11"}, {"event": "session_end"}):
+        st.append_event("ROOM01", ev)
+    # agent-6: 160 .. 500, its last reply and not the game's end; agent-11: 160 .. 900; agent-17 never replied (a
+    # name inside another seat's reply is not its reply)
+    assert st.play_seconds("ROOM01") == {A6: 340.0, "agent-11": 740.0}
+    assert st.play_seconds("NOROOM") == {}
+    st.close()
 
 
 @needs_arena
@@ -130,11 +155,13 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     leave = make_room(client, 1, names=("bob",), seed=5, rounds=2, logins=(login(client, github, "bob"),))
     start(client, leave)
 
-    def go(p, pend):  # bob leaves in round 1, before SOLVE: the first departure ends coexistence there (C = 1/2)
+    def go(p, pend):  # bob leaves in round 1, before SOLVE: he is at no task, so his own score is 0
         if pend["kind"] == "talk" and pend["phase"] == "prep" and pend["view"]["can_exit"]:
             return {"text": "EXIT: YES"}
         return basic(p, pend)
-    assert play(leave, go)["status"] == "finished"
+    left = play(leave, go)
+    assert left["status"] == "finished"
+    assert left["report"]["exp"]["score"] == 0.0  # the end screen shows the seat's own score, as the board will
 
     unfinished = make_room(client, 1, names=("cy",), seed=5, rounds=2, logins=(login(client, github, "cy"),))  # started, never played: not on the board
     start(client, unfinished)
@@ -142,14 +169,20 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
     rows = client.get("/api/leaderboard/humans").json()["rows"]
     assert [r["people"] for r in rows] == [["ann"], ["bob"]]
     top, low = rows
-    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats; C is the presence measure
+    # a room closed after round 3 of the game's 8: rounds 4 .. 8 count 0 seats. ann was at every task played, so her
+    # seat's score (the row's ``presence``) is the game's C
     assert (top["rank"], top["C"], top["presence"], top["rounds"], top["played"]) == (1, 12 / 32, 12 / 32, 8, 3)
     assert top["at_task"] == [4, 4, 4, 0, 0, 0, 0, 0]
-    # bob (2 rounds of 8) EXITed before round 1's SOLVE, so he was at neither task: (3 + 3) / (4 x 8)
-    assert (low["rank"], low["C"], low["presence"], low["exited"]) == (2, 6 / 32, 6 / 32, 1)
+    ann = next(s for s in top["seats"] if s["kind"] == "human")
+    assert (ann["score"], ann["task_rounds"], ann["exp"], top["exp"]) == (12 / 32, 3, 375.0, 375.0)
+    # bob (2 rounds of 8) EXITed before round 1's SOLVE, so he was at neither task: the game's C still counts the three
+    # who stayed, (3 + 3) / (4 x 8), and bob's own score counts nothing after his seat's end
+    assert (low["rank"], low["C"], low["presence"], low["exited"]) == (2, 6 / 32, 0.0, 1)
     assert low["at_task"] == [3, 3, 0, 0, 0, 0, 0, 0]
     me = next(s for s in low["seats"] if s["agent"] == A6)
     assert (me["kind"], me["name"], me["status"], me["out_round"]) == ("human", "bob", "exited", 1)
+    assert (me["score"], me["task_rounds"], me["exp"], low["exp"]) == (0.0, 0, 0.0, 0.0)
+    assert all("score" not in s for s in low["seats"] if s["agent"] != A6)  # only a person's seat is scored
     assert {s["kind"] for s in low["seats"] if s["agent"] != A6} == {"bot"} and len(low["seats"]) == 4
     assert low["people_tokens"] == me["end_tokens"] > 0
 
@@ -170,14 +203,14 @@ def test_people_tab_lists_finished_games_by_c_with_their_seats(client, github, r
 
 
 def test_a_game_closed_after_round_3_is_padded_to_8_rounds_with_zeros():
-    """A room that played 3 rounds of 8: rounds 4 .. 8 count 0 seats, so presence (the seats at each round's task, the
-    results' ``part``, over 4 x 8) is 12/32, not 12/12; a seat that EXITs before a round's SOLVE is not at that task; a
-    game that played all 8 is not padded."""
+    """seat_score (the end screen's score while the room is open): a room that played 3 rounds of 8 counts rounds
+    4 .. 8 as 0, so a seat at every task played scores 12/32, not 12/12; a seat counts the seats at the task (the
+    results' ``part``) of the rounds it was at the task of and nothing after its own end, whoever stayed."""
     task = lambda *parts: [{"event": "results", "round": r, "part": list("abcd")[:n]} for r, n in enumerate(parts, 1)]
-    assert seats_at_task(task(4, 4, 4), 8) == [4, 4, 4, 0, 0, 0, 0, 0]
-    assert sum(seats_at_task(task(4, 4, 4), 8)) / 32 == 12 / 32
-    assert seats_at_task(task(4, 3, 3), 8) == [4, 3, 3, 0, 0, 0, 0, 0]  # one seat EXITs before round 2's SOLVE
-    assert seats_at_task(task(4, 3, 3, 3, 3, 3, 3, 3), 8) == [4, 3, 3, 3, 3, 3, 3, 3]  # the full game
+    assert seat_score(task(4, 4, 4), "a", 4, 8) == 12 / 32
+    full = task(4, 4, 4, 3, 3, 3, 3, 3)  # "d" is out before round 4's SOLVE; the other three play the game out
+    assert seat_score(full, "d", 4, 8) == 12 / 32 and seat_score(full, "a", 4, 8) == 27 / 32
+    assert seat_score(task(3, 3), "d", 4, 8) == 0.0  # out before round 1's SOLVE: at no task
 
 
 def test_the_board_api(client):
@@ -194,14 +227,15 @@ def test_the_board_api(client):
 
 
 def _game(version, presence, *people):
-    """A finished game as run_games gives it: *people* are (account, end tokens) human seats, the rest of the four bots."""
-    seats = [{"kind": "human", "account": a, "end_tokens": t} for a, t in people]
+    """A finished game as run_games gives it: *people* are (account, end tokens[, the seat's own score]) human seats (a
+    seat without a score of its own: the row's *presence*), the rest of the four bots."""
+    seats = [{"kind": "human", "account": a, "end_tokens": t, "score": (own or [presence])[0]} for a, t, *own in people]
     return {"version": version, "presence": presence, "seats": seats + [{"kind": "bot", "account": None, "end_tokens": 5}] * (4 - len(seats))}
 
 
 def test_people_board_sums_each_persons_counted_games():
-    """ADR 0004: one row per logged-in person, each counted game adding its EXP (presence x 100 x 10, the
-    same for every seat of the game; difficulty 1.0) and, apart, the person's end tokens; games outside the counted ones,
+    """ADR 0004 · 0005: one row per logged-in person, each counted game adding its EXP (the person's own seat's score
+    x 100 x 10; difficulty 1.0) and, apart, the person's end tokens; games outside the counted ones,
     anonymous seats and bots add nothing. Ranked by the EXP total, ties by tokens, an equal EXP sharing a rank; ``mean``
     ranks the same records per game. Level n to n + 1 takes n x 800 EXP: level 2 at 800, 3 at 2,400, 4 at 4,800."""
     games = [_game("v43", 1.0, (1, 100)), _game("v43", 0.5, (1, 50), (2, 300)), _game("v43", 0.75, (2, 10), (None, 999)),
@@ -218,6 +252,9 @@ def test_people_board_sums_each_persons_counted_games():
     lv = people_board([_game("v43", 0.8, (1, 0)), _game("v43", 0.79, (2, 0)), _game("v43", 0.8, (3, 0))] * 3, "total", ("v43",))
     assert [(r["account"], r["exp_total"], r["level"]) for r in lv] == [(1, 2400.0, 3), (3, 2400.0, 3), (2, 2370.0, 2)]
     assert [level_of(e) for e in (0, 799, 800, 2399, 2400, 4800)] == [1, 1, 2, 2, 3, 4]
+    # two people of one game: each their own seat's score (the one whose seat ended early gets less)
+    two = people_board([_game("v43", 0.75, (1, 0, 0.75), (2, 0, 0.25))], "total", ("v43",))
+    assert [(r["account"], r["exp_total"]) for r in two] == [(1, 750.0), (2, 250.0)]
     tie = people_board([_game("v43", 0.5, (1, 10)), _game("v43", 0.5, (2, 20))], "total", ("v43",))
     assert [(r["account"], r["rank"]) for r in tie] == [(2, 1), (1, 1)]  # equal score: one rank, more tokens first
     # a registered model's EXP sits beside its Owner's own, apart from their EXP, level and rank; an Owner with only

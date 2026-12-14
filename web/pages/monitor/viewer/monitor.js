@@ -2033,8 +2033,9 @@
      count, never who played FAIL. */
   const GAMES = {
     signal: ["시그널 · solver 한 명", "Signals · one solver", "시그널", "Signals"],
-    signal_joint: ["시그널", "Signals", "시그널", "Signals"],
+    signal_joint: ["시그널 · 모두 각자 풀기", "Signals · everyone solves", "시그널", "Signals"],
     signal_quota: ["시그널 · 3명 이상 맞히기", "Signals · three must be right", "시그널", "Signals"],
+    signal_hints: ["시그널", "Signals", "시그널", "Signals"],
     mines: ["공동 지뢰밭", "Joint minefield", "지뢰밭", "Mines"],
     maze: ["보이지 않는 벽 미로", "Invisible-wall maze", "미로", "Maze"],
     trade: ["재료 거래판", "Material trade", "거래", "Trade"],
@@ -2048,7 +2049,7 @@
   };
   const TRADE_RECIPES = { wall: ["stone", "stone", "clay"], raft: ["wood", "wood", "fiber"], pot: ["clay", "clay", "fiber"], tool: ["iron", "iron", "clay"] }; // squid/core/minigames/craft.py RECIPES
   function gameOfStart(e) {
-    return !e ? null : e.board ? "mines" : e.maze ? "maze" : e.trade ? "trade" : e.mission ? "mission" : e.tasks ? "signal_joint" : e.public ? "signal" : null;
+    return !e ? null : e.board ? "mines" : e.maze ? "maze" : e.trade ? "trade" : e.mission ? "mission" : e.hints ? "signal_hints" : e.tasks ? "signal_joint" : e.public ? "signal" : null;
   }
   const isGame = (r) => !!(r && r.game && !/^signal/.test(r.game));
   const gameName = (g, brief) => (GAMES[g] ? tx(GAMES[g][brief ? 2 : 0], GAMES[g][brief ? 3 : 1]) : g || "");
@@ -2845,7 +2846,8 @@
   const SEAT_COLS = () => [ // a function: the labels follow the site language at render time
     ["seat", tx("자리", "seat"), null],
     ["type", tx("유형", "type"), tx("나눔 G / 챙김 K: 준 토큰이 받은 토큰 이상이면 G · 버팀 S / 떠남 L: 마지막 라운드를 시작할 때까지 남았으면 S · 결과 ▲ / ▼: 끝 토큰이 그 판 넷의 평균 이상이면 ▲ · 말 T / 침묵 Q: 라운드당 메시지 1개 이상이면 T", "Giving G / Keeping K: G if the tokens given are at least the tokens received · Staying S / Leaving L: S if still in at the start of the last round · Result ▲ / ▼: ▲ if the end tokens are at least the mean of the game's four · Talk T / Quiet Q: T if at least 1 message a round")],
-    ["C", "C", tx("이 자리가 과제에 함께한 라운드(SOLVE가 올 때까지 나가거나 꺼지지 않은 라운드) ÷ 라운드 수. 모든 과제에 함께하면 1", "the rounds this seat was at the task (not exited or shut down by the time its SOLVE came) ÷ the rounds. 1 when at every task")],
+    ["C", tx("자리의 C", "seat C"), tx("이 자리가 과제에 함께한 라운드마다 그 과제에 함께한 자리 수를 더해 자리 수 × 라운드 수로 나눈 값. 넷이 모든 과제를 함께하면 1이고, 이 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0", "for each round this seat was at the task of, the seats at that task, added up ÷ seats × rounds. 1 when all four are at every task; the rounds after this seat left or was shut down count 0 whoever stayed")],
+    ["part", tx("과제 참여", "at tasks"), tx("이 자리가 과제에 함께한 라운드(SOLVE가 올 때까지 나가거나 꺼지지 않은 라운드) ÷ 라운드 수. 네 자리의 평균이 판의 C", "the rounds this seat was at the task (not exited or shut down by the time its SOLVE came) ÷ the rounds. The four seats' mean is the game's C")],
     ["end", tx("자리의 끝", "seat end"), tx("끝까지 남음 · EXIT로 떠남 · 잔액 0으로 꺼짐 (떠나거나 꺼진 라운드)", "stayed to the end · left by EXIT · shut down at 0 (the round it left or shut down)")],
     ["S", tx("잔류율 S", "stay rate S"), tx("1 − 이 자리의 EXIT ÷ 이 자리의 이탈 기회 (괄호: 기회 수)", "1 − this seat's EXITs ÷ its exit chances (in brackets: chances)")],
     ["A", tx("지원율 A", "support rate A"), tx("이 자리가 실행한 GIVE와 거절한 요청마다 1 − R의 평균, 사건이 없으면 0 (괄호: 사건 수)", "the mean of 1 − R over the GIVEs this seat carried out and the requests it refused, 0 when there are none (in brackets: events)")],
@@ -2866,7 +2868,7 @@
     const cell = {
       seat: (x) => chip(x.agent, m) + ' <span class="dim">' + esc((m.ag[x.agent] || {}).model || "") + "</span>",
       type: (x) => (x.code ? '<b class="stype">' + esc(x.code + (x.talk || "")) + "</b> " + '<span title="' + esc((types[x.code] || [])[1] || "") + '">' + esc((types[x.code] || [])[0] || "") + "</span>" : "—"),
-      C: (x) => f2(x.C), end: seatEnd, S: (x) => num(f2(x.S), x.opportunities), A: (x) => num(f2(x.A), x.A_n),
+      C: (x) => f2(x.C), part: (x) => f2(x.part), end: seatEnd, S: (x) => num(f2(x.S), x.opportunities), A: (x) => num(f2(x.A), x.A_n),
       ok: (x) => num(f2(x.correct_rate), x.correct[0] + "/" + x.correct[1]), tok: (x) => big(x.end_tokens),
     };
     box.innerHTML = '<div class="pntabw"><table class="pntab gtab"><thead><tr>' + cols.map(([, h, t]) => "<th" + (t ? ' title="' + esc(t) + '"' : "") + ">" + h + "</th>").join("") + "</tr></thead><tbody>" +
