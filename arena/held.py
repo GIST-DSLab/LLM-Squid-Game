@@ -83,6 +83,13 @@ class HeldTokens:
                            (a, room, amount, self.clock()))
         return {a: b for a, (b, _) in before.items()}
 
+    def games(self, account: int) -> int:
+        """How many games *account* sat down in, the ones the server gave back left out (the room maker's seat start
+        takes its turn from this count: web/pages/arena RoomSettings.deal)."""
+        with self.store.lock:
+            return self._exec("SELECT COUNT(*) FROM held_entries WHERE account_id = ? AND state != 'refunded'",
+                              (account,)).fetchone()[0]
+
     def settle(self, room: str) -> list[int]:
         """The game in *room* ended by its play: its open entries stay taken. Returns the accounts it settled."""
         with self.store.lock:

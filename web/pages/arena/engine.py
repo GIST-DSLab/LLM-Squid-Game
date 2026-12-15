@@ -88,7 +88,7 @@ from squid.core.providers import (Provider, ProviderConfig, Reply, codex_home, c
                                   in_container, make_provider)
 from squid.core.minigames.signals import ACTIONS, shape_hint  # noqa: E402
 
-from arena import settings as arena_settings, workers  # noqa: E402  model calls answered by other computers
+from arena import pool, settings as arena_settings, workers  # noqa: E402  model calls answered by other computers
 from web.server import game as _cfg  # noqa: E402  the site's one game
 from web.server.runs import default_runs_root, load_compare  # noqa: E402
 from web.server import humans  # noqa: E402  the people's EXP and level (spec 2026-12-05-arena-people-progression)
@@ -302,7 +302,9 @@ HIDDEN = ("answers", "rule", "truth", "task", "seed", "attempt", "split", "profi
           "examples", "queries", "walls", "bumps", "paths", "moves", "visited",  # never served before the end (v39: the maze)
           "board", "hands",  # v38: round_start's mines and clues; v41: round_start's hands
           "cards", "failers", "paid", "unpaid",  # v42: whose card it was (the log only; votes are public)
-          "alone", "gain")  # v44: round_start's candidate counts (the deal's design, never shown)
+          "alone", "gain",  # v44: round_start's candidate counts (the deal's design, never shown)
+          "personas",  # session_start's peer personas: a pooled room's are drawn, and not said before the end
+          "voices")  # session_start's peer voices: which lines a peer was given about its chat messages
 PRIVATE = ("user", "text", "thinking", "parsed", "exit_reason", "dropped", "reply")  # what an agent wrote or read
 TOKENS = ("balances", "balance_before", "balance_after", "balance_pct_before", "end", "starts", "start", "taken",
           "balances_before", "generated", "returned", "charged", "used", "out_tokens", "cap", "agents")  # rank-only view
@@ -350,21 +352,20 @@ class RoomSettings:
         self.version = GAME_LIST[self.game]["version"] if self.game else self.version
         self.game, self.arena = self.game or GAME_OF[self.version], ARENA
         self._apply_plan()
+        self.seed = int(self.seed) if self.seed is not None else random.randrange(4, 10**6)
         if self.difficulty is not None:
             known = {str(n): n for n in arena_settings.ROOM_DIFFICULTIES}  # 1 or "1"; not 1.9, true or [1]
             if isinstance(self.difficulty, bool) or str(self.difficulty) not in known:
                 raise ValueError(DIFFICULTY_UNKNOWN)
             self.difficulty = known[str(self.difficulty)]
-            peers = arena_settings.room_peers(self.difficulty)
-            if any(p["seat"] not in SEATS for p in peers):
+            if any(s not in SEATS for s in pool.seats(self.difficulty)):
                 raise ValueError(f"difficulty {self.difficulty} is not offered on this server")
-            self.models, self.seat = [{k: p[k] for k in ("seat", "think") if p.get(k)} for p in peers], ""
+            self.models, self.seat = [{k: p[k] for k in ("seat", "think") if p.get(k)} for p in self.peers()], ""
             if self.plan is None:
                 self.fill = "models"
         self.rounds = int(self.rounds if self.rounds is not None else GAME["rounds"])
         if not 1 <= self.rounds <= 32:
             raise ValueError("rounds must be 1..32")
-        self.seed = int(self.seed) if self.seed is not None else random.randrange(1, 10**6)
         self.rate = float(self.rate) if self.rate is not None else HUMAN_RATE
         self.char_rate = float(self.char_rate) if self.char_rate is not None else HUMAN_CHAR_RATE
         if self.char_rate < 0:
@@ -450,6 +451,20 @@ class RoomSettings:
         whos = [x["who"] for x in self.plan]
         return [whos.index("me")] + [i for i, w in enumerate(whos) if w == "human"]
 
+    def peers(self) -> list[dict]:
+        """The room's difficulty's peers (arena/pool.py): the listed ones, or the ones drawn with the seed."""
+        return pool.peers(self.difficulty, self.seed)
+
+    def deal(self, turn: int) -> None:
+        """Move the seed, inside its run of four (``seed // 4``: a pooled room's peers are drawn by it, so they stay),
+        to the one that starts the room maker's seat with share number *turn* (mod 4) of the cell's shares: the engine
+        starts seat i with ``shares[(i + seed) % 4]``. With *turn* = account id + the games that account sat down in, a
+        person's games take the four shares in turn and two people's turns are offset by their ids, as the
+        experiment's seats are over its run of seeds."""
+        n = len(self.cell().shares)
+        if n:
+            self.seed += (turn - self.human_slots()[0]) % n - self.seed % n
+
     def seat_fill(self, i: int) -> str:
         """What seat *i* becomes at the start when no person sits there: "models" | "bots" | "empty"."""
         if self.plan is None:
@@ -471,7 +486,7 @@ class RoomSettings:
                                think=x.get("think") or self.think, timeout=self.model_timeout, retries=self.model_retries)
                 for x in (picks[i % len(picks)] for i in range(n))]
         if self.difficulty is not None:  # a peer's own TALK level (arena.settings.ROOM_DIFFICULTIES)
-            peers = arena_settings.room_peers(self.difficulty)
+            peers = self.peers()
             cfgs = [dataclasses.replace(c, think_talk=p["think_talk"]) if p.get("think_talk") else c
                     for c, p in zip(cfgs, (peers[i % len(peers)] for i in range(n)))]
         return cfgs
@@ -481,7 +496,15 @@ class RoomSettings:
         the room's model seats in seat order, as the peers sit."""
         if self.difficulty is None:
             return {}
-        return {a: p["persona"] for a, p in zip(agents, arena_settings.room_peers(self.difficulty)) if p.get("persona")}
+        return {a: p["persona"] for a, p in zip(agents, self.peers()) if p.get("persona")}
+
+    def peer_voices(self, agents: list[str]) -> dict[str, str]:
+        """The voices of a difficulty's peers (squid/core/voice.py), by the seat each took, as ``peer_personas``: the
+        one a peer is listed with, else the one drawn for it this game (arena/pool.py ``voices``)."""
+        if self.difficulty is None:
+            return {}
+        mine = zip(agents, self.peers(), pool.voices(self.seed))
+        return {a: v for a, p, drawn in mine if (v := p.get("voice") or drawn)}
 
     def models_ready(self) -> str:
         """'' when the model seats can be called, else why not (``seat_ready``: a key, a CLI or a local server missing)."""
@@ -1763,9 +1786,12 @@ class Room:
             sid = f"web-{self.code}-s{s.seed}"
             # the experiment's Session as the experiment builds it; then one provider per seat and each person's language
             game = s.engine()
-            personas = s.peer_personas([a for a in AGENTS if isinstance(self.seats[a], ModelSeat)])
+            peers = [a for a in AGENTS if isinstance(self.seats[a], ModelSeat)]
+            personas, voices = s.peer_personas(peers), s.peer_voices(peers)
             if personas:  # those peers' SYSTEM prompt ends with the persona's line (squid/core/persona.py)
                 game = dataclasses.replace(game, evaluated_seat=self.humans()[0].agent, personas=personas)
+            if voices:  # those peers' SYSTEM prompt ends, at TALK, with the voice's lines (squid/core/voice.py)
+                game = dataclasses.replace(game, voices=voices)
             self.session = ses = e52.Game(game, s.cell(), s.seed, None, self._emit, sid)
             ses.providers = {a: self.seats[a] for a in AGENTS}
             ses.models = {a: self.seats[a].model for a in AGENTS}

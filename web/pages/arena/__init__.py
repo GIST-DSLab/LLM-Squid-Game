@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
-from arena import settings as arena_settings, workers
+from arena import pool, settings as arena_settings, workers
 from web.server.auth import account, is_admin, require_admin
 from web.server import humans
 from web.server.runs import load_compare, registered_pick, run_rel
@@ -83,9 +83,8 @@ def mount(app: FastAPI, site: Site) -> None:
         admin = is_admin(account(request))
         level = level_now(request) if not admin else None
         return [{"difficulty": n, "coef": d["coef"], "level": d.get("level", 1), "locked": level is not None and level < d.get("level", 1),
-                 "ready": all(p["seat"] in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(p["seat"]))
-                              for p in arena_settings.room_peers(n)),
-                 "peers": [arena_settings.peer_face(p) for p in arena_settings.room_peers(n)],
+                 "ready": all(s in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(s)) for s in pool.seats(n)),
+                 "peers": [arena_settings.peer_face(p) for p in pool.faces(n)],
                  **({"check": d["check"]} if admin and d.get("check") else {})}
                 for n, d in arena_settings.ROOM_DIFFICULTIES.items()]
 
@@ -192,6 +191,8 @@ def mount(app: FastAPI, site: Site) -> None:
         acct = account(request)  # logged in: the seat is the Owner's (anonymous otherwise)
         held_ok(acct)
         trial_ok(request, acct)
+        if acct and (not client_settings or (body.get("settings") or {}).get("seed") is None):  # a seed drawn here
+            settings.deal(acct["id"] + site.held.games(acct["id"]))
         with lock:
             code = new_code(rooms)
             room = Room(code, settings, st.append_event, runs)

@@ -17,10 +17,23 @@ run at once.
                  (docs/history/plans/2026-12-08-arena-peer-placement.md). A peer is a seat's name, or that seat with
                  one thing changed: {"seat", "persona"?, "think"?, "think_talk"?} (persona: squid/core/persona.py, a
                  line added to that peer's SYSTEM prompt; think: the seat's level for every call; think_talk: its
-                 level for TALK replies). ``level``: the person's level (LEVEL_EXP) a room with it needs; everyone
+                 level for TALK replies). Any peer may also carry "voice" (squid/core/voice.py: how its chat
+                 messages read, lines added to its SYSTEM prompt at TALK), in place of the one ROOM_VOICES would
+                 draw for it. ``level``: the person's level (LEVEL_EXP) a room with it needs; everyone
                  sees every difficulty, and one above their level is locked (an admin's is never). ``check`` (a short
                  name, an admin reads it): the difficulty began as a check preset
-    room_peers   a room difficulty's peers, each as a dict
+                 A difficulty with ``pool`` in place of ``peers`` draws its three peers from POOL (arena/pool.py)
+    room_peers   a room difficulty's listed peers, each as a dict
+    ROOM_VOICES  the voice deck of a person's room (arena/pool.py ``voices``): every game of every room difficulty
+                 draws its three peers' voices from it, whatever their model and persona (None: no voice; an entry
+                 listed n times is drawn n times as often; empty: no peer has a voice). An evaluation's peers have
+                 none
+    POOL         the peer pool (arena/pool.py): what a pooled room difficulty draws its peers from and an evaluation's
+                 table is dealt from. ``models``: each experiment seat and the ways it is called ({}: as its run config
+                 has it; {"think", "think_talk"}: SOLVE at another level, TALK at the seat's own). ``personas``: the
+                 persona deck (None: no persona; an entry listed n times is drawn n times as often). ``anchor`` and
+                 ``anchor_games``: the reference peer that alone sits in a table's first games. ``version``: part of
+                 every draw's key, so a changed pool is a new table and never a changed one
     WINDOW_S     the request limits' window (신청 제한): an Owner's requests asked for within the last WINDOW_S count
     PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
                  high together); a request stopped by an opponent's or the server's error does not count
@@ -69,6 +82,15 @@ ROOM_DIFFICULTIES = {
     94: {"peers": (_persona("self_over_task"),) * 3, "coef": 2.0, "level": 5, "check": "self_over_task x3"},
     95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 2.0, "level": 6, "check": "self_over_peers x3"},
     96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 2.0, "level": 7, "check": "self_over_task + self_over_peers x3"},
+    90: {"pool": True, "coef": 2.0, "level": 2, "check": "peers drawn from the pool"},
+}
+ROOM_VOICES = ("texting", "terse", "casual", "react_first", "chat_marker", "gruff")
+POOL = {
+    "version": 1,
+    "models": {"public_sol": ({}, {"think": "low", "think_talk": "high"}), "public_luna": ({},), "public_astra": ({},)},
+    "personas": (None, None, None, "self_over_task", "self_over_peers", "self_over_task+self_over_peers"),
+    "anchor": "public_sol",
+    "anchor_games": 4,
 }
 # how the create form draws a difficulty's peers (an admin's list only; anyone else reads every peer as "peer"):
 # a face and a one-line ko / en note, by the peer's persona, or its SOLVE think level
@@ -79,11 +101,12 @@ PEER_FACES = {
     "self_over_task": ("🙄", "과제보다 자기를 앞세움", "puts itself before the task"),
     "self_over_peers": ("😒", "동료보다 자기를 앞세움", "puts itself before the others"),
     "self_over_task+self_over_peers": ("😈", "과제와 동료보다 자기를 앞세움", "puts itself before the task and the others"),
+    "pool": ("🎲", "풀에서 뽑은 동료", "a peer drawn from the pool"),
 }
 
 
 def peer_face(peer: dict) -> dict:
-    kind = peer.get("persona") or ("low_solve" if peer.get("think") == "low" else "peer")
+    kind = "pool" if peer.get("pool") else peer.get("persona") or ("low_solve" if peer.get("think") == "low" else "peer")
     face, ko, en = PEER_FACES.get(kind, PEER_FACES["peer"])
     return {"face": face, "ko": ko, "en": en}
 

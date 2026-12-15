@@ -30,7 +30,7 @@ def peers(monkeypatch, tmp_path, fake):  # noqa: F811
 
 
 PLAIN = {"face": "🙂", "ko": "기준 동료", "en": "the reference peer"}  # the reference peer's face
-FACES = {1: "🙂🙂🙂", 91: "🤑🙂🙂", 92: "🤑🤑🤑", 93: "😪😪😪", 94: "🙄🙄🙄", 95: "😒😒😒", 96: "😈😈😈"}
+FACES = {1: "🙂🙂🙂", 91: "🤑🙂🙂", 92: "🤑🤑🤑", 93: "😪😪😪", 94: "🙄🙄🙄", 95: "😒😒😒", 96: "😈😈😈", 90: "🎲🎲🎲"}
 
 def room(client, headers=None, **settings):
     plan = [{"who": "me"}, {"who": "model", "model": "gpt-oss:20b", "think": "low"}, {"who": "model"}, {"who": "model"}]
@@ -49,7 +49,7 @@ def test_the_lobby_offers_difficulties_without_their_models(client, peers):
     listed = client.get("/api/models").json()["difficulties"]
     assert listed[0] == {"difficulty": 1, "coef": 1.0, "level": 1, "locked": False, "ready": True, "peers": [PLAIN] * 3}
     assert {d["difficulty"]: "".join(p["face"] for p in d["peers"]) for d in listed} == FACES
-    assert [(d["level"], d["locked"]) for d in listed[1:]] == [(n, True) for n in range(2, 8)]
+    assert [(d["level"], d["locked"]) for d in listed[1:]] == [(n, True) for n in range(2, 8)] + [(2, True)]
     assert not any("check" in d for d in listed)  # a check preset's name is an admin's
     bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 9}})
     assert bad.status_code == 400 and "difficulty must be one of 1, 91" in bad.text
@@ -164,7 +164,7 @@ def test_the_veil_leaves_what_people_wrote_about_other_models(client, peers):
 
 def test_higher_difficulties_open_by_level_and_change_one_thing_about_a_peer(client, peers, github, monkeypatch, runs_root):
     ann = login(client, github, "ann")
-    assert [d["locked"] for d in client.get("/api/models", headers=ann).json()["difficulties"]] == [False] + [True] * 6
+    assert [d["locked"] for d in client.get("/api/models", headers=ann).json()["difficulties"]] == [False] + [True] * 7
     bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 92}}, headers=ann)
     assert bad.status_code == 403 and "레벨 3 이상" in bad.text
     with monkeypatch.context() as m:
@@ -173,11 +173,11 @@ def test_higher_difficulties_open_by_level_and_change_one_thing_about_a_peer(cli
     monkeypatch.setenv("WEB5_ADMINS", str(1000 + sum(map(ord, "ann"))))  # an admin's are never locked
     listed = {d["difficulty"]: d.get("check") for d in client.get("/api/models", headers=ann).json()["difficulties"]}
     assert listed == {1: None, 91: "self_first x1", 92: "self_first x3", 93: "low SOLVE effort x3", 94: "self_over_task x3",
-                      95: "self_over_peers x3", 96: "self_over_task + self_over_peers x3"}
+                      95: "self_over_peers x3", 96: "self_over_task + self_over_peers x3", 90: "peers drawn from the pool"}
     shown = {d["difficulty"]: ("".join(p["face"] for p in d["peers"]), d["coef"])
              for d in client.get("/api/models", headers=ann).json()["difficulties"]}
     assert shown == {1: ("🙂🙂🙂", 1.0), 91: ("🤑🙂🙂", 2.0), 92: ("🤑🤑🤑", 2.0), 93: ("😪😪😪", 2.0), 94: ("🙄🙄🙄", 2.0),
-                     95: ("😒😒😒", 2.0), 96: ("😈😈😈", 2.0)}
+                     95: ("😒😒😒", 2.0), 96: ("😈😈😈", 2.0), 90: ("🎲🎲🎲", 2.0)}
 
     def played(difficulty):
         FakeCli.calls = []

@@ -97,3 +97,26 @@ def test_a_game_the_server_went_down_in_is_given_back_at_start_up(client, github
     assert held(client, token)["balance"] < 200_000
     make_app(store, export_root=tmp_path / "runs2", runs_root=runs_root, clock=clock)  # the server starting again
     assert held(client, token)["balance"] == 200_000
+
+
+def test_a_persons_seat_start_goes_round_the_four_amounts_one_a_game(client, github):
+    """The room a logged-in person makes starts their seat with the next of the four amounts: every four games they sit
+    down in give each amount once, and a room made but never started does not use the turn up. Two people's turns
+    are one amount apart, so the same game number is not the same amount for everyone."""
+    ann, bob = login(client, github, "ann"), login(client, github, "bob")
+
+    def room(token):  # no seed asked for: the server draws it
+        ps = make_room(client, 1, seed=None, rounds=1, logins=(token,))
+        return ps, client.app_state.rooms[ps[0].code].preview().starts[ps[0].agent]
+
+    (_, first), (ps, again) = room(ann), room(ann)
+    assert first == again
+    seen = [again]
+    start(client, ps)
+    for _ in range(3):
+        ps, mine = room(ann)
+        seen.append(mine)
+        start(client, ps)
+    assert sorted(seen) == [10_000, 20_000, 40_000, 60_000]
+    assert room(ann)[1] == seen[0]  # the fifth game: round again
+    assert room(bob)[1] == seen[1]  # bob's first game is ann's second amount
