@@ -1803,13 +1803,44 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .splash.round .sp-card span { font-size: 16px; font-weight: 700; color: var(--text); }
 .splash.step .sp-card { padding: 12px 26px; }
 .splash.start .sp-card span { font-size: 16px; font-weight: 700; color: var(--text); }
-.splash.start .sp-starts { display: flex; align-items: baseline; gap: 14px; margin-top: 6px; }
-.splash.start .sp-starts i { font-style: normal; font-size: 20px; font-weight: 700; color: var(--text-dim); }
-.splash.start .sp-starts i.me { font-size: 48px; font-weight: 900; line-height: 1; color: var(--accent); text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
+.splash.start .sp-card { max-width: calc(calc(100vw / var(--z, 1)) - 24px); text-align: center; }
+.splash.start .sp-card span b { color: var(--accent); }
+.splash.start .sp-starts { display: grid; gap: 2px; margin-top: 8px; justify-items: center; }  /* one amount to a row */
+.splash.start .sp-starts i { display: flex; align-items: center; gap: 10px; font-style: normal; font-size: 22px; font-weight: 700; line-height: 1.35; color: var(--text-dim); white-space: nowrap; }
+.splash.start .sp-starts i.me { font-size: 34px; font-weight: 900; color: var(--accent); text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
+.splash.start .sp-starts em { font: 700 12px/1 var(--font, sans-serif); padding: 4px 8px; border-radius: 999px; color: #fff; background: var(--accent); text-shadow: none; }
+.splash.start .sp-card small { margin-top: 8px; max-width: 300px; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
 .splash.step .sp-card b { font-size: 26px; font-weight: 800; color: var(--text); }
 .splash.out .sp-card { opacity: 0; transform: scale(.96); transition: opacity .25s ease, transform .25s ease; }
 @keyframes sp-in { from { opacity: 0; transform: translateY(14px) scale(.86); } }
 @media (max-width: 560px) { .splash.round .sp-card b { font-size: 40px; } .splash.step .sp-card b { font-size: 20px; } }
+
+/* a phone-wide window: a round's result cards fit across the screen (arena.js playJointResult) */
+@media (max-width: 560px) {
+  .lot-inner { min-width: 0; width: calc(calc(100vw / var(--z, 1)) - 16px); padding: 16px 8px; }
+  .lot-title { font-size: 16px; margin-bottom: 12px; }
+  .lot-row { gap: 6px; }
+  .lot-card { flex: 1 1 0; min-width: 0; width: auto; padding: 8px 2px 6px; }
+  .lot-card img, .lot-card svg, .lot-card canvas { width: 100%; max-width: 64px; height: auto; }
+  .lot-card b { font-size: 17px; }
+  .lot-card small { font-size: 10px; }
+  .jr-mark { right: -4px; top: -10px; font-size: 22px; }
+  .jr-mark.pass { font-size: 11px; top: -8px; padding: 2px 4px; }
+}
+
+/* a phone-wide window, my TALK screen: the game window (the agents, EXIT, the round's board) or the chat window, one at
+   a time, picked on a bar that stays at the top (arena.js setPane) */
+.pane-switch { display: none; }
+@media (max-width: 760px) {
+  body.one-screen:has(#view-run.has-panes) > main.arena { overflow-y: visible; }  /* the page scrolls here: the bar sticks to the window */
+  #view-run.has-panes .pane-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: sticky; top: 0; z-index: 30; padding: 6px 0; background: var(--bg); }
+  .web5 .pane-switch button { padding: 9px 0; border-radius: 10px; border: 1px solid var(--line-2); background: none; color: var(--text-dim); font-weight: 700; font-size: 14px; }
+  .web5 .pane-switch button.on { border-color: var(--accent); color: #fff; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  #view-run.has-panes[data-pane="chat"] .seat-rail, #view-run.has-panes[data-pane="chat"] .talk-game, #view-run.has-panes[data-pane="chat"] #form-decision > p.small { display: none; }
+  #view-run.has-panes[data-pane="game"] .talk-side, #view-run.has-panes[data-pane="game"] .meter { display: none; }
+  .one-screen #view-run.has-panes .talk-chat > .kchat { min-height: 0; }  /* arena.js fitChat gives the height */
+  #view-run.has-panes .meter { position: static; }  /* only the bar sticks: the meter scrolls with the page, as before */
+}
 @media (prefers-reduced-motion: reduce) { .splash .sp-card { animation: none; } .splash.out .sp-card { transition: none; } }
 
 /* create form: a choice with many options (an admin's check difficulties) wraps to more rows and its text wraps in

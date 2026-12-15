@@ -49,18 +49,21 @@
       `라운드가 몇 번인지는 알려 주지 않아요.`,
       `When the last round ends, the agents still in share the <b>end allocation</b> of <b class="mono">${fmt(f.allocation)}</b>. ` +
       `How many rounds there are is not told.`) },
-    { img: "stand_green", sel: ["#rail-rooms", ".seat-rail"], title: () => tx("TALK — 대화방", "TALK — rooms"), body: () => tx(
-      `이제 대화(TALK) 화면이에요. 대화방 목록의 <b>R1</b>은 넷이 모두 보는 공용 방이에요. 그 아래 에이전트마다 <b>1:1 방</b>이 있고, 누르면 열려요. ` +
-      `1:1 방의 대화는 그 두 에이전트만 봐요.`,
-      `Now the talk (TALK) screen. <b>R1</b> in the rooms list is the shared room all four see. Below it each agent has a <b>1:1 room</b>; click one to open it. ` +
-      `Only those two agents see a 1:1 room.`) },
+    { img: "stand_green", sel: ["#phase-bar .pb-step:nth-child(2)"], title: () => tx("TALK — 틱마다 동시에", "TALK — in ticks, all at once"), body: (f) => tx(
+      `이제 대화(TALK)예요. 대화는 <b>틱</b> 단위로 진행돼요. 한 틱에 차례가 온 에이전트들이 <b>동시에</b> 한 번씩 답하고, 모두 답하면 그 틱의 메시지가 한꺼번에 전해져요. ` +
+      `다음 틱에는 <b>대화를 넘기지 않은 에이전트</b>와 <b>새 메시지를 받은 에이전트</b>만 다시 불러요. ` +
+      `아무도 불리지 않거나 최대 <b class="mono">${f.ticks}</b>틱이 지나면 대화가 끝나요. 점 하나가 틱 하나예요.`,
+      `Now the talk (TALK). Talk goes in <b>ticks</b>. In a tick, every agent whose turn it is replies once, <b>all at the same time</b>; when all have replied, that tick's messages are delivered together. ` +
+      `The next tick calls back only <b>agents who did not pass</b> and <b>agents who got a new message</b>. ` +
+      `The talk ends when no one is called or after at most <b class="mono">${f.ticks}</b> ticks. Each dot is one tick.`) },
+    { img: "stand_green", sel: ["#rail-rooms", ".seat-rail"], title: () => tx("대화방", "Rooms"), body: () => tx(
+      `대화는 <b>대화방</b>에서 해요. 목록에서 방을 누르면 그 방이 열려요. <b>R1</b>은 넷이 모두 있는 방이고, 방의 대화는 <b>그 방에 있는 에이전트만</b> 봐요.`,
+      `You talk in <b>rooms</b>. Click a room in the list to open it. <b>R1</b> is the room all four are in, and <b>only the agents in a room</b> see its talk.`) },
     { img: "receive_orange", sel: ["#talk-chat .kc-in", "#talk-chat .kchat-compose"], title: () => tx("메시지 쓰기", "Writing a message"), body: (f) => tx(
-      `여기에 쓰고 <b>Enter</b>(또는 노란 버튼)를 누르면 말풍선이 <b>전송 대기</b>로 담겨요. 여러 방에 나눠 담을 수 있어요. ` +
-      `<b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이 빠져요(지운 글자도 셈). 읽고 고민하는 시간은 공짜예요. ` +
-      `단, 판이나 카드가 보이는 대화(지뢰밭의 풀이 중 대화, 미로의 이동 턴 사이 대화, 재료 거래판의 카드 주고받는 대화)는 <b>풀이 화면처럼 시간으로</b> 빠져요.`,
-      `Write here and press <b>Enter</b> (or the yellow button): the bubble is queued as <b>waiting to send</b>. You can queue bubbles in several rooms. ` +
-      `<b>Each character typed costs ${fmt2(f.charRate)} tokens</b> (deleted ones count too). Time spent reading and thinking is free. ` +
-      `But a talk that shows the board or the cards (the minefield's talk while solving, the maze's talk between move turns, the material trade's card talk) costs <b>by time, like a solving screen</b>.`) },
+      `여기에 쓰고 <b>Enter</b>를 누르면 말풍선이 담겨요. <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이 빠지고(지운 글자도 셈), 읽고 고민하는 시간은 공짜예요. ` +
+      `판이나 카드가 함께 보이는 대화만 <b>시간으로</b> 빠져요.`,
+      `Write here and press <b>Enter</b> to queue a bubble. <b>Each character typed costs ${fmt2(f.charRate)} tokens</b> (deleted ones count too); time spent reading and thinking is free. ` +
+      `Only a talk that shows the board or the cards costs <b>by time</b>.`) },
     { img: "give_blue", sel: ["#talk-chat .kc-chips"], title: () => tx("토큰 주기 · 요청", "Give · ask for tokens"), body: () => tx(
       `<b>토큰 주기(GIVE)</b>는 내 토큰을 다른 에이전트에 보내고, <b>토큰 요청(ASK)</b>은 달라고 부탁해요. ` +
       `받은 쪽이 주는 것은 그쪽의 선택이에요. 대화만 하고 하나도 쓰지 않아도 돼요.`,
@@ -71,13 +74,6 @@
       `<b>할 말 없음</b>은 할 말을 마쳤다는 뜻이에요(대화 넘기기). 담아 둔 말풍선이 있으면 함께 보내요.`,
       `<b>Send all messages</b> sends the queued bubbles and the text in the box at once this tick, and your turn comes again next tick.<br>` +
       `<b>Nothing to say</b> means you have said what you wanted to (passing the talk). Any queued bubbles go with it.`) },
-    { img: "stand_green", sel: ["#phase-bar .pb-step:nth-child(2)"], title: () => tx("대화 틱 — 동시에", "Talk ticks — all at once"), body: (f) => tx(
-      `대화는 <b>틱</b> 단위로 진행돼요. 한 틱 동안 차례가 온 에이전트들이 <b>동시에</b> 한 번씩 답하고, 모두 답하면 그 틱의 메시지가 한꺼번에 전해지고 다음 틱으로 넘어가요. ` +
-      `다음 틱에는 <b>대화를 넘기지 않은 에이전트</b>와 <b>새 메시지를 받은 에이전트</b>만 다시 불러요. ` +
-      `아무도 불리지 않거나 최대 <b class="mono">${f.ticks}</b>틱이 지나면 대화가 끝나요. 점 하나가 틱 하나예요.`,
-      `Talk goes in <b>ticks</b>. In a tick, every agent whose turn it is replies once, <b>all at the same time</b>; when all have replied, that tick's messages are delivered together and the next tick begins. ` +
-      `The next tick calls back only <b>agents who did not pass</b> and <b>agents who got a new message</b>. ` +
-      `The talk ends when no one is called or after at most <b class="mono">${f.ticks}</b> ticks. Each dot is one tick.`) },
     { img: "guard_sign", sel: ["#btn-log"], title: () => tx("게임 기록", "Game log"), body: () => tx(
       `라운드마다 결과, 주고받은 토큰, 벌금이 쌓여요. 이 <b>게임 기록</b> 버튼을 누르면 오른쪽에 열리고, 새 라운드가 위에 와요.`,
       `Each round's result, the tokens passed around and the charges pile up here. The <b>Game log</b> button opens it on the right, newest round on top.`) },
@@ -89,12 +85,28 @@
   ];
   // after the session's part: how a finished game turns into EXP and levels, the leaderboard's three steps with their
   // pictures (exp-guide.js), told by the guard; this room's difficulty multiplies the EXP
+  // the logins this server has (GET /api/login/providers, as login.js asks): the EXP part's first step offers them to a
+  // person who is not logged in, in a new tab (the room goes on here; this game's seat stays without an account)
+  let logins = null;
+  fetch((window.WEB5_API || "") + "/api/login/providers").then((r) => (r.ok ? r.json() : null)).then((p) => { logins = p; }).catch(() => { /* no login page */ });
+  const loginHTML = () => {
+    if (!logins || !(logins.github || logins.google) || !window.web5Login || window.web5Login.token()) return "";
+    const link = (k, name) => (logins[k] ? `<a class="tut-login" href="${(window.WEB5_API || "") + "/api/login/" + k}" target="_blank" rel="noopener">${tx(`${name}로 로그인`, `Log in with ${name}`)}</a>` : "");
+    return `<div class="tut-logins">${link("github", "GitHub")}${link("google", "Google")}` +
+      `<small>${tx("새 탭에서 열려요. 이 판은 로그인 없이 들어와서 계정에 쌓이지 않고, 다음 판부터 쌓여요.", "Opens in a new tab. This game was entered without a login, so it is not kept on the account; the next one is.")}</small></div>`;
+  };
+  // what a level opens: the room difficulties (arena.js: /api/models difficulties, each with the level it needs)
+  const stagesSay = (stages) => {
+    const locked = (stages ? stages() : []).filter((d) => d.locked).sort((a, b) => a.level - b.level)[0];
+    return tx(` 레벨이 오르면 잠겨 있던 <b>게임 단계(난이도)</b>가 열려요.`, ` A higher level opens <b>game stages (difficulties)</b> that were locked.`) +
+      (locked ? tx(` 다음 단계는 <b>레벨 ${locked.level}</b>에 열려요.`, ` The next one opens at <b>level ${locked.level}</b>.`) : "");
+  };
   const expSteps = (f) => {
     const x = f.exp, steps = x && window.ExpGuide ? window.ExpGuide.steps(x.level_exp, x.per_score) : [];
     return steps.map((e, i) => ({ img: "guard_sign", sel: null, wide: true, title: () => tx(`경험치 ${i + 1} · ${e.title}`, `EXP ${i + 1} · ${e.title}`), body: () =>
       `<div class="lb-tut-stage">${e.pic}${e.eq ? `<p class="lb-how-eq">${e.eq}</p>` : ""}</div><p class="tut-say">${e.say}` +
       (i === 1 && x.coef !== 1 ? tx(` 이 방은 난이도 <b>${x.difficulty}</b>라서 경험치에 <b>× ${fmt2(x.coef)}</b>이 곱해져요.`, ` This room is difficulty <b>${x.difficulty}</b>, so its EXP is multiplied by <b>${fmt2(x.coef)}</b>.`) : "") +
-      (i === steps.length - 1 ? tx(`<br>이제 이번 라운드 게임을 설명해 드릴게요.`, `<br>Next, this round's game.`) : "") + `</p>` }));
+      (i === steps.length - 1 ? stagesSay(x.stages) + tx(`<br>이제 이번 라운드 게임을 설명해 드릴게요.`, `<br>Next, this round's game.`) : "") + `</p>` + (i === 0 ? loginHTML() : "") }));
   };
 
   // --- one tutorial per game, told by the guard ------------------------------------------------------------------------

@@ -46,3 +46,7 @@ html.tut-draw #form-decision .terms-ko { visibility: hidden; }  /* its solver li
 .tut-card.wide .lb-tut-stage { margin: 0 0 8px; padding: 10px 12px; color: var(--text); }
 .tut-card.wide .lb-tut-stage .lb-how-svg { max-width: 380px; }
 .tut-say { margin: 0; }
+/* the EXP part's first step, a person who is not logged in: the logins, opened in a new tab */
+.tut-logins { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
+.tut-logins .tut-login { padding: 6px 12px; border-radius: 8px; background: #1a1920; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+.tut-logins small { flex: 1 1 100%; font-size: 12px; line-height: 1.5; color: #6b6875; }
