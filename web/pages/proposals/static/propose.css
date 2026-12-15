@@ -1,0 +1,38 @@
+/* propose.css — the game proposals page (propose.html, propose.js). Builds on styles.css / web5.css / arena.css (lobby
+   hero, panel, fields, flash). */
+html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display: none; }
+.pp-page { word-break: keep-all; }
+.pp-page [hidden] { display: none !important; }
+.pp-page .panel { margin-bottom: 18px; }
+.pp-page .lobby-eyebrow a { color: inherit; text-decoration: none; }
+.pp-page .lobby-eyebrow a:hover { color: var(--teal-bright); }
+.pp-page label.f textarea { width: 100%; min-height: 150px; resize: vertical; font: inherit; }
+
+/* one proposal: the like button at the left, the text beside it */
+.pp-list { list-style: none; margin: 0; padding: 0; }
+.pp-item { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; padding: 18px 0; border-top: 1px solid var(--border); }
+.pp-item:first-child { border-top: 0; padding-top: 4px; }
+.pp-item.pp-hidden .pp-title, .pp-item.pp-hidden .pp-msg { opacity: 0.5; }
+.web5 .pp-like {
+  align-self: start; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 0 8px; width: 64px;
+  background: none; border: 1px solid var(--border); border-radius: 12px; color: var(--text-dim); cursor: pointer;
+}
+.web5 .pp-like:hover:not(:disabled) { border-color: var(--accent); color: var(--text); filter: none; }
+.web5 .pp-like:focus-visible { outline: 2px solid var(--teal-bright); outline-offset: 2px; }
+.web5 .pp-like[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.pp-heart { font-size: 19px; line-height: 1; }
+.pp-count { font-family: var(--mono); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); }
+.pp-body { display: grid; gap: 7px; min-width: 0; }
+.pp-title { margin: 0; font-family: var(--font-display); font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.pp-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; color: var(--text-dim); }
+.pp-meta b { color: var(--text); font-weight: 600; }
+.pp-tag { font-family: var(--mono); font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.pp-msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65; }
+.pp-link { justify-self: start; max-width: 100%; overflow-wrap: anywhere; font-size: 13.5px; color: var(--teal-bright); }
+.pp-note { font-size: 13px; color: var(--text-dim); }
+.pp-note:empty { display: none; }
+
+/* the admin's controls under a proposal */
+.pp-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.web5 .pp-ctl button { padding: 6px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+@media (max-width: 560px) { .pp-item { grid-template-columns: 52px minmax(0, 1fr); gap: 12px; } .web5 .pp-like { width: 52px; } }

@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261213ze">
-<link rel="stylesheet" href="minigames.css?v=20261215a">
+<link rel="stylesheet" href="minigames.css?v=20261215b">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261215a"></script>
@@ -70,6 +70,11 @@
       <img src="assets/games/mission.svg" alt="">
       <span class="mg-name"><span class="lang-ko">비밀 임무</span><span class="lang-en">Secret mission</span></span>
     </button>
+    <!-- not a game: the link to the proposals page (web/pages/proposals), hidden when that page is gone (site-lang.js) -->
+    <a class="mg-propose" href="propose.html">
+      <span class="mg-plus" aria-hidden="true">+</span>
+      <span class="mg-name"><span class="lang-ko">게임 제안하기</span><span class="lang-en">Propose a game</span></span>
+    </a>
   </div>
 
   <section class="panel mg-detail" id="mg-signal" hidden>

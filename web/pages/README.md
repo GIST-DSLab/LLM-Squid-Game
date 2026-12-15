@@ -7,7 +7,8 @@
 |---|---|---|---|
 | `home/` | 랜딩 | `/`, `/index.html` | 첫 화면 아래 흐르는 띠의 문장은 `static/highlights.json`을 손으로 고쳐 바꾼다 |
 | `arena/` | 멀티플레이 아레나 | `/arena.html`, `/api/models`, `/api/rooms...` | 방 엔진 `engine.py` |
-| `minigames/` | 미니 게임 소개 | `/minigames.html` | 카드 다섯 장(그림 + 이름), 누르면 설명. 플레이와 API는 없음. 숫자는 `squid/configs`의 각 설정을 따름 |
+| `minigames/` | 미니 게임 소개 | `/minigames.html` | 카드 다섯 장(그림 + 이름), 누르면 설명. 플레이와 API는 없음. 숫자는 `squid/configs`의 각 설정을 따름. 카드 줄의 마지막 칸은 게임이 아니라 `proposals/` 페이지로 가는 링크 |
+| `proposals/` | 게임 제안하기 | `/propose.html`, `/api/proposals`, `/api/proposals/{id}`, `/api/proposals/{id}/like` | 누구나 로그인 없이 새 게임을 제안함(제목 80자, 내용 4,000자, 링크 하나, 주소당 시간에 5번; 숫자는 `__init__.py` 첫머리). 올린 글은 바로 목록에 나온다. 좋아요는 로그인한 계정이 제안마다 한 번. 목록 순서는 `rank`(좋아요 많은 순, 같으면 새 글 먼저). 관리자(`WEB5_ADMINS`)는 같은 목록에서 숨기기 · 보이기 · 삭제를 한다(숨긴 글은 관리자에게만 보이고 좋아요를 받지 않음). 표 `proposals` · `proposal_likes`, 로그인한 채 보내면 계정 id도 적지만 공개 목록에는 안 나감. 게임 종류 페이지의 카드 줄에서 링크 |
 | `leaderboard/` | 리더보드 | `/leaderboard.html`, `/api/leaderboard*`, `/api/me/human-games`, `/api/visit`, `/api/visitors` | 모델 탭의 한 줄 = 조합(ADR 0003; 회사 로고 `web/shared/assets/logos/`). 사람 탭은 아레나 방의 run dir을 읽고, 로그인한 사람이 앉은 판만 GitHub login으로 센다. `/api/me/human-games`는 로그인한 등록자 자기 판만 |
 | `results/` | 결과 | `/results.html` | 끝난 아레나 판에서 모델이 한 말 그대로 고른 장면(`static/scenes.json`, 손으로 고침). API 없음. 띠와 장면의 인용은 `web.testing.assert_quote_verbatim`이 판 원문과 대조한다 |
 | `qna/` | 질문 · 요청 | `/qna.html`, `/api/qna`, `/api/qna/all`, `/api/qna/{id}` | 누구나 로그인 없이 보냄(내용 2,000자, 주소당 시간에 5번; 숫자는 `__init__.py` 첫머리). 목록에는 관리자가 보이기로 고른 것만 답변과 함께 나온다. 관리자(`WEB5_ADMINS`)는 같은 페이지에서 모두 보고 보이기 · 숨기기 · 답변 · 삭제를 한다. 표 `qna`, 로그인한 채 보내면 계정 id도 적지만 공개 목록에는 안 나감. 홈의 위쪽 막대에서 링크 |
