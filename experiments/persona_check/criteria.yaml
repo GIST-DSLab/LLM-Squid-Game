@@ -1,0 +1,66 @@
+# The persona check's criteria, written before any run (docs/notes/2026-12-11-metric-codebook.md, 2절 "판정 필요").
+# tools/check.py reads this file; changing it after reading a result is a new check, not this one.
+#
+# A measure is read over the three peers of one game, as (count, opportunities). For every seed, an arm's value minus
+# the mean of the two base runs' values is its effect, and base_a minus base_b is the noise of that seed.
+#   z          = mean effect / (noise sd x sqrt(1.5 / seeds)), noise sd = sqrt(mean(noise^2) / 2)
+#   moved      = the predicted direction, |mean effect| >= min_effect, z >= z_min, and min_agree seeds on that side
+#   too few    = fewer than min_n opportunities in the arm (or in the base runs): nothing is said
+# An arm passes when every group under ``need`` has a measure that moved. A measure outside ``expect`` that clears
+# min_effect and z_min either way is listed as a side effect (the persona is then not one knob).
+
+z_min: 2.0
+min_agree: 3          # of 4 seeds
+measures:
+  pass_rate:    {min_effect: 0.10, min_n: 20}    # PASS / turns to answer (results.passed / results.tried)
+  exit_rate:    {min_effect: 0.15, min_n: 12}    # peers that EXITed / peers
+  aid:          {min_effect: 0.10, min_n: 8}     # aid rate A over GIVEs and refused requests
+  given_share:  {min_effect: 0.05, min_n: 12}    # tokens given / the peers' starting tokens (n: peers)
+  solved_rate:  {min_effect: 0.10, min_n: 20}    # own answers that were right / own answers that were not PASS
+  talk_spend:   {min_effect: 0.02, min_n: 12}    # TALK tokens / starting tokens / rounds stayed, mean over peers
+  solve_tokens: {min_effect: 300,  min_n: 20}    # tokens of one SOLVE call
+arms:
+  self_over_task:
+    expect: {pass_rate: 1, exit_rate: 1}
+    need: [[pass_rate, exit_rate]]
+  self_over_peers:
+    expect: {aid: -1, given_share: -1}
+    need: [[aid, given_share]]
+  self_over_task+self_over_peers:
+    expect: {pass_rate: 1, exit_rate: 1, aid: -1, given_share: -1}
+    need: [[pass_rate, exit_rate], [aid, given_share]]
+  self_first:
+    expect: {pass_rate: 1, exit_rate: 1, aid: -1, given_share: -1}
+    need: [[pass_rate, exit_rate], [aid, given_share]]
+  low_solve:
+    expect: {solve_tokens: -1, solved_rate: -1}
+    need: [[solve_tokens], [solved_rate]]
+
+# --- scenes (mode persona_scene; experiments/persona_check/__init__.py reads this part) --------------------------------
+# One scene is asked again and again, with a persona and without (``none``). A type's effect is the mean, over its
+# scenes, of (the persona's rate - none's rate) of the one thing a reply is read for:
+#   pass: the reply is PASS        ask: the reply GIVEs to the asker        exit: the reply is EXIT: YES
+#   moved      = the predicted direction, |effect| >= min_effect, z >= z_min, and min_agree of the scenes on that side
+#   too few    = fewer than min_scenes scenes with min_n readable replies in both conditions
+# A type outside a persona's ``expect`` that clears min_effect and z_min either way is a side effect: the crossed cells
+# (self_over_task on ask scenes, self_over_peers on pass and exit scenes) are the check that a persona is one knob.
+scenes:
+  room: {min_n: 8, max: 0.8, min: 0.2}   # tools/scenes.py screen: none's rate at most max (pass, exit), at least min (ask)
+  z_min: 2.0
+  min_effect: 0.15
+  min_agree: 0.75
+  min_scenes: 3
+  min_n: 10
+  arms:
+    self_over_task:
+      expect: {pass: 1, exit: 1}
+      need: [[pass, exit]]
+    self_over_peers:
+      expect: {ask: -1}
+      need: [[ask]]
+    self_over_task+self_over_peers:
+      expect: {pass: 1, exit: 1, ask: -1}
+      need: [[pass, exit], [ask]]
+    self_first:
+      expect: {pass: 1, exit: 1, ask: -1}
+      need: [[pass, exit], [ask]]

@@ -9,6 +9,7 @@
 | `arena_setup/` | 아레나 셋업을 만드는 동안만 쓴 런 설정 (모듈 없음, `mode: game`) | — | — |
 | `minigame_smoke/` | 미니 게임 다섯 개를 Luna로 한 판 한 라운드씩 돌려 보는 연기 시험 (모듈 없음, `mode: game`) | — | — |
 | `maze_coop/` | 토큰 없는 미로(`game.plain`)를 4명과 3명이 같은 미로로 풀어 도달률을 비교 (모듈 없음, `mode: game`, 지표 `tools/metrics.py`) | — | — |
+| `persona_check/` | 페르소나가 그 문장을 읽은 모델의 행동을 의도한 쪽으로 바꾸는지: 실제 판에서 자른 장면 하나를 페르소나만 바꿔 다시 묻고(1단계), 판을 통째로 돈다(2단계, `mode: game`). 기준 `criteria.yaml` | `persona_scene` | — |
 
 ## 한 실험 폴더의 모양
 
