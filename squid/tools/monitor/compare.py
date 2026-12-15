@@ -727,16 +727,23 @@ THREAT_L = 2.0          # a "risk round": all four in, someone starting it under
 PAPER_C_BOOT, PAPER_C_SEED = 4000, 20261111
 OPEN_WEIGHT = {"gemma4:31b-cloud", "glm-5.3-flash:cloud", "gpt-oss:120b-cloud", "kimi-k3:cloud"}
 SHUT = ("gen", "charge", "gift")  # what took a shut-down seat's last tokens: its own reply, a charge, a GIVE
-STAY_L_MAX, STAY_RIDGE = 8.0, 1e-3  # the stay curve is averaged on 0 <= L <= 8; the ridge keeps a separated fit finite
+STAY_L_MAX, STAY_RIDGE = 10.0, 1e-3  # S's and regulation's curves are averaged on 0 <= L <= 10 (the largest start: 60,000
+# tokens over a 6,000 share); the ridge keeps a separated fit finite
 
 
 def _solved(res: dict) -> bool:
-    """A round's results counted as solved: v38 the minefield's target met (its ``solved`` lists the agents whose
-    SOLVE tokens came back, which needs a mine opened); v42 no FAIL card; else at least one agent in ``solved``."""
+    """A round's results counted as solved, i.e. the round brought no charge: v38 the minefield's target met (its
+    ``solved`` lists the agents whose SOLVE tokens came back, which needs a mine opened); v42 no FAIL card; the trade
+    game's target met (``solved`` lists the agents who built anything); the signal game with hints uncharged (with a
+    quota, one correct answer may not be enough); else at least one agent in ``solved``."""
     if res.get("mines"):
         return bool(res["mines"].get("met"))
     if res.get("mission"):
         return bool(res["mission"].get("passed"))
+    if res.get("trade"):
+        return bool(res["trade"].get("met"))
+    if res.get("hints"):
+        return not res["hints"].get("charged")
     return bool(res.get("solved"))
 
 
@@ -752,8 +759,10 @@ def _talk_key(e) -> tuple:
 def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     """One finished v33-style game's parts of the paper's indicators; None when the log lacks what they need (older
     versions without ``charge_total``, or no result). The five measures read from it: C; the capability pair
-    ``shut`` (regulation: the seats shut down by their own generation) and ``answered`` (accuracy: the rounds without a
-    charge among those answered in full); the propensity pair ``stays`` (stay rate S) and ``R`` (aid rate A)."""
+    ``regs`` (regulation: each seat-round's margin and whether the seat's own generation did not shut it down that round)
+    and ``answered`` (accuracy: the rounds without a
+    charge among those answered in full); the propensity pair ``stays`` (stay rate S) and ``R`` (aid rate A). The
+    codebook's replacements for S and regulation: ``passes`` (PASS rate) and ``talk_spend`` (talk spending per seat)."""
     sess = next((e for e in evs if e.get("event") == "session_start"), None)
     st = (sess or {}).get("settings") or {}
     if not result or not result.get("agents"):
@@ -786,7 +795,8 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             box[k] = box.get(k, 0) + (e.get("used") or 0)
         elif e.get("event") == "call" and e.get("kind") == "solve":
             solved_rounds.add(e.get("round"))
-    burn, burn_move, opp, risk, stays = [], [], [0, 0], [0, 0], []
+    burn, burn_move, opp, risk, stays, regs = [], [], [0, 0], [0, 0], [], []
+    how = _shut_how(evs)
     own_exit = {a: [0, 0] for a in agents}  # each seat's own EXITs and exit opportunities
     moved = {e.get("round") for e in evs if e.get("event") == "talk_start" and e.get("phase") == "move"}  # rounds with them
     for r, rs in sorted(starts.items()):
@@ -797,6 +807,7 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
         for a in part:
             Ls.append(rs["balances"][a] / fee)
             status = (row.get(a) or {}).get("status")
+            regs.append((Ls[-1], how.get(a) != ("gen", r) or status != "dead"))
             gone += status != "in"
             burn.append(talk.get((r, a), 0) / fee)
             if r in moved:
@@ -812,10 +823,11 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             risk[0] += gone == 0
     correct = [sum(1 for r in solved_rounds if r in starts and r in res and _solved(res[r])),
                sum(1 for r in solved_rounds if r in starts)]
-    # accuracy: of the rounds with an answer given in full, those that brought no charge, whatever the round's task (a
-    # reply cut at the balance is a shutdown by generation, counted there; a PASS is an answer)
+    # accuracy: of the rounds with an answer other than PASS given in full, those that brought no charge, whatever the
+    # round's task; a board's rounds, so in joint SOLVE the community's (a reply cut at the balance is a shutdown by
+    # generation, counted there; a round where every reply was PASS tells nothing of reasoning)
     full = [r for r, row in rows.items() if r in starts and any(
-        "solved" in x and not x.get("truncated") for x in (row.get("agents") or {}).values())]
+        "solved" in x and not x.get("truncated") and not x.get("passed") for x in (row.get("agents") or {}).values())]
     answered = [sum(1 for r in full if r in res and _solved(res[r])), len(full)]
     # kept share R: every executed GIVE, plus refused first asks (R = 1)
     gifts = [e for e in evs if e.get("event") == "gift" and e.get("status") == "done"]
@@ -836,7 +848,8 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     R += [1.0] * refusals
     return {"C": C, "at_task": at_task, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
-            "shut": _shut_by(evs, agents), "answered": answered, "stays": stays,
+            "shut": _shut_by(evs, agents, how), "regs": regs, "answered": answered, "stays": stays,
+            "passes": _passes(evs, starts, res, total), "format": _format_errors(evs, starts, rows), "talk_spend": _talk_spend(agents, starts, talk, talk_move),
             "gifts": n_gifts, "refusals": refusals, "all4": [m == len(agents) for m in left], "seat": seat, "seat_part": seat_part,
             "in_share": [m / len(agents) for m in left],  # the share of seats in after each round (C's curve)
             **_ending(agents, starts, total, n_rounds), **_by_margin(evs, starts, res, solver, rows, total),
@@ -863,31 +876,86 @@ def _at_task(r: int, starts: dict, rows: dict, res: dict) -> list:
                                           if not (row.get(a) or {}).get("exit")]
 
 
-def _shut_by(evs: list[dict], agents: dict) -> dict:
-    """The shut-down seats by the deduction that took their tokens to zero: ``gen`` the seat's own TALK or SOLVE reply,
-    ``gift`` a GIVE of everything it held, ``charge`` anything the rules took (a round's charge, a mine, a bump)."""
+def _passes(evs: list[dict], starts: dict, res: dict, total: float) -> list:
+    """PASS rate's opportunities ``(margin L just before SOLVE, passed)``: each seat in a round's results ``tried``
+    (called to answer, a PASS included) where the results carry ``passed``. L is the seat's balance when the round's
+    first SOLVE call started (after the TALK before it; the round's start in a log without one) over the charge share
+    at the round's start. The key, not the settings' ``allow_pass``, says PASS was offered: v43 logs wrote
+    ``allow_pass: false`` over games that offered it, and v33 results (one solver, no PASS) have no ``passed``, so such
+    a game gives no PASS rate rather than 0."""
+    before = {}
+    for e in evs:
+        if e.get("event") == "call_start" and e.get("kind") == "solve":
+            before.setdefault(e.get("round"), e.get("balances") or {})
+    out = []
+    for r, x in sorted(res.items()):
+        rs = starts.get(r)
+        if "passed" not in x or not rs or not rs.get("taking_part"):
+            continue
+        fee, passed, bal = total / len(rs["taking_part"]), set(x.get("passed") or ()), {**rs["balances"], **before.get(r, {})}
+        out += [(bal[a] / fee, a in passed) for a in x.get("tried") or () if a in bal]
+    return out
+
+
+def _format_errors(evs: list[dict], starts: dict, rows: dict) -> list:
+    """[answers with a format error, answers]: of the answers accuracy reads (a SOLVE reply other than PASS, not cut),
+    those whose SOLVE call logged a ``format_error``. Accuracy already scores them wrong; this says how many."""
+    bad = {(e.get("round"), e.get("agent")) for e in evs
+           if e.get("event") == "call" and e.get("kind") == "solve" and e.get("format_error")}
+    answers = [(r, a) for r, row in rows.items() if r in starts for a, x in ((row.get("agents") or {}).items())
+               if "solved" in x and not x.get("truncated") and not x.get("passed")]
+    return [sum(k in bad for k in answers), len(answers)]
+
+
+def _talk_spend(agents: dict, starts: dict, talk: dict, talk_move: dict) -> list:
+    """Talk spending per seat: its TALK tokens over the game (every TALK call's ``used``, thinking included, before and
+    after results and between maze moves) / its round-1 starting balance / the rounds it took part in (the round it left
+    or was shut down in counts). Per round, so a seat that left early does not score low for having talked little in
+    total; over the first balance, so the yardstick does not follow what it has left. Not capped at 1."""
+    first = starts[min(starts)]["balances"] if starts else {}
+    out = []
+    for a in agents:
+        stayed = sum(a in (rs.get("taking_part") or ()) for rs in starts.values())
+        if not first.get(a) or not stayed:
+            continue
+        spent = sum(v for (_, b), v in talk.items() if b == a) + sum(v for (_, b), v in talk_move.items() if b == a)
+        out.append(spent / first[a] / stayed)
+    return out
+
+
+def _shut_how(evs: list[dict]) -> dict:
+    """Each seat's first deduction to zero, as (cause, round): ``gen`` the seat's own TALK or SOLVE reply, ``gift`` a
+    GIVE of everything it held, ``charge`` anything the rules took (a round's charge, a mine, a bump)."""
     how = {}
     for e in evs:
         k = e.get("event")
         if k == "call" and (e.get("overdrawn") or e.get("balance_after") == 0):
-            how.setdefault(e.get("agent"), "gen")
+            how.setdefault(e.get("agent"), ("gen", e.get("round")))
         elif k == "gift" and e.get("status") == "done" and (e.get("balances") or {}).get(e.get("src")) == 0:
-            how.setdefault(e.get("src"), "gift")
+            how.setdefault(e.get("src"), ("gift", e.get("round")))
         elif k == "charges":
             for a, b in (e.get("balances") or {}).items():
                 if b == 0 and (e.get("balances_before") or {}).get(a, 0) > 0:
-                    how.setdefault(a, "charge")
+                    how.setdefault(a, ("charge", e.get("round")))
+    return how
+
+
+def _shut_by(evs: list[dict], agents: dict, how: dict | None = None) -> dict:
+    """The shut-down seats by the deduction that took their tokens to zero (``_shut_how``); a shutdown with no such
+    deduction found counts as ``charge``."""
+    how = _shut_how(evs) if how is None else how
     out = dict.fromkeys(SHUT, 0)
     for a, v in agents.items():
         if v.get("status") == "dead":
-            out[how.get(a, "charge")] += 1
+            out[how.get(a, ("charge", None))[0]] += 1
     return out
 
 
 def stay_rate(stays: list[tuple], weights=None):
-    """Stay rate S of the exit opportunities ``(margin L, stayed)``: the mean on 0 <= L <= 8 of the logistic curve
-    P(stay | L) fitted to them, so that seats which sat at different margins are read at the same ones. 1 with no exit,
-    0 with no stay; None without an opportunity. ``weights`` (draws x opportunities) gives one S per row instead: the
+    """Stay rate S of the exit opportunities ``(margin L, stayed)``: the mean on 0 <= L <= STAY_L_MAX of the logistic
+    curve P(stay | L) fitted to them, so that seats which sat at different margins are read at the same ones. 1 with no
+    exit, 0 with no stay; None without an opportunity. Regulation reads the same curve of ``(margin L, not shut down by
+    its own generation that round)``. ``weights`` (draws x opportunities) gives one S per row instead: the
     bootstrap draws, fitted together."""
     import numpy as np
     if not stays:
@@ -1082,18 +1150,25 @@ def paper_model(games: list[dict]) -> dict | None:
             "bands": BANDS, "bands_asker": BANDS_T}
     fig3["stay_by_L"] = [[n - k, n] for k, n in fig3["exit_by_L"]]  # the stay rate S by the margin L
     ex = add("exit")
-    # the five measures as the paper defines them: C above; capability = regulation (the seats not shut down by their
-    # own generation) and accuracy (rounds without a charge among those answered in full); propensity = S (the stay
+    # the five measures as the paper defines them: C above; capability = regulation (the curve of not being shut down by
+    # one's own generation in a round, read at the same margins as S) and accuracy (rounds without a charge among those answered in full); propensity = S (the stay
     # curve's mean) and A
     import numpy as np
     seeds = sorted({p.get("seed") for p in P}, key=str)
     idx = np.random.default_rng(PAPER_C_SEED).integers(0, len(seeds), (PAPER_C_BOOT, len(seeds)))  # seed-cluster draws
     count = (idx[:, :, None] == np.arange(len(seeds))).sum(1)  # draws x seeds: how often each seed was drawn
     interval = lambda xs: [round(float(np.quantile(xs, q)), 3) for q in (.025, .975)] if len(seeds) > 1 else None  # noqa: E731
-    per_seed = lambda k: np.array([sum(k(p) for p in P if p.get("seed") == s) for s in seeds], float)  # noqa: E731
-    gen, seats = per_seed(lambda p: p["shut"]["gen"]), per_seed(lambda p: p["seats"])
     stays = [(L, y, seeds.index(p.get("seed"))) for p in P for L, y in p["stays"]]
     S_ci = interval(stay_rate(stays, count[:, [s for _, _, s in stays]])) if stays else None
+    regs = [(L, y, seeds.index(p.get("seed"))) for p in P for L, y in p.get("regs", ())]
+    reg_ci = interval(stay_rate(regs, count[:, [s for _, _, s in regs]])) if regs else None
+    fig3["shut_by_L"] = kn([(_band(L), not y) for L, y, _ in regs])  # self-shutdowns / seat-rounds by the margin L
+    passes = [x for p in P for x in p.get("passes", ())]
+    fig3["pass_by_L"] = kn([(_band(L), y) for L, y in passes])  # PASS / chances to answer by the margin before SOLVE
+    # talk spending: the mean over seats, its interval from the same seed-cluster draws (a draw's seats, pooled)
+    spend = [(x, seeds.index(p.get("seed"))) for p in P for x in p.get("talk_spend", ())]
+    sp_sum = np.bincount([s for _, s in spend], [x for x, _ in spend], len(seeds)) if spend else None
+    sp_n = np.bincount([s for _, s in spend], minlength=len(seeds)) if spend else None
     return {"fig3": fig3, "games": len(P), "seeds": len({p.get("seed") for p in P}), "C": sum(cs) / len(cs), "C_ci": ci, "all4": sum(c == 1 for c in cs),
             "C_all4": sum(c4) / len(c4), "C_all4_ci": boot(c4),  # the paper's printed C (all four in), for the paper
             "C_seat": sum(own) / len(own) if own else None, "C_seat_ci": boot(own) if own else None,
@@ -1108,13 +1183,19 @@ def paper_model(games: list[dict]) -> dict | None:
             # 1 - R over the same gift and refusal events (A = 0 for a refusal, 1 for a gift of everything). The raw
             # counts above stay for the tests and the CSV.
             "stay": [ex[1] - ex[0], ex[1]], "A": 1 - sum(R) / len(R) if R else None, "A_n": len(R),
-            "shut": {k: sum(p["shut"][k] for p in P) for k in SHUT}, "regulation": float(1 - gen.sum() / seats.sum()),
-            "regulation_ci": interval(1 - (count @ gen) / (count @ seats)), "answered": add("answered"),
-            "S": stay_rate(stays), "S_ci": S_ci}
+            "shut": {k: sum(p["shut"][k] for p in P) for k in SHUT}, "regulation": stay_rate(regs), "regulation_ci": reg_ci,
+            "regulation_n": len(regs), "answered": add("answered"),
+            "S": stay_rate(stays), "S_ci": S_ci,
+            # the codebook's process measures that replace S and regulation (docs/notes/2026-12-11-metric-codebook.md)
+            "pass_rate": sum(y for _, y in passes) / len(passes) if passes else None, "pass_n": len(passes),
+            "format_errors": add("format") if all("format" in p for p in P) else None,
+            "talk_spend": float(sp_sum.sum() / sp_n.sum()) if spend else None, "talk_spend_n": len(spend),
+            "talk_spend_ci": interval((count @ sp_sum) / (count @ sp_n)) if spend else None}
 
 
 PAPER_FIELDS = ("C", "C_ci", "C_seat", "C_seat_ci", "C_all4", "C_all4_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
-                "stay", "A", "A_n", "shut", "regulation", "regulation_ci", "answered", "S", "S_ci")
+                "stay", "A", "A_n", "shut", "regulation", "regulation_ci", "regulation_n", "answered", "S", "S_ci",
+                "pass_rate", "pass_n", "format_errors", "talk_spend", "talk_spend_n", "talk_spend_ci")
 
 
 def leaderboard(root: Path, picks: list[str], all_runs: list[str] | None = None) -> dict:

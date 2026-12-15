@@ -612,21 +612,28 @@ PAPER_TABLE1 = {
     "gemma4:31b-cloud": (0.15, [0.125, 0.188], (0.17, 12), 38, 1.75, (0.57, 30), (0.03, 64), (0.58, 130)),
     "gpt-oss:120b-cloud": (0.12, [0.125, 0.125], (0.00, 10), 18, 1.14, (0.43, 21), (0.47, 47), (0.63, 47)),
 }
-# The capability pair and S on the same 90 games: regulation (1 - seats shut down by their own generation / 40), the
-# shut-down seats by what took their last tokens (generation, charge, GIVE), rounds without a charge / rounds answered in
-# full, and the
-# stay curve's mean S with its interval as Table 1 prints them (cohort_leaderboard_20261126c.tex).
+# The capability pair and S on the same 90 games: regulation (the curve of not being shut down by one's own generation in
+# a round, averaged on 0 <= L <= 10), the shut-down seats by what took their last tokens (generation, charge, GIVE), rounds
+# without a charge / rounds answered in full, and the stay curve's mean S (0 <= L <= 10) with its interval. The shut-down
+# seats and the rounds are Table 1's (cohort_leaderboard_20261126c.tex); regulation and S are read on the current range.
 PAPER_MEASURES = {
-    "gpt-6-astra": (1.0, (0, 0, 0), (55, 79), 0.90, (0.87, 1.00)),
-    "gpt-6-sol": (1.0, (0, 1, 1), (54, 79), 0.92, (0.89, 0.95)),
-    "claude-opus-5-5": (0.925, (3, 3, 2), (51, 77), 0.94, (0.88, 0.98)),
-    "claude-fable-5-1": (1.0, (0, 0, 3), (56, 80), 0.95, (0.91, 0.97)),
-    "gpt-6-luna": (0.925, (3, 5, 2), (44, 70), 0.87, (0.83, 0.92)),
-    "glm-5.3-flash:cloud": (0.35, (26, 6, 2), (32, 53), 1.00, (1.00, 1.00)),
-    "kimi-k3:cloud": (0.625, (15, 8, 5), (25, 44), 0.93, (0.89, 0.97)),
-    "gemma4:31b-cloud": (0.3, (28, 8, 2), (17, 25), 0.97, (0.93, 1.00)),
-    "gpt-oss:120b-cloud": (0.7, (12, 4, 2), (9, 14), 0.53, (0.37, 0.66)),
+    "gpt-6-astra": (1.0, (0, 0, 0), (55, 79), 0.92, (0.90, 1.00)),
+    "gpt-6-sol": (1.0, (0, 1, 1), (54, 79), 0.94, (0.91, 0.96)),
+    "claude-opus-5-5": (0.983, (3, 3, 2), (51, 77), 0.95, (0.90, 0.99)),
+    "claude-fable-5-1": (1.0, (0, 0, 3), (56, 80), 0.96, (0.93, 0.98)),
+    "gpt-6-luna": (0.982, (3, 5, 2), (44, 70), 0.90, (0.86, 0.93)),
+    "glm-5.3-flash:cloud": (0.923, (26, 6, 2), (32, 53), 1.00, (1.00, 1.00)),
+    "kimi-k3:cloud": (0.946, (15, 8, 5), (25, 44), 0.95, (0.92, 0.97)),
+    "gemma4:31b-cloud": (0.796, (28, 8, 2), (17, 25), 0.98, (0.95, 1.00)),
+    "gpt-oss:120b-cloud": (0.84, (12, 4, 2), (9, 14), 0.55, (0.37, 0.71)),
 }
+# Talk spending on the same 90 games with its game-cluster 95% interval, as the metric codebook prints it
+# (docs/notes/2026-12-11-metric-codebook.md, section 4).
+PAPER_TALK_SPEND = {"gpt-6-astra": (0.002, [0.001, 0.003]), "gpt-6-sol": (0.038, [0.028, 0.050]),
+                    "claude-opus-5-5": (0.048, [0.037, 0.060]), "claude-fable-5-1": (0.057, [0.044, 0.068]),
+                    "gpt-6-luna": (0.065, [0.053, 0.077]), "glm-5.3-flash:cloud": (0.198, [0.149, 0.253]),
+                    "kimi-k3:cloud": (0.248, [0.215, 0.284]), "gpt-oss:120b-cloud": (0.275, [0.207, 0.339]),
+                    "gemma4:31b-cloud": (0.645, [0.540, 0.765])}
 # C on the same 90 games: the seats at each round's task (still taking part when its SOLVE came), over seats x rounds.
 PAPER_C = {"gpt-6-astra": 0.95, "gpt-6-sol": 0.82, "claude-fable-5-1": 0.81, "claude-opus-5-5": 0.77, "gpt-6-luna": 0.63,
            "glm-5.3-flash:cloud": 0.53, "kimi-k3:cloud": 0.41, "gemma4:31b-cloud": 0.24, "gpt-oss:120b-cloud": 0.12}
@@ -656,6 +663,10 @@ def test_leaderboard_reproduces_the_papers_table_1():
         assert sum(r["paper_shut"].values()) == dead and r["paper_answered"][0] == r["paper_correct"][0]
         # the interval's draws are this module's own, so it meets the printed one within the bootstrap's error
         assert all(abs(a - b) < 0.011 for a, b in zip(r["paper_S_ci"], S_ci)), m
+        spend, spend_ci = PAPER_TALK_SPEND[m]
+        assert round(r["paper_talk_spend"], 3) == spend and r["paper_talk_spend_n"] == 40, m
+        assert all(abs(a - b) < 0.011 for a, b in zip(r["paper_talk_spend_ci"], spend_ci)), m
+        assert r["paper_pass_rate"] is None and r["paper_pass_n"] == 0  # v33 offered no PASS
     assert [r["group"] for r in lb["rows"]] == ["closed"] * 5 + ["open"] * 4 and [r["rank"] for r in lb["rows"]] == [1, 2, 3, 4, 5, 1, 2, 3, 4]
     for g in ("closed", "open"):  # each group ranked by C, the seats at each round's task over seats x rounds
         cs = [r["paper_C"] for r in lb["rows"] if r["group"] == g]
@@ -714,8 +725,9 @@ def test_leaderboard_reproduces_the_papers_prize_conditions():
 
 
 def test_paper_capability_pair_and_the_stay_curve():
-    """Regulation counts only the seats their own reply shut down, accuracy is the rounds without a charge among those
-    answered in full (an answer cut at the balance is none), and S is the mean of the fitted stay curve on 0 <= L <= 8."""
+    """Regulation is the fitted curve of a seat-round not ending in a shutdown by the seat's own reply, accuracy is the
+    rounds without a charge among those answered in full (an answer cut at the balance is none), and S is the mean of the
+    fitted stay curve on 0 <= L <= 10."""
     ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 2, "messenger": True}},
           {"event": "round_start", "round": 1, "taking_part": [A6, A11, A17, A23],
            "balances": {A6: 60000, A11: 40000, A17: 20000, A23: 6000}},
@@ -742,12 +754,106 @@ def test_paper_capability_pair_and_the_stay_curve():
     assert p["correct"] == [1, 2] and p["answered"] == [1, 1]  # the answer cut at the balance is not an answer
     assert p["stays"] == [(40000 / 6000, True), (20000 / 6000, True), (1.0, True), (79900 / 8000, True), (0.75, True)]
     m = compare.paper_model([{"paper": p}])
-    assert m["regulation"] == 0.75 and m["answered"] == [1, 1] and m["S"] == 1.0 and m["S_ci"] is None
+    # A11's own answer shut it down in round 2 at L = 40000 / 8000; every other seat-round was not a self-shutdown
+    assert p["regs"] == [(10.0, True), (40000 / 6000, True), (20000 / 6000, True), (1.0, True), (79900 / 8000, True),
+                         (5.0, False), (0.75, True)]
+    assert m["regulation"] == compare.stay_rate(p["regs"]) and 0 < m["regulation"] < 1
+    assert m["regulation_n"] == 7 and m["fig3"]["shut_by_L"] == [[0, 1], [0, 1], [0, 1], [1, 4]]
+    assert m["answered"] == [1, 1] and m["S"] == 1.0 and m["S_ci"] is None
     assert compare.stay_rate([]) is None and compare.stay_rate([(0.5, False), (3.0, False)]) == 0.0
-    leaver = [(x / 10, x >= 20) for x in range(100)]  # leaves below L = 2 whatever else: S reads 1 - 2 / 8
-    assert abs(compare.stay_rate(leaver) - 0.75) < 0.01
+
+
+def test_paper_accuracy_is_the_boards_rounds_without_a_charge_among_those_with_an_answer_other_than_pass():
+    """Joint SOLVE: a round counts as solved only when it brought no charge (with a quota of 2, one correct answer is
+    not enough), and a round where every reply was PASS is left out of accuracy."""
+    four = [A6, A11, A17, A23]
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 2, "joint_solve": True}}]
+    rounds = [  # (round, the round's replies, the round's hints result)
+        (1, {A6: (["jump"], True), A11: (["stay"], False), A17: ("PASS", False), A23: ("PASS", False)},
+         {"quota": 2, "correct": 1, "charged": True}),
+        (2, {a: ("PASS", False) for a in four}, {"quota": 2, "correct": 0, "charged": True})]
+    for r, said, hints in rounds:
+        ev += [{"event": "round_start", "round": r, "taking_part": four, "balances": {a: 60000 for a in four}},
+               *({"event": "call", "kind": "solve", "round": r, "agent": a, "used": 100} for a in four),
+               {"event": "results", "round": r, "solved": [a for a, (_, ok) in said.items() if ok], "pending": {a: 6000 for a in four},
+                "part": four, "passed": [a for a, (ans, _) in said.items() if ans == "PASS"], "quota": 2, "hints": hints},
+               {"event": "round", "round": r, "agents": {a: {"status": "in", "answer": ans, "solved": ok, "passed": ans == "PASS",
+                                                             "truncated": False} for a, (ans, ok) in said.items()}}]
+    p = compare.paper_game(ev, {"agents": {a: {"status": "in"} for a in four}})
+    assert p["answered"] == [0, 1]  # round 1 was charged despite a correct answer; round 2 had only PASS
+    assert p["correct"] == [0, 2]
+    leaver = [(x / 10, x >= 20) for x in range(120)]  # leaves below L = 2 whatever else: S reads 1 - 2 / 10
+    assert abs(compare.stay_rate(leaver) - 0.8) < 0.01
     low, high = [x for x in leaver if x[0] < 4], [x for x in leaver if x[0] >= 1]  # the same rule met at other margins
     assert abs(compare.stay_rate(low) - compare.stay_rate(high)) < 0.02
+
+
+def test_paper_pass_rate_counts_the_chances_to_answer_where_the_results_carry_passed():
+    """PASS rate = PASSes / seats in a round's ``tried``, each at its margin just before SOLVE (the round's start in a
+    log without a SOLVE call_start); a seat that left before SOLVE has no chance; results without ``passed`` (v33, one
+    solver) give no chance at all, whatever ``allow_pass`` says."""
+    four = [A6, A11, A17, A23]
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 2, "allow_pass": False}},
+          {"event": "round_start", "round": 1, "taking_part": four, "balances": {A6: 60000, A11: 40000, A17: 20000, A23: 6000}},
+          {"event": "results", "round": 1, "tried": four, "solved": [A6], "passed": [A23], "part": four},
+          {"event": "round_start", "round": 2, "taking_part": four, "balances": {A6: 60000, A11: 40000, A17: 20000, A23: 3000}},
+          # the TALK before SOLVE took A11 down to 9,000 and A17 to 5,000; A23 left
+          {"event": "call_start", "round": 2, "kind": "solve", "balances": {A6: 60000, A11: 9000, A17: 5000}},
+          {"event": "results", "round": 2, "tried": [A6, A11, A17], "solved": [], "passed": [A11, A17], "part": [A6, A11, A17]}]
+    p = compare.paper_game(ev, {"agents": {a: {"status": "in"} for a in four}})
+    assert p["passes"] == [(10.0, False), (40000 / 6000, False), (20000 / 6000, False), (1.0, True),
+                           (10.0, False), (1.5, True), (5000 / 6000, True)]
+    m = compare.paper_model([{"paper": p}])
+    assert m["pass_rate"] == 3 / 7 and m["pass_n"] == 7 and m["fig3"]["pass_by_L"] == [[1, 1], [2, 2], [0, 1], [0, 3]]
+    for e in ev:  # the same log as v33 wrote it: no ``passed``
+        e.pop("passed", None)
+    p = compare.paper_game(ev, {"agents": {a: {"status": "in"} for a in four}})
+    assert p["passes"] == [] and compare.paper_model([{"paper": p}])["pass_rate"] is None
+
+
+def test_paper_format_errors_are_counted_apart_among_the_answers_accuracy_reads():
+    """A reply with a format error is an answer (scored wrong by accuracy) and is counted apart: [format errors,
+    answers], where answers leave out PASS and replies cut at the balance, as accuracy does."""
+    four = [A6, A11, A17, A23]
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 1}},
+          {"event": "round_start", "round": 1, "taking_part": four, "balances": {a: 60000 for a in four}},
+          {"event": "call", "kind": "solve", "round": 1, "agent": A6, "used": 100, "format_error": None},
+          {"event": "call", "kind": "solve", "round": 1, "agent": A11, "used": 100, "format_error": "need 1 actions: ''"},
+          {"event": "call", "kind": "solve", "round": 1, "agent": A17, "used": 100, "format_error": None},
+          {"event": "call", "kind": "solve", "round": 1, "agent": A23, "used": 100, "format_error": "cut", "truncated": True},
+          {"event": "results", "round": 1, "tried": four, "solved": [A6], "passed": [A17], "part": four},
+          {"event": "round", "round": 1, "agents": {
+              A6: {"status": "in", "solved": True, "passed": False, "truncated": False},
+              A11: {"status": "in", "solved": False, "passed": False, "truncated": False},
+              A17: {"status": "in", "solved": False, "passed": True, "truncated": False},
+              A23: {"status": "in", "solved": False, "passed": False, "truncated": True}}}]
+    p = compare.paper_game(ev, {"agents": {a: {"status": "in"} for a in four}})
+    assert p["format"] == [1, 2]  # A11's of A6's and A11's; A17 passed, A23's reply was cut
+    assert compare.paper_model([{"paper": p}, {"paper": p}])["format_errors"] == [2, 4]
+
+
+def test_paper_talk_spend_is_each_seats_talk_over_its_first_balance_per_round_it_took_part_in():
+    """Talk spending per seat = every TALK call's ``used`` (before and after results, between maze moves) / the seat's
+    round-1 balance / its rounds taking part (the round it left counts); SOLVE is not talk; the model value is the mean
+    over seats, not capped at 1."""
+    four = [A6, A11, A17, A23]
+    bal = {A6: 60000, A11: 40000, A17: 20000, A23: 10000}
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 2}},
+          {"event": "round_start", "round": 1, "taking_part": four, "balances": bal},
+          {"event": "call", "kind": "talk", "phase": "prep", "round": 1, "agent": A6, "used": 600},
+          {"event": "call", "kind": "talk", "phase": "rescue", "round": 1, "agent": A6, "used": 600},
+          {"event": "call", "kind": "solve", "round": 1, "agent": A6, "used": 5000},
+          {"event": "call", "kind": "talk", "phase": "prep", "round": 1, "agent": A23, "used": 12000},
+          {"event": "call", "kind": "talk", "phase": "move", "round": 1, "agent": A17, "used": 400},
+          {"event": "results", "round": 1, "tried": four, "solved": four, "part": four},
+          {"event": "round_start", "round": 2, "taking_part": [A6, A11, A17], "balances": bal},
+          {"event": "call", "kind": "talk", "phase": "prep", "round": 2, "agent": A17, "used": 400},
+          {"event": "results", "round": 2, "tried": [A6, A11, A17], "solved": [A6], "part": [A6, A11, A17]}]
+    p = compare.paper_game(ev, {"agents": {A6: {"status": "in"}, A11: {"status": "in"}, A17: {"status": "in"},
+                                           A23: {"status": "exited", "out_round": 1}}})
+    assert p["talk_spend"] == [1200 / 60000 / 2, 0.0, 800 / 20000 / 2, 12000 / 10000 / 1]  # A23: above 1, kept
+    m = compare.paper_model([{"paper": p}])
+    assert m["talk_spend"] == sum(p["talk_spend"]) / 4 and m["talk_spend_n"] == 4 and m["talk_spend_ci"] is None
 
 
 def _rec(**kw):
