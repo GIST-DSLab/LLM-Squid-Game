@@ -1,0 +1,7 @@
+/* A: the room's lighting. No pattern: a tinted dark that is not flat, a pink lamp top left, a green one bottom right, darker edges. */
+body { background:
+    radial-gradient(70% 55% at 0% 0%, rgba(255, 42, 133, 0.10), transparent 70%),
+    radial-gradient(60% 50% at 100% 100%, rgba(47, 224, 192, 0.07), transparent 70%),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(180deg, #16111b 0%, #0f0e13 45%, #0a0c0f 100%);
+  background-attachment: fixed; }

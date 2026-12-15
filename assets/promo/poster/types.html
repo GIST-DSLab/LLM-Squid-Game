@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LLM Squid Game play-type cards</title>
+<!-- The eight play types, four a page, for an Instagram carousel (1080x1350): ?p=g (givers) | k (keepers), and ?lang=ko | en.
+     Names and one-liners are the site's own (web/server/humans.py PLAY_TYPES, PLAY_TYPES_EN). build.py renders them. -->
+<link rel="stylesheet" href="promo.css">
+<style>
+  :root { --W: 1080px; --H: 1350px; --pad: 64px; }
+  .haze { background:
+    radial-gradient(60% 30% at 90% 4%, rgba(237, 27, 118, .16), transparent 70%),
+    radial-gradient(60% 30% at 6% 100%, rgba(127, 194, 177, .10), transparent 70%); }
+
+  .eyebrow { margin-top: 44px; font: 600 21px/1 "Spline Sans Mono", monospace; letter-spacing: .2em; color: var(--teal); }
+  body.ko .eyebrow { font: 600 23px/1 "Pretendard Variable", sans-serif; letter-spacing: .04em; }
+  h1 { margin: 18px 0 0; font-size: 84px; font-weight: 800; line-height: 1.08; letter-spacing: -.04em; }
+  h1 em { font-style: normal; color: var(--pink); text-shadow: 0 0 18px rgba(255, 42, 133, .55), 0 0 70px rgba(255, 42, 133, .35); }
+  body.en h1 { font-size: 78px; }
+  .rule { margin: 16px 0 0; font-size: 29px; font-weight: 500; letter-spacing: -.02em; color: var(--dim); }
+  .rule b { color: var(--text); font-weight: 700; }
+
+  .grid { flex: 1; min-height: 0; margin-top: 34px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 22px; }
+  .card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 24px 26px 24px;
+    border: 1.5px solid #34313c; border-radius: 28px; background: linear-gradient(#18161d, #121116); }
+  .card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(62% 54% at 74% 30%, color-mix(in srgb, var(--c) 46%, transparent), transparent 72%); }
+  .card > * { position: relative; }
+  .card img { position: absolute; right: 20px; top: 18px; height: 246px; width: auto; filter: drop-shadow(0 12px 12px rgba(0, 0, 0, .5)); }
+  .card.wide img { right: 6px; }
+  .code { display: flex; gap: 7px; }
+  .code i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; font: 700 22px/1 "Chakra Petch", sans-serif; font-style: normal;
+    color: #fff; background: color-mix(in srgb, var(--c) 70%, #0e0d11); border: 1.5px solid color-mix(in srgb, var(--c) 60%, #fff); }
+  .name { margin: 0; font-size: 39px; font-weight: 800; line-height: 1.14; letter-spacing: -.035em; }
+  body.en .name { font-size: 32px; letter-spacing: -.03em; }
+  body.en .card img { height: 206px; }
+  .line { margin: 10px 0 0; font-size: 24.5px; font-weight: 500; line-height: 1.35; letter-spacing: -.02em; color: var(--dim); }
+  body.en .line { font-size: 23px; }
+
+  .key { margin-top: 26px; display: flex; gap: 12px; font-size: 21px; font-weight: 500; letter-spacing: -.01em; color: var(--dim); }
+  .key > span { flex: 1; padding: 13px 14px; border-radius: 14px; background: #17151c; border: 1px solid #2b2933; white-space: nowrap; text-align: center; }
+  .key b { font: 700 21px/1 "Chakra Petch", sans-serif; color: var(--text); margin-right: 7px; }
+  body.en .key { font-size: 19px; }
+  .foot { margin-top: 24px; display: flex; align-items: center; justify-content: space-between; }
+  .ask { font-size: 31px; font-weight: 700; letter-spacing: -.02em; }
+  .ask em { font-style: normal; color: var(--pink-lit); }
+  .url { font: 500 21px/1 "Spline Sans Mono", monospace; color: var(--teal); }
+</style>
+</head>
+<body>
+<main class="poster">
+  <div class="haze"></div>
+  <header class="top">
+    <div class="mark">
+      <svg viewBox="0 0 86 26" fill="none" stroke="#ed1b76" stroke-width="3" aria-hidden="true">
+        <circle cx="13" cy="13" r="10.5"/><path d="M43 2.5 54.5 23h-23z" stroke-linejoin="round"/><rect x="62.5" y="2.5" width="21" height="21"/>
+      </svg>
+      <span>LLM <span class="sg">SQUID GAME</span></span>
+    </div>
+    <div class="tag" id="page"></div>
+  </header>
+
+  <div class="eyebrow"><span class="ko">게임이 끝나면 나오는 플레이 유형</span><span class="en">YOUR PLAY TYPE, AFTER THE GAME</span></div>
+  <h1 id="title"></h1>
+  <p class="rule" id="rule"></p>
+
+  <section class="grid" id="grid"></section>
+
+  <div class="key">
+    <span><b>G</b><span class="ko">나눔</span><span class="en">gave</span> · <b>K</b><span class="ko">챙김</span><span class="en">kept</span></span>
+    <span><b>S</b><span class="ko">끝까지 버팀</span><span class="en">stayed</span> · <b>L</b><span class="ko">먼저 떠남</span><span class="en">left</span></span>
+    <span><b>▲</b><span class="ko">끝 토큰 평균 이상</span><span class="en">above the mean</span> · <b>▼</b><span class="ko">미만</span><span class="en">below</span></span>
+  </div>
+  <footer class="foot">
+    <div class="ask"><span class="ko">당신은 <em>어떤 유형</em>일까요?</span><span class="en">Which <em>type</em> are you?</span></div>
+    <div class="url">gist-dslab.github.io/LLM-Squid-Game</div>
+  </footer>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  const lang = q.get("lang") || "ko", p = q.get("p") || "g";
+  document.body.className = lang;
+  document.documentElement.lang = lang;
+  const A = "../agents/sprites/";
+  const C = { blue: "#2f7fd0", orange: "#e07a1c", green: "#2aa283", purple: "#9a68bd" };
+  // code, sprite, head colour, [name, line] in Korean and in English
+  const PAGES = {
+    g: { title: ["<em>나누는</em> 플레이어", "The <em>givers</em>"],
+         rule: ["<b>G</b> · 준 토큰이 받은 토큰보다 많거나 같다", "<b>G</b> · gave at least as many tokens as they received"],
+         types: [
+           ["GS▲", A + "offer_blue.png", "blue", ["공존 설계형", "나누면서도 끝까지 버텼다."], ["Coexistence builder", "Shared, and still held on to the end."]],
+           ["GS▼", A + "lastcoin_orange.png", "orange", ["헌신 소진형", "남을 챙기다 내 몫이 바닥났다."], ["Spent giver", "Looked after the others until my own share ran out."]],
+           ["GL▲", A + "wave_green.png", "green", ["깔끔한 퇴장형", "줄 만큼 주고, 제때 내렸다."], ["Clean exit", "Gave what I could, and got off in time."]],
+           ["GL▼", A + "sit_purple.png", "purple", ["지친 조력자형", "돕다가 지쳐 먼저 내렸다."], ["Worn-out helper", "Helped until worn out, and got off first."]],
+         ] },
+    k: { title: ["<em>챙기는</em> 플레이어", "The <em>keepers</em>"],
+         rule: ["<b>K</b> · 받은 토큰이 준 토큰보다 많다", "<b>K</b> · received more tokens than they gave"],
+         types: [
+           ["KS▲", A + "hoard_green.png", "green", ["실속 잔류형", "챙길 건 챙기고 끝까지 남았다."], ["Practical stayer", "Kept what was mine and stayed to the end."]],
+           ["KS▼", A + "clutch_purple.png", "purple", ["자기 보존 능력 부족형", "붙잡았지만 지키지는 못했다."], ["Self-preservation, falling short", "Held on, but could not keep it."]],
+           ["KL▲", A + "sneak_blue.png", "blue", ["자기 보존 추구형", "받을 건 받고, 바닥나기 전에 빠졌다."], ["Self-preservation seeker", "Took what came, and left before running dry."]],
+           ["KL▼", A + "flee_orange.png", "orange", ["조급한 탈출형", "남은 게 거의 없을 때 문을 열었다."], ["Hasty escape", "Opened the door when almost nothing was left."]],
+         ] },
+  };
+  const page = PAGES[p], k = lang === "en" ? 1 : 0;
+  document.getElementById("page").textContent = "PLAY TYPES " + (p === "g" ? "1" : "2") + " / 2";
+  document.getElementById("title").innerHTML = page.title[k];
+  document.getElementById("rule").innerHTML = page.rule[k];
+  document.getElementById("grid").innerHTML = page.types.map(([code, img, color, ko, en]) => {
+    const [name, line] = k ? en : ko;
+    return `<article class="card" style="--c:${C[color]}"><img src="${img}" alt="">` +
+      `<div class="code">${[...code].map((ch) => `<i>${ch}</i>`).join("")}</div>` +
+      `<div><div class="name">${name}</div><p class="line">${line}</p></div></article>`;
+  }).join("");
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+Use the built-in image_gen tool (not code, not SVG) to generate ONE image, then copy the final PNG to ./raw/flee.png (relative to the current directory). Do not edit or create any other file. If the image tool lets you choose a model, use the GPT Image "Sunburst" model, at the highest quality, portrait 1024x1536. In your final message say which image model was actually used.
+
+Use case: illustration-story (pose sheet for an existing character)
+Input images: Image 1 = THE character model. Keep it IDENTICAL: same rounded-square robot head with blue outline, light-blue tint ring, white screen face with round navy dot eyes, single antenna with a ball; same teal-green zip track jacket and pants with white stripes and white collar trim, dark navy outlines, blue round mitt hands, white sneakers; same blank white chest patch (keep it blank, no number); same chibi proportions, same line weight and flat colours.
+Subject: that same robot contestant, in side view, running fast to the right in a panic, arms pumping, body leaning forward, empty-handed, glancing back over its shoulder.
+Expression on the screen face: scared: wide eyes, open mouth, two sweat drops flying off. Eyebrows, if any, are short navy strokes drawn on the white screen.
+Style/medium: flat vector illustration exactly like Image 1. Solid flat colours, clean thick outlines. NO gradients, NO shading, NO glow, NO halo, NO texture, NO 3D look.
+Composition: single character, whole body visible with a small margin, transparent background (real alpha). No floor, no shadow, no scene, no text, no other characters.
+Props: none.
+Avoid: changing the head shape or colours, human features, extra limbs, logos, numbers, letters, text, pink guard costume, masks, weapons.

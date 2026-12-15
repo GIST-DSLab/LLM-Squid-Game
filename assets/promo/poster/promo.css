@@ -1,0 +1,22 @@
+/* Shared by poster.html and types.html: the site's own colours and type (web/shared/styles.css), the page box, the top line. */
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Spline+Sans+Mono:wght@500;600&display=swap");
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+
+:root { --bg: #0e0d11; --text: #f2eff4; --dim: #a39daa; --pink: #ed1b76; --pink-lit: #ff2a85; --teal: #7fc2b1; }
+html, body { margin: 0; background: var(--bg); }
+* { box-sizing: border-box; }
+
+/* ?lang= picks one of each pair */
+body.ko .en, body.en .ko { display: none; }
+
+.poster { position: relative; width: var(--W); height: var(--H); overflow: hidden; padding: var(--pad);
+  display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  font-family: "Pretendard Variable", Pretendard, -apple-system, sans-serif; }
+.poster > * { position: relative; z-index: 1; }
+.haze { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
+.top { display: flex; align-items: center; justify-content: space-between; }
+.mark { display: flex; align-items: center; gap: 16px; font: 700 30px/1 "Chakra Petch", sans-serif; letter-spacing: .04em; }
+.mark svg { width: 86px; height: 26px; }
+.mark .sg { color: var(--pink); }
+.tag { font: 500 17px/1 "Spline Sans Mono", monospace; letter-spacing: .22em; color: var(--dim); }
