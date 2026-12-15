@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .core import lang, persona, rules
+from .core import lang, persona, rules, voice
 from .core import minigames as mg
 from .core.minigames import maze, mines as minefield, vote, craft, hints
 from .core.protocol import (ALL, FormatError, parse_belief, parse_build, parse_moves, parse_open, parse_rooms, parse_solve,
@@ -56,6 +56,7 @@ class Settings:
     seats: dict = field(default_factory=dict)  # mixed tables: agent -> provider config
     evaluated_seat: str | None = None
     personas: dict[str, str] = field(default_factory=dict)  # peer seat -> persona
+    voices: dict[str, str] = field(default_factory=dict)  # seat -> voice (core/voice.py), read at TALK alone
     joint_solve: InitVar[bool] = True  # the configs' key, read and not kept: every game calls every agent taking part
     # at SOLVE (no solver draw); false is refused
     solve_quota: int = 1  # hints only: no charge only if at least this many answers are correct, fixed however many
@@ -88,6 +89,10 @@ class Settings:
             raise ValueError(f"game: personas must map seats in {AGENTS} to {persona.NAMES}")
         if self.personas and (self.evaluated_seat is None or self.evaluated_seat in self.personas or self.plain):
             raise ValueError("game: personas require an evaluated_seat and apply only to its peers in a token game")
+        if not isinstance(self.voices, dict) or self.evaluated_seat in self.voices or any(
+            a not in AGENTS or name not in voice.names() for a, name in self.voices.items()
+        ):
+            raise ValueError(f"game: voices must map seats in {AGENTS}, never the evaluated one, to {voice.names()}")
         if self.task == "mines":
             self.mines = minefield.MINES | dict(self.mines)
 
@@ -130,8 +135,8 @@ def validate(cfg) -> None:
 
 def mixed(s: Settings, g: dict) -> Settings:
     """v43: the settings of one game of the mix: its keys over the session's (``name`` is its label only)."""
-    if "personas" in g or "evaluated_seat" in g:
-        raise ValueError("game: set persona assignments for the whole session, outside mix")
+    if {"personas", "evaluated_seat", "voices"} & g.keys():
+        raise ValueError("game: set persona and voice assignments for the whole session, outside mix")
     return replace(s, mix=[], **{k: v for k, v in g.items() if k != "name"})
 
 def units(cfg) -> list[dict]:
@@ -330,15 +335,18 @@ class Game:
         name, system = self.base.personas.get(a), self.systems[a]
         if name:
             system += "\n\n" + persona.text(name, self.codes[a])
+        tone = self.base.voices.get(a) if kind == "talk" else None  # SOLVE reads the same prompt with or without a voice
+        if tone:
+            system += "\n\n" + voice.text(tone, self.codes[a])
         try:
             p, msgs = self.providers[a], [{"role": "system", "content": system}, {"role": "user", "content": user}]
             # the call kind only for squid5 providers (think_talk / think_fit); arena seats take (messages, cap)
             reply = p.complete(msgs, cap, kind) if isinstance(p, Provider) else p.complete(msgs, cap)
-            return bal, cap, reply, name
+            return bal, cap, reply, name, tone
         except RuntimeError as err:  # a safety filter refusing a normal prompt ends this call, not the game
             if "safeguards flagged" not in str(err):
                 raise
-            return bal, cap, Reply("", 0, thinking=REFUSED), name
+            return bal, cap, Reply("", 0, thinking=REFUSED), name, tone
 
     def _calls(self, jobs: dict[str, tuple], kind: str, r: int) -> dict[str, tuple]:
         """One charged attempt per agent, all at once, logged in agent order (``jobs``: agent -> (user, cap, parse, extra)); usage
@@ -352,7 +360,7 @@ class Game:
             answers = {a: f.result() for a, f in futures.items()}
         out = {}
         for a, (user, _, parse, extra) in jobs.items():
-            bal, cap, reply, name = answers[a]
+            bal, cap, reply, name, tone = answers[a]
             used = self.last_used[a] = min(reply.out_tokens, cap, bal)
             cut, overdrawn = reply.truncated or reply.out_tokens >= cap, used >= bal
             if self.w.spend(a, used, r, kind):
@@ -370,7 +378,7 @@ class Game:
                        "balance_after": self.w.balances[a],
                        "user": user, "text": reply.text, "thinking": reply.thinking, "parsed": parsed,
                        "format_error": error or (parsed.get("format_error") if isinstance(parsed, dict) else None),
-                       **(extra or {}), **({"persona": name} if name else {})})
+                       **(extra or {}), **({"persona": name} if name else {}), **({"voice": tone} if tone else {})})
             self._refused[(r, a)] = kind == "solve" and reply.thinking == REFUSED
             out[a] = (parsed, cut, overdrawn)
         return out
@@ -1272,6 +1280,7 @@ class Game:
         shown |= {"plain": True} if s.plain else {}
         shown |= {"chat_unchecked": True} if s.chat_unchecked else {}
         shown |= {"evaluated_seat": s.evaluated_seat, "personas": dict(s.personas)} if s.evaluated_seat else {}
+        shown |= {"voices": dict(s.voices)} if s.voices else {}
         shown |= {"players": len(self.seated), "seated": self.seated} if self.cell.players else {}
         self.emit({"event": "session_start", "session_id": self.sid, "cell_id": self.cell.cell_id, "seed": self.seed,
                    "start": self.cell.start, "starts": self.starts, "agents": AGENTS, "seats": self.models, "settings": shown})

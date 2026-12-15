@@ -21,7 +21,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 EN, KO = ROOT / "squid/prompts/en", ROOT / "squid/prompts/ko"
-PAIRS = [(EN, KO), (EN / "persona", KO / "persona")] + [(d, d.parent / "ko") for d in sorted(ROOT.glob("experiments/*/prompts/en"))]
+PAIRS = [(EN, KO), (EN / "persona", KO / "persona"), (EN / "voice", KO / "voice")] + [(d, d.parent / "ko") for d in sorted(ROOT.glob("experiments/*/prompts/en"))]
 SNAPSHOTS = {"e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # the joint round + the joint minefield (game.task: mines)
              "e52_v39.md": "squid/configs/e52v39_public_sol4.yaml",  # the joint round + the invisible-wall maze (MOVES, SHARE)
              "e52_v39plain.md": "squid/configs/e52v39plain_public_sol4.yaml",  # v39 without tokens, allocation or EXIT
@@ -193,7 +193,7 @@ def render(config: str, lang: str = "en") -> str:
 
 
 def header(name: str, en: pathlib.Path = EN) -> str:
-    relative = f"persona/{name}" if en == EN / "persona" else name
+    relative = f"{en.name}/{name}" if en.parent == EN else name
     h = HEADER.format(name=relative, sha=sha((en / name).read_text(encoding="utf-8")))
     return h.replace("<!-- ", "# ").replace(" -->", "") if name.endswith(".yaml") else h
 
