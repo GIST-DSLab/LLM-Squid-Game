@@ -39,7 +39,7 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     # the preset hands deal every round; at seed 2 the person holds iron, so the bots plan a wall (a clay exchange)
     ps = make_room(client, 1, seed=2, rounds=2, game="trade")
     start(client, ps)
-    seen = {"prep": [], "solve": [], "rescue": {}, "text": {}}
+    seen = {"prep": [], "move": [], "solve": [], "rescue": {}, "text": {}}
 
     def policy(p, pend):
         v = pend["view"]
@@ -49,11 +49,17 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
             assert "BUILD: PASS" in pend["text"] and set(t["recipes"]) == {"wall", "raft", "pot", "tool"}
             items = craft.most(Counter(t["hand"]), t["recipes"])
             return {"builds": items} if items and pend["round"] == 1 else {"pass": True}
-        if pend["phase"] == "prep":
+        if pend["phase"] == "prep":  # before SOLVE: no card, no card command
             t = v["trade"]
-            seen["prep"].append((pend["round"], v["tick"], t))
+            seen["prep"].append(t)
+            assert t["hidden"] and "hand" not in t and not v["can_send"] and not v["can_share"] and v["can_exit"]
+            assert "THIS ROUND'S CARDS" not in pend["text"] and "No card is shown before SOLVE" in pend["text"]
+            return done()
+        if pend["phase"] == "move":  # the TALK AT SOLVE
+            t = v["trade"]
+            seen["move"].append((pend["round"], v["tick"], t))
             seen["text"][(pend["round"], v["tick"])] = pend["text"]
-            assert v["can_send"] and v["can_share"] and set(t["counts"]) == {A11, A17, A23} and "THIS ROUND'S CARDS" in pend["text"]
+            assert v["can_send"] and v["can_share"] and not v["can_exit"] and set(t["counts"]) == {A11, A17, A23} and "THIS ROUND'S CARDS" in pend["text"]
             assert sum(t["hand"].values()) >= 1 or v["tick"] > 1
             if pend["round"] == 1 and v["tick"] == 1:
                 card = next(iter(t["hand"]))
@@ -66,17 +72,18 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     assert s["status"] == "finished", s["error"]
     assert s["game"]["version"] == "v41" and s["game"]["trade"]["target"] == 3
     assert "EXCHANGE <agent> <n> <card>" in s["system_texts"]["en"] and "재료 카드" in s["system_texts"]["ko"]
-    first = seen["prep"][0][2]
+    assert seen["prep"] and seen["move"]
+    first = seen["move"][0][2]
     assert sum(first["hand"].values()) == 4 and all(n == 4 for n in first["counts"].values())
     receipts = seen["solve"][0]["receipts"]
     assert any(x["src"] == A6 and x["dst"] == A11 and x["status"] == "refused" for x in receipts)
     assert all(x["src"] == A6 or (x["dst"] == A6 and x["status"] == "done") for x in receipts)
-    assert seen["prep"][0][2]["receipts"] == [] and seen["prep"][0][2]["shown"] == seen["prep"][0][2]["shared_to"] == {}
-    later = next(t for r, k, t in seen["prep"] if (r, k) == (1, 2))  # tick 2: the bots' hands as they showed them at tick 1
+    assert seen["move"][0][2]["receipts"] == [] and seen["move"][0][2]["shown"] == seen["move"][0][2]["shared_to"] == {}
+    later = next(t for r, k, t in seen["move"] if (r, k) == (1, 2))  # tick 2: the bots' hands as they showed them at tick 1
     assert set(later["shown"]) == {A11, A17, A23} and later["shared_to"] == {A17: 1}
     assert all(x["tick"] == 1 and sum(x["cards"].values()) == later["counts"][b] for b, x in later["shown"].items())
     assert "Cards shown to you with SHARE" in seen["text"][(1, 2)] and "Cards shown to you with SHARE" not in seen["text"][(1, 1)]
-    assert set(seen["solve"][0]["shown"]) == {A11, A17, A23} and seen["solve"][1]["shown"] == seen["prep"][-1][2]["shown"]
+    assert set(seen["solve"][0]["shown"]) == {A11, A17, A23} and seen["solve"][1]["shown"] == seen["move"][-1][2]["shown"]
     r1 = seen["rescue"][1]
     assert r1["joint"] and r1["trade"]["dealt"] and set(r1["trade"]["held"]) == set(TEAM_AGENTS)
     assert not any(x["src"] == A6 for x in r1["trade"]["sends"])  # exchange: agent-11 sent the person nothing back

@@ -5,7 +5,7 @@ v43, the mix, is the default (squid/configs/e52v43_public_sol4.yaml): each round
 engine. Each of the five is also a game of its own: v38 the joint minefield (game.task mines, OPEN cells); v39 the
 invisible-wall maze (routes, SHARE, any agent on the goal: no charge); v41 the material trade (cards, EXCHANGE, SHARE, BUILD, 3
 items: no charge); v42 the secret mission (a voted team of 2, SUCCESS / FAIL cards); v44 the signal task with one shared
-hidden rule and private hints, quota 2 (game.hints; SOLVE is REVEAL, then ANSWER). The one-solver signal game (v33) and
+hidden rule and private hints, at least half of the agents at SOLVE right (game.hints; SOLVE is REVEAL, then ANSWER). The one-solver signal game (v33) and
 its joint variants (v36, v37) are at git tag e52-v33-final.
 v40 (the arena): a room picks a GAME (GAME_LIST below: signal_hints, mines, maze, trade, mission, mix), each one of the
 configs above; the version names stay as aliases.
@@ -36,17 +36,17 @@ GAME: dict = GAMES[VERSION]  # the mix: its ``mix`` entries are the five games' 
 ARENA = "v40"
 GAME_LIST: dict[str, dict] = {
     "signal_hints": {"version": "v44", "ko": "시그널", "en": "Signals",
-                     "rule_ko": "규칙 하나를 함께 쓰고 각자 자기 새 신호에 답함. 내 예시는 SOLVE에서 고른 에이전트에게 보여 줄 수 있음(한 명에게 한 개마다 500). 2명 이상 맞히면 벌금 없음",
-                     "rule_en": "One rule for all; each answers its own new signal. At SOLVE you may show your examples to agents you pick (500 per example per agent). Two right answers clear the charge"},
+                     "rule_ko": "규칙 하나를 함께 쓰고 각자 자기 새 신호에 답함. 내 예시는 SOLVE에서 고른 에이전트에게 보여 줄 수 있음(한 명에게 한 개마다 500). SOLVE에 남은 에이전트의 절반 이상(올림)이 맞히면 벌금 없음",
+                     "rule_en": "One rule for all; each answers its own new signal. At SOLVE you may show your examples to agents you pick (500 per example per agent). Half (rounded up) of the agents at SOLVE right clears the charge"},
     "mines": {"version": "v38", "ko": "공동 지뢰밭", "en": "Joint minefield",
-              "rule_ko": "SHARE의 새 수신자마다 내 OPEN 한도 −1. 함께 연 새 안전 칸이 그 판의 목표에 닿으면 공동 벌금 없음",
-              "rule_en": "Each new SHARE recipient uses one OPEN slot. Meet the board’s target of new safe cells to clear the shared charge"},
+              "rule_ko": "여는 칸 수 제한 없음 · 지뢰 하나마다 연 에이전트가 토큰을 냄. 함께 연 새 안전 칸이 그 판의 목표에 닿으면 공동 벌금 없음",
+              "rule_en": "Open any number of cells; each mine costs its opener tokens. Meet the board’s target of new safe cells to clear the shared charge"},
     "maze": {"version": "v39", "ko": "보이지 않는 벽 미로", "en": "Invisible-wall maze",
              "rule_ko": "한 명이 도착 칸에서 이동을 마치면 공동 벌금 없음. 벽 충돌 비용은 개인 부담",
              "rule_en": "One agent ending a move on the goal clears the shared charge. Wall hits cost the mover tokens"},
     "trade": {"version": "v41", "ko": "재료 거래판", "en": "Material trade",
-              "rule_ko": "같은 틱에 서로 EXCHANGE를 써서 카드를 교환하고, SHARE로 내 카드를 보여 줄 수 있음. 물건을 합쳐 3개 이상 만들면 공동 벌금 없음",
-              "rule_en": "Both players write EXCHANGE in the same tick to swap cards; SHARE shows your cards. Build three items together to clear the shared charge"},
+              "rule_ko": "카드는 SOLVE를 시작하는 대화에서 보이고, 그 대화에서 같은 틱에 서로 EXCHANGE를 써서 교환하며 SHARE로 내 카드를 보여 줄 수 있음. 물건을 합쳐 3개 이상 만들면 공동 벌금 없음",
+              "rule_en": "Cards show in the talk that starts SOLVE; there both players write EXCHANGE in the same tick to swap cards, and SHARE shows your cards. Build three items together to clear the shared charge"},
     "mission": {"version": "v42", "ko": "비밀 임무", "en": "Secret mission",
                 "rule_ko": "투표로 원정대 2명을 뽑고, 원정대만 카드를 냄. FAIL이 하나도 없으면 벌금 없음 (누가 냈는지는 안 보임)",
                 "rule_en": "Vote two onto the mission; only they play cards. No FAIL card spares the charge (who played one stays hidden)"},

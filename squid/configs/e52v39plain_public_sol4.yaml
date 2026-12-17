@@ -18,7 +18,7 @@ game:
   maze:  # as e52v39_public_sol4.yaml, with bump_cost 0 (plain has no costs)
     size: 9
     goal: E5
-    starts: [A1, I1, A9, I9]  # agent-6, agent-11, agent-17, agent-23
+    starts: [A1, B1, I9, H9]  # agent-6, agent-11, agent-17, agent-23
     max_route: 6
     max_turns: 7
     extra: 4
@@ -26,10 +26,10 @@ game:
     talk_ticks: 3
     variants:
       - {name: classic, ko: 기본 미로}
-      - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, I1, A9, E5]}
+      - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, B1, E5, F5]}
       - {name: huddle, ko: 한 모서리 출발, goal: F6, starts: [A1, B1, A2, B2]}
-      - {name: small_open, ko: 작고 열린 미로, size: 7, goal: D4, starts: [A1, G1, A7, G7], extra: 10, max_route: 3, max_turns: 3}
-      - {name: big, ko: 큰 미로, size: 11, goal: F6, starts: [A1, K1, A11, K11], max_turns: 9}
+      - {name: small_open, ko: 작고 열린 미로, size: 7, goal: D4, starts: [A1, B1, G7, F7], extra: 10, max_route: 3, max_turns: 3}
+      - {name: big, ko: 큰 미로, size: 11, goal: F6, starts: [A1, B1, K11, J11], max_turns: 9}
       - {name: corridor, ko: 외길, extra: 0}
   rounds: 8  # not shown to the agents
   solve_cap: 100000  # the length limit of one reply (TALK and SOLVE), not shown

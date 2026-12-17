@@ -103,3 +103,23 @@
 .one-screen .solve-left .mn-tools { gap: 4px; }
 .one-screen .solve-left .mn-tool { padding: 4px 8px; font-size: 12px; }
 .one-screen #view-run .solve-head .rep-note { font-size: 12px; line-height: 1.5; }
+
+/* SOLVE (.mn-slot.solving): a cell I can open is a bright raised tile with a teal rim (⛏ on hover); a cell already shown
+   (a number) is flat and dim and takes no click; my area's dashed outline steps back */
+.mn-slot.solving .mn-c.unk.can:not(.pick) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--teal-bright) 55%, transparent), inset 0 -3px 0 rgba(0, 0, 0, 0.35); }
+.mn-slot.solving .mn-c.unk.can:not(.pick):hover { box-shadow: inset 0 0 0 2px var(--teal-bright), 0 0 10px color-mix(in srgb, var(--teal-bright) 35%, transparent); }
+.mn-slot.solving .mn-c.unk.can:not(.pick):not(:has(.mn-note)):hover::before { content: "⛏"; font-size: calc(var(--cell) * 0.38); opacity: 0.55; }
+.mn-slot.solving .mn-c.open { cursor: not-allowed; opacity: 0.8; background: color-mix(in srgb, var(--bg) 85%, var(--panel)); }
+.mn-slot.solving .mn-c.open:not(.got) { box-shadow: none; }  /* a shared cell keeps its sharer's rim */
+.mn-slot.solving .mn-c.area { outline-color: color-mix(in srgb, var(--info) 30%, transparent); }
+.mn-tools.solving { align-items: center; }
+.mn-tools-k { margin-left: 8px; font-size: 11.5px; color: var(--text-dim); }
+.web5 .mn-tool.memo { padding: 3px 9px; font-size: 12px; color: var(--text-dim); background: none; }
+.web5 .mn-tool.memo.on { color: var(--text); }
+.mn-picks { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+.mn-picks-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.web5 .mn-unpick { margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text-dim); cursor: pointer; }
+.web5 .mn-use-safe.hidden, .web5 .mn-clear.hidden { display: none; }
+.mn-legend-box > summary { cursor: pointer; color: var(--text-dim); margin: 4px 0; }
+.mine-type > summary { cursor: pointer; color: var(--text-dim); margin: 6px 0; }
+.solve-grid.no-chat:has(#mine-board), .one-screen #view-run .solve-grid.no-chat:has(#mine-board) { grid-template-columns: minmax(0, 1fr); }

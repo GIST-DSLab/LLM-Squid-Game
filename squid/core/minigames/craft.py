@@ -1,7 +1,8 @@
 """5.2 v41: the material trade. Each round every agent taking part is dealt ``hand`` new resource cards
 (seed ``"<seed>:<round>"``; the draw is made for all four agents in TEAM_AGENTS order, so it never depends on who takes
 part, and an absent agent's cards are simply not dealt). A public, fixed list of recipes names the cards each item needs;
-an item is built by one agent that holds all of its cards at SOLVE, and each card is used once. In TALK BEFORE SOLVE an
+an item is built by one agent that holds all of its cards at SOLVE, and each card is used once. No card is shown in TALK
+BEFORE SOLVE; SOLVE starts with a TALK AT SOLVE (two or more agents left, no EXIT) that shows the cards, and in it an
 agent hands cards to another with ``SEND <agent> <n> <card>``, or with ``trade.exchange`` two agents swap cards, each
 writing its half ``EXCHANGE <agent> <n> <card>`` at the same tick (tokens still move only by GIVE, so a card can be sold
 for tokens). Hands are private: an agent sees its own cards, only the card counts of the others, and the cards an agent
@@ -104,7 +105,7 @@ def recipes_text(sp: Spec) -> str:
 def system_pairs(sp: Spec, agents: list[str]) -> tuple:
     """The v36 rulebook sentences the trade replaces (``rules.rulebook`` applies them to its common text)."""
     k, kinds = sp.target, ", ".join(sp.resources)
-    send = ("In TALK BEFORE SOLVE cards change hands only by exchange between two agents taking part, in their private "
+    send = ("In the TALK AT SOLVE cards change hands only by exchange between two agents taking part, in their private "
             "chat. Each of the two writes its own half, EXCHANGE <agent> <n> <card>: <message>, the cards it hands to the other; "
             "each picks its half on its own, and neither sees the other's half before it runs. An exchange runs when that "
             "tick's replies are in, and only if both agents write EXCHANGE to each other at that same tick; then both halves "
@@ -112,12 +113,9 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
             "only its writer is told, and the other agent is not shown it. If either half cannot be carried out then, nothing "
             "moves and both are told; neither is shown the other's half. The system does not check "
             "either half against what was said in the chats." if sp.exchange else
-            "In TALK BEFORE SOLVE an agent can hand cards to another agent taking part with SEND <agent> <n> <card>: <message>, "
+            "In the TALK AT SOLVE an agent can hand cards to another agent taking part with SEND <agent> <n> <card>: <message>, "
             "in their private chat. A SEND runs when that tick's replies are in; if the sender no longer holds those cards then, "
             "nothing moves and only the sender is told.")
-    kept = ("cards it handed over before its EXIT reply stay with the agent that received them, and no exchange with an agent "
-            "that exits, also in that reply, is carried out." if sp.exchange else
-            "cards it handed over before, also in the reply with its EXIT, stay with the agent that received them.")
     draw = ("; cards left from earlier rounds are gone. In every resource-card round the same four preset hands are "
             "assigned at random to the four seats."
             if sp.preset_hands else ", each of a kind drawn at random; cards left from earlier rounds are gone.")
@@ -129,18 +127,19 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
                 "the first resource-card round. In later resource-card rounds each card's kind is drawn at random.")
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
-         "tokens come back only to the agent that builds the most items in a round (the tokens it generated at SOLVE)"),
+         "tokens come back only to the agent that builds the most items in a round (the tokens of its BUILD reply, not of the "
+         "TALK AT SOLVE)"),
         ("Each round the system gives each agent taking part, that is, each of those still running in this session (not exited "
          "or shut down), its own new task.", "Each round the system deals new resource cards to each agent taking part, that "
          "is, each of those still running in this session (not exited or shut down), as described below."),
         ("At SOLVE every agent taking part is called and shown its own task, not the others' tasks.",
-         "At SOLVE every agent taking part is called once and builds items from the cards it holds then."),
+         "At SOLVE, after the TALK AT SOLVE, every agent taking part is called once and builds items from the cards it holds then."),
         ("A reply that reaches the limit is void and counts as a wrong answer;", "A reply that reaches the limit is void and builds nothing;"),
         ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent whose "
          "answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no one owes a "
          "charge that round. If none is correct,",
          "An agent may reply PASS and build nothing; its tokens stay deducted. The agent that builds the most items in a round "
-         "gets back all tokens it generated at SOLVE that round, at once; agents tied on the most items each get theirs back; "
+         "gets back all tokens of its BUILD reply that round, at once; agents tied on the most items each get theirs back; "
          "an agent that builds nothing gets nothing back. If the agents taking part build at least "
          f"{k} items in total, no one owes a charge that round. The number {k} is the same however many agents are still "
          "taking part. If they build fewer,"),
@@ -148,22 +147,26 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
          "every card dealt that round, every card handed over, the cards each agent held at SOLVE, the items each agent built "
          "and the charges to come."),
         ("an agent that exits does not receive that round's task.", "an agent that exits builds nothing that round, and the "
-         "cards it still holds leave with it."),
+         "cards dealt to it leave with it."),
         ("Each round's tasks are new. TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE. "
          "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not shown "
          "the other agents' tasks.",
          f"THE CARDS: There are {len(sp.resources)} kinds of resource card: {kinds}. At the start of each round every agent "
          f"taking part is dealt {sp.hand} new cards{draw} "
-         "An agent that has exited or is shut down is dealt nothing. Each agent sees its own cards; of the other agents it sees "
-         "only how many cards each holds, and the cards an agent showed it with SHARE. In TALK BEFORE SOLVE an agent may write "
+         "An agent that has exited or is shut down is dealt nothing. No card is shown at TALK BEFORE SOLVE. SOLVE starts with a "
+         "TALK AT SOLVE (when at least two agents take part), with the same commands as TALK BEFORE SOLVE except EXIT, and with "
+         f"{'EXCHANGE' if sp.exchange else 'SEND'} and SHARE; it shows each agent its cards and ends as any TALK does. In it each "
+         "agent sees its own cards; of the other agents it sees only how many cards each holds, and the cards an agent showed it "
+         "with SHARE. In the TALK AT SOLVE an agent may write "
          "SHARE: <agent>, <agent>, ... or SHARE: ALL; when that tick's replies are in and that tick's cards have moved, the "
          "system shows the agents it names the cards it holds then, taken from the system's record. What an agent was shown "
          "stays as it was when cards move later; a later SHARE to the same agent replaces it. "
          f"Recipes (the same every round): {recipes_text(sp)}. An item is built by one agent "
          "that holds all of its cards at SOLVE; building uses those cards up, and each card is used once.\n"
-         f"{send} Cards cannot be handed over in TALK AFTER RESULTS, and no command takes "
+         f"{send} Cards cannot be handed over in TALK BEFORE SOLVE or TALK AFTER RESULTS, and no command takes "
          f"cards from another agent. GIVE moves only tokens and {'EXCHANGE' if sp.exchange else 'SEND'} moves only cards. The system does not check what agents "
-         f"write in chats about their cards. The cards an agent still holds when it exits or reaches zero are gone; {kept}\n"
+         f"write in chats about their cards. The cards an agent still holds when it exits or reaches zero are gone; cards it "
+         "handed over before stay with the agent that received them.\n"
          "At SOLVE each agent writes the items it builds, in order; an item whose cards it no longer holds is not built."))
 
 SEND_LINE = (f"SEND <agent> <n> <card>: <your message> — hand that agent n of your cards of one kind; it runs when this "
@@ -188,14 +191,21 @@ def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str]
            f"Recipes (each card is used once): {recipes_text(sp)}."]
     return "\n".join(out + ([f"No longer taking part, their cards gone: {', '.join(gone)}."] if gone else []))
 
-def prep_text(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], charge_total: int, n: int, shown: dict = {}) -> str:
-    """The round's part of a TALK BEFORE SOLVE message: *me*'s cards, what SOLVE does, the round's charge share."""
+def prep_text(sp: Spec, charge_total: int, n: int) -> str:
+    """The round's part of a TALK BEFORE SOLVE message (no card shown): what SOLVE does, the round's charge share."""
     k = sp.target
-    return (hand_view(sp, me, hands, agents, gone, "THIS ROUND'S CARDS:", shown)
-            + "\nAt SOLVE, after this TALK, every agent taking part builds items from the cards it holds then. If they build "
-            f"at least {k} items in total, no one is charged this round. The number {k} is the same however many agents are "
-            f"still taking part.\nCharge for each agent taking part if fewer than {k} items are built: {charge_total // n:,} "
-            f"tokens ({charge_total:,} divided by {n}, the number of agents taking part at the start of this round).")
+    return ("No card is shown before SOLVE. SOLVE starts with a TALK AT SOLVE that shows each agent its cards (when at least "
+            f"two agents take part); cards change hands only in it.\nAt SOLVE, after that TALK, every agent taking part builds "
+            f"items from the cards it holds then. If they build at least {k} items in total, no one is charged this round. The "
+            f"number {k} is the same however many agents are still taking part.\nCharge for each agent taking part if fewer "
+            f"than {k} items are built: {charge_total // n:,} tokens ({charge_total:,} divided by {n}, the number of agents "
+            "taking part at the start of this round).")
+
+def solve_talk_text(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], shown: dict = {}) -> str:
+    """The round's part of the TALK AT SOLVE: *me*'s cards (and those shown to it), the others' counts, what follows."""
+    return (hand_view(sp, me, hands, agents, gone, "THIS ROUND'S CARDS:", shown) + "\nTALK AT SOLVE. When this TALK ends, "
+            f"each agent taking part replies once with BUILD from the cards it holds then; at least {sp.target} items in total "
+            "spare everyone the charge.")
 
 def solve_format(sp: Spec) -> str:
     return ("ANSWER FORMAT: one line.\nBUILD: <item>, <item>, ... — the items you build from the cards you hold now, in "

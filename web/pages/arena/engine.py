@@ -80,7 +80,7 @@ if str(REPO) not in sys.path:  # the experiment engine is imported from the repo
 from squid import game as e52  # noqa: E402
 from collections import Counter  # noqa: E402
 
-from squid.core import lang as L, rules  # noqa: E402
+from squid.core import lang as L, minigames as mg, rules  # noqa: E402
 from squid.core.minigames import maze as M, mines as minefield, vote, craft, hints  # noqa: E402
 from squid.core.config import Cell, repo_root  # noqa: E402
 from squid.core.protocol import FormatError  # noqa: E402
@@ -645,7 +645,8 @@ def hints_of(ses, me: str, step: str = "talk") -> dict | None:
             "hands": [{"agent": b, "examples": [{"id": i, "signal": str(c.signal), "action": c.action if shown(b, i) else None,
                                                   "from": got.get(i)} for i, c in d.hands[b]]} for b in part],
             "queries": {b: str(d.queries[b]) for b in part}, "others": [b for b in ses.live() if b != me],
-            "reveal_cost": hs.reveal_cost, "quota": ses.s.solve_quota}
+            "reveal_cost": hs.reveal_cost, "half": ses.s.solve_half,  # half: at least half (rounded up) of the agents called at SOLVE
+            "quota": -(-len([b for b in ses.live_at_start if b not in ses.stopped]) // 2) if ses.s.solve_half else ses.s.solve_quota}
 
 
 def hints_board(d, part: list[str]) -> dict:
@@ -732,14 +733,17 @@ def mission_vote(ses, me: str, rng: random.Random) -> list[str]:
     return ([me] + rest)[:vote.size(ses.ms, len(inside))]
 
 
-def trade_of(ses, me: str) -> dict | None:
-    """v41: *me*'s cards now, the others' card counts (counts only), the cards shown to *me* with SHARE (``shown``:
+def trade_of(ses, me: str, hidden: bool = False) -> dict | None:
+    """v41: *hidden* (the TALK before SOLVE): the recipes and the target only, no card. Else *me*'s cards now, the others' card counts (counts only), the cards shown to *me* with SHARE (``shown``:
     sharer -> {tick, cards}, as held when shown) and whom *me* showed its own to (``shared_to``: agent -> tick), the
     recipes, the target and the agents whose cards are gone, as its prompts show them. ``receipts``: *me*'s own halves and
     the halves carried out to *me*; another agent's half that did not run is not in it."""
     td = getattr(ses, "td", None)
     if not td or not ses.hands:
         return None
+    if hidden:
+        return {"resources": list(td.resources), "recipes": {k: list(v) for k, v in td.recipes.items()}, "target": td.target,
+                "hand_size": td.hand, "exchange": td.exchange, "hidden": True, "gone": [b for b in AGENTS if b in ses.stopped]}
     return {"resources": list(td.resources), "recipes": {k: list(v) for k, v in td.recipes.items()}, "target": td.target,
             "hand_size": td.hand, "hand": dict(ses.hands.get(me) or {}), "exchange": td.exchange,
             "receipts": [{k: x[k] for k in ("tick", "src", "dst", "card", "n", "status")} for x in ses.sends
@@ -750,19 +754,22 @@ def trade_of(ses, me: str) -> dict | None:
             "gone": [b for b in AGENTS if b in ses.stopped]}
 
 
-def mines_of(ses, me: str, hidden: bool = False) -> dict | None:
+def mines_of(ses, me: str, hidden: bool = False, tick: int | None = None) -> dict | None:
     """v38: *me*'s board this round as its prompts show it: the public cells, its own area's cells (numbers), its area,
     the dark areas (agents gone at the round's start), and the round's numbers. *hidden* (the TALK before SOLVE)
-    shows no cell; ``got`` = the cells shared with *me* by each sharer (and when), ``shared_to`` = whom *me* shared with."""
+    shows no cell; ``got`` = the cells shared with *me* by each sharer (and when), ``shared_to`` = whom *me* shared with.
+    ``drip`` with *tick* (the TALK AT SOLVE): its first *tick* own cells, and ``drip`` = {shown, of}."""
     b, p = getattr(ses, "board", None), getattr(ses, "mp", None) or ses.s.mines  # the round's settings (a variant)
     if b is None or ses.s.task != "mines":
         return None
     i, got = AGENTS.index(me), getattr(ses, "mgot", None) or {}
-    return {"hidden": hidden, "got": {} if hidden else {a: dict(g) for a, g in (got.get(me) or {}).items()},
+    upto = tick if p.get("drip") and tick else None
+    own = b.clues[i][:upto]
+    return {"hidden": hidden, **({"drip": {"shown": len(own), "of": len(b.clues[i])}} if upto and not hidden else {}), "got": {} if hidden else {a: dict(g) for a, g in (got.get(me) or {}).items()},
             "shared_to": [a for a in AGENTS if me in (got.get(a) or {})],
             "others": [a for a in ses.live_at_start if a != me and a not in ses.stopped],
             "public": {} if hidden else {c: b.number(c) for c in b.public},
-            "own": {} if hidden else {c: b.number(c) for c in b.clues[i]},
+            "own": {} if hidden else {c: b.number(c) for c in own},
             "area": minefield.area(i), "dark": {a: minefield.area(AGENTS.index(a)) for a in AGENTS if a not in ses.live_at_start},
             "open_cap": minefield.open_limit(p, got, me), "share_slots": bool(p.get("share_slots")), "target": p["open_target"], "mine_cost": p["mine_cost"], "n_mines": p["mines"],
             "holes": sorted(b.holes, key=minefield.CELLS.index), "variant": variant_label(ses)}
@@ -798,7 +805,8 @@ def terms_of(ses, me: str) -> list[dict]:
                 f"if the mission fails, the team members who played FAIL share {ms.steal_pct}% of the charge collected")
     else:  # v44: both SOLVE steps come back; a reveal's cost never does
         q = s.solve_quota
-        charge = (f"맞힌 자리가 {q}명 미만이면 각 {each}", f"{each} each if fewer than {q} seats are right")
+        charge = ((f"맞힌 자리가 SOLVE에 남은 자리의 절반(올림) 미만이면 각 {each}", f"{each} each if fewer than half (rounded up) of the seats called at SOLVE are right")
+                  if s.solve_half else (f"맞힌 자리가 {q}명 미만이면 각 {each}", f"{each} each if fewer than {q} seats are right"))
         back = ("맞힌 자리만 SOLVE 두 단계(공개 · 답)의 토큰", "only the seats that are right get back both SOLVE steps' tokens (reveal · answer)")
         cost = (f"예시 하나를 한 에이전트에게 보일 때마다 보낸 자리가 {hs.reveal_cost:,} (돌아오지 않음)",
                 f"{hs.reveal_cost:,} for each example shown to each agent, paid by the seat that shows it (never back)")
@@ -871,11 +879,11 @@ def talk_view(room: "Room", me: str, user: str, cap: int, live: dict, since: int
             "exit_bonus": s.balance_pct * s.exit_bonus_pct // 100, "rooms": rooms_of(ses, me, since),
             "results": results_of(ses, me) if ph == "rescue" else None,
             "reveal": None, "ledger": ledger_of(ses, me),
-            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": (bool(s.maze) and ph in ("prep", "move") or s.task == "mines" and ph == "move" or bool(s.trade) and ph == "prep") and not lone,  # SHARE before
-            # SOLVE and before each move turn; v38: in the TALK AT SOLVE; v41: before SOLVE (the seat's cards)
+            "gone": dict(ses.stopped), "maze": maze_of(ses, me), "can_share": (bool(s.maze) and ph in ("prep", "move") or (s.task == "mines" or bool(s.trade)) and ph == "move") and not lone,  # SHARE before
+            # SOLVE and before each move turn; v38, v41: in the TALK AT SOLVE (the seat's cells, its cards)
             "last_turn": turn_result(ses.turns[-1], me) if ph == "move" and getattr(ses, "turns", None) else None,
             "move_turn": getattr(ses, "mt", None) if ph == "move" else None,  # the move turn this TALK comes before
-            "mines": mines_of(ses, me, hidden=ph == "prep"), "trade": trade_of(ses, me), "can_send": bool(s.trade) and ph == "prep" and not lone,
+            "mines": mines_of(ses, me, hidden=ph == "prep", tick=k if ph == "move" else None), "trade": trade_of(ses, me, hidden=ph == "prep"), "can_send": bool(s.trade) and ph == "move" and not lone,
             "mission": mission_of(ses, me), "hints": hints_of(ses, me) if ph == "prep" else None}  # v44: the board, no held action
 
 
@@ -1115,10 +1123,10 @@ class HumanSeat:
 
 
 def timed(p) -> bool:
-    """A person's screen charged by its open seconds: SOLVE, a TALK inside SOLVE (phase "move": the maze's TALK before a
-    move turn, the minefield's TALK AT SOLVE), where the board is in view, and the material trade's TALK BEFORE SOLVE,
-    where the cards are traded; other TALKs by characters."""
-    return p.kind == "solve" or p.phase == "move" or (p.phase == "prep" and bool((getattr(p, "view", None) or {}).get("trade")))
+    """A person's screen charged by its open seconds: SOLVE and a TALK inside SOLVE (phase "move": the maze's TALK before
+    a move turn, the minefield's and the material trade's TALK AT SOLVE), where the board or the cards are in view; other
+    TALKs by characters."""
+    return p.kind == "solve" or p.phase == "move"
 
 
 def trade_plan(hands: dict, recipes: dict) -> dict:
@@ -1247,7 +1255,7 @@ class BotSeat:
         return self.kept.setdefault((r, c), self.rng.random() < BOT_HOARD)
 
     def _cards(self, ses, k: int, r: int) -> list[str]:
-        """v41, TALK before SOLVE: tick 1 its cards shown to all (SHARE) and the card lines of the bots' plan; later, a card a person asked
+        """v41, TALK AT SOLVE: tick 1 its cards shown to all (SHARE) and the card lines of the bots' plan; later, a card a person asked
         for by name (a new message in a chat with this bot) if its own planned builds do not need it (with ``trade.exchange`` it
         says so in that chat, as the person is not shown the half before the exchange runs)."""
         me, hand = self.agent, Counter(ses.hands.get(self.agent) or {})
@@ -1325,8 +1333,8 @@ class BotSeat:
 
     def _open(self, ses, cap: int, talk_cost: int) -> Reply:
         """v38: the cells next to a 0 among the cells it was shown (proven safe), then unknown cells of its own area at
-        random (at most two), up to ``open_cap``; with nothing proven safe, PASS three times in ten."""
-        b, k, i = ses.board, minefield.open_limit(ses.mp, ses.mgot, self.agent), AGENTS.index(self.agent)
+        random (at most two), up to ``open_cap`` (0: no limit); with nothing proven safe, PASS three times in ten."""
+        b, k, i = ses.board, minefield.open_limit(ses.mp, ses.mgot, self.agent) or len(minefield.CELLS), AGENTS.index(self.agent)  # 0: no limit
         known = minefield.seen(b, i, (getattr(ses, "mgot", None) or {}).get(self.agent) or {})  # shared cells too
         safe = sorted({n for c, v in known.items() if v == 0 for n in minefield.neighbors(c) if n not in known
                        and n not in b.holes}, key=minefield.CELLS.index)  # a hole is never opened
@@ -1358,7 +1366,7 @@ class BotSeat:
                     if 0 < m["amount"] <= spare:
                         lines.append(f"GIVE {m['src']} {m['amount']}: " + self._t("여기 있어.", "here you are."))
                         spare -= m["amount"]
-        if self.room.settings.trade and ph == "prep":
+        if self.room.settings.trade and ph == "move":  # v41: cards move only in the TALK AT SOLVE
             lines += self._cards(ses, live.get("tick"), r)
         if ph == "move" and live.get("tick") == 1 and getattr(ses, "mz", None) and not self.room.settings.mines:  # maze
             lines += self._share(ses)
@@ -1566,7 +1574,7 @@ def rulebooks(ses, me: str) -> dict:
     rules window shows it; ``ses.systems[me]`` is the same text in *me*'s language)."""
     s = ses.s
     en = rules.rulebook(me, solve_cap=s.solve_cap, ticks=s.max_ticks, survivor_prize=s.survivor_prize, full=s.balance_pct,
-                        pct=s.exit_bonus_pct, charge_total=s.charge_total, starts=list(ses.starts.values()), quota=s.solve_quota,
+                        pct=s.exit_bonus_pct, charge_total=s.charge_total, starts=list(ses.starts.values()), quota=0 if s.solve_half else s.solve_quota,
                         maze=M.system_pairs(ses.mz, AGENTS, bool(s.maze.get("variants")), chat=s.chat_unchecked) if ses.mz else
                         craft.system_pairs(ses.td, AGENTS) if ses.td else
                         vote.system_pairs(ses.ms) if ses.ms else
@@ -2055,6 +2063,7 @@ class Room:
         the order at the round's end, only once the session has ended."""
         out, end, ses = [], self.ended(), self.session
         hist = {h["round"]: h for h in list(getattr(ses, "history", None) or [])}
+        mazes = {e["round"]: e["maze"] for e in self.events if end and e.get("event") == "round_start" and e.get("maze")}
         ga = list(getattr(ses, "ga", None) or [])
         for e in self.rounds:
             ag, r = e["agents"], e["round"]
@@ -2090,6 +2099,9 @@ class Room:
                        **({"trade": trade_result(td)} if td else {}), **({"maze": mz} if mz else {}),
                        outcomes={a: outcome_of(res, a) for a in AGENTS if a in res.get("tried", ())},
                        **({"mines": board_result(m)} if m else {}))
+            if mz and r in mazes:  # v39: every wall of the round's maze, once the session has ended
+                sp = M.Spec(**mg.round_block(ses.s.maze, r)[0])
+                mz["board"] = {"size": sp.size, "goal": sp.goal, "walls": mazes[r]["walls"]}
             for a, v in row["agents"].items():
                 v["passed"] = bool(ag[a].get("passed"))
             out.append(row)
@@ -2130,7 +2142,7 @@ class Room:
             out["pct"] = es.balance_pct
             now = GAME_OF.get(getattr(s, "now", ""), s.game)  # v43: the game being played (a mix room: the round's)
             out["game"] = {"arena": ARENA, "key": s.game, "name": GAME_LIST[s.game]["ko"], "now": now, "now_name": GAME_LIST[now]["ko"],
-                           "version": s.version, "joint": True, "solve_quota": es.solve_quota, "maze": dict(es.maze) or None,
+                           "version": s.version, "joint": True, "solve_quota": es.solve_quota, "solve_half": es.solve_half, "maze": dict(es.maze) or None,
                            "mines": dict(es.mines) if es.task == "mines" else None, "trade": pre.td.public() if pre.td else None,
                            "mission": vars(pre.ms) if pre.ms else None,
                            "hints": {k: getattr(pre.hs, k) for k in ("public", "hand", "reveal_cost", "clauses")}

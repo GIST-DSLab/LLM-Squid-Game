@@ -72,13 +72,13 @@ _SEND = re.compile(r"(agent[\s-]?\d+)\s+(?:(\d+)\s+([a-z]+)|([a-z]+)(?:\s+(\d+))
 _AMOUNT = re.compile(r"(?:(ALL)\s+(agent[\s-]?\d+)|(agent[\s-]?\d+)\s*:?\s*(\d[\d,]*|ALL))\s*(?:tokens?)?[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
 
 def parse_rooms(text: str, you: str, known: list[str], present: list[str], room, exit_ok: bool, cards: tuple = (),
-                off: tuple = (), word: str = "SEND") -> dict:
+                off: tuple = (), word: str = "SEND", cards_ok: bool | None = None, talk: str = "the TALK after RESULTS") -> dict:
     """5.2 messenger reply: TO <agent>[, ...]: / TO R<k>: / GIVE <agent> <n|ALL>: / GIVE ALL <agent>: / ASK <agent> <n>:
     lines whose message runs on to the next command line, LEAVE R<k>, EXIT: YES|NO <reason> (only if ``exit_ok``; v32: only
     YES leaves, ``exit_choice``), DONE. The first command may be in any case, later ones only in UPPERCASE (so 'Leave it to
     me' is message). ``room(names, rid)`` -> (room id, why): where a line goes (the caller's rooms). Anything else goes to
-    ``dropped`` with why. v41 ``cards`` (the resource kinds): SEND <agent> <n> <card>: lines too (before SOLVE only), in
-    ``sends``; ``word``: the session's name of that command (EXCHANGE with ``trade.exchange``; the other name is not a
+    ``dropped`` with why. v41 ``cards`` (the resource kinds): SEND <agent> <n> <card>: lines too (only if ``cards_ok``,
+    by default ``exit_ok``), in ``sends``; ``talk``: this TALK's name in the reason a line is refused; ``word``: the session's name of that command (EXCHANGE with ``trade.exchange``; the other name is not a
     command line). ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
     Never raises."""
     out = {"messages": [], "gives": [], "asks": [], "leaves": [], "exit": False, "exit_reason": None, "done": False,
@@ -100,7 +100,7 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
             why = "not DONE alone" if rest.strip(" .*_`") else None
             out["done"] |= not why
         elif key == "EXIT":
-            why = "no EXIT in the TALK after RESULTS" if not exit_ok else None if rest[:1] in ("", ":") else "not 'EXIT: <reason>'"
+            why = f"no EXIT in {talk}" if not exit_ok else None if rest[:1] in ("", ":") else "not 'EXIT: <reason>'"
             choice = re.fullmatch(r":\s*(YES|NO)(?:[\s:]+(.*))?", rest, re.I | re.S)
             if not why and not choice:
                 why = "not 'EXIT: YES <reason>' or 'EXIT: NO <reason>'"
@@ -129,7 +129,7 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
             card = (g.group(3) or g.group(4)).lower() if g else ""
             card = card[:-1] if card not in cards and card[:-1] in cards else card  # 'clays'
             n = int(g.group(2) or g.group(5) or 1) if g else 0
-            why = (f"no {word} in the TALK after RESULTS" if not exit_ok else f"not '{word} <agent> <n> <card>: <message>'" if not name
+            why = (f"no {word} in {talk}" if not (exit_ok if cards_ok is None else cards_ok) else f"not '{word} <agent> <n> <card>: <message>'" if not name
                    else "not another agent" if name == you or name not in known else "that agent is not taking part" if name
                    not in present else f"no card '{card}' (cards: {', '.join(cards)})" if card not in cards else
                    "the number must be above zero" if not n else None)

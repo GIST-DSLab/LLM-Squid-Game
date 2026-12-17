@@ -31,7 +31,7 @@ class Spec:
     """The ``maze:`` settings block (all stated in the rulebook but ``extra``)."""
     size: int = 9  # size x size cells, rows 1..size, columns A..
     goal: str = "E5"
-    starts: tuple = ("A1", "I1", "A9", "I9")  # one per agent, in TEAM_AGENTS order
+    starts: tuple = ("A1", "B1", "I9", "H9")  # one per agent, in TEAM_AGENTS order: two pairs side by side
     max_route: int = 6  # at most this many moves in one move-turn reply
     max_turns: int = 7  # SOLVE ends after this move turn at the latest
     extra: int = 4  # inner walls removed after the perfect maze is carved (loops)

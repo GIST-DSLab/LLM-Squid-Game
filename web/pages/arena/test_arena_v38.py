@@ -22,7 +22,7 @@ SEED = 5
 
 def test_v38_settings_and_the_open_reply():
     e = RoomSettings(seed=1, version="v38").engine()
-    assert e.task == "mines" and mg.base(e.mines) == (mines.MINES | {"share_slots": True})
+    assert e.task == "mines" and mg.base(e.mines) == {**mines.MINES, "drip": True}
     assert [v["name"] for v in e.mines["variants"]][:2] == ["classic", "ring"]  # a different board each round
     assert solve_text({"cells": ["c3", "D4"]}, True) == "OPEN: C3, D4" and solve_text({"pass": True}, True) == "OPEN: PASS"
     assert solve_text({}, True) == "OPEN: PASS" and solve_text({"pass": True}) == "ACTIONS: PASS"
@@ -40,7 +40,7 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
             m = v["mines"]
             assert set(m["own"]) <= set(m["area"]) and len(m["own"]) == 3 and len(m["public"]) == 2
             ring = pend["round"] == 2  # round 2 plays the "ring" variant (a 2 x 2 hole in the middle, target 8)
-            assert "OPEN: PASS" in pend["text"] and m["open_cap"] == 1 and m["target"] == (8 if ring else 10)
+            assert "OPEN: PASS" in pend["text"] and m["open_cap"] == 0 and m["target"] == 8  # no OPEN limit, no SHARE slots
             assert m["holes"] == (["C3", "D3", "C4", "D4"] if ring else []) and m["variant"] == ("가운데 구멍" if ring else "경계 단서")
             if pend["round"] == 1:
                 shown = set(m["public"]) | set(m["own"]) | {c for g in m["got"].values() for c in g["cells"]}
@@ -51,13 +51,15 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
             assert "No cell is shown before SOLVE." in pend["text"] and "THIS ROUND'S BOARD" not in pend["text"]
         elif pend["phase"] == "move":  # the TALK AT SOLVE shows the board and has SHARE
             assert v["mines"]["own"] and "THIS ROUND'S BOARD" in pend["text"] and v["can_share"] and v["move_turn"] == 0
+            k = min(pend["tick"], 3)  # drip: one more own cell at each tick
+            assert len(v["mines"]["own"]) == k and v["mines"]["drip"] == {"shown": k, "of": 3}
             return done("SHARE: ALL") if pend["tick"] == 1 else done()
         else:
             seen[pend["round"]] = v["results"]
         return done()
     s = play(ps, policy, max_s=120)
     assert s["status"] == "finished", s["error"]
-    assert s["game"]["version"] == "v38" and s["game"]["joint"] and mg.base(s["game"]["mines"]) == (mines.MINES | {"share_slots": True})
+    assert s["game"]["version"] == "v38" and s["game"]["joint"] and mg.base(s["game"]["mines"]) == {**mines.MINES, "drip": True}
     r1 = seen[1]
     assert r1["joint"] and "mines" in r1 and len(r1["mines"]["numbers"]) + len(r1["mines"]["mines"]) == 36
     me = next(x for x in r1["rows"] if x["agent"] == ps[0].agent)
@@ -66,14 +68,14 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
     assert next(x for x in seen[2]["rows"] if x["agent"] == ps[0].agent)["outcome"] == ("solved" if hit else "passed")
     # a PASS gets its SOLVE tokens back when another agent opened a mine
     rows = s["rounds"]
-    assert len(rows) == 2 and [x["mines"]["target"] for x in rows] == [10, 8] and rows[1]["outcomes"][ps[0].agent] == ("solved" if hit else "passed")
+    assert len(rows) == 2 and [x["mines"]["target"] for x in rows] == [8, 8] and rows[1]["outcomes"][ps[0].agent] == ("solved" if hit else "passed")
     evs = client.get(f"/api/rooms/{ps[0].code}/events").json()
     calls = [e for e in evs if e["event"] == "call" and e["kind"] == "solve"]
     assert {e["agent"] for e in calls} == set(TEAM_AGENTS)  # every seat opened (bots too)
     shares = [e for e in evs if e["event"] == "share"]
     assert {e["round"] for e in shares if e["agent"] == ps[0].agent} == {1, 2}  # my SHARE: ALL in each TALK AT SOLVE
     assert all(set(e["to"]) == set(TEAM_AGENTS) - {ps[0].agent} for e in shares if e["agent"] == ps[0].agent)
-    assert all(len(e["cells"]) == 3 for e in shares)
+    assert all(len(e["cells"]) == min(e["tick"], 3) for e in shares)  # drip: the own cells shown by that tick
     d = Path(s["run_dir"])
     cfg = yaml.safe_load((d / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v38_") and cfg["game"]["task"] == "mines"
@@ -103,6 +105,7 @@ def test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_ch
     assert HumanSeat.cost(seat, at("talk", "move"), 112.0) == (120, 12.0)  # 12 s x 10, the 30 characters not counted
     assert HumanSeat.cost(seat, at("talk", "prep"), 112.0) == (60, 12.0)  # 30 characters x 2, the seconds not counted
     assert HumanSeat.cost(seat, at("solve", None), 112.0) == (120, 12.0)
-    trading = NS(kind="talk", phase="prep", opened_at=100.0, typed=30, view={"trade": {"hand": {}}})  # v41: the cards traded
+    trading = NS(kind="talk", phase="move", opened_at=100.0, typed=30, view={"trade": {"hand": {}}})  # v41: the cards traded
     assert timed(trading) and HumanSeat.cost(seat, trading, 112.0) == (120, 12.0)
+    assert not timed(NS(kind="talk", phase="prep", view={"trade": {"hidden": True}}))  # before SOLVE no card: characters
     assert not timed(NS(kind="talk", phase="rescue", view={"trade": {"hand": {}}}))  # the TALK after RESULTS: characters

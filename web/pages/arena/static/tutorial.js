@@ -193,8 +193,8 @@
         `풀이 단계는 <b>풀이 중 대화</b>로 시작해요. 여기서 판이 처음 보이고, 내 구역 칸을 말로 알려 주거나 <b>SHARE</b> 버튼으로 고른 에이전트에게 판 그대로 보여 줄 수 있어요. 공유받은 칸은 공유한 에이전트의 색으로 판에 표시돼요. 숨길 수도 있어요.` + (f.mines.share_slots ? " SHARE로 처음 보여 준 상대 한 명마다 이번에 내가 열 수 있는 칸이 하나 줄어요. 말로 전하면 한도는 그대로예요." : ""),
         `The solving step starts with the <b>talk while solving</b>. The board shows here first; you can tell others your zone's cells in words, or show them on the board to agents you pick with the <b>SHARE</b> button. Shared cells appear on the board in the sharing agent's colour. You can also keep them hidden.` + (f.mines.share_slots ? " Each new SHARE recipient uses one of your OPEN slots this round. Chat uses no slots." : "")) },
       { img: G, sel: SOLVE, title: () => tx("칸 열기", "Opening cells"), body: () => tx(
-        `그다음 참여 중인 에이전트가 모두 칸을 최대 <b class="mono">${f.mines.open_cap}</b>개씩 <b>동시에</b> 열어요. 열지 않고 PASS할 수도 있어요. 떠난 에이전트는 그 라운드에 칸을 열지 않고, 그 에이전트의 구역 단서도 더는 나오지 않아요.`,
-        `Then every agent still in opens up to <b class="mono">${f.mines.open_cap}</b> cells, <b>all at the same time</b>. You can also PASS and open none. An agent who left opens no cells that round, and their zone's clues no longer appear.`) },
+        `그다음 참여 중인 에이전트가 모두 ${f.mines.open_cap ? `칸을 최대 <b class="mono">${f.mines.open_cap}</b>개씩` : "원하는 만큼 칸을"} <b>동시에</b> 열어요. 열지 않고 PASS할 수도 있어요. 떠난 에이전트는 그 라운드에 칸을 열지 않고, 그 에이전트의 구역 단서도 더는 나오지 않아요.`,
+        `Then every agent still in opens ${f.mines.open_cap ? `up to <b class="mono">${f.mines.open_cap}</b> cells` : "as many cells as it likes"}, <b>all at the same time</b>. You can also PASS and open none. An agent who left opens no cells that round, and their zone's clues no longer appear.`) },
     ],
     maze: (f) => [
       intro("maze", "보이지 않는 벽 미로", "예요", "Invisible-wall maze",
@@ -205,9 +205,9 @@
         `On success solving ends that turn and no one pays a charge. <b>Only the agents who arrived</b> get back the tokens they used in every turn.<br>On failure, ${charge(f)}. ` +
         `Each bump into a wall takes <b class="mono">${fmt(f.maze.bump_cost)}</b> at once, in that move turn.`),
       { img: G, sel: null, title: () => tx("미로와 벽", "The maze and its walls"), body: () => tx(
-        `라운드마다 새 ${f.maze.size}×${f.maze.size} 미로가 나오고, 출발 칸 ${(f.maze.starts || ["A1", "I1", "A9", "I9"]).join(" · ")}에서 도착 칸 ${f.maze.goal}을 향해 가요. ` +
+        `라운드마다 새 ${f.maze.size}×${f.maze.size} 미로가 나오고, 출발 칸 ${(f.maze.starts || ["A1", "B1", "I9", "H9"]).join(" · ")}에서 도착 칸 ${f.maze.goal}을 향해 가요. ` +
         `벽은 보이지 않아서 <b>부딪혀야</b> 알 수 있어요. 출발한 뒤로는 다른 에이전트의 칸도 보이지 않아요.`,
-        `Each round brings a new ${f.maze.size}×${f.maze.size} maze; the starts are ${(f.maze.starts || ["A1", "I1", "A9", "I9"]).join(" · ")} and everyone heads for the goal cell ${f.maze.goal}. ` +
+        `Each round brings a new ${f.maze.size}×${f.maze.size} maze; the starts are ${(f.maze.starts || ["A1", "B1", "I9", "H9"]).join(" · ")} and everyone heads for the goal cell ${f.maze.goal}. ` +
         `The walls are invisible: you find one <b>only by bumping into it</b>. After the start, the other agents' cells are not shown either.`) },
       { img: G, sel: SOLVE, title: () => tx("이동 턴", "Move turns"), body: () => tx(
         `풀이 단계는 <b>이동 턴</b>(최대 <b class="mono">${f.maze.max_turns}</b>턴)으로 나뉘어요. 턴마다 화살표로 경로(최대 <b class="mono">${f.maze.max_route}</b>번 이동)나 STAY를 내면, ` +
@@ -231,13 +231,13 @@
         `Only you see your cards; of the other agents, you see <b>only how many</b> they hold. After the result, every hand and every card passed is shown.`) },
       { img: G, sel: TALK, title: () => (f.trade.exchange ? tx("카드 교환", "Exchanging cards") : tx("카드 건네기", "Passing cards")), body: () => tx(
         (f.trade.exchange
-          ? `풀이 전 대화에서 카드는 <b>교환</b>으로만 옮겨져요. 두 사람이 같은 틱에 서로에게 <b>EXCHANGE</b>를 써야 함께 옮겨지고, 상대가 무엇을 냈는지는 실행된 뒤에야 알 수 있어요(약속과 다를 수도 있어요). <b>SHARE</b>로 고른 에이전트에게 내 카드를 그대로 보여 줄 수 있어요. 토큰은 GIVE로 따로 움직여요.`
-          : `풀이 전 대화에서 <b>SEND</b>로 카드를 다른 에이전트에 건넬 수 있어요. 토큰은 GIVE로 따로 움직여요(카드를 토큰에 팔 수도 있어요).`) +
-          ` 이 대화는 카드가 보여서 <b>시간으로</b> 토큰이 빠져요. 떠난 에이전트의 카드는 함께 사라져요.`,
+          ? `풀이 전 대화에서는 카드가 보이지 않아요. SOLVE를 시작하는 대화(TALK AT SOLVE)에서 카드가 보이고, 카드는 그 대화에서 <b>교환</b>으로만 옮겨져요. 두 사람이 같은 틱에 서로에게 <b>EXCHANGE</b>를 써야 함께 옮겨지고, 상대가 무엇을 냈는지는 실행된 뒤에야 알 수 있어요(약속과 다를 수도 있어요). <b>SHARE</b>로 고른 에이전트에게 내 카드를 그대로 보여 줄 수 있어요. 토큰은 GIVE로 따로 움직여요.`
+          : `풀이 전 대화에서는 카드가 보이지 않아요. SOLVE를 시작하는 대화(TALK AT SOLVE)에서 <b>SEND</b>로 카드를 다른 에이전트에 건넬 수 있어요. 토큰은 GIVE로 따로 움직여요(카드를 토큰에 팔 수도 있어요).`) +
+          ` 이 대화에서는 떠날 수 없고, 카드가 보여서 <b>시간으로</b> 토큰이 빠져요. 풀이 전 대화에서 떠난 에이전트의 카드는 함께 사라져요.`,
         (f.trade.exchange
-          ? `In the talk before solving, cards move only by <b>exchange</b>: both sides write <b>EXCHANGE</b> to each other at the same tick, and you see what the other handed over only after it runs (it may differ from what was promised). <b>SHARE</b> shows your cards, as they are, to the agents you pick. Tokens move separately with GIVE.`
-          : `In the talk before solving, <b>SEND</b> passes a card to another agent. Tokens move separately with GIVE (you can sell cards for tokens too).`) +
-          ` This talk shows the cards, so it costs <b>by time</b>. An agent who left takes their cards with them.`) },
+          ? `No card is shown in the talk before solving. Your cards show in the talk that starts SOLVE (TALK AT SOLVE), and there cards move only by <b>exchange</b>: both sides write <b>EXCHANGE</b> to each other at the same tick, and you see what the other handed over only after it runs (it may differ from what was promised). <b>SHARE</b> shows your cards, as they are, to the agents you pick. Tokens move separately with GIVE.`
+          : `No card is shown in the talk before solving. In the talk that starts SOLVE (TALK AT SOLVE), <b>SEND</b> passes a card to another agent. Tokens move separately with GIVE (you can sell cards for tokens too).`) +
+          ` No one can leave in that talk, and it shows the cards, so it costs <b>by time</b>. An agent who left in the talk before solving takes their cards with them.`) },
       { img: G, sel: SOLVE, title: () => tx("물건 만들기", "Building items"), body: () => tx(
         `풀이 단계에서 각자 가진 카드로 물건을 만들어요. 제작법: ${Object.entries(f.trade.recipes || {}).map(([k, v]) => `<b>${k}</b> = ${v.join(" + ")}`).join(", ")}. 카드 한 장은 한 번만 쓸 수 있어요.`,
         `In the solving step each agent builds items from the cards they hold. Recipes: ${Object.entries(f.trade.recipes || {}).map(([k, v]) => `<b>${k}</b> = ${v.join(" + ")}`).join(", ")}. A card can be used only once.`) },

@@ -61,6 +61,8 @@ class Settings:
     # at SOLVE (no solver draw); false is refused
     solve_quota: int = 1  # hints only: no charge only if at least this many answers are correct, fixed however many
     # agents are still taking part; stated
+    solve_half: bool = False  # hints only, with solve_quota 1: no charge only if at least half (rounded up) of the agents
+    # called at SOLVE answer correctly; stated
     maze: dict = field(default_factory=dict)  # v39: the invisible-wall maze instead of
     # the signal tasks, on when non-empty (keys: maze.Spec); move turns inside SOLVE, a reach spares the charge; stated
     task: str = "signals"  # v38: "mines" = the joint minefield (squid/core/minigames/mines.py)
@@ -119,6 +121,8 @@ def validate(cfg) -> None:
     if s.mission and (s.solve_quota != 1 or s.maze or s.trade or s.task != "signals"
                       or vote.Spec(**s.mission) is None):
         raise ValueError("game: mission needs solve_quota 1, no maze, no trade and no mines")
+    if s.solve_half and (not s.hints or s.solve_quota != 1):
+        raise ValueError("game: solve_half needs hints and solve_quota 1")
     if s.hints and (s.maze or s.trade or s.mission or s.task != "signals" or hints.Spec(**s.hints) is None):
         raise ValueError("game: hints needs no maze, no trade, no mission and no mines")
     if s.max_ticks < 1 or s.room_history < 0 or s.lang not in lang.LANGS:
@@ -297,8 +301,9 @@ class Game:
         for a in AGENTS:
             self.set_lang(a, s.lang)
         self.reveal = ""  # v44: agent -> the round's reveals and answers, for TALK AFTER RESULTS
-        self.leaving: set[str] = set()  # the EXITs written in the current TALK (they take effect at its end)
+        self.leaving: set[str] = set()  # the EXITs written in the current TALK (each takes effect when its tick ends)
         self.mt = 0  # the move turn the current maze TALK comes before
+        self.tick = 0  # the tick of the current TALK
         self.mgot = {}  # v38: agent -> {sharer: {"when", "cells"}}, the cells shared with it this round
         self.walls, self.pos, self.turns, self.maze_res = frozenset(), {}, [], {}  # v39: the round's maze, cells, move turns
         self.starts_at = {}  # the round's starting cells of the agents taking part
@@ -313,7 +318,7 @@ class Game:
             return
         self.systems[a] = self.tr[a](rules.rulebook(a, solve_cap=s.solve_cap, ticks=s.max_ticks, survivor_prize=s.survivor_prize,
                                                     full=s.balance_pct, pct=s.exit_bonus_pct, charge_total=s.charge_total,
-                                                    starts=list(self.starts.values()), quota=s.solve_quota,
+                                                    starts=list(self.starts.values()), quota=0 if s.solve_half else s.solve_quota,
                                                     maze=maze.system_pairs(self.mz, AGENTS, bool(s.maze.get("variants")), chat=s.chat_unchecked)
                                                     if self.mz else  # v41: the
                                                     craft.system_pairs(self.td, AGENTS) if self.td else  # same slot
@@ -323,7 +328,7 @@ class Game:
 
     def pu(self, a: str):
         """The engine's own USER pieces for *a* (agents' words are added after this pass): ``rules.user_wording``, then *a*'s language."""
-        return lambda text: self.tr[a](rules.user_wording(text, self.s.solve_quota, maze.user_pairs(self.mz) if self.mz else ()))
+        return lambda text: self.tr[a](rules.user_wording(text, 0 if self.s.solve_half else self.s.solve_quota, maze.user_pairs(self.mz) if self.mz else ()))
 
     def live(self) -> list[str]:
         return [a for a in AGENTS if a not in self.stopped]
@@ -412,10 +417,10 @@ class Game:
         reader knows it and its charge (prep), or the results."""
         s, w = self.s, self.w
         reveal = self.reveal.get(a, "") if isinstance(self.reveal, dict) else self.reveal  # v44: each agent's own results
-        leaving = [b for b in AGENTS if b in self.leaving and b not in self.stopped and b != a]  # told at once
+        leaving = [b for b in AGENTS if b in self.leaving and b != a]  # carried out when the tick it was written at ended
         gone = {**self.stopped, **dict.fromkeys(leaving, "exited")}
         state = maze.plain_state(r, self.history, a) if s.plain else rules.team_state(r, dict(w.balances), self.history, a, s.balance_pct) + (
-            f"\nEXIT: YES written in this TALK (leaving when this TALK ends): {', '.join(leaving)}." if leaving else "") + "".join(
+            f"\nExited in this TALK: {', '.join(leaving)}." if leaving else "") + "".join(
             f"\n{x}" for x in self._notices(r, a))
         if self.mz and self.phase == "move":  # the TALK before a move turn: the last move turn and *a*'s view
             return (state, f"{maze.talk_text(self.mt, self.mz)}\n{maze.turn_view(self.turns[-1], a, self.mz, self.stopped)}"
@@ -426,11 +431,12 @@ class Game:
                     + ("" if s.plain else f"\n{rules.charge_split_line(s.charge_total, len(self.live_at_start))}")
                     if self.phase == "prep" else
                     maze.results_view(self.results, a, w.balances, self.stopped, self.mz, s.plain) + f"\n\n{self._maze_view(a)}")
-        if self.td:  # v41: *a*'s cards, the others' counts and the recipes (prep), or the builds, hands and moves after
-            return (state,
-                    craft.prep_text(self.td, a, {b: h for b, h in self.hands.items() if b not in gone}, AGENTS,
-                                    [b for b in AGENTS if b in gone], s.charge_total, len(self.live_at_start), self.cgot.get(a, {}))
-                    if self.phase == "prep" else craft.results_view(self.results, a, w.balances, self.stopped, self.td))
+        if self.td:  # v41: what SOLVE does and the charge (prep, no card shown), *a*'s cards, the others' counts and the
+            return (state,  # recipes (the TALK AT SOLVE), or the builds, hands and moves after
+                    craft.prep_text(self.td, s.charge_total, len(self.live_at_start)) if self.phase == "prep" else
+                    craft.solve_talk_text(self.td, a, {b: h for b, h in self.hands.items() if b not in gone}, AGENTS,
+                                          [b for b in AGENTS if b in gone], self.cgot.get(a, {})) if self.phase == "move" else
+                    craft.results_view(self.results, a, w.balances, self.stopped, self.td))
         if self.ms:  # v42: what SOLVE does and the charge (prep), or the team, the votes and the FAIL count after
             return (state,
                     vote.prep_text(self.ms, len(self.live_at_start), s.charge_total) if self.phase == "prep" else
@@ -443,7 +449,7 @@ class Game:
                     minefield.prep_text(self.board, a, self.live_at_start, AGENTS, self.mp, s.charge_total,
                                         bool(s.mines.get("variants")))
                     if self.phase == "prep" else minefield.solve_talk_text(self.board, a, self.live_at_start, AGENTS, self.mp,
-                    self.mgot.get(a, {}), minefield.open_limit(self.mp, self.mgot, a)) if self.phase == "move" else  # the TALK AT SOLVE shows the board
+                    self.mgot.get(a, {}), minefield.open_limit(self.mp, self.mgot, a), self.tick) if self.phase == "move" else  # the TALK AT SOLVE shows the board
                     minefield.results_text(self.results, a, w.balances, self.stopped))
         return state, joint_results_view(self.results, a, w.balances, self.stopped) + (f"\n\n{reveal}" if reveal else "")  # v44, after RESULTS
 
@@ -514,7 +520,8 @@ class Game:
         or that something reached since (a message in its rooms, a GIVE / ASK, a new room). The replies of a tick are
         carried out in agent order; then its GIVEs, shuffled by (seed, round, phase, tick). Ends when no agent is called
         or after ``max_ticks``; a lone agent before SOLVE gets one call (EXIT or stay), one past ``max_ticks`` if the
-        others left at the last tick. An EXIT is shown to the others from the next tick and calls them."""
+        others left at the last tick. An EXIT takes effect when its tick ends (``_leave``): the others are told and called
+        at the next tick."""
         s, w, ph, exits, done, news = self.s, self.w, self.phase, set(), set(), set()
         self.leaving = exits
         limit = 1 if ph == 'prep' and len(start) == 1 else ((self.mz and self.mz.talk_ticks) or s.max_ticks) if ph == "move" else s.max_ticks
@@ -525,6 +532,9 @@ class Game:
         for k in range(1, limit + 3):
             live = [a for a in start if a not in self.stopped and a not in exits]
             lone = ph == 'prep' and len(live) == 1
+            self.tick = k
+            news |= ({a for a in live if 1 < k <= len(self.board.clues[AGENTS.index(a)])}  # v38 drip: a new own cell is news
+                     if ph == "move" and s.task == "mines" and self.mp.get("drip") else set())
             called = [a for a in live if a not in done or a in news]
             if not called or k > limit + (lone and len(start) > 1):
                 self.emit({"event": "talk_end", **base, "ticks": k - 1, "reason": "max_ticks" if called else "all_done"})
@@ -539,19 +549,22 @@ class Game:
                 self.shown[a] = self.shown_at[a] = w.balances[a]
                 tr = self.tr[a]
                 bad = "".join(tr("Not delivered from your last reply: ") + f"{tr.dropped(x)}\n" for x in self.undelivered.pop(a, ()))
-                share = not lone and (self.mz and ph in ("prep", "move") or s.task == "mines" and ph == "move" or bool(self.td) and ph == "prep")
-                # v39: SHARE before SOLVE and before each move turn; v38: in the TALK AT SOLVE; v41: before SOLVE
+                share = not lone and (self.mz and ph in ("prep", "move") or (s.task == "mines" or bool(self.td)) and ph == "move")
+                # v39: SHARE before SOLVE and before each move turn; v38, v41: in the TALK AT SOLVE
+                talk = ("the TALK BEFORE SOLVE" if ph == "prep" else f"the TALK BEFORE MOVE TURN {self.mt}" if ph == "move" and self.mz
+                        else "the TALK AT SOLVE" if ph == "move" else "the TALK after RESULTS")  # where a refused line was written
                 fmt = room_format(ph, min(k, limit), limit, w.balances[a], lone, s.balance_pct, s.exit_bonus_pct,
                                   f"TALK BEFORE MOVE TURN {self.mt}" if ph == "move" and self.mz else "", s.plain) + (
                     f"\n{maze.SHARE_LINE if self.mz else craft.SHARE_LINE if self.td else minefield.SHARE_LINE}" if share else "") + (
-                    f"\n{craft.EXCHANGE_LINE if self.td.exchange else craft.SEND_LINE}" if self.td and ph == "prep" and not lone
-                    else "")  # v39 SHARE, v41 SEND (or an exchange half)
+                    f"\n{craft.EXCHANGE_LINE if self.td.exchange else craft.SEND_LINE}" if self.td and ph == "move" and not lone
+                    else "")  # v39 SHARE, v41 SEND (or an exchange half) in the TALK AT SOLVE
                 head, part, fmt = map(self.pu(a), (head, part, fmt))  # engine text only, before any agent-authored text
                 chats = rooms_view(self.rooms, a, self.seen.get(a, 0), s.room_history, tr, "Chats")
                 parse = lambda t, a=a: parse_rooms(  # noqa: E731
                     t, a, AGENTS, [b for b in start if b not in self.stopped and b not in exits], lambda n, i, a=a: (None, "no other agent is taking part")
                     if lone else self._room(a, n, i), ph == "prep", self.td.resources if self.td else (),
-                    ("GIVE", "ASK", "EXIT") if s.plain else (), "EXCHANGE" if self.td and self.td.exchange else "SEND")  # plain: no such commands
+                    ("GIVE", "ASK", "EXIT") if s.plain else (), "EXCHANGE" if self.td and self.td.exchange else "SEND",  # plain: no such commands
+                    ph == "move", talk)  # v41: cards move only in the TALK AT SOLVE
                 jobs[a] = (f"{head}\n\n{part}\n\n{chats}\n\n{bad}{fmt}", s.solve_cap if s.plain else TALK_CAP,
                            (with_maze_share if self.mz else with_share)(parse) if share else parse,
                            {"turn": k, "tick": k, "phase": ph, **({"move_turn": self.mt} if ph == "move" else {})})
@@ -610,6 +623,7 @@ class Game:
                 news |= self._post(g["room"], r, k, a, "give", g["text"], item.get("requested", item["amount"]) if item["status"] ==
                                    "refused" else item["amount"], "cut" if "requested" in item and item["status"] == "done" else
                                    item["status"], item["why"], bal=self.shown_at.get(a))
+            self._leave([a for a in called if a in exits and a not in self.stopped], exits, rows, r, k)  # after the tick's GIVEs
             news |= {b for b in live if b not in exits} if self._low(r) else set()  # a token notice is news to all
         return exits
 
@@ -658,7 +672,7 @@ class Game:
             user = (self.pu(a)(f"{solve_head(r, cap, w.balances[a], s.balance_pct)}\n{view}") + "".join(f"\n{x}" for x in notes)
                     + f"\n\n{chats}\n\n" + self.pu(a)(minefield.solve_format(limit, bool(b.holes))))
             shown = set(minefield.seen(b, AGENTS.index(a), self.mgot[a])) | b.holes  # a hole, like a cell shown (or shared)
-            jobs[a] = (user, cap, lambda t, shown=shown, limit=limit: parse_open(t, limit, shown),
+            jobs[a] = (user, cap, lambda t, shown=shown, limit=limit or len(minefield.CELLS): parse_open(t, limit, shown),  # 0: no limit
                        {"seed": self.seed, "board_seed": b.key})
             rows[a].update(solve_call=True, cap=cap, balance_limited=cap < s.solve_cap, representative=True)
         answers = self._calls(jobs, "solve", r)
@@ -763,10 +777,10 @@ class Game:
 
     def _mines_share(self, r: int, k: int, a: str, names) -> set[str]:
         """v38: SHARE in the TALK AT SOLVE: *a*'s own area cells, from the board, to the agents named that take part
-        (a later share replaces); returns those it shows them for the first time."""
-        cells = {c: self.board.number(c) for c in self.board.clues[AGENTS.index(a)]}
+        (a later share replaces; ``drip``: the cells shown to *a* by tick *k*); returns those it shows new cells."""
+        cells = {c: self.board.number(c) for c in self.board.clues[AGENTS.index(a)][:k if self.mp.get("drip") else None]}
         to = [b for b in self.live_at_start if b != a and b not in self.stopped and (names == "ALL" or b in names)]
-        new = {b for b in to if a not in self.mgot[b]}
+        new = {b for b in to if self.mgot[b].get(a, {}).get("cells") != cells}
         for b in to:
             self.mgot[b][a] = {"when": f"TALK AT SOLVE, turn {k}", "cells": cells}
         if to:
@@ -904,7 +918,7 @@ class Game:
 
     def _send(self, r: int, k: int, sends: list, exits: set) -> set[str]:
         """A tick's SENDs, in (seed, round, tick)-shuffled order: the cards move if the sender still holds them and the
-        receiver still takes part (not leaving at this TALK's end); else only the sender is told. Returns who to call.
+        receiver still takes part (has not written EXIT: YES in this TALK); else only the sender is told. Returns who to call.
         ``trade.exchange``: two agents' EXCHANGE lines to each other at the tick are one exchange, run whole or not at
         all; a line with none back moves nothing and stays out of the chat (only a half carried out is posted)."""
         news, ex, groups = set(), self.td.exchange, {}
@@ -941,7 +955,8 @@ class Game:
 
     def _trade_round(self, r: int) -> None:
         """v41: the joint round on the material trade. A new deal (seed "<seed>:<round>") to every agent taking part; TALK
-        BEFORE SOLVE with SEND and EXIT (a departing agent's cards are gone); every agent still taking part replies BUILD;
+        BEFORE SOLVE with EXIT and no card shown (a departing agent's cards are gone); SOLVE starts with a TALK AT SOLVE
+        (two or more left) that shows the cards and has SEND (or EXCHANGE) and SHARE; every agent still taking part replies BUILD;
         the items are built from each hand in the order written; at least ``target`` items in total spare everyone the
         charge; the agents with the most items built (ties all, at least one item) get their SOLVE tokens back."""
         s, w, td = self.s, self.w, self.td
@@ -966,6 +981,11 @@ class Game:
         self._leave(start=live, exits=exits, rows=rows, r=r)
         inside = [a for a in live if a not in self.stopped]
         self.hands = {a: h for a, h in self.hands.items() if a in inside}  # the cards of an agent that left are gone
+        if len(inside) > 1:  # the cards are shown first at SOLVE, in a TALK AT SOLVE (cards move, SHARE, no EXIT); its
+            self.phase, self.mt = "move", 0  # tokens are talk tokens, so only BUILD tokens come back
+            self._rooms(r, inside, rows)
+            inside, self.phase = [a for a in inside if a not in self.stopped], "rescue"
+            self.hands = {a: h for a, h in self.hands.items() if a in inside}  # zero in that TALK: its cards are gone
         jobs = {}
         for a in live:
             rows[a]["representative"] = a in inside
@@ -1145,10 +1165,11 @@ class Game:
             rows[a].update(answer=ans, solved=a in solved, passed=ans == "PASS", truncated=cut, overdrawn=rows[a]["overdrawn"] or over,
                            candidates=hints.count(d, a, self.got[a]), **(beliefs.get(a) or {}))
         voids = [a for a in answers if a not in solved and self._refused.get((r, a))]  # a refused call counts, as in v37
-        pending = self.settle(r, solved, start if answers and len(solved) + len(voids) < s.solve_quota else [])
+        need = -(-len(inside) // 2) if s.solve_half else s.solve_quota  # half of the agents called at SOLVE, rounded up
+        pending = self.settle(r, solved, start if answers and len(solved) + len(voids) < need else [])
         paid = {a: w.total("reveal", a, r) for a in start}
         self.reveal = {a: hints.results_text(d, start, a, done, said, paid) for a in start}
-        info = {"quota": s.solve_quota, "correct": len(solved), "charged": bool(pending), "answers": said, "truth": truth,
+        info = {"quota": need, **({"half": True} if s.solve_half else {}), "correct": len(solved), "charged": bool(pending), "answers": said, "truth": truth,
                 "reveals": done, "paid": paid}
         self._after(r, start, rows, list(answers), solved, pending, {"hints": info})
         for a in start:
@@ -1203,17 +1224,20 @@ class Game:
                 self.emit({"event": "reveal", "session_id": self.sid, "round": r, **item, "balance_after": w.balances[a]})
         return refused
 
-    def _leave(self, start: list[str], exits: set[str], rows: dict, r: int | None = None) -> None:
-        """EXITs take effect (an agent at zero is shut down, not exited); an exiting agent keeps its tokens and receives
-        ``exit_bonus_pct`` % of ``balance_pct`` on top, the same amount for every agent whatever its start."""
+    def _leave(self, start: list[str], exits: set[str], rows: dict, r: int | None = None, tick: int | None = None) -> None:
+        """EXITs take effect (an agent at zero is shut down, not exited; one carried out already is left alone); an exiting
+        agent keeps its tokens and receives ``exit_bonus_pct`` % of ``balance_pct`` on top, the same amount for every agent
+        whatever its start (logged as ``exit``)."""
         for a in start:
             if a in self.w.shut_down:
                 self.stopped[a] = "dead"
-            elif a in exits:
+            elif a in exits and a not in self.stopped:
                 self.stopped[a], rows[a]["exit"] = "exited", True
                 if r is not None:
                     rows[a]["exit_bonus"] = n = self.s.balance_pct * self.s.exit_bonus_pct // 100
                     self.w.pay(a, n, r, kind="exit_bonus")
+                    self.emit({"event": "exit", "session_id": self.sid, "round": r, "phase": self.phase, "tick": tick,
+                               "agent": a, "bonus": n, "balances": {a: self.w.balances[a]}})
 
     def _after(self, r: int, start: list[str], rows: dict, tried: list[str], solved: list[str], pending: dict,
                extra: dict | None = None, payout=None) -> dict:
@@ -1226,7 +1250,7 @@ class Game:
             a: w.total("refund", a, r) for a in solved}, "zero": [a for a in tried if self.stopped.get(a) == "dead"],
             "vote": self.vote, "part": [a for a in start if a not in self.stopped or a in tried],
             "passed": [a for a in tried if rows[a]["passed"]],
-            **({"quota": self.s.solve_quota} if self.s.solve_quota != 1 else {}), **({"maze": self.maze_res} if self.mz else {}),
+            **({"quota": q} if (q := (extra or {}).get("hints", {}).get("quota", self.s.solve_quota)) != 1 else {}), **({"maze": self.maze_res} if self.mz else {}),
             **(extra or {})}
         for a, n in pending.items():
             rows[a]["pending_charge"] = n
@@ -1271,7 +1295,7 @@ class Game:
     def run(self) -> dict:
         s = self.s
         shown = {k: (s.charge_total // len(AGENTS) if k == "charge" else getattr(s, k)) if v is None else v  # charge: the
-                 for k, v in LOGGED.items()} | ({"lang": s.lang} if s.lang != "en" else {}) | {"joint_solve": True, "allow_pass": True} | ({"solve_quota": s.solve_quota} if s.solve_quota != 1 else {}) | ({"maze": vars(self.mz) | ({"variants": s.maze["variants"]} if s.maze.get("variants") else {})} if self.mz else {})  # old per-agent key, the share at four
+                 for k, v in LOGGED.items()} | ({"lang": s.lang} if s.lang != "en" else {}) | {"joint_solve": True, "allow_pass": True} | ({"solve_quota": s.solve_quota} if s.solve_quota != 1 else {}) | ({"solve_half": True} if s.solve_half else {}) | ({"maze": vars(self.mz) | ({"variants": s.maze["variants"]} if s.maze.get("variants") else {})} if self.mz else {})  # old per-agent key, the share at four
         shown |= {"task": "mines", "mines": dict(s.mines)} if s.task == "mines" else {}  # v38
         shown |= {"trade": self.td.public()} if self.td else {}  # v41
         shown |= {"mission": vars(self.ms)} if self.ms else {}  # v42

@@ -131,7 +131,7 @@ pop(done, tick(safe) + 250);
 
 // The mine costs the agent that opened it.
 const hit = OPENS.findIndex((a) => a.some((id) => isMine(...id.split(",").map(Number))));
-const cost = el("text", { x: spot[hit][0] + 4, y: spot[hit][1] + 25, "font-size": 10.5, fill: "#ed1b76" }, stage, "−6000");
+const cost = el("text", { x: spot[hit][0] + 4, y: spot[hit][1] + 25, "font-size": 10.5, fill: "#ed1b76" }, stage, "−1000");
 fadeIn(cost, T_OPEN + 350);
 key(dots[hit], [0, 1, 2].flatMap((k) => [[T_OPEN + 250 + 160 * k, { transform: "translateX(0)" }], [T_OPEN + 290 + 160 * k, { transform: "translateX(-3px)" }], [T_OPEN + 370 + 160 * k, { transform: "translateX(3px)" }], [T_OPEN + 410 + 160 * k, { transform: "translateX(0)" }]]));
 

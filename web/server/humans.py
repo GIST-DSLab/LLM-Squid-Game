@@ -272,14 +272,15 @@ def stopped_at(run_dir: Path) -> int | None:
 def seat_ends(evs: list[dict]) -> dict[str, dict]:
     """How each seat stands where a game's log ends, read from the events alone (a stopped game has no result):
     {agent: {status, out_round, end_tokens}}. ``dead``: its tokens reached 0 (any ``balances`` or a reply's
-    ``balance_after``), in round ``out_round``, end tokens 0. ``exited``: it answered EXIT: YES in a TALK before SOLVE
-    (the engine carries every such EXIT out when that TALK ends), in round ``out_round``; its end tokens are its tokens
-    in the last ``balances`` after that TALK's end (the exit bonus is paid there), None if the log has none. Else ``in``
+    ``balance_after``), in round ``out_round``, end tokens 0. ``exited``: it answered EXIT: YES in a TALK before SOLVE,
+    in round ``out_round``; the EXIT is carried out at its ``exit`` event (when that tick ends; a log without one: when
+    that TALK ends), and its end tokens are its tokens in the last ``balances`` since (the exit bonus is paid there),
+    None if the log has none. Else ``in``
     with no round and no end tokens: the game gave no end allocation. On a game played out, status and round are the
     result's own (``agents[a].status`` / ``out_round``)."""
     zero: dict[str, int] = {}  # the round a seat's tokens reached 0 in
     exits: dict[str, int] = {}  # the round a seat answered EXIT: YES before SOLVE in
-    out: set[str] = set()  # the seats whose EXIT has been carried out (that TALK has ended)
+    out: set[str] = set()  # the seats whose EXIT has been carried out (its ``exit`` event, or that TALK has ended)
     held: dict[str, int] = {}  # such a seat's tokens since
     for e in evs:
         kind, r = e.get("event"), e.get("round")
@@ -289,6 +290,8 @@ def seat_ends(evs: list[dict]) -> dict[str, dict]:
                 zero.setdefault(a, r)
             elif e.get("kind") == "talk" and e.get("phase") == "prep" and (e.get("parsed") or {}).get("exit"):
                 exits.setdefault(a, r)
+        elif kind == "exit":
+            out.add(e["agent"])
         elif kind == "talk_end" and e.get("phase") == "prep":
             out |= {a for a, at in exits.items() if at == r}
         for a, v in (e.get("balances") or {}).items():

@@ -85,6 +85,8 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     turns = [e for e in ev if e["event"] == "move_turn"]
     assert turns and [e["turn"] for e in turns if e["round"] == 1] == list(range(1, mz["last"] + 1))
     assert all(set(e["paid"]) <= set(e["bumps"]) and e["balances"] for e in turns)  # a wall hit is paid at its move turn
+    starts = {e["round"]: e["maze"]["walls"] for e in ev if e["event"] == "round_start"}  # the whole maze, after the end
+    assert [x["maze"]["board"] for x in s["rounds"]] == [{"size": 9, "goal": g, "walls": starts[r]} for r, g in ((1, "E5"), (2, "I9"))]  # round 2: corner_goal
     shares = [e for e in ev if e["event"] == "maze_share"]
     assert any(e["src"] == A6 and e["round"] == 1 and e["phase"] == "move" and e["dst"] == [A11] and e["kind"] == "position"
                and e["cell"] == me1["to"] for e in shares)

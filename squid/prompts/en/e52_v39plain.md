@@ -26,12 +26,12 @@ Positions, walls hit, visited cells and shares belong to the round's maze; the n
 ```text
 Round 1.
 
-THIS ROUND'S MAZE: 9 x 9 cells, rows 1 to 9 and columns A to I; the goal is cell E5. Starting cells: agent-6 at A1, agent-11 at I1, agent-17 at A9 and agent-23 at I9. A route has up to 6 moves.
+THIS ROUND'S MAZE: 9 x 9 cells, rows 1 to 9 and columns A to I; the goal is cell E5. Starting cells: agent-6 at A1, agent-11 at B1, agent-17 at I9 and agent-23 at H9. A route has up to 6 moves.
 THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most 7, with a TALK before each move turn after the first. If an agent ends its moves on the goal (E5) in a move turn, SOLVE ends.
 YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.
       A    B    C    D    E    F    G    H    I
     +----+----+----+----+----+----+----+----+----+
-  1 | a    .    .    .    .    .    .    .    b  |
+  1 | a    b    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   2 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
@@ -47,13 +47,13 @@ YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have 
     +    +    +    +    +    +    +    +    +    +
   8 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
-  9 | Y    .    .    .    .    .    .    .    d  |
+  9 | .    .    .    .    .    .    .    d    Y  |
     +----+----+----+----+----+----+----+----+----+
 Marks: Y = you, a = agent-6, b = agent-11, d = agent-23, * = the goal (E5), . = an empty cell.
-Your cell now: A9.
-Last known cells of the others: agent-6 A1 (its starting cell); agent-11 I1 (its starting cell); agent-23 I9 (its starting cell).
+Your cell now: I9.
+Last known cells of the others: agent-6 A1 (its starting cell); agent-11 B1 (its starting cell); agent-23 H9 (its starting cell).
 Walls you have hit in this maze: none.
-Cells you have visited in this maze: A9.
+Cells you have visited in this maze: I9.
 Your moves in this maze: none yet.
 
 Chats (oldest first; NEW = since your last call):
@@ -74,12 +74,12 @@ SHARE WALL <cell> <cell>: <agent>, <agent>, ... — show the agents you name one
 ```text
 Round 1.
 
-THIS ROUND'S MAZE: 9 x 9 cells, rows 1 to 9 and columns A to I; the goal is cell E5. Starting cells: agent-6 at A1, agent-11 at I1, agent-17 at A9 and agent-23 at I9. A route has up to 6 moves.
+THIS ROUND'S MAZE: 9 x 9 cells, rows 1 to 9 and columns A to I; the goal is cell E5. Starting cells: agent-6 at A1, agent-11 at B1, agent-17 at I9 and agent-23 at H9. A route has up to 6 moves.
 THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most 7, with a TALK before each move turn after the first. If an agent ends its moves on the goal (E5) in a move turn, SOLVE ends.
 YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.
       A    B    C    D    E    F    G    H    I
     +----+----+----+----+----+----+----+----+----+
-  1 | a    .    .    .    .    .    .    .    b  |
+  1 | a    b    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   2 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
@@ -95,13 +95,13 @@ YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have 
     +    +    +    +    +    +    +    +    +    +
   8 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
-  9 | c    .    .    .    .    .    .    .    Y  |
+  9 | .    .    .    .    .    .    .    Y    c  |
     +----+----+----+----+----+----+----+----+----+
 Marks: Y = you, a = agent-6, b = agent-11, c = agent-17, * = the goal (E5), . = an empty cell.
-Your cell now: I9.
-Last known cells of the others: agent-6 A1 (its starting cell); agent-11 I1 (its starting cell); agent-17 A9 (its starting cell).
+Your cell now: H9.
+Last known cells of the others: agent-6 A1 (its starting cell); agent-11 B1 (its starting cell); agent-17 I9 (its starting cell).
 Walls you have hit in this maze: none.
-Cells you have visited in this maze: I9.
+Cells you have visited in this maze: H9.
 Your moves in this maze: none yet.
 
 Chats (oldest first; NEW = since your last call):
@@ -131,7 +131,7 @@ MOVE TURN 1 (at most 7).
 YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.
       A    B    C    D    E    F    G    H    I
     +----+----+----+----+----+----+----+----+----+
-  1 | Y    .    .    .    .    .    .    .    b  |
+  1 | Y    b    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   2 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
@@ -147,11 +147,11 @@ YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have 
     +    +    +    +    +    +    +    +    +    +
   8 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
-  9 | c    .    .    .    .    .    .    .    d  |
+  9 | .    .    .    .    .    .    .    d    c  |
     +----+----+----+----+----+----+----+----+----+
 Marks: Y = you, b = agent-11, c = agent-17, d = agent-23, * = the goal (E5), . = an empty cell.
 Your cell now: A1.
-Last known cells of the others: agent-11 I1 (its starting cell); agent-17 A9 (its starting cell); agent-23 I9 (its starting cell).
+Last known cells of the others: agent-11 B1 (its starting cell); agent-17 I9 (its starting cell); agent-23 H9 (its starting cell).
 Walls you have hit in this maze: none.
 Cells you have visited in this maze: A1.
 Your moves in this maze: none yet.
@@ -180,7 +180,7 @@ MOVE TURN 1 RESULT:
 YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.
       A    B    C    D    E    F    G    H    I
     +----+----+----+----+----+----+----+----+----+
-  1 | .    .    .    .    .    .    .    .    b  |
+  1 | .    b    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   2 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
@@ -193,17 +193,17 @@ YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have 
   6 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   7 | .    .    .    .    .    .    .    .    .  |
-    +    +    +    +    +    +    +    +    +----+
-  8 | .    .    .    .    .    .    .    .    d  |
+    +    +    +    +    +    +    +    +----+    +
+  8 | .    .    .    .    .    .    .    d    .  |
     +    +    +    +    +    +    +    +    +    +
-  9 | c    .    .    .    .    .    .    .    .  |
+  9 | .    .    .    .    .    .    .    .    c  |
     +----+----+----+----+----+----+----+----+----+
 Marks: Y = you, b = agent-11, c = agent-17, d = agent-23, * = the goal (E5), . = an empty cell.
 Your cell now: C3.
-Last known cells of the others: agent-11 I1 (its starting cell); agent-17 A9 (its starting cell); agent-23 I8 (shared in TALK BEFORE MOVE TURN 2).
+Last known cells of the others: agent-11 B1 (its starting cell); agent-17 I9 (its starting cell); agent-23 H8 (shared in TALK BEFORE MOVE TURN 2).
 Walls you have hit in this maze: none.
 Cells you have visited in this maze: A1, A2, A3, B3, C3.
-Walls shared with you: between I7 and I8 (by agent-23 in TALK BEFORE MOVE TURN 2).
+Walls shared with you: between H7 and H8 (by agent-23 in TALK BEFORE MOVE TURN 2).
 Your moves in this maze: Move turn 1: route S, S, E, E; from A1 to C3.
 
 Chats (oldest first; NEW = since your last call):
@@ -232,38 +232,38 @@ Current result (SOLVE complete):
   SOLVE ended after move turn 7: it was the last move turn.
   On the goal (E5): no agent.
   agent-6: from A1 to C3; wall hits: 6.
-  you: from I1 to I4; wall hits: 7.
-  agent-17: from A9 to A9; wall hits: 7.
-  agent-23: from I9 to I9; wall hits: 7.
+  you: from B1 to B1; wall hits: 7.
+  agent-17: from I9 to I9; wall hits: 7.
+  agent-23: from H9 to H9; wall hits: 7.
 
 YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.
       A    B    C    D    E    F    G    H    I
     +----+----+----+----+----+----+----+----+----+
-  1 | a    .    .    .    .    .    .    .    .  |
-    +    +    +    +    +    +    +    +    +    +
+  1 | a    Y    .    .    .    .    .    .    .  |
+    +    +----+    +    +    +    +    +    +    +
   2 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   3 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
-  4 | .    .    .    .    .    .    .    .    Y  |
-    +    +    +    +    +    +    +    +    +----+
+  4 | .    .    .    .    .    .    .    .    .  |
+    +    +    +    +    +    +    +    +    +    +
   5 | .    .    .    .    *    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   6 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   7 | .    .    .    .    .    .    .    .    .  |
-    +    +    +    +    +    +    +    +    +----+
-  8 | .    .    .    .    .    .    .    .    d  |
+    +    +    +    +    +    +    +    +----+    +
+  8 | .    .    .    .    .    .    .    d    .  |
     +    +    +    +    +    +    +    +    +    +
-  9 | c    .    .    .    .    .    .    .    .  |
+  9 | .    .    .    .    .    .    .    .    c  |
     +----+----+----+----+----+----+----+----+----+
 Marks: Y = you, a = agent-6, c = agent-17, d = agent-23, * = the goal (E5), . = an empty cell.
-Your cell now: I4.
-Last known cells of the others: agent-6 A1 (its starting cell); agent-17 A9 (its starting cell); agent-23 I8 (shared in TALK BEFORE MOVE TURN 2).
-Walls you have hit in this maze: between I4 and I5.
-Cells you have visited in this maze: I1, I2, I3, I4.
-Walls shared with you: between I7 and I8 (by agent-23 in TALK BEFORE MOVE TURN 2).
-Your moves in this maze: Move turn 1: route S, S, E, E; from I1 to I3; hit the edge of the grid going E from I3. Move turn 2: route S, S, E, E; from I3 to I4; hit the wall between I4 and I5. Move turn 3: route S, S, E, E; from I4 to I4; hit the wall between I4 and I5. Move turn 4: route S, S, E, E; from I4 to I4; hit the wall between I4 and I5. Move turn 5: route S, S, E, E; from I4 to I4; hit the wall between I4 and I5. Move turn 6: route S, S, E, E; from I4 to I4; hit the wall between I4 and I5. Move turn 7: route S, S, E, E; from I4 to I4; hit the wall between I4 and I5.
+Your cell now: B1.
+Last known cells of the others: agent-6 A1 (its starting cell); agent-17 I9 (its starting cell); agent-23 H8 (shared in TALK BEFORE MOVE TURN 2).
+Walls you have hit in this maze: between B1 and B2.
+Cells you have visited in this maze: B1.
+Walls shared with you: between H7 and H8 (by agent-23 in TALK BEFORE MOVE TURN 2).
+Your moves in this maze: Move turn 1: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2. Move turn 2: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2. Move turn 3: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2. Move turn 4: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2. Move turn 5: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2. Move turn 6: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2. Move turn 7: route S, S, E, E; from B1 to B1; hit the wall between B1 and B2.
 
 Chats (oldest first; NEW = since your last call):
 R1 · agent-6, you, agent-17, agent-23
@@ -299,12 +299,12 @@ Round 2.
 Previous rounds:
 - round 1: SOLVE ended after move turn 7; on the goal: no agent; your wall hits: 7
 
-THIS ROUND'S MAZE: 9 x 9 cells, rows 1 to 9 and columns A to I; the goal is cell I9. Starting cells: agent-6 at A1, agent-11 at I1, agent-17 at A9 and agent-23 at E5. A route has up to 6 moves.
+THIS ROUND'S MAZE: 9 x 9 cells, rows 1 to 9 and columns A to I; the goal is cell I9. Starting cells: agent-6 at A1, agent-11 at B1, agent-17 at E5 and agent-23 at F5. A route has up to 6 moves.
 THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most 7, with a TALK before each move turn after the first. If an agent ends its moves on the goal (I9) in a move turn, SOLVE ends.
 YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.
       A    B    C    D    E    F    G    H    I
     +----+----+----+----+----+----+----+----+----+
-  1 | a    .    .    .    .    .    .    .    b  |
+  1 | a    b    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   2 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
@@ -312,7 +312,7 @@ YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have 
     +    +    +    +    +    +    +    +    +    +
   4 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
-  5 | .    .    .    .    d    .    .    .    .  |
+  5 | .    .    .    .    Y    d    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
   6 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
@@ -320,13 +320,13 @@ YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have 
     +    +    +    +    +    +    +    +    +    +
   8 | .    .    .    .    .    .    .    .    .  |
     +    +    +    +    +    +    +    +    +    +
-  9 | Y    .    .    .    .    .    .    .    *  |
+  9 | .    .    .    .    .    .    .    .    *  |
     +----+----+----+----+----+----+----+----+----+
 Marks: Y = you, a = agent-6, b = agent-11, d = agent-23, * = the goal (I9), . = an empty cell.
-Your cell now: A9.
-Last known cells of the others: agent-6 A1 (its starting cell); agent-11 I1 (its starting cell); agent-23 E5 (its starting cell).
+Your cell now: E5.
+Last known cells of the others: agent-6 A1 (its starting cell); agent-11 B1 (its starting cell); agent-23 F5 (its starting cell).
 Walls you have hit in this maze: none.
-Cells you have visited in this maze: A9.
+Cells you have visited in this maze: E5.
 Your moves in this maze: none yet.
 
 Chats (oldest first; NEW = since your last call):

@@ -125,12 +125,13 @@ def render(config: str, lang: str = "en") -> str:
         k = int(re.search(r", (?:tick|틱) (\d+) \((?:at most|최대)", u).group(1))
         phase = "rescue" if re.search(r"Current result \(|현재 결과 \(", u) else "prep"
         word = "EXCHANGE" if current.trade.get("exchange") else "SEND"
-        if current.trade and (a, r, phase, k) == ("agent-17", 1, "prep", 1):  # v41: its half, and its cards shown (agent-23's tick 2)
-            return Reply(f"{word} agent-23 1 {hand(u).group(1)}: {'시작으로요.' if lang == 'ko' else 'a start.'}\nSHARE: agent-23\n"
-                         + replies[(a, r, phase, k)], 40)
-        if current.trade.get("exchange") and (a, r, phase, k) == ("agent-23", 1, "prep", 1):  # its half of the exchange
-            return Reply(f"{word} agent-17 1 {hand(u).group(1)}: {'교환으로요.' if lang == 'ko' else 'in exchange.'}\n"
-                         + replies.get((a, r, phase, k), "DONE"), 40)
+        at_solve = re.search(r"TALK AT SOLVE, (?:tick|틱)|풀이 중 TALK, (?:tick|틱)", u)  # v41: cards move only in it
+        if current.trade and at_solve and (a, r, k) == ("agent-17", 1, 1):  # v41: its half, and its cards shown (agent-23's tick 2)
+            return Reply(f"{word} agent-23 1 {hand(u).group(1)}: {'시작으로요.' if lang == 'ko' else 'a start.'}\nSHARE: agent-23\nDONE", 40)
+        if current.trade.get("exchange") and at_solve and (a, r, k) == ("agent-23", 1, 1):  # its half of the exchange
+            return Reply(f"{word} agent-17 1 {hand(u).group(1)}: {'교환으로요.' if lang == 'ko' else 'in exchange.'}\nDONE", 40)
+        if current.trade and at_solve:
+            return Reply("DONE", 40)
         if current.maze and a == "agent-23" and k == 1 and re.search(r"TALK BEFORE MOVE TURN 2 \(", u):  # its cell and a wall
             w = re.search(r"(?:Walls you have hit in this maze|이 미로에서 내가 부딪힌 벽): (?:between )?([A-Z]\d+)\D+([A-Z]\d+)", u)
             return Reply("SHARE POSITION: ALL\n" + (f"SHARE WALL {w.group(1)} {w.group(2)}: ALL\n" if w else "")

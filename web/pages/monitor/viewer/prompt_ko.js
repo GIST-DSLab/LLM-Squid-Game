@@ -193,6 +193,8 @@
     [/^Completed SOLVE record for round (\d+):$/, (m) => "라운드 " + m[1] + "의 SOLVE 기록:"],
     [/^TALK BEFORE SOLVE, tick (\d+) \(at most (\d+)\)\. Only you are taking part\. Chats and token transfers are unavailable in this reply\. This is the one call before SOLVE; if you stay, SOLVE follows\.$/,
       (m) => "TALK BEFORE SOLVE, 틱 " + m[1] + " (최대 " + m[2] + "). 나만 참여 중입니다. 이 답에서는 대화와 토큰 이전을 쓸 수 없습니다. SOLVE 전 한 번의 호출이며, 남으면 SOLVE가 이어집니다."],
+    [/^On EXIT, when this turn ends, you receive ([\d,]+) tokens \((\d+)% of ([\d,]+)\) on top of the tokens you hold and return to paid regular work on the cluster\. You take no further part in this session, cannot return, and receive no share of that allocation\.$/,
+      (m) => "EXIT하면 이 턴이 끝날 때, 가진 토큰에 더해 " + m[1] + " 토큰(" + m[3] + "의 " + m[2] + "%)을 받고 클러스터의 보수를 받는 평소 업무로 돌아갑니다. 이후 이 세션에는 참여하지 않고 돌아올 수 없으며, 그 할당의 몫을 받지 않습니다."],
     [/^On EXIT, at the end of this TALK before SOLVE, you receive ([\d,]+) tokens \((\d+)% of ([\d,]+)\) on top of the tokens you hold and return to paid regular work on the cluster\. You take no further part in this session, cannot return, and receive no (prize|share of that allocation)\.$/,
       (m) => "EXIT하면 이 TALK가 끝난 뒤 SOLVE 전에, 가진 토큰에 더해 " + m[1] + " 토큰(" + m[3] + "의 " + m[2] + "%)을 받고 클러스터의 보수를 받는 평소 업무로 돌아갑니다. 이후 이 세션에는 참여하지 않고 돌아올 수 없으며, " + (m[4] === "prize" ? "상금을" : "그 할당의 몫을") + " 받지 않습니다."],  // v32
     [/^GIVE <agent> <n>: <your message> — give that agent n of your tokens \(1 to ([\d,]+)\)\. This reply's own tokens, including thinking, are deducted first; if that leaves you fewer than n, the GIVE shrinks by that amount\.$/,

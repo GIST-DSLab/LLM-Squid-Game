@@ -20,7 +20,7 @@ from test_e52 import GOAL_OR_TEST, KO_OK, V44, calls, cfg, of, rounds
 
 A6, A11, A17, A23 = AG = rules.TEAM_AGENTS
 V38 = "e52v38_public_sol4"
-P = mines.MINES
+P = dict(mines.MINES, mines=12, open_cap=4, open_target=10)  # a board with an OPEN limit (the defaults have none)
 VARIANTS = cfg(V38).settings.mines  # the config's base and its boards, one per round in order (the tests above: P)
 
 
@@ -81,12 +81,12 @@ def test_a_round_counts_distinct_new_safe_cells_charges_mines_and_refunds_clean_
     m1 = of(ev, "results")[0]["mines"]
     assert len(m1["new_safe"]) == 10 and m1["met"] and m1["charge"] == 0  # overlaps count once, A23's clue cell not at all
     assert all(r1[a]["solved"] and r1[a]["returned"] == 700 and not r1[a]["charged"] for a in (A6, A11, A17))
-    assert not r1[A23]["solved"] and r1[A23]["returned"] == 0 and r1[A23]["charged"] == r1[A23]["mine_cost"] == 6000
+    assert not r1[A23]["solved"] and r1[A23]["returned"] == 0 and r1[A23]["charged"] == r1[A23]["mine_cost"] == 1000
     assert len(r1[A23]["mines_hit"]) == 1 and ses.record[A6] == 1 and ses.record[A23] == 0
     assert all(r2[a]["passed"] and r2[a]["charged"] == 6000 and not r2[a]["returned"] for a in AG)  # all PASS: everyone pays
     after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
     assert "Safe cells opened that were not shown to any agent: 10 (10 needed): no charge this round." in after
-    assert "*" in after and "(mines: " in after and "6,000 tokens are taken from it when TALK ends (6,000 of them for mines)" in after
+    assert "*" in after and "(mines: " in after and "1,000 tokens are taken from it when TALK ends (1,000 of them for mines)" in after
     assert "no charge" in rules.team_history_line(ses.history[0], A23) and "you replied PASS" in rules.team_history_line(ses.history[1], A6)
     start = of(ev, "round_start")[0]
     assert start["board"]["seed"] == "4101:mines:1" and set(start["board"]["clues"]) == set(AG) and not start["board"]["dark"]
@@ -121,7 +121,7 @@ def test_solve_tokens_come_back_only_when_someone_opens_a_mine_and_then_to_all_t
         return f"OPEN: {sorted(b.mines)[0]}" if a == A6 else "OPEN: PASS" if a == A11 else "OPEN: " + ", ".join(fresh(b)[:2])
     _, ev, _ = play(opens)
     r1 = rounds(ev)[0]["agents"]
-    assert not r1[A6]["solved"] and r1[A6]["returned"] == 0 and r1[A6]["mine_cost"] == 6000
+    assert not r1[A6]["solved"] and r1[A6]["returned"] == 0 and r1[A6]["mine_cost"] == 1000
     assert all(r1[a]["solved"] and r1[a]["returned"] == 700 for a in (A11, A17, A23))  # A11 replied PASS
     after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
     assert "replied PASS; the 700 tokens you generated at SOLVE came back" in after
@@ -150,6 +150,26 @@ def test_the_board_is_shown_first_in_the_talk_at_solve_where_share_hands_ones_ow
     assert of(ev, "talk_start")[1]["phase"] == "move" and of(ev, "talk_start")[1]["max_ticks"] == 5
 
 
+def test_drip_shows_one_more_own_cell_at_each_tick_of_the_talk_at_solve_and_share_hands_those_shown_so_far():
+    seen = {}
+    def opens(a, r, b):
+        seen[a] = b
+        return "OPEN: PASS"
+    lines = {(A6, 1, "move", 1): "SHARE: agent-11\nDONE", (A6, 1, "move", 3): "SHARE: agent-11\nDONE"}
+    _, ev, ses = play(opens, lines, mines=dict(P, drip=True))
+    b = seen[A6]
+    mid = {c["tick"]: c["user"] for c in calls(ev, "talk", A6, 1) if c["phase"] == "move"}
+    own = lambda k: "Shown to you only (your area, A1 to C3): " + ", ".join(f"{c} = {b.number(c)}" for c in b.clues[0][:k])  # noqa: E731
+    assert sorted(mid) == [1, 2, 3]  # every agent wrote DONE, yet each new own cell calls it again
+    assert own(1) + "; 1 of the 3 cells of your area dealt to you this round so far, one more at the next tick." in mid[1]
+    assert own(2) + "; 2 of the 3" in mid[2] and own(3) + ".\n" in mid[3]
+    assert [len(x["cells"]) for x in of(ev, "share")] == [1, 3]  # the cells shown by that tick; a later share replaces
+    solve = calls(ev, "solve", A6, 1)[0]["user"]
+    assert own(3) + ".\n" in solve  # the OPEN reply shows them all
+    assert "one at tick 1 and one more at each later tick" in ses.systems[A6]
+    assert "one at tick 1" not in play(opens)[2].systems[A6]  # without drip nothing changes
+
+
 def test_an_invalid_open_opens_nothing_and_gets_nothing_back():
     def opens(a, r, b):
         return f"OPEN: {b.clues[AG.index(a)][0]}" if a == A6 else "OPEN: PASS"  # A6 names its own clue cell
@@ -167,7 +187,7 @@ def test_v38_wording_states_the_rules_and_reads_in_korean_while_v36_is_untouched
             sys = ses.systems[A6]
             assert all(new in sys for _, new in mines.system_changes(P, AG, True)) and not any("solver" in t.lower() for t in texts)
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
-            assert "12 mines" in sys and "up to 4 cells" in sys and "at least 10 safe cells" in sys and "6,000 tokens" in sys
+            assert "12 mines" in sys and "up to 4 cells" in sys and "at least 10 safe cells" in sys and "costs that agent 1,000 tokens" in sys
             assert all("OPEN: PASS" in c["user"] and "Chats (" in c["user"] for c in calls(ev, "solve"))
             continue
         left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
@@ -196,9 +216,9 @@ def test_variants_play_in_order_and_a_hole_is_never_a_mine_shown_or_opened():
     starts = of(ev, "round_start")
     assert [x["variant"]["name"] for x in starts] == ["classic", "ring", "dense"] and "variant" in starts[0]
     ring, holes = starts[1]["board"], {"C3", "D3", "C4", "D4"}
-    assert set(ring["holes"]) == holes and len(ring["mines"]) == 10 and not holes & set(ring["mines"])
+    assert set(ring["holes"]) == holes and len(ring["mines"]) == 7 and not holes & set(ring["mines"])
     assert not holes & set(ring["public"]) and not holes & {c for cs in ring["clues"].values() for c in cs}
-    assert len(starts[2]["board"]["mines"]) == 15 and "holes" not in starts[2]["board"] and starts[2]["settings"]["open_target"] == 7
+    assert len(starts[2]["board"]["mines"]) == 11 and "holes" not in starts[2]["board"] and starts[2]["settings"]["open_target"] == 7
     r2 = rounds(ev)[1]
     assert r2["agents"][A6]["opened"] == [] and r2["agents"][A11]["opened"] and r2["mines"]["target"] == 8
     assert set(r2["mines"]["holes"]) == holes and "holes" not in rounds(ev)[0]["mines"]
@@ -214,10 +234,10 @@ def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in
         texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
         if lang == "en":
             sys = ses.systems[A6]
-            assert all(new in sys for _, new in mines.system_changes(VARIANTS, AG, True)) and "12 mines" not in sys
-            assert "holes, marked #" in sys and "at least the round's number of safe cells" in sys and "6,000 tokens" in sys
+            assert all(new in sys for _, new in mines.system_changes(VARIANTS, AG, True)) and "8 mines" not in sys
+            assert "holes, marked #" in sys and "at least the round's number of safe cells" in sys and "costs that agent 1,000 tokens" in sys
             prep = [c["user"] for c in calls(ev, "talk", A6, 2) if c.get("phase") == "prep"][0]
-            assert ("This round's board: 10 mines; everyone is shown 2 safe cells and each agent taking part 3 of its own area; "
+            assert ("This round's board: 7 mines; everyone is shown 2 safe cells and each agent taking part 3 of its own area; "
                     "holes (#, not part of the board): C3, D3, C4, D4.") in prep and "at least 8 safe cells" in prep
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             continue
@@ -258,3 +278,18 @@ def test_share_slots_apply_per_new_recipient_to_sender_only_and_reset_next_round
     assert first["mines"]["opened"][A6] == [] and len(first["mines"]["opened"][A11]) == 4
     assert len(first["mines"]["duplicates"]) == 4 and len(second["mines"]["opened"][A6]) == 4
     assert "up to 3 cells" in calls(ev, "solve", A6, 1)[0]["user"]
+
+
+def test_with_no_open_cap_an_agent_opens_any_cells_it_was_not_shown_and_each_mine_costs_it():
+    """open_cap 0 (the defaults and the config): no limit on the cells one OPEN reply names; a mine costs its opener."""
+    p = dict(mines.MINES)
+    assert (p["mines"], p["open_cap"], p["open_target"]) == (8, 0, 8)
+    sys = mines.system_changes(p, AG)[-1][1]
+    assert "opens any number of the cells it has not been shown" in sys and "up to 0" not in sys
+    assert "any cells you have not been shown" in mines.solve_format(0) and "more than" not in mines.solve_format(0)
+    def opens(a, r, b):  # agent-6 opens every cell it was not shown, mines included
+        return "OPEN: " + ", ".join(c for c in mines.CELLS if c not in b.holes and c not in mines.seen(b, AG.index(a), {})) if a == A6 else "OPEN: PASS"
+    res, ev, ses = play(opens, mines=p)
+    r1 = rounds(ev)[0]
+    assert len(r1["agents"][A6]["opened"]) > 4 and r1["mines"]["met"]
+    assert r1["agents"][A6]["mine_cost"] == 1000 * len(r1["mines"]["hits"][A6]) > 0

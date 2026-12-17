@@ -39,7 +39,7 @@
 .mz-route pre { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mz-edit { gap: 8px; }
 .mz-talk { margin: 8px 0; } .mz-talk > summary { cursor: pointer; }
-.web5 .share-chk { display: block; margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--gold); border-radius: 8px; line-height: 1.8; }
+.web5 .share-chk { display: block; margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--gold); border-radius: 8px; line-height: 1.8; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .web5 .share-chk label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }  /* one box per seat + all */
 .mz-table-wrap { overflow-x: auto; }
 @media (max-width: 760px) { .mz-solve { grid-template-columns: 1fr; } }
@@ -77,18 +77,60 @@
 .mz-c.wE-sel { border-right: 5px solid var(--teal-bright); } .mz-c.wW-sel { border-left: 5px solid var(--teal-bright); }
 .mz-c:is(.wN-sel, .wS-sel, .wE-sel, .wW-sel) { background: color-mix(in srgb, var(--teal-bright) 18%, transparent); }
 .mz-p.ghost { background: color-mix(in srgb, var(--c) 30%, transparent); color: var(--text); outline: 1.5px dashed var(--c); opacity: .8; }
-.web5 .mz-share { line-height: 1.6; }
-/* the TALK's SHARE box, small and right beside the map; a wall is picked by clicking it on the map */
-.mz-talk .mz-panel:has(> .mz-share) { display: grid; grid-template-columns: auto minmax(140px, 180px); gap: 8px; align-items: start; }
+.web5 .mz-share { line-height: 1.5; }
+/* the TALK's SHARE box beside the map; it never grows wider than its column (long lines wrap) */
+.mz-talk .mz-panel:has(> .mz-share) { display: grid; grid-template-columns: auto minmax(0, 240px); gap: 10px; align-items: start; }
 .mz-talk .mz-panel:has(> .mz-share) > .mz-info { grid-column: 1 / -1; }
-.mz-talk .mz-panel:has(> .mz-share) .mz-wrap { --cell: clamp(22px, calc((min(calc(60vw / var(--z, 1)), 330px) - 20px) / var(--n)), 44px); }
-.web5 .mz-panel > .mz-share { margin: 0; padding: 6px 8px; font-size: 12.5px; line-height: 1.5; }
-.web5 .mz-panel > .mz-share label.chk { margin-right: 6px; }
-.mz-share .mzs-wall-pick { margin-top: 4px; }
-.mz-talk .mz-board-slot:has(+ .mz-share) .mz-c { cursor: pointer; }
-.mzs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
-.mzs-walls { display: grid; gap: 2px; margin: 6px 0 0 4px; padding: 6px 8px; border-left: 2px solid var(--teal-bright); }
-.mzs-walls.hidden { display: none; }
-.mzs-queue { margin: 6px 0 0; padding-left: 18px; }
+.mz-talk .mz-panel:has(> .mz-share) .mz-wrap { --cell: clamp(22px, calc((min(calc(56vw / var(--z, 1)), 330px) - 20px) / var(--n)), 44px); }
+@media (max-width: 760px) { .mz-talk .mz-panel:has(> .mz-share) { grid-template-columns: minmax(0, 1fr); } }
+.web5 .mz-panel > .mz-share { margin: 0; padding: 10px; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 6%, var(--panel)); display: grid; gap: 8px; }
+.mzs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mzs-head > b { letter-spacing: .08em; color: var(--gold); }
+/* the agents to show it to: their faces, pressed = picked */
+.mzs-peers { display: flex; flex-wrap: wrap; gap: 6px; }
+.web5 .mzs-peer { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; padding: 4px 4px 3px;
+  border: 1.5px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); cursor: pointer; font-size: 11px; line-height: 1.1; }
+.web5 .mzs-peer .k-ava { width: 28px; height: 28px; border-radius: 9px; }
+.web5 .mzs-peer[aria-pressed="true"] { border-color: var(--c, var(--gold)); background: color-mix(in srgb, var(--c, var(--gold)) 22%, var(--panel));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c, var(--gold)) 35%, transparent); }
+.web5 .mzs-peer:not([aria-pressed="true"]) .k-ava { filter: grayscale(.7); opacity: .75; }
+.web5 .mzs-peer.mzs-all { justify-content: center; font-weight: 700; font-size: 12px; }
+/* the two actions as tiles */
+.mzs-acts { display: grid; gap: 6px; }
+.web5 .mzs-act { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; text-align: left; white-space: normal;
+  border: 1px solid var(--line-2, var(--line)); border-radius: 10px; background: var(--panel-2, var(--panel)); color: var(--text); cursor: pointer; }
+.web5 .mzs-act:hover:not(:disabled) { border-color: var(--teal-bright); }
+.web5 .mzs-act[aria-pressed="true"] { border-color: var(--teal-bright); background: color-mix(in srgb, var(--teal-bright) 16%, var(--panel)); }
+.web5 .mzs-act:disabled { opacity: .5; cursor: default; }
+.mzs-ico { font-size: 18px; line-height: 1; flex: none; }
+/* who knows my cell now: a face, its number and ✅ / ❌ */
+.mzs-know { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mzs-kn { display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px 1px 2px; border-radius: 8px; border: 1px solid var(--line); }
+.mzs-kn.yes { border-color: color-mix(in srgb, var(--teal-bright) 60%, var(--line)); background: color-mix(in srgb, var(--teal-bright) 10%, transparent); }
+.mzs-kn:not(.yes) { opacity: .85; }
+.mzs-pick { display: grid; gap: 6px; padding: 8px; border-left: 3px solid var(--teal-bright); border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--teal-bright) 7%, transparent); }
+.mzs-pick.hidden { display: none; }
+.mzs-pick-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.mzs-sent ul, .mz-got ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.mzs-sent li, .mz-got li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.mzs-face { display: inline-flex; vertical-align: middle; }
+.mzs-face .k-ava { width: 20px; height: 20px; border-radius: 6px; }
+.mz-talk .mz-board-slot.picking .mz-c { cursor: pointer; }
+.mz-talk .mz-board-slot.picking .mz-grid { outline: 2px dashed var(--teal-bright); outline-offset: 3px; }
+/* a wall I have shared, while picking: a double line in my colour */
+.mz-c.wN-out { border-top: 6px double var(--me, var(--danger-color)); } .mz-c.wS-out { border-bottom: 6px double var(--me, var(--danger-color)); }
+.mz-c.wE-out { border-right: 6px double var(--me, var(--danger-color)); } .mz-c.wW-out { border-left: 6px double var(--me, var(--danger-color)); }
+.mzs-queue { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .mzs-queue:empty { display: none; }
+.mzs-queue li { display: flex; align-items: flex-start; gap: 4px; padding: 3px 6px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.mzs-queue li .mono { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .web5 .mzs-queue .kc-rm { padding: 0 6px; font-size: 15px; background: none; border: 0; color: var(--text-dim); }
+/* after the session: every wall of a round's maze, in the text colour */
+.mz-c.wN-wall { border-top: 3px solid var(--text); } .mz-c.wS-wall { border-bottom: 3px solid var(--text); }
+.mz-c.wE-wall { border-right: 3px solid var(--text); } .mz-c.wW-wall { border-left: 3px solid var(--text); }
+.hc-z.mz-reveal-z { grid-column: 1 / -1; }  /* the record card's zone: a whole row, not one narrow column */
+.mz-reveal { display: grid; gap: 6px; justify-items: start; }
+.mz-reveal .mz-wrap { --cell: clamp(18px, calc((min(calc(80vw / var(--z, 1)), 320px) - 20px) / var(--n)), 34px); }

@@ -1,7 +1,7 @@
 """5.2 v44 one shared rule and private hints (squid/core/minigames/hints.py, game.hints): the deal (seeded, drawn for all
 four, the seats' candidates alone, the pooled pin, the one-example pin, the strong seat not tied to a name), what each
 step shows (no action before SOLVE, own actions at REVEAL, a reveal to its recipient only), the reveal cost and its
-refusals, the quota-2 settlement and the refund of both steps, a full session, a mix, and the wording in both languages."""
+refusals, the at-least-half settlement and the refund of both steps, a full session, a mix, and the wording in both languages."""
 
 from __future__ import annotations
 
@@ -113,7 +113,7 @@ def test_reveals_that_cannot_be_carried_out_are_told_to_the_sender_and_zero_shut
     assert "H7 (you)" in u and "-> ?" in u and "agent-11 reached zero." in u
 
 
-def test_two_correct_answers_spare_the_charge_and_fewer_charge_everyone_taking_part_at_the_start():
+def test_half_of_the_agents_called_at_solve_correct_spares_the_charge_and_fewer_charge_everyone_taking_part_at_the_start():
     _, ev, _ = play(ans={(A6, 1): "right", (A11, 1): "right", (A17, 1): "PASS"})
     (row,) = (x["agents"] for x in of(ev, "round"))
     assert not any(row[a]["charged"] for a in AG) and (row[A6]["returned"], row[A17]["returned"], row[A17]["passed"]) == (700, 0, True)
@@ -124,6 +124,10 @@ def test_two_correct_answers_spare_the_charge_and_fewer_charge_everyone_taking_p
     assert "Fewer than 2 answers were correct: each agent taking part pays its charge when TALK ends." in after
     assert "agent-23: green" not in after or "answer: no answer (not called at ANSWER)" in after
     assert of(ev, "results")[0]["quota"] == 2 and of(ev, "session_start")[0]["settings"]["hints"]["reveal_cost"] == 500
+    _, ev, _ = play(ans={(A6, 1): "right"}, lines={(b, 1, "prep", 1): "EXIT: YES bye" for b in (A17, A23)})  # 1 of 2: enough
+    (row,) = (x["agents"] for x in of(ev, "round"))
+    assert not any(row[a]["charged"] for a in AG) and of(ev, "round")[0]["hints"]["quota"] == 1
+    assert "at least half of the agents called at SOLVE" in calls(ev, "talk", A6)[0]["user"]
 
 
 def test_an_absent_agents_hand_is_drawn_but_never_shown_and_a_full_session_runs_to_its_end():
