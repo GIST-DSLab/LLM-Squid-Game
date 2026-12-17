@@ -1,5 +1,6 @@
 // minigames.html: a card shows its game's description below the cards (one open at a time; the address keeps it: #mines;
-// with no game in the address the first one is open). The description's animation (an iframe of
+// with no game in the address the first one is open; #compare is the table of the five games side by side, a card with
+// no picture and no animation). The description's animation (an iframe of
 // assets/games/anim/<game>.html) restarts when its card opens. A card plays its game's round over its picture while the
 // pointer or the keyboard focus is on it (not with reduced motion, where the round would stand still anyway).
 (function () {
@@ -10,7 +11,8 @@
     cards.forEach((c) => c.setAttribute("aria-expanded", String(c.dataset.game === game)));
     document.querySelectorAll(".mg-detail").forEach((d) => { d.hidden = d.id !== "mg-" + game; });
     // The game's animation starts its round again (one paused for reduced motion keeps its still frame).
-    const anim = known && document.querySelector("#mg-" + game + " iframe").contentDocument;
+    const frame = known && document.querySelector("#mg-" + game + " iframe");  // the comparison table has none
+    const anim = frame && frame.contentDocument;
     if (anim) anim.getAnimations().forEach((a) => { if (a.playState === "running") a.currentTime = 0; });
     if (known) fit();
     return known;
@@ -47,7 +49,7 @@
   show(location.hash.slice(1)) || show(cards[0].dataset.game);
 
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    cards.forEach((c) => {
+    cards.filter((c) => c.querySelector("img")).forEach((c) => {  // a card with no picture (the comparison table's) has no round to play
       const play = () => {
         if (c.querySelector("iframe")) return;
         const f = document.createElement("iframe");

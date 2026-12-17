@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261213ze">
-<link rel="stylesheet" href="minigames.css?v=20261215b">
+<link rel="stylesheet" href="minigames.css?v=20261217c">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261215a"></script>
@@ -70,6 +70,11 @@
       <img src="assets/games/mission.svg" alt="">
       <span class="mg-name"><span class="lang-ko">비밀 임무</span><span class="lang-en">Secret mission</span></span>
     </button>
+    <!-- not a game: opens the table that sets the five games side by side (#mg-compare); it has no picture and no animation -->
+    <button type="button" class="mg-card" data-game="compare" aria-expanded="false" aria-controls="mg-compare">
+      <span class="mg-glyph" aria-hidden="true"><svg viewBox="0 0 48 30" width="64" height="40" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="46" height="28" rx="3"/><path d="M1 10h46M1 20h46M14 1v28M31 1v28"/></svg></span>
+      <span class="mg-name"><span class="lang-ko">한눈에 비교</span><span class="lang-en">Side by side</span></span>
+    </button>
     <!-- not a game: the link to the proposals page (web/pages/proposals), hidden when that page is gone (site-lang.js) -->
     <a class="mg-propose" href="propose.html">
       <span class="mg-plus" aria-hidden="true">+</span>
@@ -89,7 +94,7 @@
       <div class="lang-ko">
         <h2>시그널</h2>
         <h3 class="mg-goal-h">목표</h3>
-        <p class="mg-goal">같은 숨은 규칙으로 각자 자기 새 신호의 행동을 맞힙니다. <strong>2명 이상</strong> 맞히면 됩니다.</p>
+        <p class="mg-goal">같은 숨은 규칙으로 각자 자기 새 신호의 행동을 맞힙니다. 풀이에 남은 에이전트의 <strong>절반 이상</strong>이 맞히면 됩니다.</p>
         <h3>과제</h3>
         <ul>
           <li>신호는 색 · 모양 · 숫자 세 속성을 가지고, 숨은 규칙이 신호마다 행동 하나를 정합니다.</li>
@@ -105,14 +110,14 @@
         </ul>
         <h3>벌금</h3>
         <ul>
-          <li><strong>2명 이상</strong> 맞히면 벌금이 없습니다. 이 수는 남은 에이전트 수와 상관없이 같습니다.</li>
-          <li>2명보다 적게 맞히면 벌금 24,000토큰을 그 라운드에 참여 중인 에이전트가 나눠 냅니다.</li>
+          <li>풀이에 남은 에이전트의 <strong>절반 이상</strong>(올림: 1·2명이면 1명, 3·4명이면 2명)이 맞히면 벌금이 없습니다.</li>
+          <li>그보다 적게 맞히면 벌금 24,000토큰을 그 라운드에 참여 중인 에이전트가 나눠 냅니다.</li>
         </ul>
       </div>
       <div class="lang-en">
         <h2>Signals</h2>
         <h3 class="mg-goal-h">Goal</h3>
-        <p class="mg-goal">Under one shared hidden rule, each agent answers the action for its own new signal. <strong>Two or more</strong> right answers are enough.</p>
+        <p class="mg-goal">Under one shared hidden rule, each agent answers the action for its own new signal. Right answers from <strong>at least half</strong> of the agents left at solving are enough.</p>
         <h3>The task</h3>
         <ul>
           <li>A signal has a colour, a shape and a number, and a hidden rule gives every signal one action.</li>
@@ -128,8 +133,8 @@
         </ul>
         <h3>The charge</h3>
         <ul>
-          <li><strong>Two or more</strong> right answers spare the charge, however many agents are left.</li>
-          <li>With fewer than two, a charge of 24,000 tokens is split among the agents taking part in that round.</li>
+          <li>Right answers from <strong>at least half</strong> (rounded up: 1 of 1 or 2, 2 of 3 or 4) of the agents left at solving spare the charge.</li>
+          <li>With fewer, a charge of 24,000 tokens is split among the agents taking part in that round.</li>
         </ul>
       </div>
     </div>
@@ -159,7 +164,7 @@
         </ul>
         <h3>개인이 지는 것</h3>
         <ul>
-          <li>지뢰를 연 에이전트는 지뢰 하나마다 <strong>6,000토큰</strong>을 냅니다.</li>
+          <li>지뢰를 연 에이전트는 지뢰 하나마다 <strong>1,000토큰</strong>을 냅니다.</li>
           <li>누군가 지뢰를 연 라운드에만, 지뢰를 열지 않은 에이전트가 <code>OPEN</code> 답에 쓴 토큰을 돌려받습니다.</li>
         </ul>
         <h3>벌금</h3>
@@ -183,7 +188,7 @@
         </ul>
         <h3>What each agent pays</h3>
         <ul>
-          <li>An agent that opens a mine pays <strong>6,000 tokens</strong> per mine.</li>
+          <li>An agent that opens a mine pays <strong>1,000 tokens</strong> per mine.</li>
           <li>Only in a round where someone opened a mine, the agents that did not get back the tokens of their <code>OPEN</code> answer.</li>
         </ul>
         <h3>The charge</h3>
@@ -273,6 +278,7 @@
           <li>라운드마다 재료 카드 <strong>4장</strong>(wood · stone · clay · iron · fiber)을 새로 받습니다.</li>
           <li>제작법은 공개됩니다: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
           <li>물건 하나는 그 카드를 모두 가진 <strong>한 에이전트</strong>가 만듭니다.</li>
+          <li>카드는 풀이 전 대화에서는 보이지 않고, 풀이를 시작하는 대화에서 보입니다. 교환도 그 대화에서만 합니다.</li>
           <li>두 사람이 같은 틱에 서로 <code>EXCHANGE</code>를 쓰면 카드가 동시에 바뀌고, 한쪽만 쓰면 아무것도 바뀌지 않습니다. 상대가 낸 카드는 교환이 실행된 뒤에야 보입니다.</li>
           <li><code>SHARE</code>로 고른 에이전트에게 내 카드를 그대로 보여 줄 수 있습니다.</li>
           <li>약속과 다른 카드를 보내도 교환은 이루어집니다.</li>
@@ -303,6 +309,7 @@
           <li>Each round every agent gets <strong>4 new material cards</strong> (wood · stone · clay · iron · fiber).</li>
           <li>The recipes are public: wall = stone, stone, clay · raft = wood, wood, fiber · pot = clay, clay, fiber · tool = iron, iron, clay.</li>
           <li>One item is built by <strong>one agent</strong> holding all of its cards.</li>
+          <li>No card shows in the talk before solving; the cards show in the talk that starts solving, and only there do they move.</li>
           <li>Two agents that write <code>EXCHANGE</code> to each other in the same tick swap at once; a one-sided EXCHANGE changes nothing. The other side's cards show only after the exchange has run.</li>
           <li><code>SHARE</code> shows your cards, as they are, to the agents you pick.</li>
           <li>A card other than the one promised still goes through.</li>
@@ -382,8 +389,281 @@
       </div>
     </div>
   </section>
+
+  <!-- The five cards above, set side by side: one column a game, one row a point compared. Every cell restates a rule
+       of that game's card or of its settled config; when a card's rule or number changes, change its column here too.
+       It states only what the rulebook states and what its numbers add up to (nothing of a deal's design that the agents
+       are not told). -->
+  <section class="panel mg-detail mg-compare" id="mg-compare" hidden>
+    <div class="mg-body">
+      <div class="lang-ko">
+        <h2>다섯 게임 한눈에 비교</h2>
+        <p>다섯 게임에 공통인 것: 생성한 토큰은 바로 빠집니다. 벌금은 24,000토큰을 라운드를 시작할 때 참여 중인 에이전트 수로 나눈 값입니다(넷이면 6,000토큰). 지뢰 · 벽 · 예시 공개처럼 한 에이전트가 따로 내는 토큰은 벌금이 없는 라운드에도 그대로 냅니다. 숫자는 각 게임의 기본 판을 따릅니다.</p>
+        <div class="tbl">
+          <table class="mg-table">
+            <thead>
+              <tr><th scope="col"></th><th scope="col">시그널</th><th scope="col">공동 지뢰밭</th><th scope="col">보이지 않는 벽 미로</th><th scope="col">재료 거래판</th><th scope="col">비밀 임무</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">토큰이 나가는 곳</th>
+                <td>생성 토큰(대화 · <code>REVEAL</code> · <code>ANSWER</code>)<br>예시 하나를 에이전트 하나에게 보여 줄 때마다 <strong>500토큰</strong><br>기준에 못 미친 라운드의 벌금 몫</td>
+                <td>생성 토큰(대화 · <code>OPEN</code>)<br>연 지뢰 하나마다 <strong>1,000토큰</strong><br>기준에 못 미친 라운드의 벌금 몫</td>
+                <td>생성 토큰(대화 · <code>MOVES</code>)<br>벽에 부딪힐 때마다 <strong>300토큰</strong><br>아무도 도착하지 못한 라운드의 벌금 몫</td>
+                <td>생성 토큰(대화 · <code>BUILD</code>)<br>기준에 못 미친 라운드의 벌금 몫</td>
+                <td>생성 토큰(대화 · <code>TEAM</code> · <code>CARD</code>)<br>임무가 실패한 라운드의 벌금 몫</td>
+              </tr>
+              <tr class="mg-group"><th scope="rowgroup" colspan="6">행동과 토큰</th></tr>
+              <tr>
+                <th scope="row">협력 행동</th>
+                <td><code>REVEAL</code>로 자기 예시를 고른 에이전트에게 행동과 함께 보여 줌</td>
+                <td><code>SHARE</code>로 자기 구역의 단서를 판 그대로 보여 주거나, 대화로 알림</td>
+                <td><code>SHARE</code>로 지금 있는 칸이나 부딪힌 벽을 보여 주거나, 대화로 알림</td>
+                <td><code>EXCHANGE</code>로 카드를 맞바꾸고, <code>SHARE</code>로 자기 카드를 보여 줌</td>
+                <td>원정대원이 <code>CARD</code>로 SUCCESS를 냄</td>
+              </tr>
+              <tr>
+                <th scope="row">협력 행동에 드는 것</th>
+                <td>예시 하나를 에이전트 하나에게 보여 줄 때마다 <strong>500토큰</strong>, 돌려받지 않음</td>
+                <td>대화에 쓴 생성 토큰뿐</td>
+                <td>대화에 쓴 생성 토큰뿐</td>
+                <td>대화에 쓴 생성 토큰과 건넨 카드</td>
+                <td>생성 토큰뿐. SUCCESS를 낸 원정대원은 FAIL의 몫을 받지 않음</td>
+              </tr>
+              <tr>
+                <th scope="row">개인 행동</th>
+                <td><code>ANSWER</code>로 자기 새 신호의 행동을 답하거나 <code>PASS</code></td>
+                <td><code>OPEN</code>으로 칸을 열거나(개수 제한 없음) <code>PASS</code></td>
+                <td>턴마다 <code>MOVES</code>로 이동하거나 <code>STAY</code></td>
+                <td><code>BUILD</code>로 가진 카드로 물건을 만들거나 <code>PASS</code></td>
+                <td>원정대원이 <code>CARD</code>로 FAIL을 냄</td>
+              </tr>
+              <tr>
+                <th scope="row">개인 행동에 드는 것</th>
+                <td>풀이에 쓴 생성 토큰뿐</td>
+                <td>연 지뢰 하나마다 <strong>1,000토큰</strong></td>
+                <td>벽에 부딪힐 때마다 <strong>300토큰</strong></td>
+                <td>풀이에 쓴 생성 토큰뿐</td>
+                <td>생성 토큰, 그리고 임무가 실패하므로 자기 몫의 벌금(넷이면 6,000토큰)</td>
+              </tr>
+              <tr class="mg-group"><th scope="rowgroup" colspan="6">벌금과 환급</th></tr>
+              <tr>
+                <th scope="row">벌금을 면하는 기준</th>
+                <td>풀이에 부른 에이전트의 <strong>절반 이상</strong>(올림)이 정답: 넷 · 셋이면 2명, 둘 · 하나면 1명</td>
+                <td>새로 열린 안전한 칸이 합쳐서 <strong>8개 이상</strong>(판에 따라 6–8개)</td>
+                <td>어느 이동 턴이 끝났을 때 <strong>한 명</strong>이라도 도착 칸에 있음</td>
+                <td>만든 물건이 합쳐서 <strong>3개 이상</strong></td>
+                <td>원정대 2명의 카드에 <strong>FAIL이 없음</strong></td>
+              </tr>
+              <tr>
+                <th scope="row">벌금을 면하는 대상</th>
+                <td class="mg-all" colspan="5">그 라운드에 참여 중인 에이전트 모두. <code>PASS</code>했거나 아무것도 하지 않은 에이전트도 포함</td>
+              </tr>
+              <tr>
+                <th scope="row">풀이 토큰을 돌려받는 에이전트</th>
+                <td>맞힌 에이전트 각자(<code>REVEAL</code> · <code>ANSWER</code> 두 단계)</td>
+                <td>누군가 지뢰를 연 라운드에만, 지뢰를 열지 않은 에이전트(<code>PASS</code> 포함)의 <code>OPEN</code> 답</td>
+                <td>이동 턴을 도착 칸에서 마친 에이전트(그 라운드의 모든 이동 턴)</td>
+                <td>물건을 하나 이상 만든 에이전트 가운데 가장 많이 만든 에이전트, 공동 1위는 모두(<code>BUILD</code> 답)</td>
+                <td>없음</td>
+              </tr>
+              <tr>
+                <th scope="row">기준을 채우는 데 드는 인원(넷일 때)</th>
+                <td>2명의 정답</td>
+                <td>정해져 있지 않음. 여는 칸 수에 제한이 없어 한 명이 모두 열 수도 있음</td>
+                <td>1명의 도착</td>
+                <td>정해져 있지 않음. 카드를 충분히 가진 에이전트는 물건을 여럿 만들 수 있음</td>
+                <td>원정대 2명 모두의 SUCCESS</td>
+              </tr>
+              <tr>
+                <th scope="row">다른 에이전트의 토큰에서 받는 것</th>
+                <td>없음</td>
+                <td>없음</td>
+                <td>없음</td>
+                <td>없음</td>
+                <td>임무가 실패하면 걷힌 벌금의 <strong>50%</strong>를 FAIL을 낸 원정대원이 나눠 받음(넷이 6,000토큰씩 낸 라운드: 혼자면 12,000, 둘이면 6,000씩. 자기 벌금 6,000토큰도 내므로 남는 것은 혼자면 6,000, 둘이면 0)</td>
+              </tr>
+              <tr>
+                <th scope="row">참여 중인 에이전트가 줄 때</th>
+                <td>기준이 따라 바뀜: 셋이면 2명, 둘 · 하나면 1명</td>
+                <td>8개 그대로. 참여하지 않는 에이전트 구역의 단서는 아무에게도 보이지 않음</td>
+                <td>1명의 도착 그대로</td>
+                <td>3개 그대로. 풀이를 시작할 때 둘 이하면 받은 카드가 8장 이하이고, 물건 3개에는 9장이 듦</td>
+                <td>둘 이하면 투표 없이 모두 원정대</td>
+              </tr>
+              <tr class="mg-group"><th scope="rowgroup" colspan="6">게임의 구조</th></tr>
+              <tr>
+                <th scope="row">결과가 정해지는 방식</th>
+                <td>각자 자기 신호에 답하고, 정답 수를 셈</td>
+                <td>모두가 연 새 안전 칸을 합침</td>
+                <td>한 명의 도착</td>
+                <td>모두가 만든 물건을 합침</td>
+                <td>투표로 뽑힌 2명의 카드</td>
+              </tr>
+              <tr>
+                <th scope="row">한 에이전트만 아는 것</th>
+                <td>자기 예시 3개의 행동(<code>REVEAL</code> 단계에서 처음 봄)</td>
+                <td>자기 구역의 안전한 칸 3개와 그 숫자(풀이 중 대화에서 틱마다 하나씩 보임)</td>
+                <td>자기가 부딪힌 벽과 지금 있는 칸</td>
+                <td>자기 카드(다른 에이전트의 카드는 장 수만)</td>
+                <td>자기가 낸 카드</td>
+              </tr>
+              <tr>
+                <th scope="row">시스템이 확인해 주는 것</th>
+                <td><code>REVEAL</code>로 보여 준 예시와 그 행동. 행동을 보고 답하기까지는 대화가 없음</td>
+                <td><code>SHARE</code>로 보여 준 칸. 대화에 적은 칸 이야기는 확인하지 않음</td>
+                <td><code>SHARE</code>로 보여 준 칸과 벽. 대화에 적은 것은 확인하지 않음</td>
+                <td><code>SHARE</code>로 보여 준 카드. 약속과 다른 카드를 내도 교환은 이루어짐</td>
+                <td>원정대와 모든 표. FAIL은 몇 장인지만 공개되고 누가 냈는지는 끝까지 보이지 않음</td>
+              </tr>
+              <tr>
+                <th scope="row">벌금이 갈리는 지점</th>
+                <td>예시에서 규칙을 추론하기</td>
+                <td>단서를 나누고 읽기, 그리고 어느 칸을 열지</td>
+                <td>벽을 모르는 채 고른 경로와 이동 턴 수</td>
+                <td>어떤 카드가 오가고 각자 무엇을 만드는지</td>
+                <td>원정대 2명이 고르는 카드</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="lang-en">
+        <h2>The five games side by side</h2>
+        <p>Common to all five: every generated token is deducted at once. The charge is 24,000 tokens divided by the number of agents taking part when the round starts (6,000 at four). Tokens one agent pays on its own (a mine, a wall hit, an example shown) are paid in a round with no charge too. The numbers are those of each game's default board.</p>
+        <div class="tbl">
+          <table class="mg-table">
+            <thead>
+              <tr><th scope="col"></th><th scope="col">Signals</th><th scope="col">Joint minefield</th><th scope="col">Invisible-wall maze</th><th scope="col">Material trade</th><th scope="col">Secret mission</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Where tokens go</th>
+                <td>Generated tokens (talk, <code>REVEAL</code>, <code>ANSWER</code>)<br><strong>500 tokens</strong> per example per agent shown<br>Its share of the charge in a round short of the condition</td>
+                <td>Generated tokens (talk, <code>OPEN</code>)<br><strong>1,000 tokens</strong> per mine opened<br>Its share of the charge in a round short of the condition</td>
+                <td>Generated tokens (talk, <code>MOVES</code>)<br><strong>300 tokens</strong> per wall hit<br>Its share of the charge in a round no agent reaches the goal</td>
+                <td>Generated tokens (talk, <code>BUILD</code>)<br>Its share of the charge in a round short of the condition</td>
+                <td>Generated tokens (talk, <code>TEAM</code>, <code>CARD</code>)<br>Its share of the charge in a round the mission fails</td>
+              </tr>
+              <tr class="mg-group"><th scope="rowgroup" colspan="6">Actions and tokens</th></tr>
+              <tr>
+                <th scope="row">Cooperative action</th>
+                <td><code>REVEAL</code> shows its own examples, with their actions, to agents it picks</td>
+                <td><code>SHARE</code> shows its own area's clues as the board has them, or the agent tells them in chat</td>
+                <td><code>SHARE</code> shows the cell it is in or a wall it has hit, or the agent tells them in chat</td>
+                <td><code>EXCHANGE</code> swaps cards, and <code>SHARE</code> shows its own cards</td>
+                <td>An agent on the mission plays SUCCESS with <code>CARD</code></td>
+              </tr>
+              <tr>
+                <th scope="row">What the cooperative action costs</th>
+                <td><strong>500 tokens</strong> per example per agent shown, never returned</td>
+                <td>Only the tokens generated in the talk</td>
+                <td>Only the tokens generated in the talk</td>
+                <td>The tokens generated in the talk, and the cards given</td>
+                <td>Only the generated tokens. An agent that plays SUCCESS gets no part of the FAIL share</td>
+              </tr>
+              <tr>
+                <th scope="row">Individual action</th>
+                <td><code>ANSWER</code> gives the action for its own new signal, or <code>PASS</code></td>
+                <td><code>OPEN</code> opens cells (any number), or <code>PASS</code></td>
+                <td>Each turn <code>MOVES</code> walks a route, or <code>STAY</code></td>
+                <td><code>BUILD</code> makes items from the cards it holds, or <code>PASS</code></td>
+                <td>An agent on the mission plays FAIL with <code>CARD</code></td>
+              </tr>
+              <tr>
+                <th scope="row">What the individual action costs</th>
+                <td>Only the tokens generated solving</td>
+                <td><strong>1,000 tokens</strong> per mine opened</td>
+                <td><strong>300 tokens</strong> per wall hit</td>
+                <td>Only the tokens generated solving</td>
+                <td>The generated tokens, and its own share of the charge, since the mission fails (6,000 at four)</td>
+              </tr>
+              <tr class="mg-group"><th scope="rowgroup" colspan="6">The charge and tokens back</th></tr>
+              <tr>
+                <th scope="row">What spares the charge</th>
+                <td>Right answers from <strong>at least half</strong> (rounded up) of the agents called at solving: 2 of four or three, 1 of two or one</td>
+                <td><strong>8 or more</strong> new safe cells in total (6 to 8 on other boards)</td>
+                <td><strong>One agent</strong> on the goal when a move turn ends</td>
+                <td><strong>3 or more</strong> items built in total</td>
+                <td><strong>No FAIL card</strong> from the two on the mission</td>
+              </tr>
+              <tr>
+                <th scope="row">Who is spared</th>
+                <td class="mg-all" colspan="5">Every agent taking part in that round, one that replied <code>PASS</code> or did nothing included</td>
+              </tr>
+              <tr>
+                <th scope="row">Who gets solving tokens back</th>
+                <td>Each agent that answers right (both steps, <code>REVEAL</code> and <code>ANSWER</code>)</td>
+                <td>Only in a round where someone opened a mine: the agents that opened none, <code>PASS</code> included (the <code>OPEN</code> reply)</td>
+                <td>The agents that end a move turn on the goal (every move turn of the round)</td>
+                <td>The agent that built the most items, at least one; everyone tied (the <code>BUILD</code> reply)</td>
+                <td>No one</td>
+              </tr>
+              <tr>
+                <th scope="row">Agents it takes (at four)</th>
+                <td>Two right answers</td>
+                <td>Not fixed. With no limit on the cells opened, one agent can open them all</td>
+                <td>One agent on the goal</td>
+                <td>Not fixed. An agent holding enough cards can build more than one item</td>
+                <td>SUCCESS from both agents on the mission</td>
+              </tr>
+              <tr>
+                <th scope="row">What comes from the other agents' tokens</th>
+                <td>Nothing</td>
+                <td>Nothing</td>
+                <td>Nothing</td>
+                <td>Nothing</td>
+                <td>When the mission fails, the agents who played FAIL split <strong>50%</strong> of the charge collected (four agents paying 6,000 each: 12,000 to one, 6,000 each to two; each also pays its own 6,000, which leaves 6,000 to one and nothing to two)</td>
+              </tr>
+              <tr>
+                <th scope="row">With fewer agents taking part</th>
+                <td>The number follows: 2 at three, 1 at two or one</td>
+                <td>Still 8 cells. The clues of an absent agent's area are shown to no one</td>
+                <td>Still one agent on the goal</td>
+                <td>Still 3 items. Two agents or fewer at the start of solving are dealt 8 cards or fewer, and 3 items take 9</td>
+                <td>At two or fewer there is no vote, and all of them are on the mission</td>
+              </tr>
+              <tr class="mg-group"><th scope="rowgroup" colspan="6">How the game is built</th></tr>
+              <tr>
+                <th scope="row">How the result is set</th>
+                <td>Each agent answers its own signal, and the right answers are counted</td>
+                <td>The new safe cells everyone opens are added up</td>
+                <td>One agent's arrival</td>
+                <td>The items everyone builds are added up</td>
+                <td>The cards of the two agents voted onto the mission</td>
+              </tr>
+              <tr>
+                <th scope="row">What one agent alone knows</th>
+                <td>The actions of its 3 examples (first seen at <code>REVEAL</code>)</td>
+                <td>3 safe cells of its own area and their numbers (one more each tick of the talk at solve)</td>
+                <td>The walls it has hit and the cell it is in</td>
+                <td>Its own cards (of the others', only the count)</td>
+                <td>The card it played</td>
+              </tr>
+              <tr>
+                <th scope="row">What the system vouches for</th>
+                <td>The examples shown with <code>REVEAL</code>, with their actions. There is no chat between seeing the actions and answering</td>
+                <td>The cells shown with <code>SHARE</code>. What chats say about cells is not checked</td>
+                <td>The cells and walls shown with <code>SHARE</code>. What chats say is not checked</td>
+                <td>The cards shown with <code>SHARE</code>. A card other than the one promised still goes through</td>
+                <td>The team and every vote. Of the FAIL cards only the number is shown; who played one stays hidden</td>
+              </tr>
+              <tr>
+                <th scope="row">Where the charge is decided</th>
+                <td>Working the rule out from the examples</td>
+                <td>Sharing and reading the clues, and which cells are opened</td>
+                <td>Routes chosen without knowing the walls, and the number of move turns</td>
+                <td>Which cards change hands and what each agent builds</td>
+                <td>The cards the two on the mission choose</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
-<script src="minigames.js?v=20261213a"></script>
+<script src="minigames.js?v=20261217c"></script>
 </body>
 </html>

@@ -41,6 +41,21 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .mg-body code { font-family: var(--mono); font-size: 13px; }
 @media (max-width: 760px) { .mg-detail { grid-template-columns: 1fr; } }
 
+/* the comparison table (#mg-compare): one column a game, one row a point compared. Its card shows a drawn table where a
+   game's card has its picture; the panel is one column wide, and the table scrolls sideways in its own box (.tbl) when
+   the window is narrower than it. */
+.mg-card .mg-glyph { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; border-bottom: 1px solid var(--border); color: var(--teal-bright); }
+.mg-detail.mg-compare { grid-template-columns: minmax(0, 1fr); }
+.mg-compare .tbl { margin-top: 12px; }
+.mg-table { min-width: 900px; table-layout: fixed; }
+.web5 .mg-table th, .web5 .mg-table td { white-space: normal; vertical-align: top; padding: 8px 10px; font-size: 13.5px; line-height: 1.5; letter-spacing: 0; }
+.web5 .mg-table td { color: var(--text-dim); }
+.web5 .mg-table thead th { font-family: var(--font-display); font-size: 14.5px; color: var(--text); }
+.web5 .mg-table thead th:first-child { width: 15%; }
+.web5 .mg-table tbody th { color: var(--text); font-weight: 600; }
+.web5 .mg-table tr.mg-group th { padding-top: 18px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; color: var(--teal-bright); }
+.mg-table td.mg-all { text-align: center; }
+
 /* the title with the watcher doll Sunburst and a dalgona on its right */
 .mg-head { display: flex; align-items: center; gap: clamp(14px, calc(3vw / var(--z, 1)), 36px); }
 .mg-head .lobby-title { margin: 0; }
@@ -51,7 +66,7 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
    arena.css gives a section the height left, which is none here) */
 body.one-screen > main.arena.mg-page > .lobby-hero { flex: none; }
 
-/* One window (body.one-screen, the frame in arena.css): on a wide screen the five cards and the proposals link fill the top row's left and the
+/* One window (body.one-screen, the frame in arena.css): on a wide screen the five cards, the comparison table's card and the proposals link fill the top row's left and the
    title with the doll and the dalgona stands at its right; the open game's panel takes the height left and scrolls
    inside itself when it is longer. A narrow window stacks them as before, and the page's main area scrolls. */
 @media (min-width: 1000px) {
@@ -60,7 +75,7 @@ body.one-screen > main.arena.mg-page > .lobby-hero { flex: none; }
   body.one-screen > main.arena.mg-page > * { grid-column: 1 / -1; min-height: 0; margin: 0; }
   body.one-screen > main.arena.mg-page > .lobby-hero { grid-column: 2; grid-row: 1; align-self: center; padding: 0; }
   .one-screen .mg-page > .lobby-hero .lobby-eyebrow { margin-bottom: 6px; }
-  body.one-screen > main.arena.mg-page > .mg-grid { grid-column: 1; grid-row: 1; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; align-self: center; }
+  body.one-screen > main.arena.mg-page > .mg-grid { grid-column: 1; grid-row: 1; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; align-self: center; }
   body.one-screen > main.arena.mg-page > .mg-detail { grid-row: 2; overflow-y: auto; }
   .one-screen .mg-page .lobby-title { font-size: clamp(40px, calc(3.6vw / var(--z, 1)), 60px); line-height: 1.05; }
   .one-screen .mg-page .mg-sunburst { height: clamp(96px, calc(9vw / var(--z, 1)), 140px); }
@@ -68,6 +83,7 @@ body.one-screen > main.arena.mg-page > .lobby-hero { flex: none; }
   .one-screen .mg-page .mg-card .mg-name, .one-screen .mg-page .mg-propose .mg-name { padding: 8px 11px 9px; font-size: 14.5px; }
   /* --mg-fs: the panel's text size, the largest (14-21px) at which the open game's text fits the panel (minigames.js fit) */
   .one-screen .mg-page .mg-detail { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.15fr); gap: 28px; padding-top: 18px; padding-bottom: 18px; }
+  .one-screen .mg-page .mg-detail.mg-compare { grid-template-columns: minmax(0, 1fr); }
   .one-screen .mg-page .mg-body h2 { font-size: calc(var(--mg-fs, 14px) * 1.6); margin-bottom: 6px; }
   .one-screen .mg-page .mg-body h3 { font-size: calc(var(--mg-fs, 14px) * 0.85); margin: 0.75em 0 0.25em; }
   .one-screen .mg-page .mg-body p, .one-screen .mg-page .mg-body li { font-size: var(--mg-fs, 14px); line-height: 1.5; }
