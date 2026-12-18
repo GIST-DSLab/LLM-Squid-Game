@@ -2258,6 +2258,8 @@ class Room:
                            calls=seat.calls, errors=seat.errors, tokens=seat.tokens if end else None,
                            last_call={k: v for k, v in (seat.last_call or {}).items() if end or k not in (
                                "out_tokens", "in_tokens", "used", "cap")} or None)
+            if isinstance(seat, AgentSeat):
+                row["own_agent"] = True  # the room maker's agent: the pages show its name, not a blind peer's
             rows.append(row)
         return rows
 

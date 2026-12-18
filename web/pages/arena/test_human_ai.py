@@ -100,6 +100,9 @@ def test_a_human_ai_room_seats_the_crafted_agent_with_two_blind_peers_and_ranks_
     assert calls and all(q["json"]["model"] == "gpt-6-sol" for q in calls)
     assert all(q["json"]["messages"][0]["content"].endswith("\n\n" + INSTRUCTIONS) for q in calls)
     assert not any(n in json.dumps(me.state()) for n in NAMES)  # the peers stay blind
+    rows = {r["agent"]: r for r in me.state()["seats"]}
+    assert rows[agent].get("own_agent") and rows[agent]["name"] == "Terse"  # the page names my agent
+    assert not any(r.get("own_agent") for a, r in rows.items() if a != agent)
     (row,) = client.get("/api/leaderboard/pairs", headers=ann).json()["rows"]
     assert row["login"] == "ann" and row["agent"]["name"] == "Terse" and row["agent"]["crafted"] and row["me"]
     assert row["games"] == 1 and row["rank"] == 1 and 0 <= row["mean"] <= 1

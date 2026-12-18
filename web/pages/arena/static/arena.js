@@ -320,7 +320,7 @@
       `<span class="sw-h">${tx("사람", "Person")}</span><span class="sw-a">${tx("에이전트", "Agent")}</span></button>`;
     const state = (ok, ko, en) => `<span class="sr-state ${ok ? "ready" : "wait"}"><i aria-hidden="true"></i>${tx(ko, en)}</span>`;
     const joined = inRoom() && st.seats[i] && st.seats[i].kind === "human" && !st.seats[i].is_you ? st.seats[i] : null;
-    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
+    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${mode === "human_ai" ? tx("내 자리 · 시작 위치는 무작위로 정해졌습니다.", "My seat · the seat was drawn at random.") : tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
       : joined ? state(true, "준비됨", "Ready") + `<span class="sr-me-name">${esc(joined.name)}</span>` +
         `<button type="button" class="ghost tiny danger w-kick" data-kick="${esc(joined.agent)}">${tx("내보내기", "Remove")}</button>`
       : x.who === "agent" ? `<span class="sr-me-name">${esc(x.name || tx("내 에이전트", "my agent"))}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${tx("내 에이전트 · 내가 등록하거나 만든 모델", "My agent · a model I registered or made")}</span>`
@@ -1121,7 +1121,7 @@
     const s = st.settings, x = s.plan && s.plan[i];
     if (row.kind === "human") return `${esc(row.name)}${row.is_you ? ` <span class='tag ok'>${tx("나", "me")}</span>` : ""} <span class="tag">${tx("사람", "human")}</span>`;
     if (row.kind === "bot") return `${esc(plainName(row))} <span class="tag warn">${tx("봇", "bot")}</span>`;
-    if (row.kind === "model") return `${esc(plainName(row))} <span class="tag model">${tx("모델", "model")}</span>`;
+    if (row.kind === "model") return `${esc(plainName(row))} <span class="tag model">${kindWord(row)}</span>`;
     if (row.kind === "empty") return `<span class="muted">${tx("빈 칸(꺼짐)", "empty (shut down)")}</span>`;
     const lang = tx(`${LANG_KO[s.model_lang] || s.model_lang} 프롬프트`, `${LANG_KO[s.model_lang] || s.model_lang} prompts`);
     const peer = blindRoom() ? tx(`동료 · 난이도 ${s.difficulty}`, `peer · difficulty ${s.difficulty}`) : "";  // a blind room: no model
@@ -1276,13 +1276,14 @@
   const nameOf = (a) => numOf(a);
   const who = (a, me) => (a === me ? `<b>${tx(`나(${esc(numOf(a))})`, `me (${esc(numOf(a))})`)}</b>` : `<b class="mono">${esc(numOf(a))}</b>`);
   const blindRoom = () => !!(st && st.settings && st.settings.difficulty != null);  // made with a difficulty: its peers' models are not shown
-  const plainName = (row) => (row && row.kind === "model" && blindRoom() ? tx("동료", "Peer")  // a blind room's peer: no model name
+  const plainName = (row) => (row && row.kind === "model" && blindRoom() && !row.own_agent ? tx("동료", "Peer")  // a blind room's peer: no model name
     : String((row && row.name) || "").replace(/\s*#\d+$/, ""));  // "gpt-6-astra #2" -> "gpt-6-astra"
+  const kindWord = (row) => (row.own_agent ? tx("내 에이전트", "my agent") : tx("모델", "model"));  // Human-AI: the room maker's agent
   function seatLabel(row) {
     if (!row) return "";
     const n = `<b class="mono seat-num">${esc(numOf(row.agent))}</b>`;
     if (row.kind === "bot") return `${n} ${esc(plainName(row))} <span class="tag warn">${tx("봇", "bot")}</span>`;
-    if (row.kind === "model") return `${n} ${esc(plainName(row))} <span class="tag model">${tx("모델", "model")}</span>`;
+    if (row.kind === "model") return `${n} ${esc(plainName(row))} <span class="tag model">${kindWord(row)}</span>`;
     if (row.kind === "empty") return `${n} <span class="muted">${tx("빈 칸(꺼짐)", "empty (shut down)")}</span>`;
     if (row.kind === "human") return `${n} ${esc(row.name)} <span class="tag">${tx("사람", "human")}</span>`;
     return n;
@@ -3953,7 +3954,7 @@
       ? `<div class="rc-bal"><b class="mono">${fmt(r.balance)}</b> <span class="muted small">${pctOf(r.balance)}</span></div>` : "";
     return `<div class="rc-spot">${window.SQUID ? window.SQUID.avatar(k, 58) : ""}${r.status === "dead" ? `<span class="rc-x">✕</span>` : r.status === "exited" ? `<span class="rc-door">🚪</span>` : ""}</div>` +
       `<div class="rc-info"><div class="rc-top">${place}<b class="mono seat-num">${esc(numOf(r.agent))}</b>${me ? `<b>${tx("나", "me")}</b>` : ""}` +
-      `<span class="tag small">${KIND_KO()[r.kind] || ""}</span></div>` +
+      `<span class="tag small">${r.own_agent ? kindWord(r) : KIND_KO()[r.kind] || ""}</span></div>` +
       `<div class="rc-id small muted">${esc(r.kind === "empty" ? tx("빈 칸", "empty") : plainName(r))}${r.record ? ` · 🏆 ${r.record}` : ""}</div>${bal}${lowTag}${act}</div>`;
   }
   function renderRail() {
