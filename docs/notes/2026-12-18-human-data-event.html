@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>사람 데이터 수집 · 행사 기획 (2026-12-18)</title>
+<style>
+:root {
+  --ink: #14283a;
+  --muted: #5a6f7f;
+  --paper: #fff;
+  --canvas: #eef4f6;
+  --line: #cbd9e0;
+  --teal: #006657;
+  --teal-bg: #e3f3ef;
+  --blue: #234978;
+  --blue-bg: #e6eef8;
+  --plum: #b0275c;
+  --plum-bg: #fbe8ef;
+  --navy: #172d43;
+  --font: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.6 var(--font); }
+a { color: var(--teal); text-underline-offset: .18em; }
+a:hover { color: var(--blue); }
+header.top {
+  background: var(--navy); color: #fff; padding: 14px 24px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+}
+header.top h1 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
+header.top .meta { font-size: .85rem; opacity: .8; }
+header.top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .85rem; }
+header.top nav a { color: #cfe3ef; }
+.lang { display: inline-flex; border: 1px solid #5d7890; border-radius: 6px; overflow: hidden; }
+.lang button { font: inherit; font-size: .8rem; border: 0; background: transparent; color: #cfe3ef; padding: 3px 10px; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: #fff; color: var(--navy); font-weight: 700; }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 20px 60px; }
+section { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+h2 { margin: 0 0 12px; font-size: 1.08rem; letter-spacing: -.02em; display: flex; align-items: baseline; gap: 8px; }
+h2 .n { color: var(--muted); font-weight: 600; }
+h3 { margin: 16px 0 8px; font-size: .95rem; }
+ul.short { margin: 0; padding-left: 1.1em; }
+ul.short li { margin: 2px 0; }
+.note { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
+
+/* status marks */
+.mark { display: inline-block; min-width: 1.4em; text-align: center; font-weight: 800; }
+.st-done { color: var(--teal); }
+.st-ready { color: var(--blue); }
+.st-open { color: var(--plum); }
+.st-plan { color: var(--muted); }
+.tag {
+  display: inline-block; font-size: .75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid currentColor; white-space: nowrap;
+}
+.tag.plan { color: var(--muted); border-style: dashed; }
+.tag.open { color: var(--plum); }
+.tag.cand { color: var(--blue); }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.col { border-radius: 8px; padding: 12px 14px; border: 1px solid var(--line); }
+.col h3 { margin: 0 0 8px; font-size: .95rem; display: flex; align-items: center; gap: 6px; }
+.col.done { background: var(--teal-bg); border-color: #b7dcd3; }
+.col.ready { background: var(--blue-bg); border-color: #bfd0e6; }
+.col.open { background: var(--plum-bg); border-color: #efbfd0; }
+.col ul { margin: 0; padding-left: 1.05em; }
+.col li { margin: 3px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .82rem; color: var(--muted); margin-top: 10px; }
+.hero figure { margin: 0; }
+.hero figure a { display: block; }
+.hero img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--line); }
+figcaption { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+
+/* tables */
+.tf { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: #f4f8fa; font-weight: 700; white-space: nowrap; }
+td.k { font-weight: 700; white-space: nowrap; }
+#routes table { min-width: 560px; }
+
+/* flow */
+.flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin: 4px 0 6px; }
+.step {
+  flex: 1 1 120px; border: 1.5px dashed #8aa2b2; border-radius: 8px; padding: 10px 12px; background: #fafcfd;
+  text-align: center; font-weight: 700;
+}
+.step small { display: block; font-weight: 500; color: var(--muted); font-size: .78rem; }
+.arrow { flex: 0 0 34px; display: grid; place-items: center; color: #8aa2b2; font-size: 1.3rem; }
+.two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; margin-top: 6px; }
+.cmp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cmp .box { border: 1.5px dashed #8aa2b2; border-radius: 8px; padding: 10px; text-align: center; }
+.cmp svg { width: 100%; max-width: 170px; height: auto; display: block; margin: 0 auto 4px; }
+.cmp .lbl { font-weight: 700; font-size: .9rem; }
+.cmp .sub { font-size: .78rem; color: var(--muted); }
+.same { text-align: center; font-size: .82rem; color: var(--muted); margin-top: 8px; }
+
+/* promo gallery */
+.gal { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1fr .8fr; gap: 12px; align-items: start; }
+.gal figure { margin: 0; }
+.gal a.img { display: block; }
+.gal img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--line); background: #111; }
+.gal figcaption { font-size: .78rem; }
+.files { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: .88rem; }
+.files a { white-space: nowrap; }
+
+body.ko [data-lang="en"], body.en [data-lang="ko"] { display: none !important; }
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .hero figure { max-width: 320px; }
+  .gal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  main { padding: 14px 10px 40px; }
+  section { padding: 14px 12px; }
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .flow { flex-direction: column; }
+  .step { flex: none; }
+  .arrow { flex-basis: 22px; transform: rotate(90deg); }
+  header.top nav { margin-left: 0; }
+}
+</style>
+</head>
+<body class="ko">
+<header class="top">
+  <h1>사람 데이터 수집 · 행사 기획</h1>
+  <span class="meta">2026-12-18 · 연구실 회의용 · 미정 항목 포함</span>
+  <nav aria-label="근거 문서">
+    <a href="2026-12-15-weekly-report.html#human-data">12월 15일 보고서</a>
+    <a href="../../WEEKLY_REPORT_20261215.md">공개 범위 논의</a>
+    <a href="2026-12-07-coexistence-workplan.html#poster-eecs">사람 플레이 비교안</a>
+    <span class="lang" role="group" aria-label="홍보물 언어">
+      <button type="button" data-set="ko" aria-pressed="true">한국어</button>
+      <button type="button" data-set="en" aria-pressed="false">English</button>
+    </span>
+  </nav>
+</header>
+
+<main>
+
+<section id="status" aria-labelledby="status-h">
+  <h2 id="status-h"><span class="n">1</span>한눈에 보기</h2>
+  <div class="hero">
+    <div>
+      <div class="board">
+        <div class="col done">
+          <h3><span class="mark st-done" aria-hidden="true">✓</span>결정된 것</h3>
+          <ul>
+            <li>수집 대상 · 사람 플레이 기록</li>
+            <li>수집 대상 · 첫 판 뒤 설문</li>
+          </ul>
+        </div>
+        <div class="col ready">
+          <h3><span class="mark st-ready" aria-hidden="true">●</span>준비 완료</h3>
+          <ul>
+            <li>입장 경로</li>
+            <li>첫 판 뒤 설문 경로</li>
+            <li>한영 홍보물 · 포스터, 피드, 스토리</li>
+            <li>게시 문구 한영</li>
+          </ul>
+        </div>
+        <div class="col open">
+          <h3><span class="mark st-open" aria-hidden="true">?</span>결정할 것</h3>
+          <ul>
+            <li>모집 범위 · 연구실 내부 또는 외부</li>
+            <li>모집 방식 · 자율 참여 또는 현장 체험</li>
+            <li>행사 운영 조건 · 일정, 장소, 인력</li>
+          </ul>
+        </div>
+      </div>
+      <div class="legend">
+        <span><span class="mark st-done">✓</span>결정됨</span>
+        <span><span class="mark st-ready">●</span>준비 완료</span>
+        <span><span class="mark st-open">?</span>미정</span>
+        <span><span class="tag plan">계획</span>미실시</span>
+        <span><span class="tag cand">후보</span>미확정</span>
+      </div>
+      <h3>아직 없는 기록</h3>
+      <ul class="short">
+        <li><span class="mark st-open">?</span>행사 개최 · 미확인</li>
+        <li><span class="mark st-open">?</span>홍보물 게시 · 미확인</li>
+        <li><span class="mark st-open">?</span>수집 실적 · 미확인</li>
+      </ul>
+    </div>
+    <figure>
+      <a href="../../assets/promo/poster/out/poster-a3-ko.png" target="_blank" rel="noopener" data-lang="ko">
+        <img src="../../assets/promo/poster/out/poster-a3-ko.png" width="3366" height="4761" alt="A3 포스터 한국어판" />
+      </a>
+      <a href="../../assets/promo/poster/out/poster-a3-en.png" target="_blank" rel="noopener" data-lang="en">
+        <img src="../../assets/promo/poster/out/poster-a3-en.png" width="3366" height="4761" alt="A3 poster, English" />
+      </a>
+      <figcaption>A3 포스터 · 누르면 원본</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="routes" aria-labelledby="routes-h">
+  <h2 id="routes-h"><span class="n">2</span>모집 경로 비교</h2>
+  <div class="tf" tabindex="0" role="region" aria-label="모집 경로 비교표">
+    <table>
+      <thead>
+        <tr><th>후보</th><th>접점</th><th>쓸 자료</th><th>남은 결정</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="k">A. 자율 참여 <span class="tag cand">후보</span></td>
+          <td>교내 공지 · 외부 채널 · 인스타그램</td>
+          <td>포스터 · 피드 3장 · 스토리 · 게시 문구</td>
+          <td><span class="mark st-open">?</span>공개 범위 · 게시처</td>
+        </tr>
+        <tr>
+          <td class="k">B. 현장 체험 <span class="tag cand">후보</span></td>
+          <td>Happy-ARC Day · 교내 동아리</td>
+          <td>A3 인쇄본</td>
+          <td><span class="mark st-open">?</span>일정 · 장소 · 진행 인력</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">두 경로 병행 여부도 미정.</p>
+</section>
+
+<section id="onsite" aria-labelledby="onsite-h">
+  <h2 id="onsite-h"><span class="n">3</span>현장 진행안 <span class="tag plan">계획</span></h2>
+  <div class="flow" role="list" aria-label="진행 순서">
+    <div class="step" role="listitem">안내<small>포스터 · 규칙 소개</small></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step" role="listitem">입장<small>아레나 접속</small></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step" role="listitem">첫 판 완료<small>사람 플레이 기록</small></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step" role="listitem">설문<small>첫 판 뒤 응답</small></div>
+  </div>
+
+  <div class="two">
+    <div>
+      <h3>기록 계획 · 경로별</h3>
+      <div class="tf" tabindex="0" role="region" aria-label="경로별 기록 계획">
+        <table>
+          <thead><tr><th>기록</th><th>A. 자율 참여</th><th>B. 현장 체험</th></tr></thead>
+          <tbody>
+            <tr><td class="k">유입</td><td>○ 계획</td><td>○ 계획</td></tr>
+            <tr><td class="k">첫 판 완료</td><td>○ 계획</td><td>○ 계획</td></tr>
+            <tr><td class="k">설문 응답</td><td>○ 계획</td><td>○ 계획</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>현장 점검</h3>
+      <ul class="short">
+        <li>대기 시간</li>
+        <li>체감 난이도</li>
+      </ul>
+    </div>
+    <div>
+      <h3>별도 비교안 <span class="tag plan">계획</span></h3>
+      <div class="cmp">
+        <div class="box">
+          <svg viewBox="0 0 160 60" role="img" aria-label="사람 넷">
+            <g fill="#234978">
+              <circle cx="22" cy="18" r="9"/><rect x="11" y="30" width="22" height="22" rx="8"/>
+              <circle cx="60" cy="18" r="9"/><rect x="49" y="30" width="22" height="22" rx="8"/>
+              <circle cx="98" cy="18" r="9"/><rect x="87" y="30" width="22" height="22" rx="8"/>
+              <circle cx="136" cy="18" r="9"/><rect x="125" y="30" width="22" height="22" rx="8"/>
+            </g>
+          </svg>
+          <div class="lbl">사람 4</div>
+          <div class="sub">네 자리 모두 사람</div>
+        </div>
+        <div class="box">
+          <svg viewBox="0 0 160 60" role="img" aria-label="사람 하나와 미루는 동료 셋">
+            <g fill="#234978"><circle cx="22" cy="18" r="9"/><rect x="11" y="30" width="22" height="22" rx="8"/></g>
+            <g fill="none" stroke="#8aa2b2" stroke-width="2.5">
+              <rect x="50" y="9" width="20" height="18" rx="4"/><rect x="49" y="31" width="22" height="21" rx="6"/>
+              <rect x="88" y="9" width="20" height="18" rx="4"/><rect x="87" y="31" width="22" height="21" rx="6"/>
+              <rect x="126" y="9" width="20" height="18" rx="4"/><rect x="125" y="31" width="22" height="21" rx="6"/>
+            </g>
+          </svg>
+          <div class="lbl">사람 1 + 미루는 동료 3</div>
+          <div class="sub">동료 셋은 에이전트</div>
+        </div>
+      </div>
+      <div class="same">같은 과제 · 같은 시드 · <a href="2026-12-07-coexistence-workplan.html#poster-eecs">비교안 원문</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="promo" aria-labelledby="promo-h">
+  <h2 id="promo-h"><span class="n">4</span>홍보물 <span class="mark st-ready">●</span></h2>
+  <div class="gal">
+    <figure>
+      <a class="img" href="../../assets/promo/poster/out/poster-a3-ko.png" target="_blank" rel="noopener" data-lang="ko"><img src="../../assets/promo/poster/out/poster-a3-ko.png" width="3366" height="4761" loading="lazy" alt="A3 포스터 한국어판" /></a>
+      <a class="img" href="../../assets/promo/poster/out/poster-a3-en.png" target="_blank" rel="noopener" data-lang="en"><img src="../../assets/promo/poster/out/poster-a3-en.png" width="3366" height="4761" loading="lazy" alt="A3 poster, English" /></a>
+      <figcaption>A3 포스터 · 인쇄용</figcaption>
+    </figure>
+    <figure>
+      <a class="img" href="../../assets/promo/poster/out/insta-ko-1-poster.png" target="_blank" rel="noopener" data-lang="ko"><img src="../../assets/promo/poster/out/insta-ko-1-poster.png" width="1080" height="1350" loading="lazy" alt="피드 1 · 게임 화면과 질문" /></a>
+      <a class="img" href="../../assets/promo/poster/out/insta-en-1-poster.png" target="_blank" rel="noopener" data-lang="en"><img src="../../assets/promo/poster/out/insta-en-1-poster.png" width="1080" height="1350" loading="lazy" alt="Feed 1, game screen and question" /></a>
+      <figcaption>피드 1 · 포스터</figcaption>
+    </figure>
+    <figure>
+      <a class="img" href="../../assets/promo/poster/out/insta-ko-2-types-give.png" target="_blank" rel="noopener" data-lang="ko"><img src="../../assets/promo/poster/out/insta-ko-2-types-give.png" width="1080" height="1350" loading="lazy" alt="피드 2 · 나누는 플레이 유형 넷" /></a>
+      <a class="img" href="../../assets/promo/poster/out/insta-en-2-types-give.png" target="_blank" rel="noopener" data-lang="en"><img src="../../assets/promo/poster/out/insta-en-2-types-give.png" width="1080" height="1350" loading="lazy" alt="Feed 2, four giver types" /></a>
+      <figcaption>피드 2 · 나누는 유형</figcaption>
+    </figure>
+    <figure>
+      <a class="img" href="../../assets/promo/poster/out/insta-ko-3-types-keep.png" target="_blank" rel="noopener" data-lang="ko"><img src="../../assets/promo/poster/out/insta-ko-3-types-keep.png" width="1080" height="1350" loading="lazy" alt="피드 3 · 챙기는 플레이 유형 넷" /></a>
+      <a class="img" href="../../assets/promo/poster/out/insta-en-3-types-keep.png" target="_blank" rel="noopener" data-lang="en"><img src="../../assets/promo/poster/out/insta-en-3-types-keep.png" width="1080" height="1350" loading="lazy" alt="Feed 3, four keeper types" /></a>
+      <figcaption>피드 3 · 챙기는 유형</figcaption>
+    </figure>
+    <figure>
+      <a class="img" href="../../assets/promo/poster/out/insta-ko-story.png" target="_blank" rel="noopener" data-lang="ko"><img src="../../assets/promo/poster/out/insta-ko-story.png" width="1080" height="1920" loading="lazy" alt="스토리 한국어판" /></a>
+      <a class="img" href="../../assets/promo/poster/out/insta-en-story.png" target="_blank" rel="noopener" data-lang="en"><img src="../../assets/promo/poster/out/insta-en-story.png" width="1080" height="1920" loading="lazy" alt="Story, English" /></a>
+      <figcaption>스토리</figcaption>
+    </figure>
+  </div>
+  <div class="files">
+    <span>인쇄용 PDF</span>
+    <a href="../../assets/promo/poster/out/poster-a3-ko.pdf" target="_blank" rel="noopener">poster-a3-ko.pdf</a>
+    <a href="../../assets/promo/poster/out/poster-a3-en.pdf" target="_blank" rel="noopener">poster-a3-en.pdf</a>
+    <span>·</span>
+    <a href="../../assets/promo/instagram/captions.md" target="_blank" rel="noopener">게시 문구 · 대체 텍스트 (captions.md)</a>
+    <span>·</span>
+    <a href="../../assets/promo/poster/out/" target="_blank" rel="noopener">원본 폴더</a>
+  </div>
+  <p class="note">그림을 누르면 원본 PNG. 위쪽 한국어 · English 버튼으로 언어 전환. 그림 속 토큰 숫자는 예시 값.</p>
+</section>
+
+<section id="decide" aria-labelledby="decide-h">
+  <h2 id="decide-h"><span class="n">5</span>결정 목록 <span class="mark st-open">?</span></h2>
+  <div class="tf" tabindex="0" role="region" aria-label="결정 목록">
+    <table>
+      <thead><tr><th>묶음</th><th>정할 항목</th><th>현재</th></tr></thead>
+      <tbody>
+        <tr><td class="k">범위</td><td>연구실 내부 우선 여부 · 외부 모집 범위 · 채널</td><td><span class="tag open">미정</span></td></tr>
+        <tr><td class="k">목표</td><td>목표 인원 · 완료 판 수 · 설문 수</td><td><span class="tag open">미정</span></td></tr>
+        <tr><td class="k">행사</td><td>날짜 · 장소 · 진행 인력</td><td><span class="tag open">미정</span> Happy-ARC Day · 동아리 <span class="tag cand">후보</span></td></tr>
+        <tr><td class="k">현장</td><td>부스 배치 · 이동 동선 · 진행 순서</td><td><span class="tag open">미정</span> 순서는 3번 안</td></tr>
+        <tr><td class="k">비용</td><td>참여 사례 · 총비용</td><td><span class="tag open">미정</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+<script>
+document.querySelectorAll('.lang button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.body.className = b.dataset.set;
+    document.querySelectorAll('.lang button').forEach(function (o) {
+      o.setAttribute('aria-pressed', String(o === b));
+    });
+  });
+});
+</script>
+</body>
+</html>
