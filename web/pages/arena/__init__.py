@@ -152,6 +152,35 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(429, "한 시간에 만들 수 있는 모델 방 수를 넘었습니다.\nYou made as many model rooms as an hour allows.")
         made[ip] = t + [time.time()]
 
+    def league_asked(request: Request, asked: dict) -> dict:
+        """A room made for a league (``settings.league``, arena/leagues.py): the person must be logged in and a member, the
+        league open and played in rooms (human, human_ai); its game and difficulty replace the asked ones, and in a
+        human_ai league the plan's agent seat is the member's own registered model (the first model seat becomes it
+        when the plan has none)."""
+        if asked.get("league") in (None, ""):
+            return {k: v for k, v in asked.items() if k != "league"}
+        acct, league = account(request), None
+        try:
+            league = site.leagues.get(int(asked["league"]))
+        except (TypeError, ValueError):
+            pass
+        if league is None:
+            raise HTTPException(404, "그런 리그가 없습니다.\nNo such league.")
+        member = acct and site.leagues.member(league["id"], acct["id"])
+        if not member:
+            raise HTTPException(403, "이 리그에 들어간 사람만 리그 방을 만들 수 있습니다.\nOnly the league's members make its rooms.")
+        if league["state"] != "open" or league["mode"] == arena_settings.AI:
+            raise HTTPException(409, "지금 이 리그로 방을 만들 수 없습니다.\nThis league takes no room now.")
+        plan = [dict(x) if isinstance(x, dict) else {"who": x} for x in asked.get("plan") or
+                [{"who": "me"}, {"who": "model"}, {"who": "model"}, {"who": "model"}]]
+        plan = [{"who": "model"} if x.get("who") == "agent" else x for x in plan]
+        if league["mode"] == arena_settings.HUMAN_AI:
+            i = next((i for i, x in enumerate(plan) if x.get("who") == "model"), None)
+            if i is None:
+                raise HTTPException(400, "리그 방에는 에이전트 자리가 있어야 합니다.\nA league room needs a seat for the agent.")
+            plan[i] = {"who": "agent", "agent": member["model_id"]}
+        return {**asked, "league": league["id"], "game": league["game"], "difficulty": league["difficulty"], "plan": plan}
+
     def checked_settings(request: Request, body: dict, keep: RoomSettings | None = None) -> RoomSettings:
         """The room's settings a client asked for, checked as a new room's are; *keep*: an open room's server-only values."""
         asked = dict(body.get("settings") or {})
@@ -159,10 +188,16 @@ def mount(app: FastAPI, site: Site) -> None:
             asked = {k: v for k, v in asked.items() if k not in SERVER_SETTINGS}
         if keep is not None:
             asked |= {k: getattr(keep, k) for k in SERVER_SETTINGS}
+        asked = league_asked(request, asked)
         try:
             settings = RoomSettings(**asked)
         except (TypeError, ValueError) as err:
             raise HTTPException(400, f"bad settings: {err}") from err
+        if settings.agent is not None:  # a Human-AI room: the agent is the maker's own registered model
+            acct = account(request)
+            if acct is None or site.registered.owner_of(settings.agent) != acct["id"]:
+                raise HTTPException(403, "내 에이전트(내가 등록하거나 만든 모델)만 같이 앉힐 수 있습니다.\n"
+                                         "Only an agent of your own (a model you registered or made) sits with you.")
         need = arena_settings.ROOM_DIFFICULTIES[settings.difficulty].get("level", 1) if settings.difficulty is not None else 1
         if need > 1 and not is_admin(account(request)) and level_now(request) < need:
             raise HTTPException(403, f"난이도 {settings.difficulty}은 레벨 {need} 이상부터 할 수 있습니다.\n"
@@ -197,6 +232,7 @@ def mount(app: FastAPI, site: Site) -> None:
             code = new_code(rooms)
             room = Room(code, settings, st.append_event, runs)
             room.held, room.invites, room.usage, room.accounts = site.held, site.invites, site.usage, site.accounts
+            room.registered = site.registered
             room.set_password(str(body.get("password") or ""))  # never stored: not part of the settings
             rooms[code] = room
         st.create_room(code, room.state(None)["settings"] | {"rounds": settings.rounds})

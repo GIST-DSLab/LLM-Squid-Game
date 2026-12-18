@@ -10,11 +10,17 @@ The API key is stored encrypted (Fernet) with a key made from ``WEB5_MODEL_KEY_S
 
     RegisteredModels(store, clock)
       .register(owner_id, form)   -> the Owner's view + {"check": {text, completion_tokens}}; raises Refused / EndpointError
+      .craft(owner_id, form)      a crafted agent (arena/crafted.py): {name, seat, instructions, consent: true} -> the
+                                  Owner's view; raises Refused. No check call: its base model is the server's
       .owned(owner_id)            -> [Owner's view]          {id, name, model, base_url, reasoning_effort, has_key,
-                                                              consented_at, registered_at}
-      .public(model_id)           -> public view or None     {id, name, model, reasoning_effort, owner, registered_at}
+                                                              consented_at, registered_at; a crafted agent also
+                                                              crafted: {seat, instructions}}
+      .public(model_id)           -> public view or None     {id, name, model, reasoning_effort, owner, registered_at,
+                                                              crafted (bool); never the instructions}
                                                              (owner: the current GitHub login, or accounts.DELETED)
-      .connection(model_id)       -> {base_url, model, api_key, reasoning_effort} for arena.endpoint.complete (key decrypted)
+      .owner_of(model_id)         -> the Owner's account id or None
+      .connection(model_id)       -> {base_url, model, api_key, reasoning_effort} for arena.endpoint.complete (key
+                                     decrypted); a crafted agent's: {seat, instructions} (arena.crafted.CraftedSeat)
       .forget_keys(owner_id)      the Owner's stored API keys go (the account is deleted); the models stay
 """
 
@@ -27,7 +33,7 @@ from typing import Callable
 
 from cryptography.fernet import Fernet
 
-from . import accounts, endpoint
+from . import accounts, crafted, endpoint, settings
 
 SECRET_ENV = "WEB5_MODEL_KEY_SECRET"
 CHECK = [{"role": "user", "content": "Reply with the word OK."}]
@@ -65,7 +71,39 @@ class RegisteredModels:
         self.store, self.clock = store, clock
 
     def _exec(self, sql: str, params: tuple = ()):  # callers hold store.lock
-        return self.store.execute(sql, params, (*accounts.SCHEMA, SCHEMA))  # the public view joins the Owner's login
+        return self.store.execute(sql, params, (*accounts.SCHEMA, SCHEMA, crafted.SCHEMA))  # the public view joins the Owner's login
+
+    def _crafted(self, ids: list[int]) -> dict[int, dict]:  # callers hold store.lock
+        if not ids:
+            return {}
+        rows = self._exec(f"SELECT model_id, seat, instructions FROM crafted_agents WHERE model_id IN "
+                          f"({', '.join('?' * len(ids))})", tuple(ids)).fetchall()
+        return {r[0]: {"seat": r[1], "instructions": r[2]} for r in rows}
+
+    def craft(self, owner_id: int, form: dict) -> dict:
+        if form.get("consent") is not True:
+            raise Refused("이 에이전트가 둔 판의 기록(대화와 답)이 모두 공개된다는 데 먼저 동의해야 함")
+        name, seat = str(form.get("name") or "").strip(), str(form.get("seat") or "")
+        text = str(form.get("instructions") or "").strip()
+        if not name:
+            raise Refused("name이(가) 비어 있음")
+        if len(name) > LIMITS["name"]:
+            raise Refused(f"name이(가) {LIMITS['name']}자보다 김")
+        if seat not in settings.CRAFT_SEATS:
+            raise Refused(f"바탕 모델은 {', '.join(settings.CRAFT_SEATS)} 가운데 하나여야 함")
+        if not text:
+            raise Refused("지시문이 비어 있음")
+        if len(text) > crafted.INSTRUCTIONS_MAX:
+            raise Refused(f"지시문이 {crafted.INSTRUCTIONS_MAX}자보다 김")
+        now = self.clock()
+        with self.store.lock:
+            self._exec("INSERT INTO registered_models (owner_id, name, base_url, model, api_key_enc, reasoning_effort, "
+                       "consented_at, registered_at) VALUES (?, ?, '', ?, '', '', ?, ?)",
+                       (owner_id, name, crafted.config(seat).model, now, now))
+            row = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE owner_id = ? ORDER BY id DESC LIMIT 1",
+                             (owner_id,)).fetchone()
+            self._exec("INSERT INTO crafted_agents (model_id, seat, instructions) VALUES (?, ?, ?)", (row[0], seat, text))
+        return _owner_view(row) | {"crafted": {"seat": seat, "instructions": text}}
 
     def register(self, owner_id: int, form: dict) -> dict:
         if form.get("consent") is not True:
@@ -97,7 +135,13 @@ class RegisteredModels:
         with self.store.lock:
             rows = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE owner_id = ? ORDER BY id",
                               (owner_id,)).fetchall()
-        return [_owner_view(r) for r in rows]
+            made = self._crafted([r[0] for r in rows])
+        return [_owner_view(r) | ({"crafted": made[r[0]]} if r[0] in made else {}) for r in rows]
+
+    def owner_of(self, model_id: int) -> int | None:
+        with self.store.lock:
+            row = self._exec("SELECT owner_id FROM registered_models WHERE id = ?", (model_id,)).fetchone()
+        return row[0] if row else None
 
     def owners(self) -> dict[int, int]:
         """Every registered model's owner: {model id: owner account id}."""
@@ -111,10 +155,11 @@ class RegisteredModels:
                              f"FROM registered_models m LEFT JOIN accounts a ON a.id = m.owner_id {accounts.NAMED} "
                              "WHERE m.id = ?",
                              (model_id,)).fetchone()
+            made = bool(row) and model_id in self._crafted([model_id])
         if not row:
             return None
         return {"id": row[0], "name": row[1], "model": row[2], "reasoning_effort": row[3],
-                "owner": accounts.shown(row[4]), "registered_at": row[5]}
+                "owner": accounts.shown(row[4]), "registered_at": row[5], "crafted": made}
 
     def forget_keys(self, owner_id: int) -> None:
         with self.store.lock:
@@ -123,7 +168,10 @@ class RegisteredModels:
     def connection(self, model_id: int) -> dict | None:
         with self.store.lock:
             row = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE id = ?", (model_id,)).fetchone()
+            made = self._crafted([model_id]).get(model_id) if row else None
         if not row:
             return None
+        if made:
+            return dict(made)
         key = _fernet().decrypt(row[5].encode()).decode() if row[5] else ""
         return {"base_url": row[3], "model": row[4], "api_key": key, "reasoning_effort": row[6]}

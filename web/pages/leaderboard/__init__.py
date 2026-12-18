@@ -1,6 +1,6 @@
 """The leaderboard (leaderboard.html): the model tab's lineups and the paper's Table 1 per model over the run dirs
-(squid/tools/monitor/compare.py) and the people tab (web/server/humans.py: the arena rooms with a logged-in person in them;
-/api/me/human-games: an Owner's own). The people tab also shows how many browsers have visited the site: every page's
+(squid/tools/monitor/compare.py), the people tab (web/server/humans.py: the arena rooms with a logged-in person in them;
+/api/me/human-games: an Owner's own) and the Human-AI tab (/api/leaderboard/pairs: a person with their own agent). The people tab also shows how many browsers have visited the site: every page's
 login.js posts a random id kept in that browser with the page's path (POST /api/visit) and GET /api/visitors counts the
 distinct ids; no address or account goes with it (web/server/visits.py keeps the id, the page and the day)."""
 
@@ -82,6 +82,22 @@ def mount(app: FastAPI, site: Site) -> None:
             return board(me=acct["id"] if acct else None)
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
+
+    @app.get("/api/leaderboard/pairs")
+    def leaderboard_pairs(request: Request) -> dict:
+        """The Human-AI tab (ADR 0006): one row per pair of a logged-in person and their own registered model that sat
+        in one arena room, ranked by the mean of the pair's game scores (each game: the mean of the two seats'
+        coexistence scores; web/server/humans.py ``pair_board``). A logged-in reader's own rows carry ``me``."""
+        acct = account(request)
+        try:
+            return {"rows": pairs(me=acct["id"] if acct else None)}
+        except Exception as err:  # noqa: BLE001
+            raise HTTPException(500, f"leaderboard: {err!r}") from err
+
+    def pairs(me: int | None = None, league: int | None = None) -> list[dict]:
+        return humans.pairs_view(runs, load_compare(), RECORDED, RECORD_ROUNDS, site.registered.owners(),
+                                 site.registered.public, site.accounts.logins, site.accounts.names, site.accounts.photos,
+                                 site.accounts.merged(), me, league)
 
     @app.post("/api/visit")
     def visit(body: dict = Body(default={})) -> dict:

@@ -8,6 +8,10 @@ run at once.
     EXPERIMENT   the folder under the arena's runs root where every registered model's games are written
     SELF         the self-play lineup kind (the registered model in all four seats)
     DIFFICULTY   the request limits' group of the difficulty lineups (every key of DIFFICULTIES)
+    CRAFT_SEATS  the base models a crafted agent (arena/crafted.py) is made from, by the name the Owner picks: an
+                 experiment seat's name or provider settings written out, as DIFFICULTIES
+    LEAGUE_MODES the modes a league (arena/leagues.py) is made in: people alone, a registered model alone, or a person
+                 with their own registered model
     DIFFICULTIES each difficulty's three opponents (spec: 조합과 난이도): an experiment seat's name (its run config
                  squid/configs/e52v43_<name>4.yaml, whose ``model`` section is the seat's provider, think level and time
                  limit, as the arena's experiment seats use it), or a provider's settings written out (the tests' fakes)
@@ -68,6 +72,11 @@ DIFFICULTIES = {
     "medium": ("public_sol", "public_sol", "public_opus"),
     "high": ("public_luna", "public_luna", "public_luna"),
 }
+CRAFT_SEATS = {"public_sol": "public_sol", "public_luna": "public_luna", "public_astra": "public_astra"}
+HUMAN, AI, HUMAN_AI = "human", "ai", "human_ai"
+LEAGUE_MODES = (HUMAN, AI, HUMAN_AI)
+
+
 def _persona(name: str) -> dict:
     return {"seat": "public_sol", "persona": name}
 

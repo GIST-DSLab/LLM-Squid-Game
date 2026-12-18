@@ -219,6 +219,42 @@ def people_board(games: list[dict], rank_by: str = RANK_BY, counted: tuple = COU
     return out
 
 
+def pair_scores(g: dict, owners: dict[int, int]) -> list[dict]:
+    """The pairs of one game (ADR 0006): each logged-in person's seat with an agent seat of a registered model that
+    person owns (*owners*: model id -> its Owner's account id). Per pair {account, model_id, agent, score}: the pair's
+    score is the mean of the two seats' coexistence scores (``seat_C``)."""
+    out = []
+    for h in g["seats"]:
+        if h["kind"] != "human" or h["account"] is None:
+            continue
+        for m in g["seats"]:
+            mid = m.get("registered_model")
+            if mid is not None and owners.get(mid) == h["account"] and m.get("score") is not None:
+                out.append({"account": h["account"], "model_id": mid, "agent": m["agent"], "name": m.get("name"),
+                            "score": (h["score"] + m["score"]) / 2})
+    return out
+
+
+def pair_board(games: list[dict], owners: dict[int, int]) -> list[dict]:
+    """One row per (account, registered model) pair over *games*: ``games``, ``mean`` (the mean pair score, 0 .. 1),
+    ``best`` and the agent's name as last seen; best mean first, ties by more games; an equal mean and game count share
+    a rank. Rows carry the account id (the caller swaps it for the name)."""
+    rows: dict[tuple, dict] = {}
+    for g in games:
+        for p in pair_scores(g, owners):
+            r = rows.setdefault((p["account"], p["model_id"]), {"account": p["account"], "model_id": p["model_id"],
+                                                                "name": p["name"], "games": 0, "total": 0.0, "best": 0.0})
+            r["games"] += 1
+            r["total"] += p["score"]
+            r["best"] = max(r["best"], p["score"])
+    out = [{**r, "mean": r["total"] / r["games"]} for r in rows.values()]
+    out.sort(key=lambda r: (-r["mean"], -r["games"]))
+    for i, r in enumerate(out):
+        same = i and (out[i - 1]["mean"], out[i - 1]["games"]) == (r["mean"], r["games"])
+        r["rank"] = out[i - 1]["rank"] if same else i + 1
+    return out
+
+
 def _stamp(run_dir: Path) -> tuple:
     out = []
     for name in ("results.jsonl", "events.jsonl", "meta.json", "config.yaml"):
@@ -321,6 +357,9 @@ def stopped_game(evs: list[dict], at: int, version: str, coef: float, full: int 
     n = next(e["settings"]["rounds"] for e in evs if e.get("event") == "session_start")
     full = max(n, full or n)
     parts = {e["round"]: e["part"] for e in evs if e.get("event") == "results"}
+    for r in rows:  # a Human-AI room's agent seat (the pair board): its rounds so far, as a person's
+        if r.get("registered_model") is not None:
+            r["score"] = seat_score(evs, r["agent"], len(rows), full)
     for r in people:
         r["score"] = seat_score(evs, r["agent"], len(rows), full)
         r["task_rounds"] = sum(r["agent"] in p for p in parts.values())
@@ -345,9 +384,10 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
         return hit[1]
     games: list[dict] = []
     try:
-        seats = json.loads((run_dir / "meta.json").read_text(encoding="utf-8")).get("seats") or {}
+        meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        seats = {}
+        meta = {}
+    seats, league = meta.get("seats") or {}, meta.get("league")
     room = _version(run_dir)
     # a blind room's model seats carry its difficulty; a room without one (no peers, or models picked) counts as 1
     coef = settings.difficulty_coef(next((v["difficulty"] for v in seats.values() if v.get("difficulty") is not None), 1))
@@ -359,7 +399,8 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
         return {"agent": a, "kind": s.get("kind"), "name": s.get("name"),
                 "model": None if s.get("difficulty") else s.get("model"),  # a blind room's peer
                 "account": legacy[a] if isinstance(legacy.get(a), int) else s.get("account"),
-                **({"legacy": legacy[a]} if a in legacy else {})}
+                **({"legacy": legacy[a]} if a in legacy else {}),
+                **({"registered_model": s["registered_model"]} if s.get("registered_model") is not None else {})}
 
     if (legacy or any(v.get("kind") == "human" and v.get("account") is not None for v in seats.values())) and room in versions:
         results = cmp.serve.results_by_session(run_dir)
@@ -384,6 +425,9 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             n = len(paper["all4"])  # the round count the room played (its settings' rounds)
             full = max(n, (full_rounds or {}).get(version) or n)  # the arena game's round count, padded to
             here = paper["at_task"] + [0] * (full - n)
+            for r in rows:  # a Human-AI room's agent seat: its own score, as a person's (the pair board)
+                if r.get("registered_model") is not None:
+                    r["score"] = cmp.seat_C(paper, r["agent"], full)
             for r in people:  # each person's own score (the rounds after their seat's end count 0) and the EXP it gives
                 r["score"] = cmp.seat_C(paper, r["agent"], full)
                 r["task_rounds"] = paper["seat_part"][r["agent"]]["at_task"]  # at the tasks of rounds 1 .. this
@@ -396,11 +440,13 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
                           "presence": presence, "at_task": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,
-                          "people_tokens": max((r["end_tokens"] or 0) for r in people)})
+                          "people_tokens": max((r["end_tokens"] or 0) for r in people),
+                          **({"league": league} if league is not None else {})})
         for evs in evs_by.values() if at is not None else ():  # a room stopped once its people's seats had ended
             g = stopped_game(evs, at, room, coef, (full_rounds or {}).get(room), who)
             if g is not None:
-                games.append({"game": run_dir.name, "date": _date(run_dir.name), **g})
+                games.append({"game": run_dir.name, "date": _date(run_dir.name), **g,
+                              **({"league": league} if league is not None else {})})
     with _LOCK:
         _CACHE[run_dir] = (key, games)
     return games
@@ -469,3 +515,47 @@ def humans_board(runs_root: Path, cmp, versions, names: dict | None = None, full
                                       "n": sum(g["version"] == v for g in games)} for v in versions],
             "people": people, "rank_by": RANK_BY, "counted": [(names or {}).get(v, v) for v in COUNTED],
             "level_exp": settings.LEVEL_EXP, "per_score": settings.EXP_PER_SCORE}
+
+
+def pairs_view(runs_root: Path, cmp, versions, full_rounds: dict | None, owners: dict[int, int], model_of,
+               logins=None, shown_names=None, photos=None, merged: dict | None = None, me: int | None = None,
+               league: int | None = None) -> list[dict]:
+    """The leaderboard's Human-AI tab (``pair_board`` over every game with a person, or a *league*'s games only): each
+    row named as the people ranking's are (``_person``) and its agent by *model_of* (model id -> the registered
+    model's public view or None: ``agent`` {id, name, model, crafted}); the reader's own rows carry ``me``. The account
+    id stays off the rows."""
+    games = merge_seats(all_games(runs_root, cmp, versions, full_rounds), merged)
+    if league is not None:
+        games = [g for g in games if g.get("league") == league]
+    owners = {m: (merged or {}).get(o, o) for m, o in owners.items()}
+    rows = pair_board(games, owners)
+    ids = sorted({r["account"] for r in rows})
+    known, display = (logins or (lambda _: {}))(ids), (shown_names or (lambda _: {}))(ids)
+    pics = (photos or (lambda _: {}))(ids)
+    out = []
+    for r in rows:
+        view = model_of(r["model_id"]) or {}
+        agent = {"id": r["model_id"], "name": view.get("name") or r["name"], "model": view.get("model"),
+                 "crafted": bool(view.get("crafted"))}
+        out.append({k: v for k, v in r.items() if k not in ("account", "model_id", "name")} | {"agent": agent}
+                   | _person(r["account"], known, display, pics) | ({"me": True} if me is not None and r["account"] == me else {}))
+    return out
+
+
+def agent_scores(run_dir: Path, cmp, model_id: int) -> list[float]:
+    """The coexistence scores (0 .. 1) of registered model *model_id* in the finished games of one evaluation run dir
+    (arena/evaluations.py): its seat's ``seat_C``, or the whole game's C when it sat in every seat (self-play: the
+    lineup of four copies keeps C, ADR 0005). An AI league's standings (web/pages/leagues)."""
+    try:
+        seats = json.loads((run_dir / "meta.json").read_text(encoding="utf-8")).get("seats") or {}
+    except (OSError, ValueError):
+        return []
+    mine = [a for a, v in seats.items() if v.get("registered_model") == model_id]
+    if not mine:
+        return []
+    out, evs_by = [], cmp.serve.session_events(run_dir)
+    for sid, res in cmp.serve.results_by_session(run_dir).items():
+        paper = cmp.paper_game(evs_by.get(sid, []), res)
+        if paper is not None:
+            out.append(paper["C"] if len(mine) == len(seats) else cmp.seat_C(paper, mine[0]))
+    return out

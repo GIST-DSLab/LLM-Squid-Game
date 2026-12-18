@@ -33,6 +33,7 @@ class Site:
     invites: object = field(default=None)  # arena.invites.Invites: invite codes and their bonuses (make_app)
     trials: object = field(default=None)  # arena.trial.Trials: games started without a login, per address (make_app)
     usage: object = field(default=None)  # arena.usage.Usage: the model calls' tokens by day and the plans' limits (make_app)
+    leagues: object = field(default=None)  # arena.leagues.Leagues: the leagues an admin made and who joined them (make_app)
 
 
 def serve_static(app: FastAPI, static: Path) -> None:

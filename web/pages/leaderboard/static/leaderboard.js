@@ -630,28 +630,56 @@
     const tr = ev.target.closest && ev.target.closest(".lb-prow");
     if (tr && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); togglePeopleRow(tr); }
   });
-  // the tabs: models (the hero, the status line and the table) or people; the choice lives in the URL hash
+  // the Human-AI tab (GET /api/leaderboard/pairs): one row per person and their own agent, ranked by the mean of the
+  // pair's games (each game: the mean of the two seats' coexistence scores, ADR 0006)
+  let pairs = null;
+  async function loadPairs() {
+    const box = $("lb-pairs");
+    box.innerHTML = '<p class="muted">' + tx("불러오는 중…", "Loading…") + "</p>";
+    try {
+      const auth = window.web5Login ? window.web5Login.headers() : {};
+      const r = await fetch(API + "/leaderboard/pairs", { cache: "no-store", headers: auth });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || r.status);
+      pairs = j.rows;
+      drawPairs();
+    } catch (e) { box.innerHTML = '<p class="warn-text">' + tx("불러오지 못했습니다: ", "Could not load: ") + esc(e.message) + "</p>"; }
+  }
+  function drawPairs() {
+    const head = [tx("순위", "Rank"), tx("사람", "Person"), tx("에이전트", "Agent"), tx("짝 점수", "Pair score"), tx("최고", "Best"), tx("판", "Games")];
+    $("lb-pairs").innerHTML = '<div class="lb-sec-head"><h2 class="panel-title">' + tx("사람 + 내 에이전트", "A person + their own agent") + "</h2>" +
+      '<span class="small muted">' + tx("판마다 두 자리 공존 점수의 평균, 그 평균을 짝의 판에 걸쳐 다시 평균", "Per game the mean of the two seats' coexistence scores, averaged over the pair's games") + "</span></div>" +
+      (pairs.length ? '<div class="tbl lb-tbl"><table><thead><tr>' + head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
+        pairs.map((r) => '<tr class="' + (r.me ? "me" : "") + '"><td>' + r.rank + "</td><td><b>" + esc(person(r)) + "</b></td><td>" + esc(r.agent.name) +
+          ' <span class="small muted">' + (r.agent.crafted ? tx("만든 에이전트", "made here") : tx("등록 모델", "registered")) + "</span></td>" +
+          '<td class="mono"><b>' + p100(r.mean) + '</b></td><td class="mono">' + p100(r.best) + '</td><td class="mono">' + r.games + "</td></tr>").join("") + "</tbody></table></div>"
+        : '<p class="muted">' + tx("아직 사람과 에이전트가 함께 둔 판이 없습니다. 아레나에서 Human-AI로 도전하세요.", "No game of a person with their agent yet. Play Human-AI in the arena.") + ' <a href="arena.html">' + tx("아레나로", "To the arena") + "</a></p>");
+  }
+  // the tabs: models (the hero, the status line and the table), people or pairs; the choice lives in the URL hash
   function showTab(name) {
-    const people = name === "people";
+    const people = name === "people", pair = name === "pairs";
     for (const b of document.querySelectorAll(".lb-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
-    for (const el of [$("lb-rank"), document.querySelector(".lb-hero-row"), $("lb-status"), $("lb-sections")]) if (el) el.hidden = people;
+    for (const el of [$("lb-rank"), document.querySelector(".lb-hero-row"), $("lb-status"), $("lb-sections")]) if (el) el.hidden = people || pair;
     $("lb-people").hidden = !people;
+    $("lb-pairs").hidden = !pair;
     const vp = document.querySelector("#lb-exp-inner .vp");
-    if (people && vp && vp.vp) vp.vp.pause();
+    if ((people || pair) && vp && vp.vp) vp.vp.pause();
     if (people && !peopleLoaded) loadPeople();
+    if (pair && !pairs) loadPairs();
   }
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest(".lb-tabs [data-tab]");
     if (!b) return;
-    history.replaceState(null, "", b.dataset.tab === "people" ? "#people" : location.pathname + location.search);
+    history.replaceState(null, "", b.dataset.tab === "models" ? location.pathname + location.search : "#" + b.dataset.tab);
     showTab(b.dataset.tab);
   });
-  if (location.hash === "#people") showTab("people");
+  if (location.hash === "#people" || location.hash === "#pairs") showTab(location.hash.slice(1));
   // the toggle in the top bar: draw what is on screen again in the other language
   window.addEventListener("site-lang", () => {
     if (BOARD) drawBoard();
     if (openRow != null) openModel(openRow);
     if (people) drawPeople();
+    if (pairs) drawPairs();
     if (tut) tutDraw();
   });
 })();

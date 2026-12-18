@@ -1,0 +1,30 @@
+/* the lobby's first step (arena.html #lobby-mode): Human, AI and Human-AI as three cards, the leagues under them, and
+   the panel that picks my agent (#form-agent) */
+.lobby-mode { display: flex; flex-direction: column; gap: 18px; }
+.mode-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 820px) { .mode-cards { grid-template-columns: 1fr; } }
+.web5 .mode-card { min-height: 150px; }
+.web5 .mode-card .lc-sub { font-size: 14px; line-height: 1.5; }
+.one-screen #view-lobby .lobby-mode { flex: none; }  /* the cards keep their height; the host's picture gives way */
+.one-screen.web5 #view-lobby .mode-card { min-height: 132px; padding: 18px 22px; }
+.one-screen.web5 #view-lobby .mode-card .lc-sub { position: relative; z-index: 1; max-width: 30em; }
+.one-screen #view-lobby:has(#form-agent:not(.hidden)) .lobby-hero { display: none; }
+.one-screen #view-lobby .leagues .room-list { max-height: 260px; overflow-y: auto; }
+.league-row { flex-wrap: wrap; align-items: center; gap: 8px; }
+.league-row .lg-agent { max-width: 180px; }
+.league-row .lg-standings { flex-basis: 100%; padding: 6px 0 2px 28px; }
+.lg-state.lg-open { color: var(--teal-bright); }
+.lg-state.lg-ended { opacity: .6; }
+.lg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.lg-table th, .lg-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.lg-table tr.me td { color: var(--accent); font-weight: 600; }
+.league-make { margin-top: 10px; }
+.league-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 820px) { .league-fields { grid-template-columns: 1fr 1fr; } }
+.agent-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 10px; }
+.agent-row { cursor: pointer; gap: 10px; }
+.agent-row input { accent-color: var(--accent); }
+.agent-panel .ok-note a { color: var(--teal-bright); }
+/* the way back to the three cards, under the make / join cards (the wide one-screen layout places it under the band) */
+.lc-back-mode { justify-self: start; }
+@media (min-width: 960px) { .one-screen #view-lobby .lobby-choice:not(.hidden) .lc-back-mode { grid-row: 5; grid-column: 1; } }

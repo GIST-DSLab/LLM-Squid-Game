@@ -35,6 +35,9 @@ provider:
   the provider the run used -- Claude Code / Codex CLI included, with the run's think levels (``think_talk`` /
   ``think_fit``: the call kind is passed as the engine does), timeout and retries -- so a person plays the models the
   experiment ran, called the way the experiment called them. CLI seats need this machine's logins (local use only).
+- ``AgentSeat`` is the room maker's own registered model (an endpoint, or a crafted agent: arena/crafted.py) in a
+  Human-AI room (plan seat ``{"who": "agent", "agent": <id>}``); it is a ``ModelSeat`` with the registered model's
+  caller (arena.lineups.caller), named by the registered model's name and never one of a difficulty's peers.
 - ``BotSeat`` answers at once with a small fixed policy (never EXITs; see the class).
 - ``EmptySeat`` is an agent shut down before round 1 (balance 0).
 
@@ -284,12 +287,18 @@ def veil(payload, settings: dict):
     return walk(payload)
 
 
+def _id(v, what: str) -> int:
+    if isinstance(v, bool) or not str(v).isdigit():
+        raise ValueError(f"{what} must be an id (a whole number)")
+    return int(v)
+
+
 class RoomStopped(RuntimeError):
     """A person who is out (shut down or EXITed) stopped the room: every seat's call raises it, so the session ends."""
 
 
 FILLS = ("models", "bots", "empty")
-PLAN_WHO = ("me", "human", "model", "bot", "empty")  # RoomSettings.plan: who sits in a seat
+PLAN_WHO = ("me", "human", "model", "agent", "bot", "empty")  # RoomSettings.plan: who sits in a seat
 HUMAN_RATE = 10.0  # a person's tokens per second on an open SOLVE screen
 HUMAN_CHAR_RATE = 2.0  # a person's tokens per character typed on a TALK screen (TALK by typing, not time; a fifth of 10)
 BOT_STAY, BOT_SHARE = 0.2, 0.5  # v39: a bot's STAY and SHARE odds per move turn (free-riding; sharing is a choice; to whom: random)
@@ -336,7 +345,8 @@ class RoomSettings:
     watch_hold_s: float = 180.0  # read and checked only: stored rooms and room requests carry it
     # or who sits in each seat, AGENTS order (4 entries): {"who": "me"} (the room's maker, exactly one) | {"who": "human"}
     # (someone who joins by code; a bot if nobody has by the start) | {"who": "bot"} | {"who": "empty"} | {"who": "model",
-    # "seat": <experiment seat>, "think"?} | {"who": "model", "kind", "model", "think"?}. It sets humans, fill and models.
+    # "seat": <experiment seat>, "think"?} | {"who": "model", "kind", "model", "think"?} | {"who": "agent", "agent": <the
+    # maker's registered model id>} (at most one: the page checks it is the maker's). It sets humans, fill and models.
     plan: list | None = None
     # a difficulty (arena.settings.ROOM_DIFFICULTIES): its peers take the model seats in seat order, whatever the plan
     # or ``models`` name, and the room is blind (``Room.blind``: no one playing reads which models they are)
@@ -344,6 +354,7 @@ class RoomSettings:
     version: str = VERSION  # the game's config (web/server/game.py VERSIONS): "v43", the mix, by default
     game: str = ""  # v40: the canonical pick, a GAME_LIST key ("" = the game of ``version``, which stays as its alias)
     arena: str = ARENA  # v40: the arena that made the room (always ARENA; stored with the settings and the run)
+    league: int | None = None  # the league the room is played in (arena/leagues.py; the page sets game, difficulty, plan)
 
     def __post_init__(self) -> None:
         if self.game and self.game not in GAME_LIST:
@@ -353,6 +364,7 @@ class RoomSettings:
         self.version = GAME_LIST[self.game]["version"] if self.game else self.version
         self.game, self.arena = self.game or GAME_OF[self.version], ARENA
         self._apply_plan()
+        self.league = _id(self.league, "league") if self.league is not None else None
         self.seed = int(self.seed) if self.seed is not None else random.randrange(4, 10**6)
         if self.difficulty is not None:
             known = {str(n): n for n in arena_settings.ROOM_DIFFICULTIES}  # 1 or "1"; not 1.9, true or [1]
@@ -437,13 +449,21 @@ class RoomSettings:
             if who not in PLAN_WHO:
                 raise ValueError(f"plan seat must be one of {', '.join(PLAN_WHO)}")
             plan.append({"who": who, **{k: x[k] for k in ("seat", "kind", "model", "think")
-                                        if who == "model" and x.get(k) and self.difficulty is None}})
+                                        if who == "model" and x.get(k) and self.difficulty is None},
+                         **({"agent": _id(x.get("agent"), "a plan's agent seat (agent)")} if who == "agent" else {})})
         if [x["who"] for x in plan].count("me") != 1:
             raise ValueError("plan must have exactly one seat for the room's maker (who: me)")
+        if [x["who"] for x in plan].count("agent") > 1:
+            raise ValueError("plan may have one agent seat (who: agent)")
         self.plan = plan
         self.humans = sum(x["who"] in ("me", "human") for x in plan)
         self.models = [{k: v for k, v in x.items() if k != "who"} for x in plan if x["who"] == "model"] or None
         self.fill = "models" if self.models else "bots"
+
+    @property
+    def agent(self) -> int | None:
+        """The registered model id of the plan's agent seat (a Human-AI room), else None."""
+        return next((x["agent"] for x in self.plan or [] if x["who"] == "agent"), None)
 
     def human_slots(self) -> list[int]:
         """The seat indexes people take, in joining order: the maker's seat first, then the other human seats."""
@@ -470,7 +490,7 @@ class RoomSettings:
         """What seat *i* becomes at the start when no person sits there: "models" | "bots" | "empty"."""
         if self.plan is None:
             return self.fill
-        return {"model": "models", "empty": "empty"}.get(self.plan[i]["who"], "bots")  # a human seat nobody took: a bot
+        return {"model": "models", "agent": "agent", "empty": "empty"}.get(self.plan[i]["who"], "bots")  # a human seat nobody took: a bot
 
     @classmethod
     def from_stored(cls, d: dict) -> "RoomSettings":
@@ -1555,6 +1575,7 @@ class ModelSeat:
     provider's retries returns an empty reply (0 tokens), which the engine reads as an invalid reply."""
 
     kind = "model"
+    server_paid = True  # its tokens count against the server's daily budget and model usage
 
     def __init__(self, room: "Room", agent: str, index: int, provider=None):
         self.room, self.agent = room, agent
@@ -1583,7 +1604,7 @@ class ModelSeat:
         if self.room.stopped:  # not an empty reply: the session ends here (Room.stop)
             raise RoomStopped("room closed")
         try:
-            if budget_left() <= 0:
+            if self.server_paid and budget_left() <= 0:
                 raise RuntimeError("the server's daily model budget is used up")
             # the call kind as the engine passes it to squid5 providers (an experiment seat's think_talk / think_fit)
             reply = self._call(messages, cap, kind)
@@ -1594,13 +1615,14 @@ class ModelSeat:
         info = {"kind": kind, "round": r, "tick": k, "phase": live.get("phase"), "cap": cap, "out_tokens": reply.out_tokens,
                 "in_tokens": reply.in_tokens, "seconds": round(secs, 2), "truncated": reply.truncated, "error": error,
                 "format_error": None}
-        if self.room.usage is not None and not error:
+        if self.room.usage is not None and not error and self.server_paid:
             self.room.usage.record(self.cfg.kind, self.cfg.model, "room", reply.in_tokens, reply.out_tokens)
         with self.room.lock:
             self.busy, self.last_call = None, info
             self.calls += 1
             self.tokens += reply.out_tokens
-            spend(reply.out_tokens)
+            if self.server_paid:
+                spend(reply.out_tokens)
             if error:
                 self.errors += 1
                 who = f"{self.name} ({self.agent}) R{r}"
@@ -1610,6 +1632,11 @@ class ModelSeat:
         return reply
 
     def _call(self, messages: list[dict], cap: int, kind: str) -> Reply:
+        if isinstance(self, AgentSeat):
+            return self.provider.complete(messages, cap, kind) if self.server_paid else self.provider.complete(messages, cap)
+        return self._provider_call(messages, cap, kind)
+
+    def _provider_call(self, messages: list[dict], cap: int, kind: str) -> Reply:
         """The provider's call, answered by a connected worker when one serves its kind (arena/workers.py); a test's own
         provider runs here."""
         p = self.provider
@@ -1639,6 +1666,28 @@ class ModelSeat:
             who = f"{self.name} ({self.agent}) R{lc['round']}"
             self.room.warn(f"{who} {label(lc['kind'], lc['tick'])}: {what[0]} ({fe[:160]})",
                            f"{who} {label(lc['kind'], lc['tick'], 'en')}: {what[1]} ({fe[:160]})")
+
+
+class AgentSeat(ModelSeat):
+    """The room maker's own registered model in a Human-AI room. ``view``: arena.registered.RegisteredModels.public;
+    ``conn``: its connection (an endpoint's, or a crafted agent's {seat, instructions}). A crafted agent's base model is
+    the server's (its budget and model usage); an endpoint is the Owner's own (neither). Its ``model`` is the registered
+    model's name, so nothing about a crafted agent's base model is shown next to a blind room's peers."""
+
+    def __init__(self, room: "Room", agent: str, view: dict, conn: dict):
+        from arena import crafted, lineups
+
+        self.room, self.agent, self.registered_model = room, agent, view["id"]
+        self.server_paid = "seat" in conn
+        self.cfg = crafted.config(conn["seat"]) if self.server_paid else ProviderConfig(kind="registered", model=view["model"])
+        self.name = view["name"]
+        self.provider = lineups.caller(conn)
+        self.busy, self.last_call = None, None
+        self.calls = self.errors = self.tokens = 0
+
+    @property
+    def model(self) -> str:
+        return self.name
 
 
 class EmptySeat:
@@ -1675,7 +1724,8 @@ def run_meta(rs: RoomSettings, seats: dict) -> dict:
     kinds = sorted({v["kind"] for v in seats.values()})
     models = sorted({v["model"] for v in seats.values() if v["kind"] == "model"})
     return {"model": "web: " + " + ".join(kinds + models), "mode": "game", "seats": seats,
-            "settings": run_config(rs, seats, "")["game"], "arena": ARENA, "game": rs.game, "version": rs.version}
+            "settings": run_config(rs, seats, "")["game"], "arena": ARENA, "game": rs.game, "version": rs.version,
+            **({"league": rs.league} if rs.league is not None else {})}
 
 
 class RunWriter:
@@ -1757,6 +1807,7 @@ class Room:
         self.invites = None  # arena.invites.Invites (the page sets it): a finished game pays the invites waiting on it
         self.accounts = None  # arena.accounts.Accounts (the page sets it): a merged login's games count for its account
         self.usage = None  # arena.usage.Usage (the page sets it): told each call a model seat answered
+        self.registered = None  # arena.registered.RegisteredModels (the page sets it): a Human-AI room's agent seat
         self.error: str | None = None
         self.stopped = False
         self.created_at = time.time()
@@ -1883,7 +1934,9 @@ class Room:
         that the games played for EXP can be told apart later). A blind room's model seats carry its ``difficulty``:
         the pages that list a game's seats leave their models out (web/server/humans.py)."""
         return {a: {"kind": s.kind, "model": s.model, "name": s.name,
-                    **({"difficulty": self.settings.difficulty} if self.blind and s.kind == "model" else {}),
+                    **({"difficulty": self.settings.difficulty} if self.blind and s.kind == "model"
+                       and not isinstance(s, AgentSeat) else {}),
+                    **({"registered_model": s.registered_model} if isinstance(s, AgentSeat) else {}),
                     **({"account": s.account} if getattr(s, "account", None) is not None else {}),
                     **({"progression": s.progression} if getattr(s, "progression", None) else {})}
                 for a, s in self.seats.items()}
@@ -1924,6 +1977,15 @@ class Room:
                                     "level_exp": humans.settings.LEVEL_EXP,
                                     **({"held": held[seat.account]} if seat.account in held else {})}
 
+    def _agent_seat(self, a: str) -> "AgentSeat":
+        """The plan's agent seat (``RoomSettings.agent``) from the registered models the page set (``registered``)."""
+        mid = self.settings.agent
+        view = self.registered.public(mid) if self.registered is not None else None
+        conn = self.registered.connection(mid) if view else None
+        if not conn:
+            raise ValueError(f"등록 모델 {mid}을(를) 찾을 수 없습니다.\nNo registered model {mid}.")
+        return AgentSeat(self, a, view, conn)
+
     def start(self) -> None:
         with self.lock:
             if self.status != "lobby":
@@ -1939,6 +2001,8 @@ class Room:
                     if fill == "models":
                         n_model += 1
                         self.seats[a] = ModelSeat(self, a, n_model)
+                    elif fill == "agent":
+                        self.seats[a] = self._agent_seat(a)
                     elif fill == "bots":
                         self.seats[a] = BotSeat(self, a, i + 1)
                     else:
@@ -1948,7 +2012,7 @@ class Room:
             sid = f"web-{self.code}-s{s.seed}"
             # the experiment's Session as the experiment builds it; then one provider per seat and each person's language
             game = s.engine()
-            peers = [a for a in AGENTS if isinstance(self.seats[a], ModelSeat)]
+            peers = [a for a in AGENTS if type(self.seats[a]) is ModelSeat]  # a difficulty's peers: not the agent seat
             personas, voices = s.peer_personas(peers), s.peer_voices(peers)
             if personas:  # those peers' SYSTEM prompt ends with the persona's line (squid/core/persona.py)
                 game = dataclasses.replace(game, evaluated_seat=self.humans()[0].agent, personas=personas)
@@ -2516,6 +2580,6 @@ def export_files(room_settings: dict, seats: dict, events: list[dict], code: str
             "results.jsonl": [e for e in events if e.get("event") == "session"]}
 
 
-__all__ = ["AGENTS", "VERSION", "public_events", "THINK_LEVELS", "LANGS", "RoomSettings", "Room",
+__all__ = ["AgentSeat", "AGENTS", "VERSION", "public_events", "THINK_LEVELS", "LANGS", "RoomSettings", "Room",
            "HumanSeat", "BotSeat", "ModelSeat", "EmptySeat", "Pending", "RunWriter", "solve_view", "talk_view",
            "new_code", "export_files", "run_config", "default_runs_root"]

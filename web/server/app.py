@@ -82,6 +82,7 @@ from arena.invites import Invites
 from arena.trial import Trials
 from arena.usage import READERS, Usage
 from arena.registered import RegisteredModels
+from arena.leagues import Leagues
 from arena import workers
 
 from . import game as site_game
@@ -125,6 +126,7 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     site.held = HeldTokens(site.store, clock, int(site_game.CELL["start"] * max(site_game.CELL.get("shares") or (1,))))
     site.invites, site.trials = Invites(site.store, clock, site.held), Trials(site.store, clock)
     site.usage = Usage(site.store, clock, limit_readers)
+    site.leagues = Leagues(site.store, clock)
     site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
                              site_game.GAME, site_game.CELL, describe=load_compare().seat, extra=workers.POOL.extra_games,
                              usage=site.usage)

@@ -13,6 +13,8 @@ and how that seat is called.
                                 the four seats of a request's game (0-based ``game``) as [(seat view, its caller)] in
                                 seat order; at a difficulty the registered model sits at ``at(game)``
 
+    caller(conn)                what answers a registered model's seat (a crafted agent's: arena/crafted.py)
+
 Every seat's call may be answered by a connected worker (arena/workers.py), else here. A registered model's seat is called strictly (arena.endpoint.complete) and charged its reported completion_tokens
 (ADR 0002); its seat view names the model, its display name, the registered model mascot icon, the registered model's id and
 its Owner's GitHub login, and never its base_url or key. An opponent's seat is the experiment seat's provider
@@ -108,8 +110,15 @@ def lineup(kind: str, model: dict, describe: Callable[[str], dict]) -> list[dict
 def seats(kind: str, model: dict, conn: dict, game: int, describe: Callable[[str], dict]) -> list[tuple[dict, object]]:
     views = lineup(kind, model, describe)
     if kind == settings.SELF:
-        seat = RegisteredSeat(conn)
+        seat = caller(conn)
         return [(v, seat) for v in views]
     others = [(v, OpponentSeat(_config(s))) for v, s in zip(views[1:], settings.DIFFICULTIES[kind])]
-    others.insert(at(game), (views[0], RegisteredSeat(conn)))
+    others.insert(at(game), (views[0], caller(conn)))
     return others
+
+
+def caller(conn: dict):
+    """What answers a registered model's seat: its endpoint, or a crafted agent's base seat (arena/crafted.py)."""
+    from .crafted import CraftedSeat  # crafted reads this module's _config
+
+    return CraftedSeat(conn) if "seat" in conn else RegisteredSeat(conn)

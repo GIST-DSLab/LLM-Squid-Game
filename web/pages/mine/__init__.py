@@ -14,7 +14,12 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
                                          -> the Owner's view + check{text, completion_tokens}; 401 if not logged in,
                                          422 with the reason if refused (no consent, not https, an inside address,
                                          no answer, no usage), nothing stored then
-    GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at}
+    POST /api/crafted-agents             {name, seat, instructions, consent: true} -> the Owner's view + crafted{seat,
+                                         instructions}: a crafted agent (arena/crafted.py), a registered model made from
+                                         a base model of the arena's and the Owner's instructions; 401 if not logged in,
+                                         403 an account without GitHub, 422 with the reason if refused
+    GET  /api/crafted-agents/seats       {seats: [{seat, model}]}: the base models an agent may be made from
+    GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at, crafted}
     GET  /api/difficulties               {low | medium | high: [the three opponents' seat views {model, name, icon}]}
                                          (arena/settings.py DIFFICULTIES; no login needed)
     POST /api/evaluations                {model_id, lineup: "self" | low | medium | high} -> the request (arena/evaluations.py view: id, model_id,
@@ -63,7 +68,7 @@ from pathlib import Path
 from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
-from arena import lineups, settings
+from arena import crafted, lineups, settings
 from arena.accounts import DELETED, shown
 from arena.endpoint import EndpointError
 from arena.registered import Refused
@@ -116,6 +121,19 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(err.status, str(err)) from err
         except EndpointError as err:
             raise HTTPException(422, str(err)) from err
+
+    @app.post("/api/crafted-agents")
+    def craft(body: dict = Body(...), acct: dict = Depends(require_account)):
+        if acct["github_id"] is None:  # as a registered model's: an account made with Google login registers none
+            raise HTTPException(403, "GitHub로 로그인한 계정만 에이전트를 만들 수 있습니다")
+        try:
+            return site.registered.craft(acct["id"], body)
+        except Refused as err:
+            raise HTTPException(err.status, str(err)) from err
+
+    @app.get("/api/crafted-agents/seats")
+    def craft_seats():
+        return {"seats": crafted.seats()}
 
     @app.get("/api/registered-models/{model_id}")
     def public(model_id: int):

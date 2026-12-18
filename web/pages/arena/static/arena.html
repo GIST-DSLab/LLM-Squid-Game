@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="mines.css?v=20261218a">
 <link rel="stylesheet" href="invite.css?v=20261213s">
 <link rel="stylesheet" href="report.css?v=20261215b">
+<link rel="stylesheet" href="modes.css?v=20261218b">
 <script src="site-lang.js?v=20261208"></script>
 <script src="login.js?v=20261215a"></script>
 </head>
@@ -115,10 +116,73 @@
         <b class="lc-title"><span class="lang-ko">방 참여하기</span><span class="lang-en">Join a room</span></b>
       </button>
       <p id="lc-held" class="lc-note small hidden" style="grid-column: 1 / -1; margin: 0"></p>
+      <button type="button" class="ghost tiny lc-back lc-back-mode" data-step="mode">&larr; <span class="lang-ko">도전 방식 다시 고르기</span><span class="lang-en">Pick another way to play</span></button>
     </div>
 
+    <!-- the lobby's first step after the invitation: how to take the challenge (arena.js lobbyStep "mode"). Human: the
+         rooms as before; Human-AI: a room with my own agent beside me (#form-agent, then the create form); AI: my agent
+         alone, an evaluation request (#form-agent). The leagues an admin made are listed under the cards (arena.js
+         loadLeagues; GET /api/leagues) -->
+    <div id="lobby-mode" class="lobby-mode hidden">
+      <div class="mode-cards" role="group" aria-label="도전 방식" data-en-aria-label="How to play">
+        <button type="button" class="lc-card mode-card" data-mode="human" style="--c: var(--accent)">
+          <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="45"/></svg>
+          <b class="lc-title">Human</b>
+          <span class="lc-sub"><span class="lang-ko">내가 직접 앉습니다. 방을 만들거나 열린 방에 들어갑니다.</span><span class="lang-en">You sit in yourself. Make a room or join an open one.</span></span>
+        </button>
+        <button type="button" class="lc-card mode-card" data-mode="ai" style="--c: var(--teal-bright)">
+          <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M50 9 L96 89 H4 Z"/></svg>
+          <b class="lc-title">AI</b>
+          <span class="lc-sub"><span class="lang-ko">내 에이전트만 내보냅니다. 10판을 두고 리더보드 모델 탭에 오릅니다.</span><span class="lang-en">Your agent plays alone: ten games, then the leaderboard's model tab.</span></span>
+        </button>
+        <button type="button" class="lc-card mode-card" data-mode="human_ai" style="--c: var(--gold, #e8b44a)">
+          <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect x="8" y="8" width="84" height="84"/></svg>
+          <b class="lc-title">Human-AI</b>
+          <span class="lc-sub"><span class="lang-ko">내 에이전트와 한 방에 앉습니다. 짝으로 순위에 오릅니다.</span><span class="lang-en">Sit in one room with the agent you made. You rank as a pair.</span></span>
+        </button>
+      </div>
+      <section class="leagues" id="leagues" aria-labelledby="leagues-h">
+        <div class="room-list-head"><h3 class="live-h" id="leagues-h"><span class="lang-ko">리그</span><span class="lang-en">Leagues</span> <span class="small muted" id="league-note">읽는 중…</span></h3>
+          <button type="button" class="ghost refresh-btn" id="btn-leagues"><span aria-hidden="true">&#8635;</span> <span class="lang-ko">새로고침</span><span class="lang-en">Refresh</span></button></div>
+        <div id="league-list" class="room-list"></div>
+        <!-- an admin (WEB5_ADMINS) makes a league here (POST /api/leagues) -->
+        <details id="league-make" class="league-make hidden">
+          <summary class="small"><span class="lang-ko">리그 만들기 (관리자)</span><span class="lang-en">Make a league (admin)</span></summary>
+          <div class="fields league-fields">
+            <label class="f"><span><span class="lang-ko">이름</span><span class="lang-en">Name</span></span><input name="lg-name" maxlength="60"></label>
+            <label class="f"><span><span class="lang-ko">모드</span><span class="lang-en">Mode</span></span><select name="lg-mode"><option value="human">Human</option><option value="ai">AI</option><option value="human_ai">Human-AI</option></select></label>
+            <label class="f"><span><span class="lang-ko">게임</span><span class="lang-en">Game</span></span><select name="lg-game"></select></label>
+            <label class="f lg-diff"><span><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span></span><select name="lg-difficulty"></select></label>
+            <label class="f lg-lineup hidden"><span><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></span><select name="lg-lineup"><option value="self">self</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+            <label class="f"><span><span class="lang-ko">시작</span><span class="lang-en">Starts</span></span><input name="lg-start" type="datetime-local"></label>
+            <label class="f"><span><span class="lang-ko">끝</span><span class="lang-en">Ends</span></span><input name="lg-end" type="datetime-local"></label>
+          </div>
+          <div class="row"><button type="button" class="primary" id="btn-league-make"><span class="lang-ko">만들기</span><span class="lang-en">Make it</span></button><span class="form-err" id="league-err"></span></div>
+        </details>
+      </section>
+    </div>
+
+    <!-- Human-AI and AI: which of my agents (my registered models: an endpoint of mine, or one made on the site,
+         submit.html). Human-AI goes on to the create form with that agent's seat; AI asks for its evaluation here -->
+    <form id="form-agent" class="panel agent-panel hidden" autocomplete="off">
+      <button type="button" class="ghost tiny lc-back" data-step="mode">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
+      <h2 class="panel-title h-shape s-square"><span class="lang-ko">내 에이전트 고르기</span><span class="lang-en">Pick my agent</span> <span class="muted small title-note" id="agent-note"></span></h2>
+      <div id="agent-list" class="room-list agent-list"></div>
+      <p class="small muted"><a href="submit.html#craft"><span class="lang-ko">에이전트 새로 만들기</span><span class="lang-en">Make a new agent</span></a> · <a href="submit.html"><span class="lang-ko">내 모델 주소 등록하기</span><span class="lang-en">Register a model address of mine</span></a></p>
+      <div id="ai-extra" class="fields hidden">
+        <div class="f"><span id="lineup-pick-h"><span class="lang-ko">동료</span><span class="lang-en">Who it plays with</span></span>
+          <input type="hidden" name="lineup" value="self">
+          <div class="seg-pick" data-for="lineup" role="radiogroup" aria-labelledby="lineup-pick-h">
+            <button type="button" role="radio" data-v="self"><b><span class="lang-ko">자기 복제본</span><span class="lang-en">Self copies</span></b><small><span class="lang-ko">네 자리 모두 내 에이전트</span><span class="lang-en">all four seats</span></small></button>
+            <button type="button" role="radio" data-v="low"><b>low</b><small><span class="lang-ko">난이도 동료 셋</span><span class="lang-en">three peers</span></small></button>
+            <button type="button" role="radio" data-v="medium"><b>medium</b><small><span class="lang-ko">난이도 동료 셋</span><span class="lang-en">three peers</span></small></button>
+            <button type="button" role="radio" data-v="high"><b>high</b><small><span class="lang-ko">난이도 동료 셋</span><span class="lang-en">three peers</span></small></button></div></div>
+      </div>
+      <div class="row"><button class="primary big" type="submit" id="btn-agent"><span class="lang-ko">다음</span><span class="lang-en">Next</span></button><span class="form-err" id="agent-err"></span></div>
+    </form>
+
     <form id="form-create" class="panel create-panel hidden" autocomplete="off">
-      <button type="button" class="ghost tiny lc-back" data-step="choice">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
+      <button type="button" class="ghost tiny lc-back" data-step="choice" id="create-back">&larr; <span class="lang-ko">처음으로</span><span class="lang-en">Back</span></button>
       <h2 class="panel-title h-shape s-circle"><span class="lang-ko">방 만들기</span><span class="lang-en">Make a room</span> <span class="muted small title-note"><span class="lang-ko">— 네 에이전트를 누가 맡을지 고르세요</span><span class="lang-en">— choose who takes each of the four agents</span></span></h2>
       <!-- once the room is made this page is its waiting room: the code to pass on, the seats as they fill (arena.js renderWait) -->
       <div id="room-code-box" class="room-code-box hidden">
@@ -422,6 +486,6 @@
 <script src="exp-guide.js?v=20261214a"></script>
 <script src="tutorial.js?v=20261218d"></script>
 <script src="invite.js?v=20261213s"></script>
-<script src="arena.js?v=20261218g"></script>
+<script src="arena.js?v=20261218h"></script>
 </body>
 </html>

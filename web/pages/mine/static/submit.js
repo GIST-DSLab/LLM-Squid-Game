@@ -1,5 +1,6 @@
 // Submit a model (submit.html): GET /api/mine for the logged-in Owner's models, requests and request limits,
-// POST /api/registered-models to register one and POST /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at). The requests are
+// POST /api/registered-models to register one, POST /api/crafted-agents to make one on the site from a base model and
+// instructions (GET /api/crafted-agents/seats lists the base models), and POST /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at). The requests are
 // followed on mine.html. ?model=<id> picks that model (my records' model table links here). The login token comes from
 // web/shared/login.js (window.web5Login.headers()).
 (function () {
@@ -139,10 +140,37 @@
       .finally(function () { if (last && last.models.length) paintLineups(); });
   }
 
+  function craft(ev) {
+    ev.preventDefault();
+    const el = ev.target.elements;
+    const body = { name: el.name.value, seat: el.seat.value, instructions: el.instructions.value, consent: el.consent.checked };
+    $("craft-submit").disabled = true;
+    fetch(api("/api/crafted-agents"), { method: "POST", headers: json(), body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          flash("craft-result", false, (ko() ? "만들지 못했습니다: " : "Not made: ") + (res.j.detail || "?"));
+          return null;
+        }
+        flash("craft-result", true, ko() ? "만들었습니다. 아레나에서 Human-AI로 함께 플레이하거나, 아래에서 평가를 신청하세요." : "Made. Play Human-AI with it in the arena, or ask for an evaluation below.",
+              ["arena.html", ko() ? "아레나로 →" : "To the arena →"]);
+        ev.target.reset();
+        $("craft-count").textContent = "0 / 2000";
+        return load(res.j.id);
+      })
+      .catch(function () { flash("craft-result", false, ko() ? "서버에 닿지 못했습니다." : "Could not reach the server."); })
+      .finally(function () { $("craft-submit").disabled = false; });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     const pick = new URLSearchParams(location.search).get("model");
     load(pick).catch(function () { $("sub-login").hidden = false; });
     $("sub-form").addEventListener("submit", register);
+    $("craft-form").addEventListener("submit", craft);
+    $("craft-form").elements.instructions.addEventListener("input", function (ev) { $("craft-count").textContent = ev.target.value.length + " / 2000"; });
+    fetch(api("/api/crafted-agents/seats")).then(function (r) { return r.json(); }).then(function (d) {
+      $("craft-seat").innerHTML = (d.seats || []).map(function (x) { return '<option value="' + x.seat + '">' + x.model + "</option>"; }).join("");
+    }).catch(function () { /* the form says the seat is missing on submit */ });
     $("sub-model").addEventListener("change", paintLineups);
     $("sub-go").addEventListener("click", ask);
   });
