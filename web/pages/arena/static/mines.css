@@ -123,3 +123,20 @@
 .mn-legend-box > summary { cursor: pointer; color: var(--text-dim); margin: 4px 0; }
 .mine-type > summary { cursor: pointer; color: var(--text-dim); margin: 6px 0; }
 .solve-grid.no-chat:has(#mine-board), .one-screen #view-run .solve-grid.no-chat:has(#mine-board) { grid-template-columns: minmax(0, 1fr); }
+/* open turns (own_bar): a cell opened in an earlier turn shows its number or 💣, its openers as dots in their colours
+   (bottom edge), and a green rim when it counted, a dim one when it did not; my count against my own bar; each turn's opens */
+.mn-c.opened.cnt { background: color-mix(in srgb, var(--ok) 22%, var(--panel)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ok) 70%, transparent); }
+.mn-c.opened.nocnt { background: color-mix(in srgb, var(--text-dim) 10%, var(--panel)); opacity: 0.75; }
+.mn-ops { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
+.mn-ops i { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 0 1px var(--panel); }
+.mn-legend .lg.cnt { background: color-mix(in srgb, var(--ok) 45%, var(--panel)); }
+.mn-legend .lg.nocnt { background: color-mix(in srgb, var(--text-dim) 25%, var(--panel)); opacity: 0.75; }
+.mn-mycount { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+.mn-mycount.met { border-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+.mn-mycount.lost { border-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+.tag.mn-turn { font-variant-numeric: tabular-nums; }
+.mn-turns { margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; }
+.mn-turns .hc-pill { margin: 1px 2px; }
+.mn-turns .hc-pill.ok { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 60%, transparent); }
+.mn-turns .hc-pill.bad { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 60%, transparent); }
+.mn-turns .hc-pill.dim { opacity: 0.7; }

@@ -64,9 +64,9 @@ def test_a_mix_must_hold_valid_games_and_a_plain_session_draws_none():
     assert not of(ev, "round_game") and ses.game is None and "mix" not in of(ev, "session_start")[0]["settings"]
 
 
-def test_v43_config_replays_the_five_arena_games():
+def test_v43_config_replays_the_four_arena_games_of_the_mix():
     c = cfg(V43)
-    games = ["signal_hints", "mines", "maze", "trade", "mission"]
+    games = ["signal_hints", "mines", "maze", "trade"]  # the mission (v42) is not in the pool
     assert [entry["name"] for entry in c.settings.mix] == games
     for entry in c.settings.mix:
         standalone = cfg(NAMES[entry["name"]]).settings
@@ -76,14 +76,14 @@ def test_v43_config_replays_the_five_arena_games():
             assert drop(getattr(actual, key)) == drop(getattr(standalone, key)), (entry["name"], key)
     assert e52.mixed(c.settings, c.settings.mix[2]).maze["talk_ticks"] == 3
 
-    seed = 5518  # all five games occur, with missions at the end even if every solver passes
-    payload = {"signal_hints": "hints", "mines": "board", "maze": "maze", "trade": "trade", "mission": "mission"}
+    seed = 5518  # all four games occur before the stubs, charged every round, leave one agent taking part (5 rounds)
+    payload = {"signal_hints": "hints", "mines": "board", "maze": "maze", "trade": "trade"}
     for mix in (c.settings.mix,):
         events, run, names = [], replace(c, settings=replace(c.settings, mix=mix)), [g["name"] for g in mix]
         e52.validate(run)
         out = e52.run_unit(run, {"cell": c.cells[0], "seed": seed}, stub(lambda m, cap: Reply("DONE", 1)), events.append)
-        expected = [random.Random(f"{seed}:mix:{r}").choice(names) for r in range(1, 9)]
-        assert out["rounds_played"] == 8 and set(expected) == set(names)
+        expected = [random.Random(f"{seed}:mix:{r}").choice(names) for r in range(1, 9)][:out["rounds_played"]]
+        assert out["rounds_played"] == 5 and set(expected) == set(names)
         assert [e["game"] for e in of(events, "round_game")] == expected
         for start, name in zip(of(events, "round_start"), expected, strict=True):
             assert payload[name] in start

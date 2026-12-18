@@ -27,7 +27,7 @@ def test_models_endpoint_and_room_settings(client):
         assert client.post("/api/rooms", json={"settings": bad}).status_code == 400, bad
     e = RoomSettings(seed=1).engine()
     assert (e.charge_total, e.exit_bonus_pct, e.survivor_prize, e.max_ticks, e.solve_cap, e.lang, e.rounds) == (
-        24_000, 20, 5_000_000, 8, 100_000, "en", 8) and len(e.mix) == 5
+        24_000, 20, 5_000_000, 8, 100_000, "en", 8) and len(e.mix) == 4
     k = RoomSettings(seed=1, rounds=3, model_lang="ko").engine()
     assert (k.rounds, k.lang) == (3, "ko")
 
@@ -64,7 +64,7 @@ def test_one_person_three_bots_plays_the_mix_to_the_end_in_korean(client):
 
 
 def test_no_rank_while_running_the_four_starting_amounts_and_everything_at_the_end(client):
-    ps = make_room(client, 1, seed=SEED, rounds=1)
+    ps = make_room(client, 1, seed=SEED, rounds=1, game="mission")  # a game with no cost of one agent's own: no token notice
     start(client, ps)
     seen = {}
 

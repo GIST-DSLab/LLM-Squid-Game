@@ -55,6 +55,9 @@ html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display
 .web5 .mg-table tbody th { color: var(--text); font-weight: 600; }
 .web5 .mg-table tr.mg-group th { padding-top: 18px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; color: var(--teal-bright); }
 .mg-table td.mg-all { text-align: center; }
+/* in an action's cell: what the action costs and what it gains, each on its own line under the action */
+.mg-table .mg-line { display: block; margin-top: 6px; }
+.mg-table .mg-k { margin-right: 6px; color: var(--text); font-weight: 600; }
 
 /* the title with the watcher doll Sunburst and a dalgona on its right */
 .mg-head { display: flex; align-items: center; gap: clamp(14px, calc(3vw / var(--z, 1)), 36px); }

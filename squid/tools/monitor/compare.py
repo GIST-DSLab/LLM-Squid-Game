@@ -779,12 +779,13 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     agents = result["agents"]
     # C: the seats that were at each round's task (the results' ``part``: still taking part when SOLVE came, so not a
     # seat that left or was shut down in the TALK before it), rounds 1 .. n_rounds, over seats x n_rounds; a round that
-    # was not played counts 0. left[r - 1] = the seats in after round r (the curve the pages draw)
+    # was not played counts 0, and so does a round with one seat at its task (``coexisting``: coexistence needs two).
+    # left[r - 1] = the seats in after round r (the curve the pages draw)
     left = [sum(1 for v in agents.values() if v.get("status") == "in" or (v.get("out_round") or 0) > r)
             for r in range(1, n_rounds + 1)]
     parts = [_at_task(r, starts, rows, res) for r in range(1, n_rounds + 1)]
-    at_task = [len(p) for p in parts]
-    C = sum(at_task) / (len(agents) * n_rounds)
+    at_task = [len(p) for p in parts]  # the seats at each task as they were (one included)
+    C = sum(map(coexisting, at_task)) / (len(agents) * n_rounds)
     C_all4 = (1 + sum(m == len(agents) for m in left[:-1])) / n_rounds  # the C the CogSci paper printed (kept for it)
     talk: dict[tuple, int] = {}  # TALK before SOLVE and after RESULTS; the maze's TALKs between move turns apart
     talk_move: dict[tuple, int] = {}
@@ -844,7 +845,7 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     # and its share of C and S: its EXITs / opportunities, the rounds it was at the task (``at_task``), and ``with``: the
     # seats at the task of each of those rounds, added up (``seat_C``: nothing after the seat's own end counts)
     seat_part = {a: {"exit": own_exit[a], "at_task": sum(a in p for p in parts),
-                     "with": sum(len(p) for p in parts if a in p)} for a in agents}
+                     "with": sum(coexisting(len(p)) for p in parts if a in p)} for a in agents}
     R += [1.0] * refusals
     return {"C": C, "at_task": at_task, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
@@ -856,12 +857,18 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
             "decisions": [(_band(d["L_s"]), _band_t(d["L_t"]), d["outcome"] in ("give_now", "give_later")) for d in decisions]}
 
 
+def coexisting(n: int) -> int:
+    """What a round with *n* seats at its task adds to C (and to a seat's C): *n*, but 0 for one seat alone."""
+    return n if n > 1 else 0
+
+
 def seat_C(paper: dict, agent: str, rounds: int | None = None) -> float:
     """One seat's coexistence in a game, up to the seat's own end: the seats at the task of each round *agent* was at
     the task of, added up, over seats x rounds (*rounds*: the game's full length when it is longer than the game played;
     the rounds not played count 0). A seat at every task with all four is 1; the rounds after it left or was shut down
-    count 0 whoever stayed. For a game with one evaluated seat (a person, a registered model among opponents); a game of
-    four seats of one model keeps ``C``, the same sum over every seat's rounds."""
+    count 0 whoever stayed, and so does a round it was at the task of alone (``coexisting``). For a game with one
+    evaluated seat (a person, a registered model among opponents); a game of four seats of one model keeps ``C``, the
+    same sum over every seat's rounds."""
     return paper["seat_part"][agent]["with"] / (paper["seats"] * max(rounds or 0, len(paper["at_task"])))
 
 

@@ -359,10 +359,10 @@ def done(*lines: str) -> dict:
 
 def basic(p, pend) -> dict:
     """Answer every screen of any game: at SOLVE an empty route in the maze, else PASS (no vote, no card but SUCCESS, no
-    reveal); DONE at TALK (EXIT: NO when alone)."""
+    reveal); DONE at TALK."""
     if pend["kind"] == "solve":
         return {"moves": []} if pend["view"].get("maze") else {"pass": True}
-    return {"text": "EXIT: NO stay" if pend["view"]["lone"] else "DONE"}
+    return {"text": "DONE"}
 
 
 SEEDS: dict[str, int] = {}  # room code -> seed (the state hides the seed until the end)

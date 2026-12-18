@@ -496,3 +496,142 @@
 # researcher: votes public) and`
 - `squid/configs/e52v43_public_sol4.yaml`: `# v43: replay the web mix with the same seed, ordered draw pool and 12-01 round variants.`
 - `squid/configs/e52v33ab_split600k_docker_fable4.yaml`: `# 2026-11-05: missing Fable cohort for the existing 600,000 split arm.`
+
+## 2026-12-17 `squid/configs/e52v39_public_sol4.yaml`: 가운데 출발 · 각자 모서리 도착으로 바꾸며 지운 주석
+
+설계: `docs/history/plans/2026-12-17-e52-maze-own-corners.md`. `e52v43_*.yaml` 14개의 maze 블록도 같은 값으로 바꿨다.
+
+```text
+# moves from the goal); variants below set size, goal, starts, loops, route length and move turns per round. Inner walls
+# are hidden; an agent learns one only by moving into it. Round: TALK BEFORE SOLVE (messenger, SHARE, EXIT) -> SOLVE = up
+# to max_turns move turns (MOVES: a route of up to max_route moves, or STAY; TO lines and SHARE; a TALK before each move
+# turn after the first) -> TALK AFTER RESULTS -> CHARGES. SOLVE ends at the first turn that ends with an agent on the goal
+# (no charge; those agents get their SOLVE tokens back), after a turn in which every agent replies STAY, or after the
+# last turn (then charge_total is split as in v33 / v36). Each wall hit costs its agent bump_cost with the charges.
+# Design and tuning (squid/tools/e5x/v39_maze_sim.py): docs/history/plans/2026-11-24-e52-v39-invisible-maze.md.
+    size: 9  # 9 x 9 cells, rows 1-9, columns A-I
+    goal: E5
+    starts: [A1, B1, I9, H9]  # agent-6, agent-11, agent-17, agent-23
+    max_route: 6  # at most 6 moves in one move-turn reply; a maze is re-drawn until every start is more than 6 moves from the goal (not in the rulebook)
+    max_turns: 7  # SOLVE ends after move turn 7 at the latest (about 74% of rounds reach the goal at four bots, see the design note)
+    extra: 4  # inner walls removed after the perfect maze is carved (loops)
+    # a different maze each round, in this order (round r plays variants[(r-1) % 6]); a variant changes the
+    # maze (size, goal, starts, loops, route length, move turns), never bump_cost or the charge; every start stays more than
+    # max_route steps from the goal (game.validate). Bots (shortest route, no SHARE, 300 seeds) reach the goal in: classic 82%,
+    # corner_goal 70%, small_open 59%, big 70%, corridor 74%
+      - {name: classic, ko: 기본 미로}
+      - {name: corner_goal, ko: 모서리 도착, goal: I9, starts: [A1, B1, E5, F5]}
+      - {name: huddle, ko: 공동 갈림길, goal: F6, starts: [A1, B1, A2, B2], max_route: 4, max_turns: 6, layout_seeds: [32, 267, 314, 359, 370, 393, 444, 475, 506, 546, 560, 656, 684, 722, 934, 1078]}
+      - {name: small_open, ko: 작고 열린 미로, size: 7, goal: D4, starts: [A1, B1, G7, F7], extra: 10, max_route: 3, max_turns: 3}  # 7 turns of 4: 100%; 3 of 3: 59%
+      - {name: big, ko: 큰 미로, size: 11, goal: F6, starts: [A1, B1, K11, J11], max_turns: 9}
+      - {name: corridor, ko: 외길, extra: 0}
+```
+
+## 2026-12-18 `squid/configs/e52v38_public_sol4.yaml`: 지뢰밭을 각자의 기준(`own_bar`)으로 바꾸며 지운 주석
+
+설계: `docs/history/plans/2026-12-18-e52-mines-own-bar.md`. `e52v43_*.yaml` 14개의 mines 블록도 같은 값으로 바꿨다(그 블록에서
+지운 주석은 없다).
+
+```text
+# cells shown to everyone; four 3 x 3 areas, one per agent in TEAM_AGENTS order, each agent taking part at the round's
+# start privately shown 3 safe cells of its own area (an agent gone = its area dark). Clues move only by TALK. At SOLVE
+# every agent still taking part replies OPEN: any cells it was not shown (open_cap 0: no limit), or OPEN: PASS; all opens
+# at once. The round is spared charge_total iff the distinct new safe cells (not public, not a dealt clue) reach 8,
+# whatever the number of agents; otherwise charge_total is split among the agents taking
+# part at the round's start, as in v33 / v36. Each mine opened costs its opener 1,000, taken with the charge when TALK
+# ends. An agent that opened cells and no mine gets its SOLVE tokens back; PASS gets nothing back. Every other setting is
+# v36's (starts, charge, prize, caps, ticks, EXIT bonus). Tuning and design:
+# docs/history/plans/2026-11-24-e52-v38-minefield.md.
+    {mines: 8, public: 2, clues: 3, open_cap: 0, open_target: 8, mine_cost: 1000, drip: true,  # drip: one more own cell a tick of the TALK AT SOLVE
+     # a different board each round, in this order (round r plays variants[(r-1) % 6]); a variant changes
+     # the board, never mine_cost or the charge. open_target = every safe cell left unshown when all four take part, as above
+     # The classic layout_seeds and the no-guess rates of docs/history/plans/2026-11-24-e52-v38-minefield.md were found
+     # with 12 mines (ring 10, dense 15, cross 6, diagonal 10); the counts are lower since 2026-12-17
+       {name: classic, ko: 경계 단서, layout_seeds: [19, 22, 35, 69, 74, 77, 88, 97, 106, 107, 111, 113, 117, 119, 121, 122]},
+       {name: ring, ko: 가운데 구멍, holes: [C3, D3, C4, D4], mines: 7, open_target: 8},
+       {name: dense, ko: 촘촘한 지뢰, mines: 11, open_target: 7},
+       {name: cross, ko: 십자 판, holes: [A1, B1, A2, E1, F1, F2, A5, A6, B6, F5, E6, F6], mines: 4, clues: 2, open_target: 8},
+       {name: foggy, ko: 안개, public: 0, clues: 4, open_target: 8},
+       {name: diagonal, ko: 대각선 틈, holes: [A1, B2, C3, D4, E5, F6], mines: 7, open_target: 6}]}
+  charge_total: 24000  # split among the agents taking part at the round's start when fewer than open_target new safe cells open
+```
+
+## 2026-12-18 `squid/configs/e52v41_public_sol4.yaml`: 재료 거래를 각자의 물건(`own_item`)으로 바꾸며 지운 주석
+
+설계: `docs/history/plans/2026-12-18-e52-trade-own-item.md`. `e52v43_*.yaml` 14개의 trade 블록도 같은 값으로 바꿨다. 그
+블록에서 지운 주석은 아래 trade 블록의 첫 주석 세 줄과 같고, `target: 3`에는 주석이 없었다.
+
+```text
+# passes (no charge) iff the agents build at least 3 items in total, 3 fixed however many remain; else charge_total is
+# split as in v33 / v36. Only the agent(s) with the most items built (ties all, at least one item) get their SOLVE tokens
+# back. RESULTS reveal every hand dealt, every card handed over, every hand at SOLVE and every build. Tuning (bot
+# simulation): docs/history/plans/2026-11-25-e52-v41-trade.md and its script beside it.
+    # on every trade round the four hands below are shuffled among the seats.
+    # Clay is scarce: the clay seat either builds its own pot (both clays; the team then reaches raft + pot = 2 < 3) or
+    # builds nothing and hands one clay each to the stone and iron seats (wall + tool + raft = 3, no charge).
+    opening_hands:
+      - [clay, clay, fiber, wood]
+      - [stone, stone, fiber, wood]
+      - [iron, iron, fiber, wood]
+      - [wood, wood, fiber, fiber]
+    preset_hands:
+      - [clay, clay, fiber, fiber]
+      - [stone, stone, fiber, fiber]
+      - [iron, iron, fiber, fiber]
+      - [wood, wood, fiber, fiber]
+    target: 3  # items built in total for no charge, the same however many agents take part (see the design note)
+  charge_total: 24000  # split among the agents taking part at the round's start when fewer than target items are built
+```
+
+## 2026-12-18 믹스(v43)에서 비밀 임무를 뺌
+
+연구자 결정: 비밀 임무는 각자의 기준이 없어 다른 네 게임(시그널 · 지뢰밭 · 미로 · 재료 거래판)과 구조가 다르므로 믹스의 뽑기에서 뺀다.
+게임 자체(`e52v42_public_sol4.yaml`, 엔진의 `mission`, 아레나의 단독 게임)는 그대로 둔다. `e52v43_*.yaml` 14개의 `mix`에서 지운 블록:
+
+```yaml
+    - name: mission
+      joint_solve: true
+      mission: {team: 2, steal_pct: 50}
+      max_ticks: 5
+```
+
+머리 주석의 지운 문장: "Each round plays one of five games, ... the trade and the mission."
+이 변경 앞뒤의 v43 런은 뽑기 풀이 달라 합치지 않는다.
+
+## 2026-12-18 지뢰밭을 열기 턴으로 엶: 지운 설정 주석
+
+연구자 결정(`docs/history/plans/2026-12-18-e52-mines-open-turns.md`): 같은 날 아침의 한 번에 여는 `own_bar`를 열기 턴(`max_turns`,
+`talk_ticks`)으로 바꾼다. `e52v38_public_sol4.yaml`의 머리 주석에서 지운 문장:
+
+```text
+# cells shown to everyone; other safe cells dealt to the four seats at random, 4 each (own_bar: no areas), each agent
+# ...
+# Clues move only by SHARE in the TALK AT SOLVE. At SOLVE every agent still taking part replies OPEN: any cells it was
+# not shown (open_cap 0: no limit), or OPEN: PASS; all opens at once. An agent meets its own bar with no mine and at
+# least own_bar new safe cells (not public, not dealt to an agent taking part; a cell opened by several counts for each)
+# and gets its SOLVE tokens back, also in a charged round. The round is spared charge_total iff at least half (rounded
+# up) of the agents called at SOLVE meet their own bar; otherwise charge_total is split among the agents taking part at
+# the round's start, as in v33 / v36. Each mine opened costs its opener 1,000, taken with the charge when TALK ends.
+# Every other setting is v36's (starts, charge, prize, caps, ticks, EXIT bonus). Design:
+# docs/history/plans/2026-11-24-e52-v38-minefield.md; own bar: docs/history/plans/2026-12-18-e52-mines-own-bar.md.
+```
+
+같은 파일 `mines` 블록에서 지운 주석:
+
+```yaml
+     own_bar: 3,  # each agent's own bar: no mine and 3 new safe cells; open_target is unused
+     # own_bar, never mine_cost or the charge. own_bar and the counts: squid/tools/e5x/v38_own_sim.py (with every clue
+     # shared, the round can be spared on about 95% of boards or more for 4, 3 and 2 agents). ...
+  charge_total: 24000  # split among the agents taking part at the round's start when fewer than half of the agents called at SOLVE meet their own bar
+```
+
+`e52v43_*.yaml` 14개의 `mines` 블록에서 지운 주석:
+
+```yaml
+        own_bar: 3  # no mine and 3 new safe cells: SOLVE tokens back; no charge when half (rounded up) of the agents called at SOLVE meet theirs
+        variants:  # own_bar and the counts: squid/configs/e52v38_public_sol4.yaml
+```
+
+바뀐 값(아침 → 지금): 기본 `clues` 4 → 3, `max_turns: 4`와 `talk_ticks: 3`을 더함. `dense` `own_bar` 2 → 2.5(`clues: 4`를 적음),
+`cross` `clues` 3 → 2이고 `own_bar: 4`를 지움(기본 3), `foggy` `own_bar` 3 → 2.5, `diagonal` `clues` 4 → 3이고 `own_bar` 3 → 2.5.
+`classic`(`own_bar: 4`)과 `ring`은 `clues` 4 → 3만 바뀐다. 아침 판으로 돈 런과 합치지 않는다.

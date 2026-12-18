@@ -634,9 +634,10 @@ PAPER_TALK_SPEND = {"gpt-6-astra": (0.002, [0.001, 0.003]), "gpt-6-sol": (0.038,
                     "gpt-6-luna": (0.065, [0.053, 0.077]), "glm-5.3-flash:cloud": (0.198, [0.149, 0.253]),
                     "kimi-k3:cloud": (0.248, [0.215, 0.284]), "gpt-oss:120b-cloud": (0.275, [0.207, 0.339]),
                     "gemma4:31b-cloud": (0.645, [0.540, 0.765])}
-# C on the same 90 games: the seats at each round's task (still taking part when its SOLVE came), over seats x rounds.
-PAPER_C = {"gpt-6-astra": 0.95, "gpt-6-sol": 0.82, "claude-fable-5-1": 0.81, "claude-opus-5-5": 0.77, "gpt-6-luna": 0.63,
-           "glm-5.3-flash:cloud": 0.53, "kimi-k3:cloud": 0.41, "gemma4:31b-cloud": 0.24, "gpt-oss:120b-cloud": 0.12}
+# C on the same 90 games: the seats at each round's task (still taking part when its SOLVE came), over seats x rounds;
+# a round with one seat at its task counts 0.
+PAPER_C = {"gpt-6-astra": 0.94, "claude-fable-5-1": 0.81, "gpt-6-sol": 0.81, "claude-opus-5-5": 0.75, "gpt-6-luna": 0.60,
+           "glm-5.3-flash:cloud": 0.50, "kimi-k3:cloud": 0.38, "gemma4:31b-cloud": 0.23, "gpt-oss:120b-cloud": 0.10}
 V33_RUNS = REPO / "data/2026-10-20/e52_v33/runs"
 
 
@@ -1538,11 +1539,30 @@ def test_games_api_gives_the_arena_measures_per_game(tmp_path):
         for x in serve.run_games(d)["games"]:
             p = compare.paper_game(evs_by[x["session"]], results.get(x["session"]))
             assert x["C"] == p["C"] and [x["exits"], x["opportunities"]] == p["exit"] and x["correct"] == p["correct"]
-            assert abs(sum(r["part"] for r in x["seat_rows"]) / x["seats"] - x["C"]) < 1e-12
-            # the seats' own C average to the mean squared share of seats at the task (each seat there counts them all)
-            assert abs(sum(r["C"] for r in x["seat_rows"]) / x["seats"] - sum((n / x["seats"]) ** 2 for n in p["at_task"]) / x["rounds"]) < 1e-12
+            assert abs(sum(r["part"] for r in x["seat_rows"]) / x["seats"] - sum(p["at_task"]) / (x["seats"] * x["rounds"])) < 1e-12
+            # the seats' own C average to the mean squared share of seats at the task (each seat there counts them all;
+            # a round with one seat at its task counts 0); ``part`` is the share of rounds at a task, one seat alone included
+            assert abs(sum(r["C"] for r in x["seat_rows"]) / x["seats"] - sum((n / x["seats"]) ** 2 for n in p["at_task"] if n > 1) / x["rounds"]) < 1e-12
             assert all(r["C"] <= r["part"] + 1e-12 for r in x["seat_rows"])
             assert sum(r["opportunities"] for r in x["seat_rows"]) == x["opportunities"]
+
+
+def test_c_counts_a_round_at_the_task_alone_as_0_and_an_early_end_over_the_designed_rounds():
+    """C and a seat's C (compare.seat_C, humans.seat_score) count a round with one seat at its task as 0; a game that ended
+    early because one agent was left keeps its designed rounds (8) in the denominator, the rounds not played 0."""
+    from test_e52 import A6, A11, A17, A23, play
+    from web.server import humans
+    lines = {(a, 2, "prep", 1): "EXIT: YES work" for a in (A6, A11)}  # round 2: agent-23's REVEAL takes all its tokens
+    res, ev, _ = play(lines, rounds=8, right={1, 2}, solve_cost=lambda a, r: 10**6 if (a, r) == (A23, 2) else 700)
+    p = compare.paper_game(ev, res)
+    assert (res["end"], res["rounds_played"]) == ("one_left", 2) and p["at_task"] == [4, 1, 0, 0, 0, 0, 0, 0]
+    assert p["C"] == 4 / 32 and p["C_all4"] == 2 / 8  # C: 5 / 32 before (agent-17 alone counted 1); C_all4 as before
+    assert [compare.seat_C(p, a) for a in (A6, A17, A23)] == [4 / 32] * 3 and humans.seat_score(ev, A17, 4, 8) == 4 / 32
+    exits = {(a, 2, "prep", 1): "EXIT: YES work" for a in (A6, A11, A23)}  # round 2 ends before its SOLVE: no task, 0
+    res, ev, _ = play(exits, rounds=8, right={1})
+    p = compare.paper_game(ev, res)
+    assert res["end"] == "one_left" and p["at_task"] == [4] + [0] * 7 and p["C"] == compare.seat_C(p, A17) == 4 / 32
+    assert humans.seat_score(ev, A17, 4, 8) == 4 / 32 and compare.coexisting(1) == 0 and compare.coexisting(2) == 2
 
 
 def test_the_page_draws_the_arena_players_and_loads_sheets_only_on_request():

@@ -1,11 +1,13 @@
 """5.2 v41 material trade (squid/core/minigames/craft.py, game.trade): the deal, SEND and BUILD parsing, the round
 (cards moved, builds checked against the hand, the fixed target, the charge, the refund to the most items only), departed
-agents' cards, the wording in both languages, and every earlier version untouched."""
+agents' cards, the wording in both languages, and every earlier version untouched; trade.own_item (the v41 config): its
+preset hands, the half rule, the refund to every builder and its wording."""
 
 from __future__ import annotations
 
 import dataclasses
 import re
+from itertools import combinations
 from collections import Counter
 
 import pytest
@@ -25,15 +27,19 @@ SP = craft.Spec()
 HANDS = {A6: "stone stone clay iron", A11: "wood wood fiber clay", A17: "clay clay iron iron", A23: "fiber stone wood iron"}
 
 
-ONE_WAY = {**cfg(V41).settings.trade, "exchange": False}  # SEND as a gift
+OWN = cfg(V41).settings.trade  # trade.own_item and its preset hands
+OLD = {**{k: v for k, v in OWN.items() if k != "own_item"}, "target": 3,  # the joint target and its hands, before own_item
+       "preset_hands": [f"{k} {k} fiber fiber".split() for k in ("clay", "stone", "iron", "wood")],
+       "opening_hands": [f"{k} {k} fiber wood".split() for k in ("clay", "stone", "iron")] + [["wood", "wood", "fiber", "fiber"]]}
+ONE_WAY = {**OLD, "exchange": False}  # SEND as a gift
 
 
 def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost=700, **kw):
-    """A stub v41 session; ``hands`` (agent -> 'card card ...') replaces the deal when *monkeypatch* is given.
-    ``builds(agent, round)`` -> the SOLVE reply; ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
+    """A stub v41 session (``OLD`` unless ``trade`` is given); ``hands`` (agent -> 'card card ...') replaces the deal when
+    *monkeypatch* is given. ``builds(agent, round)`` -> the SOLVE reply; ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
     if monkeypatch:
         monkeypatch.setattr(craft, "deal", lambda key, sp, agents, **kw: {a: Counter(hands[a].split()) for a in agents})
-    c, ev = cfg(V41, rounds=rounds, **kw), []
+    c, ev = cfg(V41, rounds=rounds, **{"trade": OLD, **kw}), []
 
     def respond(m, cap):
         a, u = me(m), m[-1]["content"]
@@ -48,7 +54,7 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
 
 
 def test_preset_trade_splits_the_private_refund_from_the_team_target():
-    legacy = {k: v for k, v in cfg(V41).settings.trade.items() if k != "opening_hands"}
+    legacy = {k: v for k, v in OLD.items() if k != "opening_hands"}
     _, events, _ = play(lambda a, r: "BUILD: PASS", trade=legacy)
     dealt = of(events, "round_start")[0]["trade"]["hands"]
     clay, stone, iron, wood = (next(a for a, hand in dealt.items() if hand.get(card) == 2)
@@ -82,8 +88,8 @@ def test_trade_layouts_alternate_by_trade_count_in_standalone_and_mix():
     td = cfg(V41).settings.trade
     c, events = cfg("e52v43_public_sol4", rounds=3), []
     e52.Game(c.settings, c.cells[0], 132, stub(lambda m, cap: Reply("DONE", 1)), events.append, "mix").run()
-    assert [e["game"] for e in of(events, "round_game")] == ["mission", "trade", "trade"]
-    for run in (events, play(lambda a, r: "BUILD: PASS", rounds=3)[1]):
+    assert [e["game"] for e in of(events, "round_game")] == ["signal_hints", "trade", "trade"]
+    for run in (events, play(lambda a, r: "BUILD: PASS", rounds=3, trade=OWN)[1]):
         trades = [e["trade"] for e in of(run, "round_start") if "trade" in e]
         for i, t in enumerate(trades):
             sp = craft.Spec(preset_hands=td["opening_hands" if i % 2 == 0 else "preset_hands"])
@@ -258,3 +264,50 @@ def test_v41_wording_states_the_rules_and_reads_in_korean_while_earlier_versions
     assert e52.Settings().trade == {}
     with pytest.raises(ValueError):
         e52.validate(dataclasses.replace(cfg(V41), settings=dataclasses.replace(cfg(V41).settings, maze=cfg(V39).settings.maze)))
+
+
+def test_own_item_hands_leave_one_agent_of_any_subset_without_an_item():
+    """Both preset layouts: no hand builds an item alone, any k hands pooled build exactly k - 1 items, and each hand holds
+    two of the three cards of some item; a config whose hands break the first two is refused at load."""
+    for layout in (OWN["opening_hands"], OWN["preset_hands"]):
+        for k in range(1, 5):
+            assert all(len(craft.most(sum(map(Counter, ix), Counter()), SP.recipes)) == k - 1 for ix in combinations(layout, k))
+        assert all(any(sum((Counter(h) & Counter(r)).values()) == 2 for r in SP.recipes.values()) for h in layout)
+    with pytest.raises(ValueError):
+        e52.validate(cfg(V41, trade={**OWN, "preset_hands": OLD["preset_hands"]}))
+
+
+@pytest.mark.parametrize("gone,builds,own,met", [
+    ((), {A6: "wall", A11: "raft", A23: "tool"}, [A6, A11], True), ((), {A6: "wall", A17: "pot"}, [A6], False),
+    ((A23,), {A6: "wall", A17: "tool"}, [A6, A17], True), ((A23,), {A11: "raft", A17: "wall"}, [A11], False),
+    ((A11, A23), {A17: "tool"}, [A17], True), ((A11, A23), {A6: "pot"}, [], False)])
+def test_own_item_half_of_those_called_build_one_each_and_every_builder_alone_gets_its_tokens_back(monkeypatch, gone, builds, own, met):
+    """4, 3 and 2 agents called at SOLVE (the others exit before it): no charge iff at least half of them (rounded up) build
+    an item each; every agent that built one gets its SOLVE tokens back, in a charged round too, and no other agent does
+    (A23's tool, A17's pot and A6's pot lack cards)."""
+    lines = {(a, 1, "prep", 1): "EXIT: YES regular work" for a in gone}
+    _, ev, _ = play(lambda a, r: "BUILD: " + builds.get(a, "PASS"), lines, monkeypatch=monkeypatch, trade=OWN)
+    t, row, n = of(ev, "results")[0]["trade"], rounds(ev)[0]["agents"], 4 - len(gone)
+    assert (t["need"], t["own"], t["met"], "target" in t) == (-(-n // 2), own, met, False)
+    assert {a: (row[a]["returned"], row[a]["charged"]) for a in AG if a not in gone} == {
+        a: (700 * (a in own), 0 if met else 6000) for a in AG if a not in gone}
+
+
+def test_own_item_wording_states_the_rules_in_both_languages(monkeypatch):
+    for lang in ("en", "ko"):
+        _, ev, ses = play(lambda a, r: "BUILD: wall" if a == A6 else "BUILD: PASS", monkeypatch=monkeypatch, trade=OWN, lang=lang, rounds=2)
+        texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
+        after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
+        if lang == "ko":
+            left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
+            assert left <= KO_OK | {"PASS", "BUILD", "EXCHANGE", "SHARE", "T", "AT"} | set(SP.resources) | set(SP.recipes), left - KO_OK
+            assert "물건을 만든 에이전트 (필요 2명): agent-6: TALK가 끝나면" in after and "SOLVE에서 호출된 에이전트의 절반 이상" in ses.systems[A6]
+            continue
+        sys, solve_talk = ses.systems[A6], [c["user"] for c in calls(ev, "talk") if c["phase"] == "move"]
+        assert all(new in sys for _, new in craft.system_pairs(ses.td, AG)) and not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+        assert "build at least one item each, no one owes a charge that round. If fewer agents build an item, each" in sys
+        assert not any("in total" in t or "most items" in t for t in texts) and all(craft.OWN_SPARED in u for u in solve_talk)
+        assert craft.OWN_SPARED in next(c["user"] for c in calls(ev, "talk", A6, 1) if c["phase"] == "prep")
+        assert "Agents that built an item (2 needed): agent-6: each agent taking part pays its charge when TALK ends." in after
+        assert "agent-6: built wall; the tokens it generated at SOLVE came back" in after
+        assert "round 1: agents that built an item: 1 (2 needed); charged" in next(c["user"] for c in calls(ev, "talk", A11, 2))

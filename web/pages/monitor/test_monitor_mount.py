@@ -50,7 +50,7 @@ def test_page_and_code(client):
 def test_api_reads_a_finished_room(client, runs_root):
     ps = make_room(client, 1, rounds=2, seed=5)
     start(client, ps)
-    s = play(ps, lambda p, pend: basic(p, pend) if pend["kind"] == "solve" or pend["view"]["lone"] else
+    s = play(ps, lambda p, pend: basic(p, pend) if pend["kind"] == "solve" else
              {"text": f"TO {A17}: hi\nDONE" if pend["tick"] == 1 else "DONE"}, max_s=120)
     assert s["status"] == "finished", s["error"]
     rel = f"{runs_root.name}/{Path(s['run_dir']).name}"

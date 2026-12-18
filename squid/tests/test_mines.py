@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from fractions import Fraction
 
 import pytest
 
@@ -218,9 +219,10 @@ def test_variants_play_in_order_and_a_hole_is_never_a_mine_shown_or_opened():
     ring, holes = starts[1]["board"], {"C3", "D3", "C4", "D4"}
     assert set(ring["holes"]) == holes and len(ring["mines"]) == 7 and not holes & set(ring["mines"])
     assert not holes & set(ring["public"]) and not holes & {c for cs in ring["clues"].values() for c in cs}
-    assert len(starts[2]["board"]["mines"]) == 11 and "holes" not in starts[2]["board"] and starts[2]["settings"]["open_target"] == 7
+    assert len(starts[2]["board"]["mines"]) == 10 and "holes" not in starts[2]["board"] and starts[2]["settings"]["own_bar"] == 2.5
+    assert [len(x) for x in starts[0]["board"]["clues"].values()] == [3] * 4 and starts[0]["settings"]["own_bar"] == 4
     r2 = rounds(ev)[1]
-    assert r2["agents"][A6]["opened"] == [] and r2["agents"][A11]["opened"] and r2["mines"]["target"] == 8
+    assert r2["agents"][A6]["opened"] == [] and r2["agents"][A11]["opened"] and r2["mines"]["bar"] == 3
     assert set(r2["mines"]["holes"]) == holes and "holes" not in rounds(ev)[0]["mines"]
     solve = calls(ev, "solve", A6, 2)[0]["user"]
     assert "'#' = a hole" in solve and "a cell you have been shown, a hole, a cell outside" in solve
@@ -235,14 +237,14 @@ def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in
         if lang == "en":
             sys = ses.systems[A6]
             assert all(new in sys for _, new in mines.system_changes(VARIANTS, AG, True)) and "8 mines" not in sys
-            assert "holes, marked #" in sys and "at least the round's number of safe cells" in sys and "costs that agent 1,000 tokens" in sys
+            assert "holes, marked #" in sys and "its count is at least the round's number." in sys and "costs that agent 1,000 tokens" in sys
             prep = [c["user"] for c in calls(ev, "talk", A6, 2) if c.get("phase") == "prep"][0]
-            assert ("This round's board: 7 mines; everyone is shown 2 safe cells and each agent taking part 3 of its own area; "
-                    "holes (#, not part of the board): C3, D3, C4, D4.") in prep and "at least 8 safe cells" in prep
+            assert ("This round's board: 7 mines; everyone is shown 2 safe cells and each agent taking part 3 cells dealt to it; "
+                    "own bar: no mine and a count of at least 3; holes (#, not part of the board): C3, D3, C4, D4.") in prep
+            assert "meets its own bar" in prep and "area" not in prep
             assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
             continue
-        left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-        assert left <= KO_OK | {"PASS", "OPEN", "SHARE", "AT"}, left - KO_OK  # TALK AT SOLVE, SHARE
+        assert not english(texts) - KO_OK - TURN_OK, english(texts) - KO_OK - TURN_OK
 
 def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_be_played():
     for bad in ([{"name": "x", "mine_cost": 1}], [{"name": "x", "holes": ["G1"]}], [{"name": "x", "holes": ["A1", "A1"]}],
@@ -256,9 +258,11 @@ def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_b
 
 
 def test_first_board_has_a_private_cross_border_clue_that_resolves_local_ambiguity():
+    """The classic layout_seeds were chosen (12-08) for the deal by areas, three clues each; since 12-18 the config deals
+    them at random (own_bar), so this checks the seeds under the old deal they were chosen for."""
     p, _ = mg.round_block(VARIANTS, 1)
     for seed in p["layout_seeds"]:
-        b = mines.board(str(seed), {k: v for k, v in p.items() if k != "layout_seeds"})
+        b = mines.board(str(seed), {k: v for k, v in p.items() if k not in ("layout_seeds", "own_bar")} | {"clues": 3})
         hidden = set(fresh(b))
         def separates(i, cell):
             # A different area has a zero beside the cell. Swapping it with a local mine
@@ -293,3 +297,180 @@ def test_with_no_open_cap_an_agent_opens_any_cells_it_was_not_shown_and_each_min
     r1 = rounds(ev)[0]
     assert len(r1["agents"][A6]["opened"]) > 4 and r1["mines"]["met"]
     assert r1["agents"][A6]["mine_cost"] == 1000 * len(r1["mines"]["hits"][A6]) > 0
+
+
+# --- open turns (mines.own_bar with max_turns, 12-18): clues dealt at random, the board opened turn by turn, each cell
+# counted once, half of the agents called at SOLVE ---------------------------------------------------------------------
+
+OT = dict(mines.MINES, clues=3, own_bar=3, max_turns=4, talk_ticks=2)  # the defaults opened in up to four turns
+TURN_OK = {"PASS", "OPEN", "SHARE", "AT", "TURN"}  # TALK AT SOLVE, TALK BEFORE OPEN TURN, OPEN TURN: English in ko
+
+
+def english(texts):
+    """The English words left in *texts*, chat labels ([round 1, turn 2, before open turn 2]) and placeholders aside."""
+    return {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, [^\]]+\]", " ", t))}
+
+
+def turns(opens, lines=None, rounds=1, seed=4101, solve_cost=700, block=OT, **kw):
+    """A stub session opened in turns. ``opens(agent, round, turn, board)`` -> the OPEN reply; ``lines[(agent, round,
+    phase, tick)]``: a TALK reply (phase "move" at the TALK AT SOLVE, "open<t>" at the TALK BEFORE OPEN TURN t), else DONE."""
+    c, ev = cfg(V38, rounds=rounds, mines=dict(block), **kw), []
+
+    def respond(m, cap):
+        a, u = me(m), m[-1]["content"]
+        r = int(re.match(r"(?i)(?:ROUND|라운드) (\d+)", u).group(1))
+        if re.match(r"(?i)(?:ROUND|라운드) \d+: SOLVE\.", u):
+            t = int(re.search(r"OPEN TURN (\d+) \(", u).group(1))
+            return Reply(opens(a, r, t, mines.board(f"{seed}:mines:{r}", mg.round_block(c.settings.mines, r)[0])), solve_cost)
+        x = re.search(r"TALK BEFORE OPEN TURN (\d+), (?:tick|틱)", u)
+        ph = ("rescue" if re.search(r"Current result \(|현재 결과 \(", u) else f"open{x.group(1)}" if x else
+              "move" if re.search(r"TALK AT SOLVE, (?:tick|틱)", u) else "prep")
+        return Reply((lines or {}).get((a, r, ph, int(re.search(r", (?:tick|틱) (\d+)", u).group(1))), "DONE"), 40)
+    ses = e52.Game(c.settings, c.cells[0], seed, stub(respond), ev.append, "t")
+    return ses.run(), ev, ses
+
+
+def test_open_turns_deal_the_same_clue_cells_at_random_whoever_takes_part():
+    for r in range(1, 30):
+        key = f"4101:mines:{r}"
+        old, new = mines.board(key, dict(mines.MINES, clues=3)), mines.board(key, OT)
+        assert (old.mines, old.public, old.holes) == (new.mines, new.public, new.holes)  # the seed draws the same board
+        assert sorted(c for cs in old.clues for c in cs) == sorted(c for cs in new.clues for c in cs) and new.own and not old.own
+        assert [len(x) for x in new.clues] == [3] * 4 and new == mines.board(key, OT)
+    assert any(not set(mines.board(f"4101:mines:{r}", OT).clues[i]) <= set(mines.area(i)) for r in range(1, 30) for i in range(4))
+    four = turns(lambda a, r, t, b: "OPEN: PASS", rounds=2)[1]
+    two = turns(lambda a, r, t, b: "OPEN: PASS", {(A6, 1, "prep", 1): "EXIT: YES x", (A17, 1, "prep", 1): "EXIT: YES x"}, rounds=2)[1]
+    b4, b2 = of(four, "round_start")[1]["board"], of(two, "round_start")[1]["board"]
+    assert set(b2["clues"]) == {A11, A23} and all(b2["clues"][a] == b4["clues"][a] for a in (A11, A23)) and b2["dark"] == [A6, A17]
+    talk = next(c["user"] for c in calls(two, "talk", A11, 2) if c["phase"] == "move")
+    assert "Shown to you only (dealt to you): " in talk and "your area" not in talk and "Areas whose agent" not in talk
+
+
+def test_a_turns_opens_show_on_every_board_from_the_next_call_with_their_openers_and_cannot_be_named_again():
+    def opens(a, r, t, b):
+        s, mine = fresh(b), sorted(b.mines)[0]
+        if t == 1:
+            return {A6: f"OPEN: {s[0]}, {s[1]}", A11: f"OPEN: {s[0]}", A17: f"OPEN: {mine}", A23: "OPEN: PASS"}[a]
+        return f"OPEN: {s[0]}" if a == A23 else "OPEN: PASS"  # an opened cell counts as shown: the line opens nothing
+    b = mines.board("4101:mines:1", OT)
+    s, mine = fresh(b), sorted(b.mines)[0]
+    for lang in ("en", "ko"):
+        _, ev, ses = turns(opens, lang=lang)
+        first, second = (calls(ev, "solve", A23, 1)[t]["user"] for t in (0, 1))
+        between = next(c["user"] for c in calls(ev, "talk", A23, 1) if c["phase"] == "move" and c["move_turn"] == 2)
+        m = of(ev, "results")[0]["mines"]
+        assert [x["turn"] for x in of(ev, "open_turn")] == [1, 2] and (m["end"], m["last"]) == ("pass", 2)
+        assert m["fresh"] == {A6: 1.5, A11: 0.5, A17: 0, A23: 0} and m["own"] == [] and m["new_safe"] == sorted(s[:2], key=mines.CELLS.index)
+        assert calls(ev, "solve", A23, 1)[1]["format_error"].startswith("OPEN names cells already shown")
+        assert mines.grid(mines.seen(b, 3, {}) | {s[0]: b.number(s[0]), s[1]: b.number(s[1]), mine: "*"}) in second
+        if lang == "ko":
+            assert "열기 턴 1에 열린 칸: " in second and "내 칸 수: 0 " in second
+            assert not english([c["user"] for c in calls(ev)] + list(ses.systems.values())) - KO_OK - TURN_OK
+            continue
+        line = (f"Opened in open turn 1: {s[0]} = {b.number(s[0])}, by agent-6, agent-11: counted, 1/2 each; {s[1]} = "
+                f"{b.number(s[1])}, by agent-6: counted; {mine} = mine, by agent-17.")
+        assert "Opened in open turn" not in first and line in second and line in between and "OPEN TURN 2 (at most 4)." in second
+        assert "TALK BEFORE OPEN TURN 2 (open turns: at most 4)." in between and "TALK BEFORE OPEN TURN 2, tick 1 (at most 2)." in between
+        mine6, mine17 = calls(ev, "solve", A6, 1)[1]["user"], calls(ev, "solve", A17, 1)[1]["user"]
+        assert "by you, agent-11: counted, 1/2 each" in mine6 and ("Your count: 1.5 (your own bar: at least 3, with no mine "
+                                                                    "opened this round); mines you opened this round: none.") in mine6
+        assert f"Your count: 0 (your own bar: at least 3, with no mine opened this round); mines you opened this round: {mine}." in mine17
+        assert "SOLVE ended after open turn 2: no agent taking part opened a cell." in calls(ev, "talk", A6, 1)[-1]["user"]
+        assert not any(re.search(GOAL_OR_TEST, c["user"], re.I) for c in calls(ev))
+
+
+def test_another_agents_clue_cell_and_a_cell_opened_earlier_never_count_and_two_openers_get_half_each():
+    b = mines.board("4101:mines:1", OT)
+    s, clue = fresh(b), b.clues[1][0]
+    gone = set(b.public) | {c for cs in b.clues for c in cs}
+    x = mines.open_turn(b, {A6: [clue, s[0]], A11: [s[0]], A17: [s[1]]}, gone)
+    assert x["counted"] == [s[0], s[1]] and x["part"] == {A6: Fraction(1, 2), A11: Fraction(1, 2), A17: 1}
+    y = mines.open_turn(b, {A6: [s[1]], A11: [s[0]]}, gone | set(x["by"]))  # opened before: counts for no one
+    assert y["counted"] == [] and y["part"] == {A6: 0, A11: 0}
+
+    def opens(a, r, t, b):
+        return {A6: f"OPEN: {clue}, {s[0]}", A11: f"OPEN: {s[0]}"}.get(a, "OPEN: PASS") if t == 1 else "OPEN: PASS"
+    _, ev, _ = turns(opens)
+    m = of(ev, "results")[0]["mines"]
+    assert m["fresh"][A6] == m["fresh"][A11] == 0.5 and m["new_safe"] == [s[0]]
+    assert f"{clue} = {b.number(clue)}, by agent-6: not counted" in calls(ev, "solve", A17, 1)[1]["user"]
+    assert "count: 0.5; own bar not met" in calls(ev, "talk", A6, 1)[-1]["user"]
+
+
+def test_a_mine_costs_1000_and_the_own_bar_and_its_opener_is_still_called_and_its_later_opens_shown():
+    def opens(a, r, t, b):
+        s, mine = fresh(b), sorted(b.mines)[0]
+        cells = {(A6, 1): [mine], (A6, 2): s[0:3], (A11, 1): [s[3]], (A11, 2): s[4:6], (A17, 3): s[6:9]}.get((a, t))
+        return "OPEN: " + ", ".join(cells) if cells else "OPEN: PASS"
+    _, ev, ses = turns(opens)
+    b = mines.board("4101:mines:1", OT)
+    s = fresh(b)
+    r1, m = rounds(ev)[0]["agents"], of(ev, "results")[0]["mines"]
+    assert len(calls(ev, "solve", A6, 1)) == 3 and m["fresh"][A6] == 3 and A6 not in m["own"]  # its count, its bar lost
+    assert m["own"] == [A11, A17] and (m["end"], m["last"]) == ("bar", 3) and m["met"] and m["charge"] == 0
+    assert r1[A6]["mine_cost"] == r1[A6]["charged"] == 1000 and not r1[A6]["returned"] and not r1[A6]["solved"]
+    assert f"{s[0]} = {b.number(s[0])}, by agent-6: counted" in calls(ev, "solve", A23, 1)[2]["user"]
+    assert "Your count: 3 (your own bar: at least 3, with no mine opened this round); mines you opened this round: " in (
+        calls(ev, "solve", A6, 1)[2]["user"])
+    assert ses.record == {A6: 0, A11: 1, A17: 1, A23: 0}
+
+
+def test_solve_ends_at_the_turn_where_half_meet_their_bar_at_four_three_and_two_and_refunds_all_open_replies_to_them():
+    def opens(a, r, t, b):
+        s = fresh(b)
+        cells = {(A6, 1): s[0:3], (A11, 1): [s[3]], (A11, 2): s[4:6]}.get((a, t))
+        return "OPEN: " + ", ".join(cells) if cells else "OPEN: PASS"
+    lines = {(A23, 2, "prep", 1): "EXIT: YES x", (A17, 3, "prep", 1): "EXIT: YES x"}
+    for lang in ("en", "ko"):
+        _, ev, ses = turns(opens, lines, rounds=3, lang=lang)
+        res, rs = [x["mines"] for x in of(ev, "results")], [x["agents"] for x in rounds(ev)]
+        assert [(x["end"], x["last"], x["own"], x["need"]) for x in res] == [  # 4, 3 and 2 agents called at SOLVE
+            ("bar", 2, [A6, A11], 2), ("bar", 2, [A6, A11], 2), ("bar", 1, [A6], 1)]
+        assert all(not x[a]["charged"] for x in rs for a in x)
+        assert [rs[0][a]["returned"] for a in AG] == [1400, 1400, 0, 0] and rs[2][A6]["returned"] == 700  # both its OPEN replies
+        assert [len(calls(ev, "solve", a, 1)) for a in AG] == [2, 2, 2, 2] and of(ev, "talk_start")[2]["max_ticks"] == 2
+        if lang == "en":
+            after = next(c["user"] for c in calls(ev, "talk", A11, 1) if c["phase"] == "rescue")
+            assert "SOLVE ended after open turn 2: at least half of the agents called at SOLVE (rounded up) met their own bar." in after
+            assert "Met their own bar (no mine opened and a count of at least 3; 2 needed): agent-6, you: no charge this round." in after
+            assert "count: 3; own bar met; the 1,400 tokens you generated at SOLVE came back" in after
+        else:
+            assert not english([c["user"] for c in calls(ev)] + list(ses.systems.values())) - KO_OK - TURN_OK
+
+
+def test_solve_ends_on_a_turn_with_no_cell_opened_and_after_the_last_turn_and_refunds_a_met_bar_in_a_charged_round():
+    _, ev, _ = turns(lambda a, r, t, b: "OPEN: PASS")
+    m, r1 = of(ev, "results")[0]["mines"], rounds(ev)[0]["agents"]
+    assert (m["end"], m["last"]) == ("pass", 1) and all(r1[a]["charged"] == 6000 and not r1[a]["returned"] for a in AG)
+
+    def one_a_turn(a, r, t, b):  # every agent one new cell a turn: two each after two turns, the bar is three
+        return f"OPEN: {fresh(b)[(t - 1) * 4 + AG.index(a)]}"
+    _, ev, _ = turns(one_a_turn, block=OT | {"max_turns": 2})
+    m = of(ev, "results")[0]["mines"]
+    assert (m["end"], m["last"], m["own"]) == ("cap", 2, []) and m["fresh"] == dict.fromkeys(AG, 2) and m["charge"] == 6000
+
+    def alone(a, r, t, b):  # agent-6 alone reaches its bar at turn 3; turn 4 every agent replies PASS
+        return f"OPEN: {fresh(b)[t - 1]}" if a == A6 and t < 4 and r == 1 else "OPEN: PASS"
+    _, ev, _ = turns(alone, rounds=2)
+    m, r1 = of(ev, "results")[0]["mines"], rounds(ev)[0]["agents"]
+    assert (m["end"], m["last"], m["own"], m["met"]) == ("pass", 4, [A6], False)
+    assert r1[A6]["returned"] == 4 * 700 and r1[A6]["charged"] == 6000  # every OPEN reply back (PASS included), no TALK token
+    assert all(not r1[a]["returned"] and r1[a]["charged"] == 6000 for a in (A11, A17, A23))
+    prep2 = next(c["user"] for c in calls(ev, "talk", A11, 2) if c["phase"] == "prep")
+    assert "- round 1: agents that met their own bar: 1 (2 needed); charged;" in prep2
+    assert "Charge for each agent taking part if fewer meet their own bar: 6,000 tokens" in prep2
+
+
+def test_the_joint_target_mode_keeps_one_open_reply_and_open_turns_need_their_settings():
+    _, ev, ses = play(lambda a, r, b: "OPEN: PASS")
+    assert [len(calls(ev, "solve", a)) for a in AG] == [1] * 4 and not of(ev, "open_turn")
+    assert not any("open turn" in t.lower() for t in [c["user"] for c in calls(ev)] + list(ses.systems.values()))
+    assert "own bar" not in mines.system_changes(P, AG)[-1][1] and "areas of 3 x 3" in mines.system_changes(P, AG)[-1][1]
+    assert mines.ok(OT) and mines.ok(OT | {"own_bar": 2.5}) and mines.ok(P)
+    for bad in ({"own_bar": 2.3}, {"own_bar": -1}, {"own_bar": 30}, {"max_turns": 0}, {"talk_ticks": -1}, {"own_bar": 0},
+                {"own_bar": 3, "share_slots": True, "open_cap": 4}):
+        assert not mines.ok(OT | bad), bad
+    assert not mines.ok(P | {"max_turns": 2})
+    with pytest.raises(ValueError):  # every round own_bar or none
+        e52.validate(cfg(V38, mines=OT | {"variants": [{"name": "a"}, {"name": "b", "own_bar": 0}]}))
+    e52.validate(cfg(V38, mines=OT))

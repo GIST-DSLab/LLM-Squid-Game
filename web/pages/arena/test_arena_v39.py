@@ -31,7 +31,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     m = client.get("/api/models").json()
     assert m["maze"] == ["v39"] and m["joint"]["v39"] == 1
     e = RoomSettings(seed=1, version="v39").engine()
-    assert e.maze["max_route"] == 6 and e.maze["max_turns"] == 7 and e.maze["bump_cost"] == 300
+    assert e.maze["corners"] and e.maze["max_route"] == 7 and e.maze["max_turns"] == 9 and e.maze["bump_cost"] == 300
     assert not {"explore_target", "min_path", "maze_rounds"} & set(e.maze)
     ps = make_room(client, 1, seed=7, rounds=2, version="v39", rate=50)
     start(client, ps)
@@ -49,14 +49,15 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
         return done()
     s = play(ps, policy, max_s=180, hold=0.05)
     assert s["status"] == "finished", s["error"]
-    assert s["game"]["version"] == "v39" and s["game"]["maze"]["goal"] == "E5" and s["game"]["maze"]["max_turns"] == 7
+    assert s["game"]["version"] == "v39" and s["game"]["maze"]["corners"] and s["game"]["maze"]["max_turns"] == 9
     assert "SOLVE is a series of move turns, at most the round's number." in s["system_texts"]["en"]  # variants
     assert "이동 턴" in s["system_texts"]["ko"]
     solve = [x for x in seen if x["kind"] == "solve"]
-    assert solve and all(x["view"]["maze"]["size"] == 9 and x["view"]["maze"]["positions"][A6] and not x["view"]["can_share"] for x in solve)
+    assert solve and all(x["view"]["maze"]["size"] == 10 and x["view"]["maze"]["goal"] == "A1" and x["view"]["maze"]["goals"][A11] == "J1"
+                     and x["view"]["maze"]["need"] == 2 and x["view"]["maze"]["positions"][A6] and not x["view"]["can_share"] for x in solve)
     assert [x["view"]["turn"] for x in solve if x["round"] == 1][:2] == [1, 2] and all(x["tick"] == x["view"]["turn"] for x in solve)
     one, two = solve[0]["view"], solve[1]["view"]
-    assert one["last_turn"] is None and one["maze"]["positions"][A6] == "A1" and "MOVE TURN 1 (at most 7)." in solve[0]["text"]
+    assert one["last_turn"] is None and one["maze"]["positions"][A6] == "E5" and "MOVE TURN 1 (at most 9)." in solve[0]["text"]
     me1 = next(r for r in two["last_turn"]["rows"] if r["agent"] == A6)
     assert me1["moves"] == sent[(1, 1)] and [r["agent"] for r in two["last_turn"]["rows"]] == [A6]  # its own row only
     assert set(two["maze"]["positions"]) <= set(two["maze"]["starts"]) and two["maze"]["positions"][A6] == me1["to"]
@@ -72,21 +73,25 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     assert prep and all(x["view"]["can_share"] for x in prep)
     res = resc[0]["view"]["results"]
     mz, rows = res["maze"], res["rows"]
-    assert mz["end"] in ("goal", "stay", "cap") and res["solved"] == bool(mz["reached"]) == mz["met"]
+    assert mz["end"] in ("goal", "stay", "cap") and res["solved"] == (len(mz["reached"]) >= 2) == mz["met"] and mz["need"] == 2
+    assert mz["goals"] == dict(zip(TEAM_AGENTS, ("A1", "J1", "A10", "J10")))
+    assert mz["board"]["size"] == 10 and mz["board"]["goals"] == mz["goals"] and mz["board"]["walls"]  # the whole maze, at RESULTS
     assert len(mz["turns"]) == mz["last"] and all(set(t["rows"][0]) == {"agent", "from", "to", "stopped", "reached"} for t in mz["turns"])
     assert all(r["refunded"] == r["reached"] and r["wall_cost"] <= 300 * r["hits"] for r in rows)  # paid at the move turns
     mine = next(r for r in rows if r["agent"] == A6)
-    assert mine["from"] == "A1" and [x["moves"] for x in res["my_turns"]] == [sent[(1, t)] or [] for t in range(1, mz["last"] + 1)]
+    assert mine["from"] == "E5" and [x["moves"] for x in res["my_turns"]] == [sent[(1, t)] or [] for t in range(1, mz["last"] + 1)]
     d = Path(s["run_dir"])
     cfg = yaml.safe_load((d / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v39_") and cfg["web"]["config"] == "e52v39_public_sol4.yaml"
     ev = [json.loads(x) for x in (d / "events.jsonl").read_text().splitlines()]
-    assert ev[0]["settings"]["maze"]["max_turns"] == 7
+    assert ev[0]["settings"]["maze"]["max_turns"] == 9
     turns = [e for e in ev if e["event"] == "move_turn"]
     assert turns and [e["turn"] for e in turns if e["round"] == 1] == list(range(1, mz["last"] + 1))
     assert all(set(e["paid"]) <= set(e["bumps"]) and e["balances"] for e in turns)  # a wall hit is paid at its move turn
-    starts = {e["round"]: e["maze"]["walls"] for e in ev if e["event"] == "round_start"}  # the whole maze, after the end
-    assert [x["maze"]["board"] for x in s["rounds"]] == [{"size": 9, "goal": g, "walls": starts[r]} for r, g in ((1, "E5"), (2, "I9"))]  # round 2: corner_goal
+    starts = {e["round"]: e["maze"]["walls"] for e in ev if e["event"] == "round_start"}  # the whole maze, each settled round
+    assert resc[0]["view"]["results"]["maze"]["board"]["walls"] == starts[1]
+    assert [x["maze"]["board"] for x in s["rounds"]] == [{"size": 10, "goal": None, "walls": starts[r],  # round 2: loops
+                                                         "goals": dict(zip(TEAM_AGENTS, ("A1", "J1", "A10", "J10")))} for r in (1, 2)]
     shares = [e for e in ev if e["event"] == "maze_share"]
     assert any(e["src"] == A6 and e["round"] == 1 and e["phase"] == "move" and e["dst"] == [A11] and e["kind"] == "position"
                and e["cell"] == me1["to"] for e in shares)

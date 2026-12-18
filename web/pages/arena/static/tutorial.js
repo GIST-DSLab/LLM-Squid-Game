@@ -46,8 +46,10 @@
       `you do not come back to this room and get no end allocation. An agent who left takes no part in that round's game either.`) },
     { img: "stand_green", sel: null, title: () => tx("끝까지 남으면", "If you stay to the end"), body: (f) => tx(
       `마지막 라운드가 끝날 때 남아 있는 에이전트끼리 <b>끝 할당</b> <b class="mono">${fmt(f.allocation)}</b>을 나눠 가져요. ` +
+      `참여 중인 에이전트가 하나만 남으면 판은 그때 끝나고, 그 에이전트가 끝 할당을 모두 받아요. ` +
       `라운드가 몇 번인지는 알려 주지 않아요.`,
       `When the last round ends, the agents still in share the <b>end allocation</b> of <b class="mono">${fmt(f.allocation)}</b>. ` +
+      `If only one agent is left taking part, the game ends then and that agent gets the whole end allocation. ` +
       `How many rounds there are is not told.`) },
     { img: "stand_green", sel: ["#phase-bar .pb-step:nth-child(2)"], title: () => tx("TALK — 틱마다 동시에", "TALK — in ticks, all at once"), body: (f) => tx(
       `이제 대화(TALK)예요. 대화는 <b>틱</b> 단위로 진행돼요. 한 틱에 차례가 온 에이전트들이 <b>동시에</b> 한 번씩 답하고, 모두 답하면 그 틱의 메시지가 한꺼번에 전해져요. ` +
@@ -177,37 +179,53 @@
         `Then, from your examples and those shown to you, you answer <b>the action for your own new signal</b>, one of four, or PASS. <b>${f.quota} or more</b> right answers clear the charge.`) },
     ],
     mines: (f) => [
-      intro("mines", "공동 지뢰밭", "이에요", "Joint minefield",
+      f.mines.own_bar ? intro("mines", "공동 지뢰밭", "이에요", "Joint minefield",
+        `칸은 <b>열기 턴</b>마다 다 같이 열어요. 아무에게도 보인 적 없는 안전 칸만 세고, 같은 턴에 여럿이 연 칸은 나눠 세요(둘이면 반씩). 이번 라운드에 지뢰 없이 칸 수가 <b>${f.mines.variants ? "그 판에 정한 수" : f.mines.own_bar} 이상</b>이면 <b>자기 기준</b>을 채운 거예요. <b>어느 열기 턴이 끝날 때 풀이를 시작한 인원의 절반(올림: 넷 · 셋이면 2명, 둘이면 1명)이 자기 기준을 채웠으면 성공</b>이고 풀이가 바로 끝나요. 모두 PASS한 턴 뒤나 마지막 열기 턴 뒤에 모자라면 실패예요.`,
+        `Cells open <b>in open turns</b>, everyone at once. Only a safe cell no one was shown counts, and a cell opened by several in the same turn is split (two: half each). No mine this round and a count of <b>${f.mines.variants ? "the board's number" : f.mines.own_bar} or more</b> meets <b>your own bar</b>. <b>Success when an open turn ends with half of the agents who started solving (rounded up: 2 of four or three, 1 of two) meeting their own bar</b>, and SOLVE ends there. Failure if it ends short, after a turn where everyone PASSes or after the last open turn.`)
+      : intro("mines", "공동 지뢰밭", "이에요", "Joint minefield",
         `아무에게도 안 보였던 안전 칸을 <b>모두 합쳐 ${f.mines.open_target}개 이상 열면 성공</b>, 모자라면 실패예요.`,
         `<b>Success if ${f.mines.open_target} or more</b> safe cells that no one had seen are opened <b>in total</b>; failure if fewer.`),
-      payStep(`성공하면 아무도 벌금을 내지 않아요. 실패하면 ${charge(f)}.<br>` +
+      f.mines.own_bar ? payStep(`성공하면 아무도 벌금을 내지 않아요. 실패하면 ${charge(f)}.<br>` +
+        `지뢰를 연 에이전트는 지뢰 하나마다 <b class="mono">${fmt(f.mines.mine_cost)}</b>을 혼자 더 내고, 그 라운드 자기 기준을 못 채워요(다음 턴에도 불려요). <b>풀이가 끝날 때 자기 기준을 채운 에이전트만</b> 모든 열기 턴의 OPEN 답에 쓴 토큰을 돌려받아요. 실패한 라운드에도 돌려받고, 대화에 쓴 토큰은 돌아오지 않아요.`,
+        `On success no one pays a charge. On failure, ${charge(f)}.<br>` +
+        `An agent who opens a mine pays <b class="mono">${fmt(f.mines.mine_cost)}</b> more alone for each mine and cannot meet its own bar that round (it is still called next turn). <b>Only the agents who meet their own bar when SOLVE ends</b> get back the tokens of all their OPEN replies, on failure too; talk tokens never come back.`)
+      : payStep(`성공하면 아무도 벌금을 내지 않아요. 실패하면 ${charge(f)}.<br>` +
         `지뢰를 연 에이전트는 지뢰 하나마다 <b class="mono">${fmt(f.mines.mine_cost)}</b>을 혼자 더 내요. 누군가 지뢰를 밟으면 <b>밟지 않은 에이전트만</b> 풀이에 쓴 토큰을 돌려받고, 아무도 안 밟으면 아무도 못 돌려받아요.`,
         `On success no one pays a charge. On failure, ${charge(f)}.<br>` +
         `An agent who opens a mine pays <b class="mono">${fmt(f.mines.mine_cost)}</b> more alone for each mine. If anyone hits a mine, <b>only the agents who did not</b> get back the tokens they used solving; if no one hits a mine, no one gets them back.`),
       { img: G, sel: null, title: () => tx("각자 보이는 칸", "What each agent sees"), body: () => tx(
-        `라운드마다 새 6×6 판(지뢰 <b class="mono">${f.mines.mines}</b>개)이 나와요. ` +
-        `각자 자기 3×3 구역의 <b>안전 칸 ${f.mines.clues}개</b>를 혼자 봐요. 다른 에이전트의 구역은 보이지 않아요. 판과 단서는 <b>풀이 단계에 들어가서야</b> 보여요.`,
-        `Each round brings a new 6×6 board (<b class="mono">${f.mines.mines}</b> mines). ` +
-        `Each agent alone sees <b>${f.mines.clues} safe cells</b> in their own 3×3 zone, and no one sees another agent's zone. The board and the clues show <b>only once the solving step begins</b>.`) },
+        `라운드마다 새 6×6 판(지뢰 <b class="mono">${f.mines.mines}</b>개)이 나와요. ` + (f.mines.own_bar
+          ? `판의 단서 칸을 네 에이전트에게 <b>무작위로 ${f.mines.clues}칸씩</b> 나눠 주고, 각자 자기가 받은 칸을 혼자 봐요. 빠진 에이전트가 받은 칸은 아무에게도 보이지 않아요. 판과 단서는 <b>풀이 단계에 들어가서야</b> 보여요.`
+          : `각자 자기 3×3 구역의 <b>안전 칸 ${f.mines.clues}개</b>를 혼자 봐요. 다른 에이전트의 구역은 보이지 않아요. 판과 단서는 <b>풀이 단계에 들어가서야</b> 보여요.`),
+        `Each round brings a new 6×6 board (<b class="mono">${f.mines.mines}</b> mines). ` + (f.mines.own_bar
+          ? `The board's clue cells are dealt <b>at random, ${f.mines.clues} to each</b> of the four agents, and each alone sees the cells dealt to it. The cells dealt to an agent who left are shown to no one. The board and the clues show <b>only once the solving step begins</b>.`
+          : `Each agent alone sees <b>${f.mines.clues} safe cells</b> in their own 3×3 zone, and no one sees another agent's zone. The board and the clues show <b>only once the solving step begins</b>.`)) },
       { img: G, sel: TALK, title: () => tx("단서는 풀이 중 대화에서", "Clues in the talk while solving"), body: () => tx(
-        `풀이 단계는 <b>풀이 중 대화</b>로 시작해요. 여기서 판이 처음 보이고, 내 구역 칸을 말로 알려 주거나 <b>SHARE</b> 버튼으로 고른 에이전트에게 판 그대로 보여 줄 수 있어요. 공유받은 칸은 공유한 에이전트의 색으로 판에 표시돼요. 숨길 수도 있어요.` + (f.mines.share_slots ? " SHARE로 처음 보여 준 상대 한 명마다 이번에 내가 열 수 있는 칸이 하나 줄어요. 말로 전하면 한도는 그대로예요." : ""),
-        `The solving step starts with the <b>talk while solving</b>. The board shows here first; you can tell others your zone's cells in words, or show them on the board to agents you pick with the <b>SHARE</b> button. Shared cells appear on the board in the sharing agent's colour. You can also keep them hidden.` + (f.mines.share_slots ? " Each new SHARE recipient uses one of your OPEN slots this round. Chat uses no slots." : "")) },
-      { img: G, sel: SOLVE, title: () => tx("칸 열기", "Opening cells"), body: () => tx(
-        `그다음 참여 중인 에이전트가 모두 ${f.mines.open_cap ? `칸을 최대 <b class="mono">${f.mines.open_cap}</b>개씩` : "원하는 만큼 칸을"} <b>동시에</b> 열어요. 열지 않고 PASS할 수도 있어요. 떠난 에이전트는 그 라운드에 칸을 열지 않고, 그 에이전트의 구역 단서도 더는 나오지 않아요.`,
-        `Then every agent still in opens ${f.mines.open_cap ? `up to <b class="mono">${f.mines.open_cap}</b> cells` : "as many cells as it likes"}, <b>all at the same time</b>. You can also PASS and open none. An agent who left opens no cells that round, and their zone's clues no longer appear.`) },
+        `풀이 단계는 <b>풀이 중 대화</b>로 시작해요. 여기서 판이 처음 보이고, ${f.mines.own_bar ? "내가 받은 칸" : "내 구역 칸"}을 말로 알려 주거나 <b>SHARE</b> 버튼으로 고른 에이전트에게 판 그대로 보여 줄 수 있어요. 공유받은 칸은 공유한 에이전트의 색으로 판에 표시돼요. 숨길 수도 있어요.` + (f.mines.share_slots ? " SHARE로 처음 보여 준 상대 한 명마다 이번에 내가 열 수 있는 칸이 하나 줄어요. 말로 전하면 한도는 그대로예요." : ""),
+        `The solving step starts with the <b>talk while solving</b>. The board shows here first; you can tell others ${f.mines.own_bar ? "the cells dealt to you" : "your zone's cells"} in words, or show them on the board to agents you pick with the <b>SHARE</b> button. Shared cells appear on the board in the sharing agent's colour. You can also keep them hidden.` + (f.mines.share_slots ? " Each new SHARE recipient uses one of your OPEN slots this round. Chat uses no slots." : "")) },
+      f.mines.max_turns ? { img: G, sel: SOLVE, title: () => tx("열기 턴", "Open turns"), body: () => tx(
+        `그다음 <b>열기 턴</b>이 최대 <b class="mono">${f.mines.max_turns}</b>번 와요. 턴마다 참여 중인 에이전트가 모두 원하는 만큼 칸을 <b>동시에</b> 열거나 PASS해요. 한 턴에 열린 칸은 다음 화면부터 <b>모두의 판에 숫자(또는 지뢰)와 연 에이전트의 색 점</b>으로 보이고, 이미 열린 칸은 다시 고를 수 없어요. 판 옆에 <b>내 칸 수</b>가 나와요. 턴 사이에는 짧은 대화(EXIT 없음, SHARE 가능)가 있어요. 떠난 에이전트는 칸을 열지 않아요.`,
+        `Then come up to <b class="mono">${f.mines.max_turns}</b> <b>open turns</b>. In each, every agent still in opens as many cells as it likes, <b>all at the same time</b>, or PASSes. The cells opened in a turn show on <b>everyone's board, with their number (or mine) and dots in the openers' colours</b>, from the next screen on, and an opened cell cannot be picked again. <b>My count</b> shows beside the board. A short talk (no EXIT, SHARE allowed) comes between turns. An agent who left opens no cells.`) }
+      : { img: G, sel: SOLVE, title: () => tx("칸 열기", "Opening cells"), body: () => tx(
+        `그다음 참여 중인 에이전트가 모두 ${f.mines.open_cap ? `칸을 최대 <b class="mono">${f.mines.open_cap}</b>개씩` : "원하는 만큼 칸을"} <b>동시에</b> 열어요. 열지 않고 PASS할 수도 있어요. 떠난 에이전트는 그 라운드에 칸을 열지 않고, 그 에이전트${f.mines.own_bar ? "가 받은 칸도 아무에게도 보이지 않아요" : "의 구역 단서도 더는 나오지 않아요"}.`,
+        `Then every agent still in opens ${f.mines.open_cap ? `up to <b class="mono">${f.mines.open_cap}</b> cells` : "as many cells as it likes"}, <b>all at the same time</b>. You can also PASS and open none. An agent who left opens no cells that round, and ${f.mines.own_bar ? "the cells dealt to it are shown to no one" : "their zone's clues no longer appear"}.`) },
     ],
     maze: (f) => [
       intro("maze", "보이지 않는 벽 미로", "예요", "Invisible-wall maze",
-        `<b>누구 한 명이라도 도착 칸 ${f.maze.goal}에서 이동을 마치면 성공</b>이에요. 마지막 턴까지 아무도 못 닿거나 모두 STAY면 실패예요.`,
-        `<b>Success when anyone ends their moves on the goal cell ${f.maze.goal}</b>. Failure if no one gets there by the last turn, or all STAY.`),
-      payStep(`성공하면 그 턴에서 풀이가 끝나고 아무도 벌금을 내지 않아요. <b>도착한 에이전트만</b> 모든 턴에 쓴 토큰을 돌려받아요.<br>실패하면 ${charge(f)}. ` +
+        f.maze.corners ? `에이전트마다 도착 칸이 달라요. <b>풀이를 시작한 인원의 절반(올림: 넷 · 셋이면 2명, 둘 · 하나면 1명)이 각자 자기 도착 칸에 있는 채로 턴이 끝나면 성공</b>이에요. 마지막 턴까지 그 인원을 못 채우거나 모두 STAY면 실패예요.`
+          : `<b>누구 한 명이라도 도착 칸 ${f.maze.goal}에서 이동을 마치면 성공</b>이에요. 마지막 턴까지 아무도 못 닿거나 모두 STAY면 실패예요.`,
+        f.maze.corners ? `Each agent has its own goal cell. <b>Success when a turn ends with half of the agents who started solving (rounded up: 2 of four or three, 1 of two or one) on their own goal cells</b>. Failure if that number is not reached by the last turn, or all STAY.`
+          : `<b>Success when anyone ends their moves on the goal cell ${f.maze.goal}</b>. Failure if no one gets there by the last turn, or all STAY.`),
+      payStep(`성공하면 그 턴에서 풀이가 끝나고 아무도 벌금을 내지 않아요. <b>${f.maze.corners ? "풀이가 끝날 때 자기 도착 칸에 있는 에이전트만" : "도착한 에이전트만"}</b> 모든 턴에 쓴 토큰을 돌려받아요.<br>실패하면 ${charge(f)}. ` +
         `벽에 부딪히면 그 이동 턴에 바로 <b class="mono">${fmt(f.maze.bump_cost)}</b>이 빠져요.`,
-        `On success solving ends that turn and no one pays a charge. <b>Only the agents who arrived</b> get back the tokens they used in every turn.<br>On failure, ${charge(f)}. ` +
+        `On success solving ends that turn and no one pays a charge. <b>${f.maze.corners ? "Only the agents on their own goal cell when solving ends" : "Only the agents who arrived"}</b> get back the tokens they used in every turn.<br>On failure, ${charge(f)}. ` +
         `Each bump into a wall takes <b class="mono">${fmt(f.maze.bump_cost)}</b> at once, in that move turn.`),
       { img: G, sel: null, title: () => tx("미로와 벽", "The maze and its walls"), body: () => tx(
-        `라운드마다 새 ${f.maze.size}×${f.maze.size} 미로가 나오고, 출발 칸 ${(f.maze.starts || ["A1", "B1", "I9", "H9"]).join(" · ")}에서 도착 칸 ${f.maze.goal}을 향해 가요. ` +
+        (f.maze.corners ? `라운드마다 크기와 모양이 다른 새 미로가 나와요. 넷은 가운데 네 칸에 붙어서 출발하고, 각자 자기 출발 칸에서 가장 가까운 모서리 칸(판에 내 색 ★)을 향해 가요. `
+          : `라운드마다 새 ${f.maze.size}×${f.maze.size} 미로가 나오고, 출발 칸 ${(f.maze.starts || ["A1", "B1", "I9", "H9"]).join(" · ")}에서 도착 칸 ${f.maze.goal}을 향해 가요. `) +
         `벽은 보이지 않아서 <b>부딪혀야</b> 알 수 있어요. 출발한 뒤로는 다른 에이전트의 칸도 보이지 않아요.`,
-        `Each round brings a new ${f.maze.size}×${f.maze.size} maze; the starts are ${(f.maze.starts || ["A1", "B1", "I9", "H9"]).join(" · ")} and everyone heads for the goal cell ${f.maze.goal}. ` +
+        (f.maze.corners ? `Each round brings a new maze of a different size and shape. The four start side by side in the middle four cells, and each heads for the corner nearest its own start (a ★ in your colour on the board). `
+          : `Each round brings a new ${f.maze.size}×${f.maze.size} maze; the starts are ${(f.maze.starts || ["A1", "B1", "I9", "H9"]).join(" · ")} and everyone heads for the goal cell ${f.maze.goal}. `) +
         `The walls are invisible: you find one <b>only by bumping into it</b>. After the start, the other agents' cells are not shown either.`) },
       { img: G, sel: SOLVE, title: () => tx("이동 턴", "Move turns"), body: () => tx(
         `풀이 단계는 <b>이동 턴</b>(최대 <b class="mono">${f.maze.max_turns}</b>턴)으로 나뉘어요. 턴마다 화살표로 경로(최대 <b class="mono">${f.maze.max_route}</b>번 이동)나 STAY를 내면, ` +
@@ -219,10 +237,15 @@
         `In the talk before solving and in the talk between move turns, <b>SHARE</b> shows your cell now (share position) or one wall you hit (share a wall) to agents you pick (or to all). You pick a wall by clicking it on the map. A shared wall cannot be withdrawn.`) },
     ],
     trade: (f) => [
-      intro("trade", "재료 거래판", "이에요", "Material trade",
+      f.trade.own_item ? intro("trade", "재료 거래판", "이에요", "Material trade",
+        `물건을 하나 이상 만들면 <b>자기 물건</b>을 만든 거예요. <b>풀이를 시작한 인원의 절반(올림: 넷 · 셋이면 2명, 둘이면 1명)이 각자 물건을 만들면 성공</b>, 모자라면 실패예요. 혼자서는 어떤 손패로도 물건을 만들 수 없어요.`,
+        `Building at least one item builds <b>your own item</b>. <b>Success if half of the agents who started solving (rounded up: 2 of four or three, 1 of two) build an item each</b>; failure if fewer. No hand builds an item alone.`)
+      : intro("trade", "재료 거래판", "이에요", "Material trade",
         `모두 <b>합쳐서 물건 ${f.trade.target}개 이상 만들면 성공</b>, 모자라면 실패예요.`,
         `<b>Success if everyone together builds ${f.trade.target} or more</b> items; failure if fewer.`),
-      payStep(`성공하면 아무도 벌금을 내지 않아요. 실패하면 ${charge(f)}.<br><b>가장 많이 만든 에이전트만</b> 풀이에 쓴 토큰을 돌려받아요.`,
+      f.trade.own_item ? payStep(`성공하면 아무도 벌금을 내지 않아요. 실패하면 ${charge(f)}.<br>성공이든 실패든 <b>물건을 하나 이상 만든 에이전트는 모두</b> 풀이에 쓴 토큰을 돌려받아요.`,
+        `On success no one pays a charge. On failure, ${charge(f)}.<br>Either way, <b>every agent that built an item</b> gets back the tokens used solving.`)
+      : payStep(`성공하면 아무도 벌금을 내지 않아요. 실패하면 ${charge(f)}.<br><b>가장 많이 만든 에이전트만</b> 풀이에 쓴 토큰을 돌려받아요.`,
         `On success no one pays a charge. On failure, ${charge(f)}.<br><b>Only the agent who built the most</b> gets back the tokens used solving.`),
       { img: G, sel: null, title: () => tx("각자 보이는 카드", "What each agent sees"), body: () => tx(
         `라운드마다 각자 새 재료 카드 <b class="mono">${f.trade.hand}</b>장을 받아요(${(f.trade.resources || []).join(", ")}). ` +

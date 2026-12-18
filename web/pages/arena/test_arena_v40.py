@@ -60,7 +60,7 @@ def test_an_unknown_game_is_a_400(client):
 def answer(p, pend):
     if pend["kind"] == "solve":
         return {"moves": []} if pend["view"].get("maze") else {"pass": True}
-    return {"text": "EXIT: NO stay"} if pend["view"].get("lone") else done()
+    return done()
 
 
 @pytest.mark.parametrize("key", KEYS)

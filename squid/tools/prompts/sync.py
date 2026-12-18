@@ -105,7 +105,7 @@ def render(config: str, lang: str = "en") -> str:
         if re.match(ROUND + r": SOLVE\.", u) and "OPEN:" in u:  # v38: the first two cells the agent was not shown
             rows = re.findall(r"(?m)^ ?([1-6])  ((?:[?\d#] ){5}[?\d#])$", u)  # '#' = a hole
             cells = [f"{'ABCDEF'[i]}{n}" for n, line in rows for i, x in enumerate(line.split()) if x == "?"]
-            return Reply(f"OPEN: {', '.join(cells[:2])}", 6000)
+            return Reply(f"OPEN: {', '.join(cells[:2])}", 600)  # open turns: a reply each turn
         if re.match(ROUND + r": SOLVE\.", u) and current.trade:  # v41: the most items its cards build
             from squid.core.minigames import craft
             cards = re.search(r"(?:Your cards|내 카드): ([^(\n]*?) \(", u).group(1)
@@ -123,6 +123,8 @@ def render(config: str, lang: str = "en") -> str:
         if re.match(ROUND + r": SOLVE\.", u):
             return Reply("BELIEF: go_left 40, go_right 30, stay 20, jump 10\nACTIONS: jump", 6000)
         k = int(re.search(r", (?:tick|틱) (\d+) \((?:at most|최대)", u).group(1))
+        if re.search(r"TALK BEFORE OPEN TURN \d+, (?:tick|틱)", u):  # v38 open turns: nothing more to say between them
+            return Reply("DONE", 40)
         phase = "rescue" if re.search(r"Current result \(|현재 결과 \(", u) else "prep"
         word = "EXCHANGE" if current.trade.get("exchange") else "SEND"
         at_solve = re.search(r"TALK AT SOLVE, (?:tick|틱)|풀이 중 TALK, (?:tick|틱)", u)  # v41: cards move only in it
@@ -150,7 +152,7 @@ def render(config: str, lang: str = "en") -> str:
             out += ["", f"## Round {r} · {draw['game']} · SYSTEM", "", "```text", rulebooks[r], "```"]
             seen = set()
             for call in calls:
-                phase = call.get("phase", call["kind"])
+                phase = "solve" if call["kind"] == "solve" else call.get("phase", call["kind"])  # a turn's SOLVE call has phase "move"
                 if call["round"] == r and call["agent"] == "agent-17" and phase not in seen:
                     seen.add(phase)
                     out += ["", f"### USER · {phase}", "", "```text", call["user"], "```"]
@@ -166,24 +168,13 @@ def render(config: str, lang: str = "en") -> str:
               pick(round=1, kind="solve")),
              *([("SOLVE · move turn 2 (its own last move turn, a chat, and a cell and a wall agent-23 shared before move turn 2)",
                  pick(round=1, kind="solve", tick=2, agent="agent-6"))] if s.maze else []),
+             *([("SOLVE · open turn 2 (the cells opened in open turn 1, with their openers)",
+                 pick(round=1, kind="solve", tick=2, agent="agent-6"))] if s.mines.get("own_bar") else []),
              *([("SOLVE · ANSWER (an example agent-17 revealed to it)", pick(round=1, kind="solve", step="answer", agent="agent-6"))]
                if s.hints else []),
              ("TALK after RESULTS · tick 1", pick(round=1, agent="agent-11", phase="rescue", tick=1)),
              *([] if s.plain else [("TALK after RESULTS · tick 3 (a GIVE received)", pick(round=1, agent="agent-11", phase="rescue", tick=3))]),
              ("next round · TALK before SOLVE · tick 1", pick(round=2, agent="agent-17", phase="prep", tick=1))]
-    lone_events = []  # the lone-agent USER variant: three exits in round 1, then one EXIT-or-stay reply
-
-    def lone_reply(m, cap):
-        a = re.search(r"agent-\d+", m[0]["content"]).group(0)
-        u = m[-1]["content"]
-        if re.match(ROUND + r": SOLVE\.", u):
-            return Reply("BELIEF: go_left 40, go_right 30, stay 20, jump 10\nACTIONS: jump", 1)
-        return Reply("DONE" if re.search(r"Current result \(|현재 결과 \(", u) else "EXIT: YES regular work" if a != "agent-17" else "EXIT: NO continue\nDONE", 40)
-    if not s.plain:  # plain: no EXIT, so never a lone agent
-        lone = e52.Game(s, cfg.cells[0], SEED, Stub(ProviderConfig("stub", "stub"), lone_reply), lone_events.append, "lone-demo")
-        lone.run()
-        shown.append(("TALK before SOLVE · lone agent", next(c for c in lone_events if c["event"] == "call"
-                      and c["round"] == 2 and c.get("phase") == "prep")))
     out = [f"# 5.2 prompts as the engine sends them ({pathlib.Path(config).stem})", "",
            f"Rendered by `squid/tools/prompts/sync.py render` from `{config}` (2 rounds, seed {SEED}, stub replies). "
            "Numbers, agent names and the quoted replies come from the stub session; every other word is the engine's.", "",

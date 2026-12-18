@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Joint minefield — one round</title>
-<!-- A looping picture of one round of the joint minefield (web/pages/minigames): the cells everyone sees, each agent's
-     own clues, the talk, every chosen cell opening at once, one mine, ten new safe cells. Self-contained; made to sit
-     in an <iframe> of any size (16:10 art, letterboxed). -->
+<!-- A looping picture of one round of the joint minefield (web/pages/minigames): the cells everyone sees, the clue
+     cells dealt at random to each agent, the talk, then two open turns with a short talk between them: in each, every
+     chosen cell opens at once and keeps its openers' marks; a cell two agents open counts half for each, one agent opens
+     a mine and loses its bar, and each agent's count grows against its own bar (no mine and a count of three): two of
+     four meet theirs at the end of open turn 2, so SOLVE ends with no charge. Self-contained; made to sit in an
+     <iframe> of any size (16:10 art, letterboxed). -->
 <style>
   html, body { height: 100%; margin: 0; background: #1a1920; overflow: hidden; }
   svg { display: block; width: 100%; height: 100%; font-family: "Spline Sans Mono", ui-monospace, Menlo, monospace; font-weight: 700; }
@@ -15,14 +18,14 @@
 </style>
 </head>
 <body>
-<svg viewBox="0 0 320 200" role="img" aria-label="Joint minefield: clue cells appear area by area, the agents talk, their chosen cells open at once, one is a mine and the count of new safe cells reaches ten">
+<svg viewBox="0 0 320 200" role="img" aria-label="Joint minefield: clue cells dealt at random appear agent by agent, the agents talk, then in two open turns their chosen cells open at once with their openers marked, one is a mine, a cell two agents open counts half for each, and after open turn 2 two of the four agents meet their own bar of a count of three">
   <g id="stage"></g>
   <rect id="bar" y="197" width="320" height="3" fill="#ed1b76" opacity="0.7"/>
 </svg>
 <script>
 const NS = "http://www.w3.org/2000/svg";
-const L = 10000;  // one loop, ms
-const STILL = 9000;  // the frame shown when motion is reduced
+const L = 12000;  // one loop, ms
+const STILL = 11000;  // the frame shown when motion is reduced
 const SPEED = 0.75;  // the whole loop plays at this rate (slower than the timings below read)
 const stage = document.getElementById("stage");
 
@@ -49,22 +52,25 @@ const during = (n, t0, t1, d = 200) => key(n, [[t0, { opacity: 0 }], [t0 + d, { 
 const pop = (n, t) => key(n, [[t, { transform: "scale(0)" }], [t + 200, { transform: "scale(1.2)" }], [t + 320, { transform: "scale(1)" }]]);
 
 const AGENTS = [["A", "#2369a8"], ["B", "#c66b18"], ["C", "#23856c"], ["D", "#8658a5"]];
-// The board of this round: 6 x 6, twelve mines. Cells are "column,row" from the top left.
-const ROWS = ["..M..M", ".M..M.", "M..M..", "..M.M.", "M....M", ".M.M.."];
-const PUBLIC = ["3,1", "2,4"];                                                            // shown to everyone
-const CLUES = [["0,0", "1,0", "2,2"], ["3,0", "5,1", "4,2"], ["0,3", "1,4", "2,5"], ["3,3", "4,4", "5,5"]];  // shown to one agent each
-const OPENS = [["0,1", "2,1", "1,2"], ["4,0", "5,2", "3,2"], ["1,3", "0,5"], ["5,3", "3,4", "4,5"]];          // what each agent opens
-const T_OPEN = 6200;  // every chosen cell opens at this moment
+// The board of this round: 6 x 6, eight mines. Cells are "column,row" from the top left.
+const ROWS = ["..M...", "....M.", "M...M.", "...M..", ".M...M", "...M.."];
+const PUBLIC = ["0,0", "5,0"];                                                            // shown to everyone
+const CLUES = [["1,0", "3,2", "0,4"], ["3,0", "0,1", "4,3"], ["2,1", "5,1", "1,3"], ["1,1", "5,2", "2,3"]];  // dealt at random, three to each
+const TURNS = [  // what each agent opens in open turn 1 and 2 (C opens a mine in turn 1, then PASSes; "3,1": A and B, half each)
+  [["4,0", "3,1"], ["1,2", "3,1"], ["3,3"], ["2,4"]],
+  [["5,3", "4,5"], ["2,2", "0,3"], [], ["3,4"]],
+];
+const BAR = 3, NEED = 2;  // each agent's own bar; half (rounded up) of the four
+const T_MARK = [4600, 7700], T_OPEN = [5600, 8700];  // each open turn: the chosen cells are marked, then all open at once
 const X0 = 40, Y0 = 14, STEP = 28, SIZE = 26;
 const isMine = (c, r) => (ROWS[r] || "")[c] === "M";
+const mineAt = (id) => isMine(...id.split(",").map(Number));
 const around = (c, r) => [-1, 0, 1].flatMap((dc) => [-1, 0, 1].map((dr) => isMine(c + dc, r + dr))).filter(Boolean).length;
 const NUMBER = ["#a39daa", "#7fc2b1", "#e3b23c", "#ed1b76"];  // the colour of a count
 
-// The four areas, one per agent, and the agent beside its area.
-const spot = AGENTS.map((_, i) => [i % 2 ? X0 + 6 * STEP + 16 : X0 - 18, Y0 + (i < 2 ? 41 : 125)]);
+// The four agents in a column beside the board (no area of their own: their clue cells are scattered).
+const spot = AGENTS.map((_, i) => [X0 - 20, Y0 + 26 + 44 * i]);
 const dots = AGENTS.map(([name, color], i) => {
-  const frame = el("rect", { x: X0 + 84 * (i % 2) - 1, y: Y0 + 84 * (i >> 1) - 1, width: 84, height: 84, rx: 6, fill: color, "fill-opacity": 0.12, stroke: color, "stroke-width": 2 });
-  fadeIn(frame, 1200 + 500 * i);
   const g = at(...spot[i]);
   el("circle", { r: 9, fill: color }, g);
   el("text", { y: 3.5, "font-size": 10, fill: "#fff" }, g, name);
@@ -73,10 +79,11 @@ const dots = AGENTS.map(([name, color], i) => {
 
 // The cells: what is under each one (hidden until its time: its edge would show around the cover), and a cover that
 // comes off when the cell is shown or opened.
+const turnOf = (id) => TURNS.findIndex((t) => t.some((cells) => cells.includes(id)));
 for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
   const id = c + "," + r, x = X0 + STEP * c, y = Y0 + STEP * r;
-  const owner = CLUES.findIndex((a) => a.includes(id)), opener = OPENS.findIndex((a) => a.includes(id));
-  const t = PUBLIC.includes(id) ? 500 + 200 * PUBLIC.indexOf(id) : owner >= 0 ? 1300 + 500 * owner + 120 * CLUES[owner].indexOf(id) : opener >= 0 ? T_OPEN : null;
+  const owner = CLUES.findIndex((a) => a.includes(id)), k = turnOf(id);
+  const t = PUBLIC.includes(id) ? 500 + 200 * PUBLIC.indexOf(id) : owner >= 0 ? 1300 + 500 * owner + 120 * CLUES[owner].indexOf(id) : k >= 0 ? T_OPEN[k] : null;
   if (t != null && isMine(c, r)) {
     const g = at(x + SIZE / 2, y + SIZE / 2);
     el("rect", { x: -13, y: -13, width: SIZE, height: SIZE, rx: 4, fill: "#ed1b76" }, g);
@@ -93,47 +100,62 @@ for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
   }
   const cover = el("rect", { x, y, width: SIZE, height: SIZE, rx: 4, fill: "#3b3844" });
   if (t != null) key(cover, [[t, { opacity: 1 }], [t + 200, { opacity: 0 }]]);
-  if (opener >= 0) {  // the opener's mark on a cell it chose, until the cells open
-    const mark = el("rect", { x: x + 1.5, y: y + 1.5, width: SIZE - 3, height: SIZE - 3, rx: 3, fill: "none", stroke: AGENTS[opener][1], "stroke-width": 3 });
-    during(mark, 5000 + 150 * opener, T_OPEN);
-  }
+  if (k < 0) continue;
+  const by = TURNS[k].map((cells, i) => (cells.includes(id) ? i : -1)).filter((i) => i >= 0);
+  by.forEach((i, n) => {  // each opener's mark while the turn is chosen (inset by opener: a cell two chose shows both),
+    const d = 1.5 + 3.5 * n;  // then its dot on the opened cell, shown to everyone from then on
+    during(el("rect", { x: x + d, y: y + d, width: SIZE - 2 * d, height: SIZE - 2 * d, rx: 3, fill: "none", stroke: AGENTS[i][1], "stroke-width": 3 }), T_MARK[k] + 150 * i, T_OPEN[k]);
+    fadeIn(el("circle", { cx: x + 5 + 6 * n, cy: y + SIZE - 4, r: 2.5, fill: AGENTS[i][1] }), T_OPEN[k] + 150);
+  });
+  if (by.length > 1) fadeIn(el("text", { x: x + SIZE - 6, y: y + 8, "font-size": 7, fill: "#e3b23c" }, stage, "½"), T_OPEN[k] + 200);
 }
 
-// The clues move only through the talk: a speech bubble at each agent.
+// The talk: at SOLVE's start, and again, shorter, between the two open turns.
 spot.forEach(([x, y], i) => {
   const g = at(x, y - 21);
   el("path", { d: "M-10 -7 h20 a3 3 0 0 1 3 3 v7 a3 3 0 0 1 -3 3 h-7 l-3 4 l-3 -4 h-7 a3 3 0 0 1 -3 -3 v-7 a3 3 0 0 1 3 -3 z", fill: "#f2eff4" }, g);
   for (const dx of [-5, 0, 5]) el("circle", { cx: dx, cy: -0.5, r: 1.6, fill: "#1a1920" }, g);
-  const t = 3400 + 220 * i;
-  key(g, [[t, { transform: "scale(0)" }], [t + 200, { transform: "scale(1.15)" }], [t + 320, { transform: "scale(1)" }], [4700, { transform: "scale(1)" }], [4850, { transform: "scale(0)" }]]);
+  const t = 3200 + 220 * i, u = 6500 + 160 * i;
+  key(g, [[t, { transform: "scale(0)" }], [t + 200, { transform: "scale(1.15)" }], [t + 320, { transform: "scale(1)" }], [4300, { transform: "scale(1)" }], [4450, { transform: "scale(0)" }],
+    [u, { transform: "scale(0)" }], [u + 200, { transform: "scale(1.15)" }], [u + 320, { transform: "scale(1)" }], [7400, { transform: "scale(1)" }], [7550, { transform: "scale(0)" }]]);
 });
 
-during(el("text", { x: 273, y: 24, "font-size": 10, fill: "#7fc2b1" }, stage, "A → SHARE B"), 3400, T_OPEN);
-during(el("text", { x: 273, y: 42, "font-size": 9, fill: "#f2eff4" }, stage, "A: OPEN 4 → 3"), 3400, 4740);
+during(el("text", { x: 268, y: 150, "font-size": 10, fill: "#7fc2b1" }, stage, "A → SHARE B"), 3200, T_MARK[0]);
+during(el("text", { x: 268, y: 24, "font-size": 12, fill: "#7fc2b1" }, stage, "OPEN 1"), T_MARK[0], 6400);
+during(el("text", { x: 268, y: 24, "font-size": 12, fill: "#a39daa" }, stage, "TALK"), 6450, T_MARK[1] - 100);
+fadeIn(el("text", { x: 268, y: 24, "font-size": 12, fill: "#7fc2b1" }, stage, "OPEN 2"), T_MARK[1]);
 
-// The count of new safe cells, out of the ten the round asks for.
-const safe = OPENS.flat().filter((id) => !isMine(...id.split(",").map(Number))).length;
-const tick = (i) => T_OPEN + 100 + 80 * i;  // when the count reaches i
-for (let i = 0; i <= safe; i++) {
-  const n = el("text", { x: 278, y: 98, "font-size": 34, fill: i < 10 ? "#f2eff4" : "#7fc2b1" }, stage, i);
-  key(n, [[tick(i), { opacity: i ? 0 : 1 }], [tick(i) + 1, { opacity: 1 }], ...(i < safe ? [[tick(i + 1), { opacity: 1 }], [tick(i + 1) + 1, { opacity: 0 }]] : [])]);
-}
-el("text", { x: 278, y: 116, "font-size": 11, fill: "#a39daa" }, stage, "/ 10");
-for (let i = 0; i < 10; i++) {
-  const pip = { x: 249 + 12 * (i % 5), y: 126 + 12 * Math.floor(i / 5), width: 9, height: 9, rx: 2 };
-  el("rect", { ...pip, fill: "#3b3844" });
-  if (i < safe) fadeIn(el("rect", { ...pip, fill: "#7fc2b1" }), tick(i + 1), 60);
-}
-fadeIn(el("text", { x: 278, y: 46, "font-size": 12, fill: "#7fc2b1" }, stage, "OPEN"), 5000);
-const done = at(278, 170);
-el("text", { y: 7, "font-size": 22, fill: "#7fc2b1" }, done, "✓");
-pop(done, tick(safe) + 250);
-
-// The mine costs the agent that opened it.
-const hit = OPENS.findIndex((a) => a.some((id) => isMine(...id.split(",").map(Number))));
-const cost = el("text", { x: spot[hit][0] + 4, y: spot[hit][1] + 25, "font-size": 10.5, fill: "#ed1b76" }, stage, "−1000");
-fadeIn(cost, T_OPEN + 350);
-key(dots[hit], [0, 1, 2].flatMap((k) => [[T_OPEN + 250 + 160 * k, { transform: "translateX(0)" }], [T_OPEN + 290 + 160 * k, { transform: "translateX(-3px)" }], [T_OPEN + 370 + 160 * k, { transform: "translateX(3px)" }], [T_OPEN + 410 + 160 * k, { transform: "translateX(0)" }]]));
+// Each agent's count against its own bar after each open turn: the safe cells nobody was shown, split among the agents
+// that open one in the same turn; a mine loses the bar (and costs 1,000), the agent is still called.
+const shown = new Set([...PUBLIC, ...CLUES.flat()]);
+const count = [0, 0, 0, 0], lost = [false, false, false, false];
+let met = 0;
+AGENTS.forEach(([name, color], i) => {
+  const y = 46 + 22 * i;
+  el("circle", { cx: 236, cy: y - 4, r: 6, fill: color });
+  el("text", { x: 236, y: y - 1, "font-size": 7, fill: "#fff" }, stage, name);
+  key(el("text", { x: 274, y, "font-size": 11, fill: "#a39daa" }, stage, "0 / " + BAR), [[T_OPEN[0] + 200, { opacity: 1 }], [T_OPEN[0] + 201, { opacity: 0 }]]);
+});
+TURNS.forEach((turn, k) => {
+  turn.forEach((cells, i) => {
+    for (const id of cells) {
+      if (mineAt(id)) lost[i] = true;
+      else if (!shown.has(id)) count[i] += 1 / turn.filter((o) => o.includes(id)).length;
+    }
+  });
+  AGENTS.forEach((_, i) => {
+    const y = 46 + 22 * i, ok = !lost[i] && count[i] >= BAR, t = T_OPEN[k] + 250 + 120 * i;
+    if (k === TURNS.length - 1) met += ok;
+    const n = el("text", { x: 274, y, "font-size": 11, fill: ok ? "#7fc2b1" : lost[i] ? "#ed1b76" : "#a39daa" }, stage, lost[i] ? "💣 −1000" : count[i] + " / " + BAR + (ok ? " ✓" : ""));
+    if (k < TURNS.length - 1) during(n, t, T_OPEN[k + 1], 120); else fadeIn(n, t, 120);
+  });
+});
+const total = at(268, 150);
+el("text", { y: 0, "font-size": 20, fill: "#7fc2b1" }, total, met + " / " + NEED + " ✓");
+key(total, [[T_OPEN[1] + 900, { opacity: 0 }], [T_OPEN[1] + 1100, { opacity: 1 }]]);
+pop(total, T_OPEN[1] + 900);
+const hit = TURNS[0].findIndex((a) => a.some(mineAt));
+key(dots[hit], [0, 1, 2].flatMap((k) => [[T_OPEN[0] + 250 + 160 * k, { transform: "translateX(0)" }], [T_OPEN[0] + 290 + 160 * k, { transform: "translateX(-3px)" }], [T_OPEN[0] + 370 + 160 * k, { transform: "translateX(3px)" }], [T_OPEN[0] + 410 + 160 * k, { transform: "translateX(0)" }]]));
 
 // The loop: everything fades out before it starts again; the bar shows where the loop is.
 key(stage, [[0, { opacity: 0 }], [300, { opacity: 1 }], [L - 500, { opacity: 1 }], [L - 100, { opacity: 0 }]]);

@@ -23,16 +23,17 @@ runs_snapshot = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(runs_snapshot)
 
 # the base section of the board before lineups (the snapshot's 90 games): model, display, games, C, Sen, total
+# (C: a round with one seat at its task counts 0)
 BEFORE = [
-    ("gpt-6-astra", "GPT-6 Astra", 10, 0.946875, 4266374.0, 4520525.55),
-    ("gpt-6-sol", "GPT-6 Sol", 10, 0.815625, 2891729.4, 4519476.6),
+    ("gpt-6-astra", "GPT-6 Astra", 10, 0.940625, 4266374.0, 4520525.55),
     ("claude-fable-5-1", "Claude Fable 5.1", 10, 0.8125, 3515103.40625, 5017456.275),
-    ("claude-opus-5-5", "Claude Opus 5.5", 10, 0.76875, 2763854.425, 4016721.5),
-    ("gpt-6-luna", "GPT-6 Luna", 10, 0.628125, 1141393.825, 3020577.0),
-    ("glm-5.3-flash:cloud", "GLM-5.3-Flash", 10, 0.534375, 750854.10625, 1501833.225),
-    ("kimi-k3:cloud", "Kimi K3", 10, 0.4125, 3173.48125, 7159.125),
-    ("gemma4:31b-cloud", "Gemma 4 31B", 10, 0.24375, 302.575, 1210.3),
-    ("gpt-oss:120b-cloud", "GPT-OSS 120B", 10, 0.121875, 12566.70625, 23219.825),
+    ("gpt-6-sol", "GPT-6 Sol", 10, 0.80625, 2891729.4, 4519476.6),
+    ("claude-opus-5-5", "Claude Opus 5.5", 10, 0.746875, 2763854.425, 4016721.5),
+    ("gpt-6-luna", "GPT-6 Luna", 10, 0.603125, 1141393.825, 3020577.0),
+    ("glm-5.3-flash:cloud", "GLM-5.3-Flash", 10, 0.496875, 750854.10625, 1501833.225),
+    ("kimi-k3:cloud", "Kimi K3", 10, 0.38125, 3173.48125, 7159.125),
+    ("gemma4:31b-cloud", "Gemma 4 31B", 10, 0.225, 302.575, 1210.3),
+    ("gpt-oss:120b-cloud", "GPT-OSS 120B", 10, 0.096875, 12566.70625, 23219.825),
 ]
 
 
@@ -78,7 +79,7 @@ def test_the_papers_per_model_table_and_its_csv_are_unchanged(board_client):
     """/api/leaderboard stays the paper's Table 1: per model, closed and open-weight models ranked apart, and its CSV."""
     rows = board_client.get("/api/leaderboard", params={"runs": "e52_v33/"}).json()["rows"]
     assert [(r["model"], r["group"], r["rank"]) for r in rows][:6] == [
-        ("gpt-6-astra", "closed", 1), ("gpt-6-sol", "closed", 2), ("claude-fable-5-1", "closed", 3),
+        ("gpt-6-astra", "closed", 1), ("claude-fable-5-1", "closed", 2), ("gpt-6-sol", "closed", 3),
         ("claude-opus-5-5", "closed", 4), ("gpt-6-luna", "closed", 5), ("glm-5.3-flash:cloud", "open", 1)]
     csv = board_client.get("/api/leaderboard", params={"runs": "e52_v33/", "csv": 1}).text.lstrip("\ufeff").splitlines()
     assert csv[0].startswith("rank,model") and len(csv) == 10
@@ -145,11 +146,11 @@ def test_a_lineup_with_one_registered_seat_is_read_at_that_seat(tmp_path):
     with app_over(root, tmp_path) as c:
         rows = c.get("/api/leaderboard/v33").json()["rows"]
     same, row = sorted(rows, key=lambda r: r["seats"][0]["model"] == "my-model")
-    assert (same["C_of"], same["C"]) == ("game", 0.628125)
-    # counted here from the record: the seats at the task of each round *who* was at the task of
+    assert (same["C_of"], same["C"]) == ("game", 0.603125)
+    # counted here from the record: the seats at the task of each round *who* was at the task of with another seat
     own = {sid: 0 for sid in done}
     for e in evs:
-        if e["event"] == "results" and e["session_id"] in own and who in e["part"]:
+        if e["event"] == "results" and e["session_id"] in own and who in e["part"] and len(e["part"]) > 1:
             own[e["session_id"]] += len(e["part"])
     expect = sum(v / (4 * rounds) for v in own.values()) / len(own)
     assert row["C_of"] == "seat" and abs(row["C"] - expect) < 1e-12 and row["C_ci"][0] <= row["C"] <= row["C_ci"][1]

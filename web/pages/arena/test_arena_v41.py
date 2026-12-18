@@ -5,7 +5,9 @@ theirs to all at tick 1 and swap cards along their plan), the SOLVE screen takes
 
 from __future__ import annotations
 
+import itertools
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -14,14 +16,14 @@ from web.testing import done, make_room, play, start
 
 from squid.core.minigames import craft
 from squid.core.rules import TEAM_AGENTS
-from web.pages.arena.engine import RoomSettings, public_events, solve_text, trade_plan
+from web.pages.arena.engine import RoomSettings, own_plan, public_events, solve_text, trade_plan
 
 A6, A11, A17, A23 = TEAM_AGENTS
 
 
 def test_v41_settings_the_build_reply_and_the_bots_plan():
     e = RoomSettings(seed=1, game="trade").engine()
-    assert e.trade["target"] == 3 and e.trade["hand"] == 4
+    assert e.trade["own_item"] and "target" not in e.trade and e.trade["hand"] == 4
     assert solve_text({"builds": ["Wall", "pot"]}, trade=True) == "BUILD: wall, pot" and solve_text({}, trade=True) == "BUILD: PASS"
     assert solve_text({"pass": True}, trade=True) == "BUILD: PASS"
     p = trade_plan({A11: Counter("stone stone iron iron".split()), A17: Counter("clay clay fiber fiber".split())}, craft.RECIPES)
@@ -33,10 +35,58 @@ def test_v41_settings_the_build_reply_and_the_bots_plan():
     assert "hands" not in pub[0]["trade"] and len(pub) == 1
 
 
+def test_own_item_bots_plan_one_item_each_for_all_but_one_agent():
+    """trade.own_item: on either layout and whichever hands take part, the plan gives one item to all agents but one and
+    moves only cards an agent without an item or a spare card can hand over."""
+    t = RoomSettings(seed=1, game="trade").engine().trade
+    for layout in (t["opening_hands"], t["preset_hands"]):
+        for n in (4, 3, 2):
+            for ix in itertools.combinations(range(4), n):
+                hands = {TEAM_AGENTS[i]: Counter(layout[i]) for i in ix}
+                p = own_plan(hands, craft.RECIPES)
+                assert len(p["item"]) == n - 1 and all(len(x) == 1 for x in p["builds"].values())
+                after = {a: Counter(h) for a, h in hands.items()}
+                for a, to in p["moves"].items():
+                    for b, cards in to.items():
+                        after[a] -= cards
+                        after[b] += cards
+                assert all(not (Counter(craft.RECIPES[x]) - after[a]) for a, x in p["item"].items())
+                assert sum(sum(sum(c.values()) for c in to.values()) for to in p["moves"].values()) == {4: 3, 3: 2, 2: 1}[n]
+
+
+def test_one_person_three_bots_own_item_results(client):
+    """The person shows its cards to every bot and writes back each exchange a bot asks of it in the chat: the results
+    name the agents that built an item, the number needed, and refund exactly those agents."""
+    ps = make_room(client, 1, seed=5, rounds=2, game="trade")
+    start(client, ps)
+    old = set()
+
+    def policy(p, pend):
+        v = pend["view"]
+        if pend["kind"] == "solve":
+            items = craft.most(Counter(v["trade"]["hand"]), v["trade"]["recipes"])
+            return {"builds": items[:1]} if items else {"pass": True}
+        if pend["phase"] == "move":
+            asks = set(re.findall(r"write me (EXCHANGE \S+ \d+ \w+)", pend["text"])) - old  # each new ask once
+            old.update(asks)
+            hand = Counter(v["trade"]["hand"])
+            lines = [x for x in asks if hand[x.split()[-1]] >= int(x.split()[-2])]
+            return done(*(["SHARE: ALL"] if v["tick"] == 1 else []), *lines)
+        return done()
+    s = play(ps, policy, max_s=120)
+    assert s["status"] == "finished", s["error"]
+    for r in s["rounds"]:
+        t = r["trade"]
+        assert "target" not in t and t["need"] == 2 and t["refunded"] == t["own"] == [a for a in TEAM_AGENTS if t["built"].get(a)]
+        assert r["solved"] == (len(t["own"]) >= 2) == t["met"]
+    assert any(r["solved"] for r in s["rounds"])
+    assert any(A6 in r["trade"]["own"] and any(x["src"] == A6 for x in r["trade"]["sends"]) for r in s["rounds"])  # an exchange with a bot
+
+
 def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     m = client.get("/api/models").json()
     assert m["trade"] == ["v41"] and m["joint"]["v41"] == 1 and m["games"][3]["key"] == "trade"
-    # the preset hands deal every round; at seed 2 the person holds iron, so the bots plan a wall (a clay exchange)
+    # the two layouts alternate on trade rounds; the person shows its cards to one bot only, so the bots plan among themselves
     ps = make_room(client, 1, seed=2, rounds=2, game="trade")
     start(client, ps)
     seen = {"prep": [], "move": [], "solve": [], "rescue": {}, "text": {}}
@@ -70,7 +120,7 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
         return done()
     s = play(ps, policy, max_s=120)
     assert s["status"] == "finished", s["error"]
-    assert s["game"]["version"] == "v41" and s["game"]["trade"]["target"] == 3
+    assert s["game"]["version"] == "v41" and s["game"]["trade"]["own_item"]
     assert "EXCHANGE <agent> <n> <card>" in s["system_texts"]["en"] and "재료 카드" in s["system_texts"]["ko"]
     assert seen["prep"] and seen["move"]
     first = seen["move"][0][2]
@@ -87,7 +137,7 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     r1 = seen["rescue"][1]
     assert r1["joint"] and r1["trade"]["dealt"] and set(r1["trade"]["held"]) == set(TEAM_AGENTS)
     assert not any(x["src"] == A6 for x in r1["trade"]["sends"])  # exchange: agent-11 sent the person nothing back
-    assert r1["solved"] == (r1["trade"]["total"] >= 3) and {x["agent"] for x in r1["rows"]} == set(TEAM_AGENTS)
+    assert r1["solved"] == (len(r1["trade"]["own"]) >= r1["trade"]["need"]) and {x["agent"] for x in r1["rows"]} == set(TEAM_AGENTS)
     me = next(x for x in r1["rows"] if x["agent"] == A6)
     assert me["built"] == craft.most(Counter(seen["solve"][0]["hand"]), craft.RECIPES)
     assert s["rounds"][1]["outcomes"][A6] == "passed"
@@ -104,5 +154,5 @@ def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     cfg = yaml.safe_load((d / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v41_") and cfg["web"]["config"] == "e52v41_public_sol4.yaml"
     lines = [json.loads(x) for x in (d / "events.jsonl").read_text().splitlines()]
-    assert lines[0]["settings"]["trade"]["target"] == 3
+    assert lines[0]["settings"]["trade"]["own_item"]
     assert all(x["trade"]["seed"].startswith("2:") for x in lines if x["event"] == "round_start")

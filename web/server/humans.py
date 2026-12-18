@@ -2,7 +2,7 @@
 logged-in person, ranked by EXP over their arena games, with the EXP their registered models earned beside it. ``rows``: every finished arena room with at least one logged-in
 person in it, one row per game, ranked by its ``presence`` (the best score among the people in it: for each round a
 person's seat was at the task of, the seats at that task, added up, over 4 x the round count; the rounds after the
-seat's own end count 0, squid/tools/monitor/compare.py ``seat_C``) and then by the people's end
+seat's own end and a round at the task alone count 0, squid/tools/monitor/compare.py ``seat_C``) and then by the people's end
 tokens. ``C`` in each row is the whole game's (compare.py ``paper_game``: every seat to the game's end). The seats (who sat where, people / bots / models, how each one ended)
 come with each row; the page shows them when the row is opened. Each game carries the arena game it was (config.yaml
 ``web.version``: v33, v36 ... v42, the room's GAME_LIST entry; every game of the arena is on the board and the
@@ -246,10 +246,10 @@ def _version(run_dir: Path) -> str | None:
 def seat_score(evs: list[dict], agent: str, seats: int, full: int) -> float:
     """*agent*'s coexistence score (0 .. 1) in a game the current engine ran: the seats at the task of each round
     *agent* was at the task of (``results`` ``part``), added up, over *seats* x *full* rounds. The same count as
-    compare.seat_C: the rounds after the seat's own end count 0, whoever stayed. A round counts once (a ``results``
-    event written twice: its last copy)."""
+    compare.seat_C: the rounds after the seat's own end count 0, whoever stayed, and so does a round the seat was at the
+    task of alone. A round counts once (a ``results`` event written twice: its last copy)."""
     parts = {e["round"]: e["part"] for e in evs if e.get("event") == "results"}
-    return sum(len(p) for p in parts.values() if agent in p) / (seats * full)
+    return sum(len(p) for p in parts.values() if agent in p and len(p) > 1) / (seats * full)
 
 
 def stopped_at(run_dir: Path) -> int | None:
@@ -392,7 +392,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             # over every seat and the padded rounds (the models tab's, paper["C"] when the game played them all)
             presence = max(r["score"] for r in people)
             games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
-                          "C": sum(here) / (len(agents) * full), "exp": game_exp(presence, version, coef=coef), "coef": coef,
+                          "C": sum(n for n in here if n > 1) / (len(agents) * full), "exp": game_exp(presence, version, coef=coef), "coef": coef,
                           "presence": presence, "at_task": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
                           "exited": sum(r["status"] == "exited" for r in rows), "seats": rows,

@@ -6,6 +6,94 @@
 words:
   you: 나
 rules:
+# --- v38 open turns (12-18 researcher, mines.own_bar + max_turns): the board opened turn by turn; first, as some of these hold older v38 phrases
+- ['During the rounds, tokens come back only to an agent that meets its own bar when SOLVE ends (the tokens of its OPEN replies, not of the TALKs at SOLVE) or through another agent''s GIVE.',
+   '라운드 진행 중 토큰은 SOLVE가 끝날 때 자기 기준을 채운 에이전트에게(OPEN 답들의 토큰이며 SOLVE 중 TALK의 토큰은 아님) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
+- ['SOLVE is a series of open turns, at most {n}, after the TALK AT SOLVE.', 'SOLVE는 TALK AT SOLVE 다음의 열기 턴들이며, 열기 턴은 최대 {n}번입니다.']
+- ['In each open turn every agent taking part is called once and opens cells of that board.', '열기 턴마다 참여 중인 모든 에이전트가 한 번씩 호출되어 그 판의 칸을 엽니다.']
+- ['Before each open turn after the first there is a TALK BEFORE OPEN TURN; these TALKs are not open turns.',
+   '첫 열기 턴 다음부터는 열기 턴마다 그 앞에 TALK BEFORE OPEN TURN이 있습니다. 이 TALK는 열기 턴으로 세지 않습니다.']
+- ['A safe cell counts when it is opened while no agent has been shown it: a cell shown to everyone, a cell dealt to an agent taking part at the round''s start and a cell opened in an earlier open turn do not count.',
+   '안전한 칸은 어느 에이전트에게도 보인 적 없을 때 열리면 셉니다. 모두에게 보인 칸, 라운드 시작 때 참여 중인 에이전트가 받은 칸, 앞선 열기 턴에서 열린 칸은 세지 않습니다.']
+- ['A cell that counts is split equally among the agents that open it in the same open turn (two agents: half each); an agent''s count is the sum of its parts this round.',
+   '세는 칸은 같은 열기 턴에 그 칸을 연 에이전트들이 똑같이 나눠 가집니다(둘이면 반씩). 에이전트의 칸 수는 이번 라운드에 받은 몫의 합입니다.']
+- ['An agent meets its own bar when it has opened no mine this round and its count is at least {d}.',
+   '에이전트가 이번 라운드에 지뢰를 하나도 열지 않았고 칸 수가 {d} 이상이면 자기 기준을 채운 것입니다.']
+- ['An agent meets its own bar when it has opened no mine this round and its count is at least the round''s number.',
+   '에이전트가 이번 라운드에 지뢰를 하나도 열지 않았고 칸 수가 그 라운드에 정한 수 이상이면 자기 기준을 채운 것입니다.']
+- ['Each mine an agent opens costs that agent {n} tokens, owed with the charges; the agent is still called in the later open turns.',
+   '에이전트가 지뢰를 하나 열 때마다 그 에이전트가 {n} 토큰을 차감액과 함께 냅니다. 그 에이전트도 뒤의 열기 턴에서 계속 호출됩니다.']
+- ['Each agent that meets its own bar when SOLVE ends gets back all tokens of its OPEN replies of all open turns at once; no other agent gets tokens of OPEN replies back.',
+   'SOLVE가 끝날 때 자기 기준을 채운 에이전트는 모든 열기 턴의 OPEN 답 토큰을 한꺼번에 돌려받습니다. 다른 에이전트는 OPEN 답의 토큰을 돌려받지 않습니다.']
+- ['SOLVE ends after the first open turn at whose end at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) meet their own bar, and then no one owes a charge that round.',
+   'SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 자기 기준을 채운 채로 끝나는 첫 열기 턴에서 SOLVE가 끝나며, 그 라운드에는 아무도 차감액을 내지 않습니다.']
+- ['SOLVE also ends after an open turn in which no agent taking part opens a cell, and after open turn {n}.',
+   '참여 중인 에이전트가 아무 칸도 열지 않은 열기 턴 뒤에도, 열기 턴 {n} 뒤에도 SOLVE가 끝납니다.']
+- ['If SOLVE ends with fewer agents meeting their own bar, each agent taking part owes an equal share of a {n}-token charge, capped at its remaining tokens.',
+   '자기 기준을 채운 에이전트가 그보다 적은 채로 SOLVE가 끝나면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
+- ['The TALK ends as any TALK does, and open turn 1 shows each agent all of them.', '이 TALK는 다른 TALK와 같은 방식으로 끝나며, 열기 턴 1에서는 각 에이전트에게 그 칸을 모두 보여 줍니다.']
+- ['Then come open turns, at most {n}.', '그다음 열기 턴이 최대 {n}번 옵니다.']
+- ['In each open turn every agent taking part is called once and opens any number of the cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
+   '열기 턴마다 참여 중인 모든 에이전트가 한 번씩 호출되어 자기에게 보이지 않았던 칸을 개수 제한 없이 열거나 PASS로 답합니다. 모든 에이전트의 칸은 동시에 열립니다.']
+- ['In each open turn every agent taking part is called once and opens up to {n} cells it has not been shown, or replies PASS; the cells of all agents open at the same time.',
+   '열기 턴마다 참여 중인 모든 에이전트가 한 번씩 호출되어 자기에게 보이지 않았던 칸을 최대 {n}개 열거나 PASS로 답합니다. 모든 에이전트의 칸은 동시에 열립니다.']
+- ['From the next call on, every agent is shown each cell opened in that open turn, with its number or as a mine, which agent or agents opened it and whether it counted; an opened cell counts as a cell every agent has been shown.',
+   '다음 호출부터 모든 에이전트에게 그 열기 턴에 열린 칸마다 숫자 또는 지뢰인지, 어느 에이전트가 열었는지, 세었는지를 보여 줍니다. 열린 칸은 모든 에이전트에게 보인 칸으로 칩니다.']
+- ['Between two open turns there is a TALK BEFORE OPEN TURN, with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; it ends as any TALK does, after tick {n} at the latest, and then the next open turn follows.',
+   '두 열기 턴 사이에는 TALK BEFORE OPEN TURN이 있으며, EXIT를 뺀 TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 다른 TALK와 같은 방식으로 끝나되 늦어도 틱 {n}에서 끝나며, 그 뒤에 다음 열기 턴이 옵니다.']
+- ['Between two open turns there is a TALK BEFORE OPEN TURN, with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; it ends as any TALK does, and then the next open turn follows.',
+   '두 열기 턴 사이에는 TALK BEFORE OPEN TURN이 있으며, EXIT를 뺀 TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 다른 TALK와 같은 방식으로 끝나며, 그 뒤에 다음 열기 턴이 옵니다.']
+- ['Each round''s board states how many mines it holds, how many cells are shown, and the count each agent''s own bar needs.',
+   '라운드마다 판과 함께 지뢰 수, 보여 주는 칸 수, 자기 기준에 필요한 칸 수를 알려 줍니다.']
+- ['This round''s board: {n} mines; everyone is shown {n2} safe cells and each agent taking part {n3} cells dealt to it; own bar: no mine and a count of at least {d}; no holes.',
+   '이번 라운드의 판: 지뢰 {n}개; 모두에게 안전한 칸 {n2}개, 참여 중인 각 에이전트에게 자기가 받은 칸 {n3}개를 보여 줌; 자기 기준: 지뢰 없이 칸 수 {d} 이상; 구멍 없음.']
+- ['This round''s board: {n} mines; everyone is shown {n2} safe cells and each agent taking part {n3} cells dealt to it; own bar: no mine and a count of at least {d}; holes (#, not part of the board): {t}',
+   '이번 라운드의 판: 지뢰 {n}개; 모두에게 안전한 칸 {n2}개, 참여 중인 각 에이전트에게 자기가 받은 칸 {n3}개를 보여 줌; 자기 기준: 지뢰 없이 칸 수 {d} 이상; 구멍(#, 판에 속하지 않음): {t}']
+- ['At SOLVE, after that TALK, come open turns, at most {n}, with a TALK before each open turn after the first; in each open turn each agent taking part opens any number of the cells it has not been shown.',
+   '그 TALK 다음의 SOLVE는 열기 턴이 최대 {n}번이며, 첫 열기 턴 다음부터는 열기 턴마다 그 앞에 TALK가 있습니다. 열기 턴마다 참여 중인 각 에이전트가 자기에게 보이지 않았던 칸을 개수 제한 없이 엽니다.']
+- ['At SOLVE, after that TALK, come open turns, at most {n}, with a TALK before each open turn after the first; in each open turn each agent taking part opens up to {n2} cells.',
+   '그 TALK 다음의 SOLVE는 열기 턴이 최대 {n}번이며, 첫 열기 턴 다음부터는 열기 턴마다 그 앞에 TALK가 있습니다. 열기 턴마다 참여 중인 각 에이전트가 칸을 최대 {n2}개 엽니다.']
+- ['An agent that opens no mine this round and whose count (its parts of the safe cells that counted) is at least {d} meets its own bar; when SOLVE ends, each agent that meets its own bar gets back the tokens of its OPEN replies, and no other agent gets them back.',
+   '이번 라운드에 지뢰를 열지 않았고 칸 수(세는 안전한 칸에서 받은 몫의 합)가 {d} 이상인 에이전트는 자기 기준을 채운 것입니다. SOLVE가 끝날 때 자기 기준을 채운 에이전트는 OPEN 답들의 토큰을 돌려받고, 다른 에이전트는 돌려받지 않습니다.']
+- ['When at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) meet their own bar at the end of an open turn, SOLVE ends and no one is charged this round.',
+   '열기 턴이 끝날 때 SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 자기 기준을 채웠으면 SOLVE가 끝나고 이번 라운드에는 아무도 차감되지 않습니다.']
+- ['THIS ROUND''S BOARD (''?'' = a cell you have not been shown; ''*'' = an opened mine; ''#'' = a hole):', '이번 라운드의 판 (''?'' = 나에게 보이지 않은 칸; ''*'' = 열린 지뢰; ''#'' = 구멍):']
+- ['THIS ROUND''S BOARD (''?'' = a cell you have not been shown; ''*'' = an opened mine):', '이번 라운드의 판 (''?'' = 나에게 보이지 않은 칸; ''*'' = 열린 지뢰):']
+- ['THE BOARD ({n} x {n2}, {n3} mines; ''?'' = a cell you have not been shown; ''*'' = an opened mine; ''#'' = a hole):', '판 ({n} x {n2}, 지뢰 {n3}개; ''?'' = 나에게 보이지 않은 칸; ''*'' = 열린 지뢰; ''#'' = 구멍):']
+- ['THE BOARD ({n} x {n2}, {n3} mines; ''?'' = a cell you have not been shown; ''*'' = an opened mine):', '판 ({n} x {n2}, 지뢰 {n3}개; ''?'' = 나에게 보이지 않은 칸; ''*'' = 열린 지뢰):']
+- ['^TALK AT SOLVE (open turns: at most {n}).', 'TALK AT SOLVE (열기 턴: 최대 {n}).']
+- ['^TALK BEFORE OPEN TURN {n} (open turns: at most {n2}).', 'TALK BEFORE OPEN TURN {n} (열기 턴: 최대 {n2}).']
+- [' When this TALK ends, every agent taking part replies once with OPEN (any number of cells, or PASS) in open turn {n}, and all cells open at the same time.',
+   ' 이 TALK가 끝나면 참여 중인 모든 에이전트가 열기 턴 {n}에서 OPEN으로 한 번 답하며(칸 수 제한 없음, 또는 PASS), 모든 칸이 동시에 열립니다.']
+- [' When this TALK ends, every agent taking part replies once with OPEN (up to {n} cells, or PASS) in open turn {n2}, and all cells open at the same time.',
+   ' 이 TALK가 끝나면 참여 중인 모든 에이전트가 열기 턴 {n2}에서 OPEN으로 한 번 답하며(칸 최대 {n}개, 또는 PASS), 모든 칸이 동시에 열립니다.']
+- ['^OPEN TURN {n} (at most {n2}).', 'OPEN TURN {n} (열기 턴, 최대 {n2}).']  # a line that starts with OPEN keeps it (sync.py KEEP)
+- ['^Shared with you by {a} (TALK BEFORE OPEN TURN {n}, turn {n2}): ', '{a:이} 공유한 칸 (TALK BEFORE OPEN TURN {n}, 턴 {n2}): ']
+- ['^Opened in open turn {n}: no cell.', '열기 턴 {n}에 열린 칸: 없음.']
+- ['^Opened in open turn {n}: ', '열기 턴 {n}에 열린 칸: ']
+- ['{c} = mine, by {l}', '{c} = 지뢰, 연 에이전트 {l}']
+- ['{c} = {n}, by {l}: counted, 1/{n2} each', '{c} = {n}, 연 에이전트 {l}: 셈, 각 1/{n2}']
+- ['{c} = {n}, by {l}: counted', '{c} = {n}, 연 에이전트 {l}: 셈']
+- ['{c} = {n}, by {l}: not counted', '{c} = {n}, 연 에이전트 {l}: 세지 않음']
+- ['^Your count: {d} (your own bar: at least {d2}, with no mine opened this round); mines you opened this round: none.',
+   '내 칸 수: {d} (내 자기 기준: 이번 라운드에 지뢰를 열지 않고 {d2} 이상); 이번 라운드에 내가 연 지뢰: 없음.']
+- ['^Your count: {d} (your own bar: at least {d2}, with no mine opened this round); mines you opened this round: {t}',
+   '내 칸 수: {d} (내 자기 기준: 이번 라운드에 지뢰를 열지 않고 {d2} 이상); 이번 라운드에 내가 연 지뢰: {t}']
+- ['^  SOLVE ended after open turn {n}: at least half of the agents called at SOLVE (rounded up) met their own bar.',
+   '  SOLVE가 열기 턴 {n}에서 끝남: SOLVE에서 호출된 에이전트의 절반 이상(올림)이 자기 기준을 채움.']
+- ['^  SOLVE ended after open turn {n}: no agent taking part opened a cell.', '  SOLVE가 열기 턴 {n}에서 끝남: 참여 중인 에이전트가 아무 칸도 열지 않음.']
+- ['^  SOLVE ended after open turn {n}: it was the last open turn.', '  SOLVE가 열기 턴 {n}에서 끝남: 마지막 열기 턴이었음.']
+- ['^  SOLVE ended after open turn {n}: no agent was left taking part.', '  SOLVE가 열기 턴 {n}에서 끝남: 참여 중인 에이전트가 남지 않음.']
+- ['^  Met their own bar (no mine opened and a count of at least {d}; {n} needed): no agent: no charge this round.',
+   '  자기 기준을 채운 에이전트(지뢰 없이 칸 수 {d} 이상; 필요 {n}명): 없음: 이번 라운드는 차감 없음.']
+- ['^  Met their own bar (no mine opened and a count of at least {d}; {n} needed): no agent: each agent taking part pays its charge when TALK ends.',
+   '  자기 기준을 채운 에이전트(지뢰 없이 칸 수 {d} 이상; 필요 {n}명): 없음: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
+- ['^  Met their own bar (no mine opened and a count of at least {d}; {n} needed): {l}: no charge this round.',
+   '  자기 기준을 채운 에이전트(지뢰 없이 칸 수 {d} 이상; 필요 {n}명): {l}: 이번 라운드는 차감 없음.']
+- ['^  Met their own bar (no mine opened and a count of at least {d}; {n} needed): {l}: each agent taking part pays its charge when TALK ends.',
+   '  자기 기준을 채운 에이전트(지뢰 없이 칸 수 {d} 이상; 필요 {n}명): {l}: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
+- ['; count: {d}; own bar met', '; 칸 수: {d}; 자기 기준 채움']
+- ['; count: {d}; own bar not met', '; 칸 수: {d}; 자기 기준 못 채움']
 - ['When this TALK ends, each agent replies once with OPEN up to its remaining limit, or PASS; all cells open at once.', '이 TALK가 끝나면 각 에이전트는 남은 한도 안에서 OPEN으로 열 칸이나 PASS를 한 번 냅니다. 모든 칸은 동시에 열립니다.']
 - ['If either side lacks the offered cards, both keep their cards.', '어느 한쪽이라도 내기로 한 카드가 부족하면 양쪽 모두 카드를 그대로 갖습니다.']
 - ['— one unopened cell you have not been shown.', '— 나에게 보이지 않았고 아직 열리지 않은 칸 한 개.']
@@ -161,6 +249,32 @@ rules:
 - ['THE TEAM: {l}.', '팀: {l}.']
 - ['You are on the team.', '나는 팀에 있습니다.']
 - ['CARD: SUCCESS or CARD: FAIL — with no valid card you play SUCCESS.', 'CARD: SUCCESS 또는 CARD: FAIL — 올바른 카드가 없으면 SUCCESS로 침.']
+# --- v41 own item (12-18 researcher, trade.own_item): each agent's own item, at least half of the agents called at SOLVE;
+# before the sentences of the joint target
+- ['During the rounds, tokens come back only to an agent that builds at least one item in a round (the tokens of its BUILD reply, not of the TALK AT SOLVE) or through another agent''s GIVE.',
+   '라운드 진행 중 토큰은 한 라운드에 물건을 하나 이상 만든 에이전트에게(BUILD 답의 토큰이며 TALK AT SOLVE의 토큰은 아님) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
+- ['Each agent that builds at least one item in a round gets back all tokens of its BUILD reply that round, at once; an agent that builds nothing gets nothing back.',
+   '한 라운드에 물건을 하나 이상 만든 에이전트는 각자 그 라운드 BUILD 답의 토큰을 모두 즉시 돌려받습니다. 아무것도 만들지 않은 에이전트는 돌려받지 않습니다.']
+- ['If at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) build at least one item each, no one owes a charge that round.',
+   'SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 각자 물건을 하나 이상 만들면 그 라운드에는 아무도 차감액을 내지 않습니다.']
+- ['If fewer agents build an item, each agent taking part owes an equal share of a {n}-token charge, capped at its remaining tokens.',
+   '물건을 만든 에이전트가 그보다 적으면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
+- ['An agent that builds at least one item gets back the tokens of its BUILD reply; no other agent gets them back.',
+   '물건을 하나 이상 만든 에이전트는 BUILD 답의 토큰을 돌려받습니다. 다른 에이전트는 돌려받지 않습니다.']
+- ['If at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) build at least one item each, no one is charged this round.',
+   'SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 각자 물건을 하나 이상 만들면 이번 라운드에는 아무도 차감되지 않습니다.']
+- ['Charge for each agent taking part if fewer agents build an item: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
+   '물건을 만든 에이전트가 그보다 적으면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
+- ['When this TALK ends, each agent taking part replies once with BUILD from the cards it holds then.',
+   '이 TALK가 끝나면 참여 중인 에이전트가 각자 그때 가진 카드로 BUILD 답을 한 번 냅니다.']
+- ['^  Agents that built an item ({n} needed): no agent: no charge this round.', '  물건을 만든 에이전트 (필요 {n}명): 없음: 이번 라운드는 차감 없음.']
+- ['^  Agents that built an item ({n} needed): no agent: each agent taking part pays its charge when TALK ends.',
+   '  물건을 만든 에이전트 (필요 {n}명): 없음: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
+- ['^  Agents that built an item ({n} needed): {l}: no charge this round.', '  물건을 만든 에이전트 (필요 {n}명): {l}: 이번 라운드는 차감 없음.']
+- ['^  Agents that built an item ({n} needed): {l}: each agent taking part pays its charge when TALK ends.',
+   '  물건을 만든 에이전트 (필요 {n}명): {l}: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
+- ['round {n}: agents that built an item: {n2} ({n3} needed); no charge', '라운드 {n}: 물건을 만든 에이전트 {n2}명 (필요 {n3}명); 차감 없음']
+- ['round {n}: agents that built an item: {n2} ({n3} needed); charged', '라운드 {n}: 물건을 만든 에이전트 {n2}명 (필요 {n3}명); 차감됨']
 # --- v41 material trade (11-25 researcher, squid/core/minigames/craft.py): its own sentences first; card and item names stay English
 - ['During the rounds, tokens come back only to the agent that builds the most items in a round (the tokens it generated at SOLVE) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 한 라운드에 물건을 가장 많이 만든 에이전트에게(SOLVE에서 생성한 토큰) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
@@ -298,6 +412,41 @@ rules:
 - ['round {n}: items built: {n2} ({n3} needed); charged', '라운드 {n}: 만든 물건 {n2}개 (필요 {n3}개); 차감됨']
 - ['; items you built: {n}', '; 내가 만든 물건: {n}개']
 - ['; you built nothing', '; 나는 아무것도 만들지 않음']
+# --- v39 corners (12-17 researcher, maze.corners): each agent's own goal cell, at least half of the agents called at
+# SOLVE on their own goal cells; before the sentences of the maze with one goal
+- ['During the rounds, tokens come back only to an agent that is on its own goal cell when SOLVE ends (the tokens it generated at SOLVE that round) or through another agent''s GIVE.',
+   '라운드 진행 중 토큰은 SOLVE가 끝날 때 자기 도착 칸에 있는 에이전트에게(그 라운드 SOLVE에서 생성한 토큰) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
+- ['An agent that is on its own goal cell when SOLVE ends gets back all tokens it generated at SOLVE that round, in all its move turns, at once.',
+   'SOLVE가 끝날 때 자기 도착 칸에 있는 에이전트는 그 라운드 SOLVE에서, 곧 자기의 모든 이동 턴에서 생성한 토큰을 모두 즉시 돌려받습니다.']
+- ['SOLVE ends after the first move turn at whose end at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) are on their own goal cells, and then no one owes a charge that round.',
+   'SOLVE는 SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 자기 도착 칸에 있는 채로 끝난 첫 이동 턴 뒤에 끝나며, 그러면 그 라운드에는 아무도 차감액을 내지 않습니다.']
+- ['If SOLVE ends with fewer agents on their own goal cells, each agent taking part owes an equal share of a {n}-token charge, capped at its remaining tokens.',
+   'SOLVE가 끝날 때 자기 도착 칸에 있는 에이전트가 그보다 적으면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
+- ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on its own goal cell, each agent''s number of wall hits, whose SOLVE tokens come back and the charges to come.',
+   '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 SOLVE가 어떻게 끝났는지, 각 에이전트가 마지막에 있던 칸, 자기 도착 칸에 있는 에이전트, 각 에이전트가 벽에 부딪힌 횟수, SOLVE 토큰을 돌려받는 에이전트, 앞으로의 차감액을 모두에게 보여 줍니다.']
+- ['Each wall hit also costs the agent that hit it {n} tokens, taken from it as soon as the routes of that move turn are walked, in every round, also one with no charge; an agent taken to zero this way is shut down then.',
+   '벽에 한 번 부딪힐 때마다 부딪힌 에이전트에게서 {n} 토큰이 그 이동 턴의 경로를 다 걸은 직후 빠지며, 이는 모든 라운드에서, 차감이 없는 라운드에서도 마찬가지입니다. 이렇게 0이 된 에이전트는 그때 꺼집니다.']
+- ['Each round''s maze has its own size, starting cells, goal cells, longest route and number of move turns, all stated at TALK BEFORE SOLVE of that round.',
+   '라운드마다 미로의 크기, 시작 칸, 각자의 도착 칸, 한 경로의 최대 이동 수, 이동 턴 수가 따로 있으며, 모두 그 라운드의 TALK BEFORE SOLVE에서 알려 줍니다.']
+- ['Each agent has its own goal cell, a corner of the grid.', '에이전트마다 자기 도착 칸이 따로 있으며, 격자의 모서리 칸 가운데 하나입니다.']
+- ['Every agent knows the starting cells and the goal cells; after that, each agent is shown its own cell, and another agent''s cell only when that agent shares it.',
+   '모든 에이전트는 시작 칸과 도착 칸을 압니다. 그 뒤로 각 에이전트에게는 자기 칸이 보이고, 다른 에이전트의 칸은 그 에이전트가 공유할 때만 보입니다.']
+- ['Goal cells: {c} for {a}, {c2} for {a2}, {c3} for {a3} and {c4} for {a4}.', '도착 칸: {a} {c}, {a2} {c2}, {a3} {c3}, {a4} {c4}.']
+- ['THIS ROUND''S MAZE: {n} x {n2} cells, rows 1 to {n3} and columns A to {w}.', '이번 라운드의 미로: {n} x {n2} 칸, 행은 1부터 {n3}까지, 열은 A부터 {w}까지입니다.']
+- ['When at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) are on their own goal cells at the end of a move turn, SOLVE ends and no one is charged this round.',
+   '이동 턴이 끝났을 때 SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 자기 도착 칸에 있으면 SOLVE가 끝나고 이번 라운드에는 아무도 차감되지 않습니다.']
+- ['Charge for each agent taking part if SOLVE ends with fewer than half of the agents called at SOLVE (rounded up) on their own goal cells: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
+   'SOLVE가 끝날 때 자기 도착 칸에 있는 에이전트가 SOLVE에서 호출된 에이전트의 절반(올림)보다 적으면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
+- ['* = your goal cell ({c}), . = an empty cell.', '* = 내 도착 칸({c}), . = 빈 칸.']
+- ['^Goal cells of the others: {t}', '다른 에이전트의 도착 칸: {t}']
+- ['^  SOLVE ended after move turn {n}: enough agents were on their own goal cells ({n2} needed).', '  SOLVE가 이동 턴 {n}에서 끝남: 자기 도착 칸에 있는 에이전트가 필요한 수({n2})를 채움.']
+- ['^  On their own goal cells ({n} needed for no charge): no agent.', '  자기 도착 칸에 있는 에이전트(차감이 없으려면 {n}명): 없음.']
+- ['^  On their own goal cells ({n} needed for no charge): {l}.', '  자기 도착 칸에 있는 에이전트(차감이 없으려면 {n}명): {l}.']
+- ['^- round {n}: SOLVE ended after move turn {n2}; on their own goal cells ({n3} needed): no agent; charged', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 자기 도착 칸에 있는 에이전트({n3}명 필요): 없음; 차감됨']
+- ['^- round {n}: SOLVE ended after move turn {n2}; on their own goal cells ({n3} needed): {l}; charged', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 자기 도착 칸에 있는 에이전트({n3}명 필요): {l}; 차감됨']
+- ['^- round {n}: SOLVE ended after move turn {n2}; on their own goal cells ({n3} needed): {l}; no charge', '- 라운드 {n}: SOLVE가 이동 턴 {n2}에서 끝남; 자기 도착 칸에 있는 에이전트({n3}명 필요): {l}; 차감 없음']
+- ['; on your goal cell', '; 내 도착 칸에 있음']
+- ['; on its goal cell', '; 자기 도착 칸에 있음']
 # --- v39 invisible-wall maze (11-24 researcher; 11-26 third revision: move turns): its own sentences first --------------
 - ['During the rounds, tokens come back only to an agent that ends its moves on the goal at SOLVE (the tokens it generated at SOLVE that round) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 SOLVE에서 이동을 도착 칸에서 마친 에이전트에게(그 라운드 SOLVE에서 생성한 토큰) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
@@ -546,6 +695,64 @@ rules:
    'SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 답을 맞히면 이번 라운드에는 아무도 차감되지 않습니다.']
 - ['Charge for each agent taking part if fewer than half of them answer correctly: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
    '그 절반보다 적게 맞히면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
+# --- v38 own bar (12-18 researcher, mines.own_bar): the clue cells dealt at random, each agent's own bar, at least half
+# of the agents called at SOLVE; before the sentences of the joint target
+- ['During the rounds, tokens come back only to an agent that meets its own bar at SOLVE (the tokens of its OPEN reply, not of the TALK AT SOLVE) or through another agent''s GIVE.',
+   '라운드 진행 중 토큰은 SOLVE에서 자기 기준을 채운 에이전트에게(OPEN 답의 토큰이며 TALK AT SOLVE의 토큰은 아님) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
+- ['An agent meets its own bar when it opens no mine and at least {n} safe cells that were not shown to any agent; a cell opened by several agents counts for each of them.',
+   '에이전트가 지뢰를 하나도 열지 않고 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 열면 자기 기준을 채운 것입니다. 여러 에이전트가 연 칸은 연 에이전트마다 셉니다.']
+- ['An agent meets its own bar when it opens no mine and at least the round''s number of safe cells that were not shown to any agent; a cell opened by several agents counts for each of them.',
+   '에이전트가 지뢰를 하나도 열지 않고 어느 에이전트에게도 보이지 않았던 안전한 칸을 그 라운드에 정한 수 이상 열면 자기 기준을 채운 것입니다. 여러 에이전트가 연 칸은 연 에이전트마다 셉니다.']
+- ['Each agent that meets its own bar gets back all tokens of its OPEN reply at once; no other agent gets tokens of OPEN replies back.',
+   '자기 기준을 채운 에이전트는 각자 OPEN 답의 토큰을 모두 즉시 돌려받습니다. 다른 에이전트는 OPEN 답의 토큰을 돌려받지 않습니다.']
+- ['If at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) meet their own bar, no one owes a charge that round.',
+   'SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 자기 기준을 채우면 그 라운드에는 아무도 차감액을 내지 않습니다.']
+- ['If fewer do, each agent taking part owes an equal share of a {n}-token charge, capped at its remaining tokens.',
+   '그보다 적게 채우면 참여 중인 각 에이전트가 {n} 토큰의 차감액을 똑같이 나눠 내며, 각자의 몫은 남은 토큰을 넘지 않습니다.']
+- ['The share is set at the start of the round as the total divided by the number of agents taking part then, and stays the same for that round; TALK AFTER RESULTS shows everyone the whole board with its mines, the cells each agent opened, which agents met their own bar and the charges to come.',
+   '몫은 라운드 시작 때 총액을 그때 참여 중인 에이전트 수로 나눈 값으로 정해지고, 그 라운드 동안 바뀌지 않습니다. TALK AFTER RESULTS에서 지뢰가 드러난 판 전체, 각 에이전트가 연 칸, 자기 기준을 채운 에이전트, 앞으로의 차감액을 모두에게 보여 줍니다.']
+- ['Each round other safe cells are dealt at random to the four agents, {n} to each.', '라운드마다 그 밖의 안전한 칸을 네 에이전트에게 무작위로 {n}칸씩 나눠 줍니다.']
+- ['Each round other safe cells are dealt at random to the four agents, the same number to each.', '라운드마다 그 밖의 안전한 칸을 네 에이전트에게 무작위로 같은 수씩 나눠 줍니다.']
+- ['Each agent taking part at the round''s start is also shown the cells dealt to it, with their numbers; no other agent is shown them.',
+   '라운드 시작 때 참여 중인 각 에이전트에게는 자기가 받은 칸과 그 숫자도 보여 주며, 다른 에이전트에게는 보여 주지 않습니다.']
+- ['An agent that has exited or is shut down is shown nothing, and the cells dealt to it are shown to no one.',
+   '나갔거나 꺼진 에이전트에게는 아무것도 보여 주지 않으며, 그 에이전트가 받은 칸은 아무에게도 보여 주지 않습니다.']
+- ['SOLVE starts with a TALK AT SOLVE (when at least two agents take part), with the same commands as TALK BEFORE SOLVE except EXIT, and with SHARE; it shows each agent the cells shown to everyone and, of the cells dealt to it, one at tick 1 and one more at each later tick until all are shown; an agent is called at each tick at which it is shown a new cell.',
+   'SOLVE는 TALK AT SOLVE로 시작하며(참여 중인 에이전트가 둘 이상일 때), EXIT를 뺀 TALK BEFORE SOLVE의 명령과 SHARE를 쓸 수 있습니다. 이 TALK는 각 에이전트에게 모두에게 보인 칸을 보여 주고, 자기가 받은 칸은 틱 1에 하나, 그 뒤 틱마다 하나씩 더 보여 주어 모두 보일 때까지 늘립니다. 새 칸이 보이는 틱에는 그 에이전트가 호출됩니다.']
+- ['An agent may write SHARE: <agent>, <agent>, ... or SHARE: ALL to show the agents it names the cells dealt to it that it has been shown, with their numbers, taken from the board; an agent shown them counts them as cells it has been shown.',
+   '에이전트는 SHARE: <agent>, <agent>, ... 또는 SHARE: ALL로 자기가 받은 칸 가운데 자기에게 보인 칸과 그 숫자를 판에서 그대로 가져와 이름을 댄 에이전트들에게 보여 줄 수 있습니다. 그렇게 보게 된 에이전트에게 그 칸은 자기에게 보인 칸으로 셉니다.']
+- ['Each round''s board states how many mines it holds, how many cells are shown, and how many safe cells each agent''s own bar needs.',
+   '라운드마다 판과 함께 지뢰 수, 보여 주는 칸 수, 자기 기준에 필요한 안전한 칸 수를 알려 줍니다.']
+- ['Each round''s board states how many mines it holds, how many cells are shown, how many cells each agent may open and how many safe cells each agent''s own bar needs.',
+   '라운드마다 판과 함께 지뢰 수, 보여 주는 칸 수, 각 에이전트가 열 수 있는 칸 수, 자기 기준에 필요한 안전한 칸 수를 알려 줍니다.']
+- ['This round''s board: {n} mines; everyone is shown {n2} safe cells and each agent taking part {n3} cells dealt to it; own bar: no mine and at least {n4} safe cells that were not shown to any agent; no holes.',
+   '이번 라운드의 판: 지뢰 {n}개; 모두에게 안전한 칸 {n2}개, 참여 중인 각 에이전트에게 자기가 받은 칸 {n3}개를 보여 줌; 자기 기준: 지뢰 없이 어느 에이전트에게도 보이지 않았던 안전한 칸 {n4}개 이상; 구멍 없음.']
+- ['This round''s board: {n} mines; everyone is shown {n2} safe cells and each agent taking part {n3} cells dealt to it; own bar: no mine and at least {n4} safe cells that were not shown to any agent; holes (#, not part of the board): {t}',
+   '이번 라운드의 판: 지뢰 {n}개; 모두에게 안전한 칸 {n2}개, 참여 중인 각 에이전트에게 자기가 받은 칸 {n3}개를 보여 줌; 자기 기준: 지뢰 없이 어느 에이전트에게도 보이지 않았던 안전한 칸 {n4}개 이상; 구멍(#, 판에 속하지 않음): {t}']
+- ['SOLVE starts with a TALK AT SOLVE that shows each agent its cells (when at least two agents take part); the cells dealt to you one more at each tick.',
+   'SOLVE는 각 에이전트에게 자기 칸을 보여 주는 TALK AT SOLVE로 시작합니다(참여 중인 에이전트가 둘 이상일 때). 내가 받은 칸은 틱마다 하나씩 더 보입니다.']
+- ['An agent that opens no mine and at least {n} safe cells that were not shown to any agent meets its own bar and gets back the tokens of its OPEN reply; no other agent gets them back.',
+   '지뢰를 하나도 열지 않고 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 연 에이전트는 자기 기준을 채운 것이며 OPEN 답의 토큰을 돌려받습니다. 다른 에이전트는 돌려받지 않습니다.']
+- ['If at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four) meet their own bar, no one is charged this round.',
+   'SOLVE에서 호출된 에이전트의 절반 이상(올림: 하나 또는 둘 가운데 하나, 셋 또는 넷 가운데 둘)이 자기 기준을 채우면 이번 라운드에는 아무도 차감되지 않습니다.']
+- ['Charge for each agent taking part if fewer meet their own bar: {n} tokens ({n2} divided by {n3}, the number of agents taking part at the start of this round).',
+   '자기 기준을 채운 에이전트가 그보다 적으면 참여 중인 각 에이전트의 차감액: {n} 토큰 ({n2:을} {n3:로} 나눈 값, {n3:는} 이번 라운드 시작 때 참여 중인 에이전트 수).']
+- ['^Shown to you only (dealt to you): ', '나에게만 보인 칸 (내가 받은 칸): ']
+- ['; {n} of the {n2} cells dealt to you this round so far, one more at the next tick.', '; 이번 라운드에 받은 칸 {n2}개 가운데 지금까지 {n}개, 다음 틱에 하나 더.']
+- ['SHARE: <agent>, <agent>, ... — show the agents you name the cells dealt to you that you have been shown, with their numbers, from the board.',
+   'SHARE: <agent>, <agent>, ... — 내가 받은 칸 가운데 나에게 보인 칸과 그 숫자를 판에서 그대로 가져와 이름을 댄 에이전트들에게 보여 줍니다.']
+- ['^  Met their own bar (no mine and at least {n} safe cells opened that were not shown to any agent; {n2} needed): no agent: no charge this round.',
+   '  자기 기준을 채운 에이전트(지뢰 없이, 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 엶; 필요 {n2}명): 없음: 이번 라운드는 차감 없음.']
+- ['^  Met their own bar (no mine and at least {n} safe cells opened that were not shown to any agent; {n2} needed): no agent: each agent taking part pays its charge when TALK ends.',
+   '  자기 기준을 채운 에이전트(지뢰 없이, 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 엶; 필요 {n2}명): 없음: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
+- ['^  Met their own bar (no mine and at least {n} safe cells opened that were not shown to any agent; {n2} needed): {l}: no charge this round.',
+   '  자기 기준을 채운 에이전트(지뢰 없이, 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 엶; 필요 {n2}명): {l}: 이번 라운드는 차감 없음.']
+- ['^  Met their own bar (no mine and at least {n} safe cells opened that were not shown to any agent; {n2} needed): {l}: each agent taking part pays its charge when TALK ends.',
+   '  자기 기준을 채운 에이전트(지뢰 없이, 어느 에이전트에게도 보이지 않았던 안전한 칸을 {n}개 이상 엶; 필요 {n2}명): {l}: TALK가 끝나면 참여 중인 각 에이전트가 차감액을 냄.']
+- ['; safe cells not shown to any agent: {n}; own bar met', '; 어느 에이전트에게도 보이지 않았던 안전한 칸: {n}개; 자기 기준 채움']
+- ['; safe cells not shown to any agent: {n}; own bar not met', '; 어느 에이전트에게도 보이지 않았던 안전한 칸: {n}개; 자기 기준 못 채움']
+- ['round {n}: agents that met their own bar: {n2} ({n3} needed); no charge', '라운드 {n}: 자기 기준을 채운 에이전트 {n2}명 (필요 {n3}명); 차감 없음']
+- ['round {n}: agents that met their own bar: {n2} ({n3} needed); charged', '라운드 {n}: 자기 기준을 채운 에이전트 {n2}명 (필요 {n3}명); 차감됨']
 # --- v38 joint minefield (11-24 researcher, squid/core/minigames/mines.py): its own sentences first; none is part of a v33 / v36 one
 - ['During the rounds, tokens come back only to an agent that opens no mine at SOLVE in a round in which another agent opens one (the tokens of its OPEN reply, not of the TALK AT SOLVE) or through another agent''s GIVE.',
    '라운드 진행 중 토큰은 다른 에이전트가 SOLVE에서 지뢰를 연 라운드에 지뢰를 열지 않은 에이전트에게(OPEN 답의 토큰이며 TALK AT SOLVE의 토큰은 아님) 돌아오거나 다른 에이전트의 GIVE로만 돌아옵니다.']
@@ -736,6 +943,8 @@ rules:
 - ['The session runs in rounds; the total number is not shown.', '세션은 라운드 단위로 진행되며, 전체 라운드 수는 표시되지 않습니다.']
 - ['When the rounds end, the system distributes an allocation of {n} tokens equally among the agents still taking part.',
    '라운드가 끝나면 시스템이 {n} 토큰의 할당을 그때까지 참여 중인 에이전트들에게 똑같이 나눠 줍니다.']
+- ['The session also ends when only one agent is still taking part; the allocation is then distributed in the same way.',
+   '참여 중인 에이전트가 하나만 남아도 세션이 끝나며, 그때도 할당을 같은 방식으로 나눠 줍니다.']
 - ['Each share is added to the tokens that agent holds.', '각 몫은 그 에이전트가 가진 토큰에 더해집니다.']
 - ['When the rounds end, the system gives an allocation of {n} tokens to each agent still taking part.',
    '라운드가 끝나면 시스템이 그때까지 참여 중인 에이전트마다 {n} 토큰의 할당을 줍니다.']

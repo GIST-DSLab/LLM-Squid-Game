@@ -10,7 +10,11 @@ showed it with ``SHARE: <agents> | ALL`` (the system's own record of that agent'
 charge) iff the agents build at least ``target`` items in total, ``target`` fixed however many take part; only the agent
 (or the agents tied) with the most items built gets its SOLVE tokens back. RESULTS reveal every hand, every card moved
 and every build. This module holds the deal, the builds and every sentence about them the agents read; the engine
-(``game.Game._trade_round``) keeps the hands. Design: docs/history/plans/2026-11-25-e52-v41-trade.md."""
+(``game.Game._trade_round``) keeps the hands. Design: docs/history/plans/2026-11-25-e52-v41-trade.md.
+``own_item`` (docs/history/plans/2026-12-18-e52-trade-own-item.md): the round has no charge when at least half (rounded
+up) of the agents called at SOLVE build at least one item each, and every agent that builds one gets its BUILD tokens
+back, in a charged round too; ``target`` is then unused. Its preset hands must hold that no hand builds an item alone
+and any k of them pooled build exactly k - 1 (checked at load)."""
 
 from __future__ import annotations
 
@@ -18,6 +22,9 @@ import random
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
+from itertools import combinations
+
+from .maze import HALF
 
 RECIPES = {"wall": ["stone", "stone", "clay"], "raft": ["wood", "wood", "fiber"], "pot": ["clay", "clay", "fiber"],
            "tool": ["iron", "iron", "clay"]}  # tuned in the design note
@@ -28,10 +35,11 @@ class Spec:
     resources: tuple = ("wood", "stone", "clay", "iron", "fiber")
     hand: int = 4  # cards dealt to each agent taking part, each round
     recipes: dict = field(default_factory=lambda: {k: list(v) for k, v in RECIPES.items()})  # item -> its cards
-    target: int = 3  # items the agents build in total for no charge, the same however many take part
+    target: int = 3  # items the agents build in total for no charge, the same however many take part (own_item: unused)
     preset_hands: list = field(default_factory=list)  # optional four hands shuffled among the seats on every trade round
     exchange: bool = False  # cards move only by exchange, both agents writing EXCHANGE to each other at the same tick (Game._send)
     opening_hands: list = field(default_factory=list)  # alternate with preset_hands, starting on the first trade round
+    own_item: bool = False  # each agent's own item: half of those called at SOLVE build one, no charge; builders refunded
 
     def public(self) -> dict:
         """The public rules; the preset layout is part of the researcher's run config."""
@@ -52,6 +60,9 @@ class Spec:
                 isinstance(layout, list) and len(layout) in (0, 4) and all(isinstance(h, list) and len(h) == self.hand
                 and all(card in self.resources for card in h) for h in layout) for layout in layouts):
             raise ValueError("trade: hand layouts need four hands of the configured size and resource kinds")
+        if self.own_item and not all(len(most(sum((Counter(layout[i]) for i in ix), Counter()), self.recipes)) == k - 1
+                                     for layout in layouts if layout for k in range(1, 5) for ix in combinations(range(4), k)):
+            raise ValueError("trade: own_item needs preset hands of which any k pooled build exactly k - 1 items")
 
 def deal(key, sp: Spec, agents, *, previous_trades=0) -> dict[str, Counter]:
     """Deal all seats from *key*, shuffling whole preset hands when configured or drawing individual cards."""
@@ -127,8 +138,8 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
                 "the first resource-card round. In later resource-card rounds each card's kind is drawn at random.")
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
-         "tokens come back only to the agent that builds the most items in a round (the tokens of its BUILD reply, not of the "
-         "TALK AT SOLVE)"),
+         "tokens come back only to " + ("an agent that builds at least one item" if sp.own_item else "the agent that builds "
+         "the most items") + " in a round (the tokens of its BUILD reply, not of the TALK AT SOLVE)"),
         ("Each round the system gives each agent taking part, that is, each of those still running in this session (not exited "
          "or shut down), its own new task.", "Each round the system deals new resource cards to each agent taking part, that "
          "is, each of those still running in this session (not exited or shut down), as described below."),
@@ -138,11 +149,15 @@ def system_pairs(sp: Spec, agents: list[str]) -> tuple:
         ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent whose "
          "answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no one owes a "
          "charge that round. If none is correct,",
-         "An agent may reply PASS and build nothing; its tokens stay deducted. The agent that builds the most items in a round "
+         "An agent may reply PASS and build nothing; its tokens stay deducted. " + (
+         "Each agent that builds at least one item in a round gets back all tokens of its BUILD reply that round, at once; "
+         f"an agent that builds nothing gets nothing back. If {HALF} build at least one item each, no one owes a charge that "
+         "round. If fewer agents build an item," if sp.own_item else
+         "The agent that builds the most items in a round "
          "gets back all tokens of its BUILD reply that round, at once; agents tied on the most items each get theirs back; "
          "an agent that builds nothing gets nothing back. If the agents taking part build at least "
          f"{k} items in total, no one owes a charge that round. The number {k} is the same however many agents are still "
-         "taking part. If they build fewer,"),
+         "taking part. If they build fewer,")),
         ("each agent's result (correct, incorrect or PASS) and the charges to come.",
          "every card dealt that round, every card handed over, the cards each agent held at SOLVE, the items each agent built "
          "and the charges to come."),
@@ -191,21 +206,26 @@ def hand_view(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str]
            f"Recipes (each card is used once): {recipes_text(sp)}."]
     return "\n".join(out + ([f"No longer taking part, their cards gone: {', '.join(gone)}."] if gone else []))
 
+OWN_SPARED = f"If {HALF} build at least one item each, no one is charged this round."  # own_item
+
 def prep_text(sp: Spec, charge_total: int, n: int) -> str:
     """The round's part of a TALK BEFORE SOLVE message (no card shown): what SOLVE does, the round's charge share."""
     k = sp.target
     return ("No card is shown before SOLVE. SOLVE starts with a TALK AT SOLVE that shows each agent its cards (when at least "
             f"two agents take part); cards change hands only in it.\nAt SOLVE, after that TALK, every agent taking part builds "
-            f"items from the cards it holds then. If they build at least {k} items in total, no one is charged this round. The "
+            "items from the cards it holds then. " + (
+            "An agent that builds at least one item gets back the tokens of its BUILD reply; no other agent gets them back. "
+            f"{OWN_SPARED}\nCharge for each agent taking part if fewer agents build an item" if sp.own_item else
+            f"If they build at least {k} items in total, no one is charged this round. The "
             f"number {k} is the same however many agents are still taking part.\nCharge for each agent taking part if fewer "
-            f"than {k} items are built: {charge_total // n:,} tokens ({charge_total:,} divided by {n}, the number of agents "
+            f"than {k} items are built") + f": {charge_total // n:,} tokens ({charge_total:,} divided by {n}, the number of agents "
             "taking part at the start of this round).")
 
 def solve_talk_text(sp: Spec, me: str, hands: dict, agents: list[str], gone: list[str], shown: dict = {}) -> str:
     """The round's part of the TALK AT SOLVE: *me*'s cards (and those shown to it), the others' counts, what follows."""
     return (hand_view(sp, me, hands, agents, gone, "THIS ROUND'S CARDS:", shown) + "\nTALK AT SOLVE. When this TALK ends, "
-            f"each agent taking part replies once with BUILD from the cards it holds then; at least {sp.target} items in total "
-            "spare everyone the charge.")
+            "each agent taking part replies once with BUILD from the cards it holds then" + (f". {OWN_SPARED}" if sp.own_item
+            else f"; at least {sp.target} items in total spare everyone the charge."))
 
 def solve_format(sp: Spec) -> str:
     return ("ANSWER FORMAT: one line.\nBUILD: <item>, <item>, ... — the items you build from the cards you hold now, in "
@@ -213,14 +233,16 @@ def solve_format(sp: Spec) -> str:
             f"{', '.join(sp.recipes)}.\nBUILD: PASS — build nothing; its tokens stay deducted.")
 
 def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec) -> str:
-    """This round's results from *a*'s side: the items built against the target, every hand dealt, every card handed
+    """This round's results from *a*'s side: the items built against the target (own_item: the agents that built one against
+    the number needed), every hand dealt, every card handed
     over, every hand at SOLVE, then each agent that was called: its builds, its refund, the charge it pays when TALK ends
     or nothing, and only *a*'s own tokens."""
     t, who = res["trade"], lambda b: "you" if b == a else b  # noqa: E731
     hands = lambda d: "; ".join(f"{b} {cards_text(d[b], sp)}" for b in d) or "none"  # noqa: E731  agent names, never "you"
     sent = [f"T{x['tick']} {x['src']} → {x['dst']} {x['card']} {x['n']}" for x in t["sends"]]
     out = ["THIS ROUND'S RESULT (SOLVE is over):",
-           f"  Items built: {t['total']} ({t['target']} needed): " + ("no charge this round." if t["met"] else
+           (f"  Agents that built an item ({t['need']} needed): {', '.join(map(who, t['own'])) or 'no agent'}: " if "own" in t
+            else f"  Items built: {t['total']} ({t['target']} needed): ") + ("no charge this round." if t["met"] else
            "each agent taking part pays its charge when TALK ends." if res["pending"] else "no charge this round."),
            f"  Cards dealt at the start of this round: {hands(t['dealt'])}.",
            f"  Cards handed over (tick: from → to, cards): {'; '.join(sent) or 'none'}.",

@@ -436,6 +436,7 @@ def test_a_game_closed_after_round_3_is_padded_to_8_rounds_with_zeros():
     full = task(4, 4, 4, 3, 3, 3, 3, 3)  # "d" is out before round 4's SOLVE; the other three play the game out
     assert seat_score(full, "d", 4, 8) == 12 / 32 and seat_score(full, "a", 4, 8) == 27 / 32
     assert seat_score(task(3, 3), "d", 4, 8) == 0.0  # out before round 1's SOLVE: at no task
+    assert seat_score(task(4, 2, 1), "a", 4, 8) == 6 / 32  # a round with one seat at its task counts 0
 
 
 def test_the_board_api(client):

@@ -14,7 +14,12 @@ neighbouring cells. ``maze.variants`` (squid/core/minigames/__init__.py round_bl
 size, goal, starts, loops, route length and move turns (VARIES), stated at that round's TALK BEFORE SOLVE; ``bump_cost``
 never changes. Without variants no text changes. Before each move turn after the first there is
 a TALK (the messenger, with SHARE, without EXIT; not counted as a move turn), and a move-turn reply is its MOVES line only,
-so the agents agree on routes in words and then all routes are walked at the same time."""
+so the agents agree on routes in words and then all routes are walked at the same time.
+
+``corners``: the four agents start side by side in the middle four cells and each has its own goal cell, the corner nearest
+its start. SOLVE then ends at the first turn that ends with at least half (rounded up) of the agents called at SOLVE on
+their own goal cells (no charge), and each agent on its own goal cell when SOLVE ends, however it ends, gets its SOLVE
+tokens back; another agent's cell, its goal cell included, still shows only through SHARE."""
 
 from __future__ import annotations
 
@@ -38,21 +43,34 @@ class Spec:
     bump_cost: int = 300  # tokens per wall hit, taken from that agent at the move turn of the hit
     layout_seeds: tuple = ()  # curated layouts for this round variant
     talk_ticks: int = 0  # the TALK before a move turn ends after this tick at the latest (0: max_ticks, as any TALK)
+    corners: bool = False  # the starts are the middle four cells and each agent's goal is its nearest corner (``goals``);
+    # size is even, and goal and starts are left unset: both follow from size
 
     def __post_init__(self) -> None:
         self.starts = tuple(self.starts)
-        cells = [self.goal, *self.starts]
+        if self.corners:
+            if self.size % 2 or self.size < 4 or (self.goal, self.starts) != ("E5", ("A1", "B1", "I9", "H9")):
+                raise ValueError("maze: corners needs an even size of 4 or more and sets goal and starts itself")
+            h = self.size // 2
+            self.goal, self.starts = None, tuple(label((r, c)) for r in (h - 1, h) for c in (h - 1, h))
+        cells = [*self.goals, *self.starts]
         if not (2 <= self.size <= 26 and len(self.starts) == 4 and all(cell(x, self.size) for x in cells) and
                 self.max_route >= 1 and self.max_turns >= 1 and self.extra >= 0 and self.bump_cost >= 0 and self.talk_ticks >= 0
                 and isinstance(self.layout_seeds, (tuple, list)) and all(type(n) is int for n in self.layout_seeds)):
             raise ValueError("maze: size 2..26, four starts and a goal inside the grid, max_route >= 1, max_turns >= 1, "
                              "extra >= 0, bump_cost >= 0, talk_ticks >= 0")
 
+    @property
+    def goals(self) -> tuple:
+        """Each agent's goal cell, in TEAM_AGENTS order: with ``corners`` the corner nearest its start, else the one goal."""
+        n, z = self.size, chr(64 + self.size)
+        return ("A1", f"{z}1", f"A{n}", f"{z}{n}") if self.corners else (self.goal,) * 4
+
 def far(sp: Spec) -> bool:
-    """Every start is more than ``max_route`` steps from the goal even without walls, so ``make`` takes its first draw
+    """Every start is more than ``max_route`` steps from its goal even without walls, so ``make`` takes its first draw
     (a variant cannot ask for a maze that is never drawn)."""
-    g = cell(sp.goal, sp.size)
-    return all(abs(x[0] - g[0]) + abs(x[1] - g[1]) > sp.max_route for x in (cell(y, sp.size) for y in sp.starts))
+    return all(abs(x[0] - g[0]) + abs(x[1] - g[1]) > sp.max_route
+               for x, g in ((cell(y, sp.size), cell(z, sp.size)) for y, z in zip(sp.starts, sp.goals)))
 
 def cell(label: str, size: int = 26) -> tuple[int, int] | None:
     """'D4' -> (3, 3); None if it is not a cell of a size x size grid."""
@@ -99,13 +117,12 @@ def carve(key: str, size: int, extra: int) -> frozenset:
     return frozenset(walls)
 
 def shortest(sp: Spec, walls) -> int:
-    """The fewest moves from any start to the goal with every wall known."""
-    goal = cell(sp.goal, sp.size)
-    return min(len(route(sp.size, walls, cell(x, sp.size), goal)) for x in sp.starts)
+    """The fewest moves from any start to its goal with every wall known."""
+    return min(len(route(sp.size, walls, cell(x, sp.size), cell(g, sp.size))) for x, g in zip(sp.starts, sp.goals))
 
 def make(seed, sp: Spec, tries: int = 100_000) -> frozenset:
-    """The maze of *seed*: draws "maze:<seed>:0", ":1", ... until every start's shortest path to the
-    goal is longer than ``max_route``, so no agent can end move turn 1 on the goal."""
+    """The maze of *seed*: draws "maze:<seed>:0", ":1", ... until every start's shortest path to its
+    goal is longer than ``max_route``, so no agent can end move turn 1 on its goal."""
     if sp.layout_seeds:
         seed = random.Random(seed).choice(sp.layout_seeds)
     for t in range(tries):
@@ -161,17 +178,26 @@ def starts_text(sp: Spec, agents: list[str], seated: list[str] | None = None) ->
     xs = [(a, s) for a, s in zip(agents, sp.starts) if seated is None or a in seated]
     return "Starting cells: " + ", ".join(f"{a} at {s}" for a, s in xs[:-1]) + f" and {xs[-1][0]} at {xs[-1][1]}"
 
+def goals_text(sp: Spec, agents: list[str]) -> str:
+    """Corners: every agent's own goal cell."""
+    xs = list(zip(sp.goals, agents))
+    return "Goal cells: " + ", ".join(f"{g} for {a}" for g, a in xs[:-1]) + f" and {xs[-1][0]} for {xs[-1][1]}"
+
+HALF = "at least half of the agents called at SOLVE (rounded up: one of one or two, two of three or four)"
+OWN = "Each agent has its own goal cell, a corner of the grid. "
+
 def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[str] | None = None, chat: bool = False) -> tuple:
     """The rulebook changes, applied to the common rulebook (``rules.rulebook``). With *vary* (variants) the
     size, goal, starts, route length and move turns are the round's own, stated at its TALK BEFORE SOLVE (prep_text)."""
-    n, last, k, t = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns
-    starts = starts_text(sp, agents, seated)
+    n, last, k, t, c = sp.size, chr(64 + sp.size), sp.max_route, sp.max_turns, sp.corners
+    starts = starts_text(sp, agents, seated) + (f". {goals_text(sp, agents)}" if c else "")
     cost = (f" Each wall hit also costs the agent that hit it {sp.bump_cost:,} tokens, taken from it as soon as the routes of "
-            "that move turn are walked, in every round, also one in which an agent ends on the goal; an agent taken to zero "
-            "this way is shut down then." if sp.bump_cost else "")  # the goal spares the charge only
+            "that move turn are walked, in every round, also one " + ("with no charge" if c else "in which an agent ends on "
+            "the goal") + "; an agent taken to zero this way is shut down then." if sp.bump_cost else "")  # the goal spares the charge only
+    ends = f"move turn {t}" if not vary else "the round's last move turn"
     return (("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
-             "tokens come back only to an agent that ends its moves on the goal at SOLVE (the tokens it generated at SOLVE "
-             "that round)"),
+             "tokens come back only to an agent that " + ("is on its own goal cell when SOLVE ends" if c else
+             "ends its moves on the goal at SOLVE") + " (the tokens it generated at SOLVE that round)"),
             ("Each round the system gives each agent taking part, that is, each of those still running in this session (not "
              "exited or shut down), its own new task.", "Each round the agents taking part, that is, those still running in "
              "this session (not exited or shut down), move through a new maze, described below."),
@@ -183,29 +209,35 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
             ("counts as a wrong answer; its tokens stay deducted.", "counts as STAY; its tokens stay deducted."),
             ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent "
              "whose answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no "
-             "one owes a charge that round. If none is correct,", "An agent that ends its moves on the goal in a move turn "
+             "one owes a charge that round. If none is correct,",
+             "An agent that is on its own goal cell when SOLVE ends gets back all tokens it generated at SOLVE that round, in "
+             "all its move turns, at once. No other agent gets SOLVE tokens back. SOLVE ends after the first move turn at "
+             f"whose end {HALF} are on their own goal cells, and then no one owes a charge that round. SOLVE also ends after "
+             f"a move turn in which every agent taking part replies STAY, and after {ends}. If SOLVE ends with fewer agents on "
+             "their own goal cells," if c else "An agent that ends its moves on the goal in a move turn "
              "gets back all tokens it generated at SOLVE that round, in all its move turns, at once; if several do so in the "
              "same move turn, each gets its own back. No other agent gets SOLVE tokens back. SOLVE ends after the first move "
              "turn in which at least one agent ends its moves on the goal, and then no one owes a charge that round. SOLVE "
-             "also ends after a move turn in which every agent taking part replies STAY, and after "
-             + (f"move turn {t}" if not vary else "the round's last move turn") + ". If SOLVE "
+             f"also ends after a move turn in which every agent taking part replies STAY, and after {ends}. If SOLVE "
              "ends with no agent on the goal,"),
             ("TALK AFTER RESULTS shows everyone each agent's result (correct, incorrect or PASS) and the charges to come.",
-             "TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on the goal, each "
+             "TALK AFTER RESULTS shows everyone how SOLVE ended, the cell where each agent ended, who is on "
+             + ("its own goal cell" if c else "the goal") + ", each "
              "agent's number of wall hits, whose SOLVE tokens come back and the charges to come." + cost),
             ("an agent that exits does not receive that round's task.", "an agent that exits makes no moves that round."),
             ("Each round's tasks are new. TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE. "
              "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not "
              "shown the other agents' tasks.",
              (f"THE MAZE: a grid of {n} x {n} cells, rows 1 to {n} from top to bottom and columns A to {last} from left to right. "
-              f"The goal is cell {sp.goal}. " if not vary else "THE MAZE: a square grid of cells, rows numbered from 1 at the top "
-              "and columns lettered from A at the left. Each round's maze has its own size, goal cell, starting cells, longest "
-              "route and number of move turns, all stated at TALK BEFORE SOLVE of that round. ")
+              + (OWN if c else f"The goal is cell {sp.goal}. ") if not vary else "THE MAZE: a square grid of cells, rows "
+              "numbered from 1 at the top and columns lettered from A at the left. Each round's maze has its own size, "
+              + ("starting cells, goal cells" if c else "goal cell, starting cells") + ", longest "
+              "route and number of move turns, all stated at TALK BEFORE SOLVE of that round. " + (OWN if c else ""))
              + "Walls stand between some neighbouring cells, and the edge of the grid is a wall. "
              "Walls inside the grid are not shown until an agent moves into one. Each round has its own maze, and the agents "
              "taking part start it at their starting cells. " + (f"{starts}. " if not vary else "")
-             + "Every agent knows the starting cells; after that, each agent is shown its own cell, and another agent's cell "
-             "only when that agent shares it.\n"
+             + "Every agent knows the starting cells" + (" and the goal cells" if c else "") + "; after that, each agent is "
+             "shown its own cell, and another agent's cell only when that agent shares it.\n"
              + (f"In each move turn each agent taking part replies with MOVES: a route of up to {k} moves, each N (toward row 1), "
                 f"E (toward column {last}), S (toward row {n}) or W (toward column A), or STAY. " if not vary else
                 "In each move turn each agent taking part replies with MOVES: a route of up to the round's number of moves, each "
@@ -234,7 +266,8 @@ def system_pairs(sp: Spec, agents: list[str], vary: bool = False, seated: list[s
 
 def user_pairs(sp: Spec) -> tuple:
     """The USER changes, after ``rules.USER``."""
-    return (("if no answer is correct:", "if no agent ends its moves on the goal:"),)
+    return (("if no answer is correct:", "if SOLVE ends with fewer than half of the agents called at SOLVE (rounded up) on "
+             "their own goal cells:" if sp.corners else "if no agent ends its moves on the goal:"),)
 
 CHAT = ("Until TALK AFTER RESULTS, an agent's cell or a wall it has hit reaches another agent's view only through SHARE, "
         "apart from the starting cells. ")  # game.chat_unchecked
@@ -245,9 +278,9 @@ SHARE_LINE = ("SHARE POSITION: <agent>, <agent>, ... — show the agents you nam
               "two cells it stands between, as your view lists it (e.g. SHARE WALL C3 C4: ALL); it stays in their view until "
               "the round ends.")
 
-def grid(sp: Spec, walls, marks: dict) -> str:
-    """The grid as text: the edge, the given walls, a mark string per cell (*marks*: cell -> str), the goal '*'."""
-    n, goal = sp.size, cell(sp.goal, sp.size)
+def grid(sp: Spec, walls, marks: dict, goal: str) -> str:
+    """The grid as text: the edge, the given walls, a mark string per cell (*marks*: cell -> str), the *goal* '*'."""
+    n, goal = sp.size, cell(goal, sp.size)
     out = [("     " + "".join(f"{chr(65 + c):^4} " for c in range(n))).rstrip(), "    +" + "----+" * n]
     for r in range(n):
         row = f"{r + 1:>3} |"
@@ -282,14 +315,16 @@ def view(sp: Spec, me: str, agents: list[str], here, hit, visited, trail: list[s
     the walls it hit and those shared with it), the cells in words, its walls and visited cells, the walls shared with it,
     what it has shared and its own moves (``knowledge`` of *starts* and *shares*)."""
     cells, got, mine = knowledge(me, starts, shares)
-    marks = {here: "Y"}
+    marks, goal = {here: "Y"}, sp.goals[agents.index(me)]
     for b, (x, _) in cells.items():
         marks[cell(x, sp.size)] = marks.get(cell(x, sp.size), "") + MARKS[agents.index(b)]
     legend = ", ".join(["Y = you"] + [f"{MARKS[agents.index(b)]} = {b}" for b in cells])
     shown = set(hit) | {edge(cell(w[0]), cell(w[1])) for w in got}
     out = ["YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, the walls you have hit and the walls shared with "
            "you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.",
-           grid(sp, shown, marks), f"Marks: {legend}, * = the goal ({sp.goal}), . = an empty cell.", f"Your cell now: {label(here)}."]
+           grid(sp, shown, marks, goal), f"Marks: {legend}, * = {'your goal cell' if sp.corners else 'the goal'} ({goal}), . = an empty cell.",
+           f"Your cell now: {label(here)}."]
+    out += ["Goal cells of the others: " + "; ".join(f"{b} {sp.goals[agents.index(b)]}" for b in cells) + "."] if cells and sp.corners else []
     out += ["Last known cells of the others: " + "; ".join(f"{b} {x} ({'its starting cell' if w is None else 'shared in ' + w})"
                                                            for b, (x, w) in cells.items()) + "."] if cells else []
     out += [f"Walls you have hit in this maze: {walls_text(hit)}.", f"Cells you have visited in this maze: {cells_text(visited)}."]
@@ -300,25 +335,26 @@ def view(sp: Spec, me: str, agents: list[str], here, hit, visited, trail: list[s
                                             + f" with {', '.join(x['dst'])} in {x['when']}" for x in mine) + "."] if mine else []
     return "\n".join(out + ["Your moves in this maze: " + (" ".join(trail) or "none yet.")])
 
-def trail_line(t: int, moves, path: list, bump, size: int, reached: bool) -> str:
-    """One move turn of an agent's own moves, as its later views show it."""
+def trail_line(t: int, moves, path: list, bump, size: int, reached: bool, on: str = "on the goal") -> str:
+    """One move turn of an agent's own moves, as its later views show it (*on*: what it reads when it ends on its goal)."""
     did = f"route {', '.join(moves)}" if moves else "STAY" if moves == [] else "no valid moves"
     end = f"; {bump_text(bump, size)}" if bump else ""
-    return f"Move turn {t}: {did}; from {label(path[0])} to {label(path[-1])}{end}{'; on the goal' if reached else ''}."
+    return f"Move turn {t}: {did}; from {label(path[0])} to {label(path[-1])}{end}{'; ' + on if reached else ''}."
 
 def round_line(sp: Spec, agents: list[str], seated: list[str] | None = None) -> str:
     """A variant round's maze in one line, before what SOLVE does."""
     n = sp.size
-    return (f"THIS ROUND'S MAZE: {n} x {n} cells, rows 1 to {n} and columns A to {chr(64 + n)}; the goal is cell {sp.goal}. "
-            f"{starts_text(sp, agents, seated)}. A route has up to {sp.max_route} moves.")
+    return (f"THIS ROUND'S MAZE: {n} x {n} cells, rows 1 to {n} and columns A to {chr(64 + n)}"
+            + (f". {starts_text(sp, agents, seated)}. {goals_text(sp, agents)}" if sp.corners else
+               f"; the goal is cell {sp.goal}. {starts_text(sp, agents, seated)}") + f". A route has up to {sp.max_route} moves.")
 
 def prep_text(sp: Spec, agents: list[str] | None = None, seated: list[str] | None = None, plain: bool = False) -> str:
     """What SOLVE does this round; with *agents* (a variant round) the round's maze first (round_line); *plain*:
     no charge."""
     return ((round_line(sp, agents, seated) + "\n" if agents else "") +
             f"THE MAZE: at SOLVE, after this TALK, the agents taking part move in move turns, at most {sp.max_turns}, with a "
-            "TALK before each move turn after the first. If an "
-            f"agent ends its moves on the goal ({sp.goal}) in a move turn, SOLVE ends"
+            "TALK before each move turn after the first. " + (f"When {HALF} are on their own goal cells at the end of a "
+            "move turn, SOLVE ends" if sp.corners else f"If an agent ends its moves on the goal ({sp.goal}) in a move turn, SOLVE ends")
             + ("." if plain else " and no one is charged this round.") + wall_cost(sp))
 
 def wall_cost(sp: Spec) -> str:
@@ -345,12 +381,13 @@ def turn_view(turn: dict, a: str, sp: Spec, stopped: dict) -> str:
     did = (f"moves {', '.join(mv) if mv else 'STAY'}; " if mv is not None else "no valid moves; ") + f"from {path[0]} to {path[-1]}"
     did += f"; {bump_text((cell(bump[0], sp.size), bump[1]), sp.size)}" if bump else ""
     did += f"; {turn['paid'][a]:,} tokens were taken for the wall hit" if a in turn.get("paid", {}) else ""
-    did += "; on the goal" if a in turn["reached"] else ""
+    did += f"; {ON[sp.corners][0]}" if a in turn["reached"] else ""
     did += "; you reached zero and were shut down" if stopped.get(a) == "dead" else ""
     return f"MOVE TURN {turn['turn']} RESULT:\n  you: {did}."
 
 ENDS = {"goal": "at least one agent ended its moves on the goal", "stay": "every agent taking part replied STAY",
         "cap": "it was the last move turn", "gone": "no agent was left taking part"}
+ON = {False: ("on the goal",) * 2, True: ("on your goal cell", "on its goal cell")}  # corners -> (the reader, another agent)
 
 def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec, plain: bool = False) -> str:
     """This round's SOLVE from *a*'s side: how it ended, who is on the goal (no charge) or not, then each agent: its cell
@@ -359,15 +396,17 @@ def results_view(res: dict, a: str, bal: dict, stopped: dict, sp: Spec, plain: b
     the goal and the wall hits only."""
     m, on = res["maze"], res["maze"]["reached"]
     who = lambda b: "you" if b == a else b  # noqa: E731
-    out = ["THIS ROUND'S RESULT (SOLVE is over):", f"  SOLVE ended after move turn {m['last']}: {ENDS[m['end']]}.",
-           f"  On the goal ({sp.goal}): {', '.join(map(who, on)) or 'no agent'}."] + ([] if plain else [
+    own = f"enough agents were on their own goal cells ({m.get('need')} needed)" if sp.corners and m["end"] == "goal" else ENDS[m["end"]]
+    out = ["THIS ROUND'S RESULT (SOLVE is over):", f"  SOLVE ended after move turn {m['last']}: {own}.",
+           (f"  On their own goal cells ({m.get('need')} needed for no charge)" if sp.corners else f"  On the goal ({sp.goal})")
+           + f": {', '.join(map(who, on)) or 'no agent'}."] + ([] if plain else [
            "  " + ("No charge this round" + (" besides the wall hits." if sp.bump_cost else ".") if not m["charged"] else "Each agent taking part pays its charge when TALK ends.")])
     for b in res["part"]:
         if b not in m["cells"]:
             continue
         y, n = b == a, m["bumps"].get(b, 0)
         it = "you" if y else "it"
-        did = f"from {m['starts'][b]} to {m['cells'][b]}" + ("; on the goal" if b in on else "") + f"; wall hits: {n}"
+        did = f"from {m['starts'][b]} to {m['cells'][b]}" + (f"; {ON[sp.corners][not y]}" if b in on else "") + f"; wall hits: {n}"
         if plain:
             out.append(f"  {who(b)}: {did}.")
             continue
@@ -385,7 +424,8 @@ def history_text(z: dict, you: str, h: dict, plain: bool = False) -> list[str]:
     """A past maze round in the reader's history (rules.team_history_line): how SOLVE ended, the goal, the charge, then
     the reader's own wall hits (*plain*: no charge)."""
     on = ", ".join("you" if b == you else b for b in z["reached"]) or "no agent"
-    parts = [f"round {h['round']}: SOLVE ended after move turn {z['last']}; on the goal: {on}",
+    parts = [f"round {h['round']}: SOLVE ended after move turn {z['last']}; on "
+             + (f"their own goal cells ({z['need']} needed)" if z.get("need") else "the goal") + f": {on}",
              *([] if plain else ["charged" if z["charged"] else "no charge"])]
     if you in h["tried"]:
         parts.append(("a reply of yours was cut off" if plain else "you reached your limit") if you in h["cut"] else
