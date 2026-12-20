@@ -4,7 +4,9 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("./static/arena.js", import.meta.url), "utf8");
-const renderer = script.slice(script.indexOf("  function minesResultsHTML("), script.indexOf("  function buildMines("));
+const helpers = script.slice(script.indexOf("  const ownMines ="), script.indexOf("  const ownRoom =")) +
+  script.slice(script.indexOf("  function mnOpened("), script.indexOf("  // my count so far"));
+const renderer = helpers + script.slice(script.indexOf("  function minesResultsHTML("), script.indexOf("  function buildMines("));
 const opened = { A: ["A1", "B1", "C3", "D4"], B: ["B1", "C3", "D4", "E4"], C: [] };
 const rows = Object.entries(opened).map(([agent, cells]) => ({ agent, opened: cells }));
 
@@ -32,3 +34,10 @@ for (const lang of ["en", "ko"]) {
     }
   });
 }
+
+test("a mine is marked by a broken dalgona, with an accessible name", () => {
+  const pill = runInNewContext(helpers + "\nmnPill", { tx: (_, en) => en, esc: String });
+  const html = pill({ cell: "A1", by: ["A"], number: null }, "A");
+  assert.match(html, /class="cracked".*aria-label="Mine"/);
+  assert.doesNotMatch(pill({ cell: "A2", by: ["A"], number: 0 }, "A"), /class="cracked"/);
+});

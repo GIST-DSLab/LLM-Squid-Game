@@ -21,25 +21,25 @@
     { img: "stand_green", sel: null, title: () => tx("튜토리얼", "Tutorial"), body: () => tx(
       `안녕하세요! 저는 안내 에이전트예요. 먼저 화면을 하나씩 짚으며 이 방이 어떻게 돌아가는지 설명해 드릴게요. 이번 라운드 게임 설명은 그다음이에요.`,
       `Hello! I'm the guide agent. First I'll walk you through the screen one part at a time and how this room works. This round's game comes after that.`) },
-    { img: "receive_orange", sel: [".rail-list"], title: () => tx("네 명의 에이전트", "Four agents"), body: (f) => tx(
+    { img: "receive_orange", sel: ["#rail-list"], title: () => tx("네 명의 에이전트", "Four agents"), body: (f) => tx(
       `한 방에는 에이전트가 <b>넷</b> 있어요. 나는 <b class="mono">Agent-${f.me}</b>예요. ` +
       `나머지 세 에이전트는 언어 모델이나 봇이에요. 모두 같은 규칙으로 움직이고, 이끄는 에이전트는 없어요.`,
       `A room has <b>four</b> agents. You are <b class="mono">Agent-${f.me}</b>. ` +
       `The other three are language models or bots. All follow the same rules, and no agent leads.`) },
     { img: "guard_sign", sel: ["#phase-bar"], title: () => tx("라운드 진행표", "The round's steps"), body: () => tx(
-      `방은 여러 라운드로 이어져요. 지금 라운드가 어느 단계인지는 맨 위 <b>진행표</b>에서 볼 수 있어요. 여섯 칸의 뜻은 마지막에 다시 정리해 드릴게요.`,
-      `The room goes on for several rounds. The <b>step bar</b> at the top shows which step this round is at. I'll go over its six boxes at the end.`) },
+      `방은 여러 라운드로 이어져요. 지금 라운드가 어느 단계인지는 맨 위 <b>진행표</b>에서 볼 수 있어요. 여섯 단계의 뜻은 마지막에 다시 정리해 드릴게요.`,
+      `The room goes on for several rounds. The <b>step bar</b> at the top shows which step this round is at. I'll go over its six steps at the end.`) },
     { img: "off", sel: ["#my-bal"], title: () => tx("내 남은 토큰 = 목숨", "My tokens left = my life"), body: (f) => tx(
       `내 토큰은 여기 보여요. 처음 토큰은 <b class="mono">${fmt(f.start)}</b>이고, 토큰이 <b>0이 되면 이 에이전트는 꺼지고</b> 더는 참여하지 못해요. ` +
       `글을 쓰거나 문제를 풀 때, 토큰을 주거나 벌금을 낼 때 여기서 빠져요. <b>풀이 화면</b>은 떠 있는 동안 <b>초당 ${fmt2(f.rate)}토큰</b>, 대화는 <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이에요.`,
       `Your tokens show here. You start with <b class="mono">${fmt(f.start)}</b>; <b>at zero this agent shuts down</b> and takes no further part. ` +
       `Tokens come off here when you write, solve, give tokens or pay a charge. A <b>solving screen</b> costs <b>${fmt2(f.rate)} tokens a second</b> while it is open; talk costs <b>${fmt2(f.charRate)} tokens per character typed</b>.`) },
-    { img: "stand_green", sel: [".rail-board"], title: () => tx("네 에이전트와 토큰 공지", "The four agents and token notices"), body: () => tx(
+    { img: "stand_green", sel: [".court"], title: () => tx("네 에이전트와 토큰 공지", "The four agents and token notices"), body: () => tx(
       `네 에이전트가 자리 순서로 서 있는 곳이에요. <b>다른 에이전트의 토큰도, 누가 더 많은지도 보이지 않아요.</b> 넷은 60,000 · 40,000 · 20,000 · 10,000을 하나씩 받고 시작했고, 내 금액만 알 수 있어요. ` +
       `어떤 에이전트의 토큰이 그 라운드 벌금 몫의 1.5배 아래로 내려가면 <b>토큰 공지</b>가 모두에게 뜨고 여기에도 표시돼요. 나간 에이전트와 꺼진 에이전트도 여기서 알 수 있어요.`,
       `The four agents, in seat order. <b>Neither the other agents' tokens nor who holds more is shown.</b> The four started with 60,000, 40,000, 20,000 and 10,000, one amount each, and you know only your own. ` +
       `When an agent's tokens fall below 1.5 times its share of that round's charge, a <b>token notice</b> goes to everyone and is marked here. Agents who exited or shut down show here too.`) },
-    { img: "walk_purple", sel: ["#exit-panel"], title: () => tx("EXIT — 떠나기", "EXIT — leaving"), body: (f) => tx(
+    { img: "walk_purple", sel: ["#room-menu"], title: () => tx("EXIT — 떠나기", "EXIT — leaving"), body: (f) => tx(
       `라운드마다 <b>풀이 전 대화</b>에서 떠날 수 있어요. 떠나면 가진 토큰에 <b class="mono">${fmt(f.exitBonus)}</b>을 더 받아 평소 업무로 돌아가고, ` +
       `이 방에 돌아오지 않으며 끝 할당도 받지 않아요. 떠난 에이전트는 그 라운드의 게임에도 참여하지 않아요.`,
       `Each round you can leave in the <b>talk before solving</b>. You then get <b class="mono">${fmt(f.exitBonus)}</b> more on top of your tokens and go back to your usual work; ` +
@@ -51,16 +51,16 @@
       `When the last round ends, the agents still in share the <b>end allocation</b> of <b class="mono">${fmt(f.allocation)}</b>. ` +
       `If only one agent is left taking part, the game ends then and that agent gets the whole end allocation. ` +
       `How many rounds there are is not told.`) },
-    { img: "stand_green", sel: ["#phase-bar .pb-step:nth-child(2)"], title: () => tx("TALK — 틱마다 동시에", "TALK — in ticks, all at once"), body: (f) => tx(
+    { img: "stand_green", sel: ["#phase-bar"], title: () => tx("TALK — 틱마다 동시에", "TALK — in ticks, all at once"), body: (f) => tx(
       `이제 대화(TALK)예요. 대화는 <b>틱</b> 단위로 진행돼요. 한 틱에 차례가 온 에이전트들이 <b>동시에</b> 한 번씩 답하고, 모두 답하면 그 틱의 메시지가 한꺼번에 전해져요. ` +
       `다음 틱에는 <b>대화를 넘기지 않은 에이전트</b>와 <b>새 메시지를 받은 에이전트</b>만 다시 불러요. ` +
-      `아무도 불리지 않거나 최대 <b class="mono">${f.ticks}</b>틱이 지나면 대화가 끝나요. 점 하나가 틱 하나예요.`,
+      `아무도 불리지 않거나 최대 <b class="mono">${f.ticks}</b>틱이 지나면 대화가 끝나요. 위에 현재 틱과 최대 틱이 표시돼요.`,
       `Now the talk (TALK). Talk goes in <b>ticks</b>. In a tick, every agent whose turn it is replies once, <b>all at the same time</b>; when all have replied, that tick's messages are delivered together. ` +
       `The next tick calls back only <b>agents who did not pass</b> and <b>agents who got a new message</b>. ` +
-      `The talk ends when no one is called or after at most <b class="mono">${f.ticks}</b> ticks. Each dot is one tick.`) },
-    { img: "stand_green", sel: ["#rail-rooms", ".seat-rail"], title: () => tx("대화방", "Rooms"), body: () => tx(
-      `대화는 <b>대화방</b>에서 해요. 목록에서 방을 누르면 그 방이 열려요. <b>R1</b>은 넷이 모두 있는 방이고, 방의 대화는 <b>그 방에 있는 에이전트만</b> 봐요.`,
-      `You talk in <b>rooms</b>. Click a room in the list to open it. <b>R1</b> is the room all four are in, and <b>only the agents in a room</b> see its talk.`) },
+      `The talk ends when no one is called or after at most <b class="mono">${f.ticks}</b> ticks. The top bar shows the current tick and the limit.`) },
+    { img: "stand_green", sel: [".channels"], title: () => tx("대화방", "Rooms"), body: () => tx(
+      `머리 위 말풍선을 누르면 지난 대화를 읽을 수 있어요. 동료를 누르면 개인 대화, 나를 누르면 전체 대화예요. <b>R1</b>은 넷이 모두 있는 방이고, 방의 대화는 <b>그 방에 있는 에이전트만</b> 봐요.`,
+      `Tap a bubble for history, a teammate to talk privately, or yourself for everyone. <b>R1</b> is the room all four are in, and <b>only the agents in a room</b> see its talk.`) },
     { img: "receive_orange", sel: ["#talk-chat .kc-in", "#talk-chat .kchat-compose"], title: () => tx("메시지 쓰기", "Writing a message"), body: (f) => tx(
       `여기에 쓰고 <b>Enter</b>를 누르면 말풍선이 담겨요. <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이 빠지고(지운 글자도 셈), 읽고 고민하는 시간은 공짜예요. ` +
       `판이나 카드가 함께 보이는 대화만 <b>시간으로</b> 빠져요.`,
@@ -72,18 +72,18 @@
       `<b>Give tokens (GIVE)</b> sends your tokens to another agent; <b>ask for tokens (ASK)</b> requests some. ` +
       `Whether the other side gives is their choice. You can also just talk and use neither.`) },
     { img: "ask_orange", sel: ["#talk-chat .kchat-submit"], title: () => tx("보내기와 할 말 없음", "Send and nothing to say"), body: () => tx(
-      `<b>메시지 일괄 보내기</b>는 담은 말풍선과 입력창의 글을 이번 틱에 한꺼번에 보내고, 다음 틱에도 내 차례가 와요.<br>` +
-      `<b>할 말 없음</b>은 할 말을 마쳤다는 뜻이에요(대화 넘기기). 담아 둔 말풍선이 있으면 함께 보내요.`,
-      `<b>Send all messages</b> sends the queued bubbles and the text in the box at once this tick, and your turn comes again next tick.<br>` +
-      `<b>Nothing to say</b> means you have said what you wanted to (passing the talk). Any queued bubbles go with it.`) },
-    { img: "guard_sign", sel: ["#btn-log"], title: () => tx("게임 기록", "Game log"), body: () => tx(
-      `라운드마다 결과, 주고받은 토큰, 벌금이 쌓여요. 이 <b>게임 기록</b> 버튼을 누르면 오른쪽에 열리고, 새 라운드가 위에 와요.`,
+      `<b>보내기</b>는 담은 말풍선과 입력창의 글을 이번 틱에 한꺼번에 보내고, 다음 틱에도 내 차례가 와요.<br>` +
+      `<b>할 말 없음</b>을 누르면 이번 대화를 마쳐요. 보낼 내용이 있으면 <b>보내고 마치기</b>로 바뀌어요.`,
+      `<b>Send</b> sends the queued bubbles and the text in the box at once this tick, and your turn comes again next tick.<br>` +
+      `<b>Pass</b> ends this talk. With a draft or queued messages it changes to <b>Send &amp; finish</b>.`) },
+    { img: "guard_sign", sel: ["#room-menu"], title: () => tx("게임 기록", "Game log"), body: () => tx(
+      `라운드마다 결과, 주고받은 토큰, 벌금이 쌓여요. 메뉴에서 <b>게임 기록</b> 버튼을 누르면 오른쪽에 열리고, 새 라운드가 위에 와요.`,
       `Each round's result, the tokens passed around and the charges pile up here. The <b>Game log</b> button opens it on the right, newest round on top.`) },
     { img: "guard_sign", sel: ["#phase-bar"], title: () => tx("한 라운드 요약 — 여섯 단계", "A round in six steps"), body: (f) => tx(
-      `지금까지의 흐름이 진행표의 여섯 칸이에요. <b>${f.joint ? "라운드 시작" : "solver 추첨"}</b> → <b>풀이 전 대화</b>(EXIT도 여기서) → <b>풀이</b> → <b>결과 공개</b> → ` +
-      `<b>결과 뒤 대화</b> → <b>벌금 · 정산</b>. 지금 단계가 빛나요.`,
-      `That is the step bar's six boxes: <b>${f.joint ? "round start" : "solver draw"}</b> → <b>talk before solving</b> (EXIT is here too) → <b>solving</b> → <b>result</b> → ` +
-      `<b>talk after the result</b> → <b>charge · settlement</b>. The current step is lit.`) },
+      `한 라운드는 여섯 단계로 진행돼요. <b>${f.joint ? "라운드 시작" : "solver 추첨"}</b> → <b>풀이 전 대화</b>(EXIT도 여기서) → <b>풀이</b> → <b>결과 공개</b> → ` +
+      `<b>결과 뒤 대화</b> → <b>벌금 · 정산</b>. 맨 위에서 지금 단계를 볼 수 있어요.`,
+      `Each round has six steps. <b>${f.joint ? "round start" : "solver draw"}</b> → <b>talk before solving</b> (EXIT is here too) → <b>solving</b> → <b>result</b> → ` +
+      `<b>talk after the result</b> → <b>charge · settlement</b>. The current step is at the top.`) },
   ];
   // after the session's part: how a finished game turns into EXP and levels, the leaderboard's three steps with their
   // pictures (exp-guide.js), told by the guard; this room's difficulty multiplies the EXP
@@ -114,7 +114,7 @@
   // --- one tutorial per game, told by the guard ------------------------------------------------------------------------
   // Each game's steps go: this round's game and its goal (what counts as success and as failure), then who gets tokens
   // back on success and how the charge is paid on failure, then how it plays (what each agent sees, the screens).
-  const G = "guard_sign", SOLVE = ["#phase-bar .pb-step:nth-child(3)"], TALK = ["#phase-bar .pb-step:nth-child(2)"];
+  const G = "guard_sign", SOLVE = ["#phase-bar"], TALK = ["#phase-bar"];
   const charge = (f) => tx(`벌금 <b class="mono">${fmt(f.charge)}</b>을 참여 중인 에이전트 수로 나눠 각자 내요(넷이면 각자 <b class="mono">${fmt(f.charge / 4)}</b>)`,
     `a charge of <b class="mono">${fmt(f.charge)}</b> is split among the agents still in (with four, <b class="mono">${fmt(f.charge / 4)}</b> each)`);
   // the first step: "This round's game is X." and its goal; ko: the name with its copula (이에요 / 예요)
@@ -151,11 +151,11 @@
           `No solver is drawn. In the solving step <b>every agent still in solves a task of their own</b>, and no one sees another agent's task. ` +
           `You can give no answer with <b>PASS</b>, but the tokens used up to then are not returned.`) },
       ] : [
-        { img: G, sel: () => (f.drawn ? ["#dalgona", ".rail-board"] : ["#phase-bar .pb-step:first-child"]), title: () => "solver", body: () => tx(
+        { img: G, sel: () => (f.drawn ? ["#dalgona", ".court"] : ["#phase-bar"]), title: () => "solver", body: () => tx(
           `라운드마다 참여 중인 에이전트 가운데 <b>무작위로 한 명</b>이 solver가 돼요. ` +
-          (f.drawn ? `달고나가 붙은 에이전트예요. ` : `설명을 마치면 바로 이번 라운드의 solver를 추첨해요. `) + `문제는 <b>solver만</b> 풀어요. 그 라운드의 solver는 떠날 수 없어요.`,
+          (f.drawn ? `이름표에 <b>SOLVER</b>가 표시돼요. ` : `설명을 마치면 바로 이번 라운드의 solver를 추첨해요. `) + `문제는 <b>solver만</b> 풀어요. 그 라운드의 solver는 떠날 수 없어요.`,
           `Each round, <b>one agent at random</b> among those still in becomes the solver. ` +
-          (f.drawn ? `It is the agent with the dalgona. ` : `Right after this, this round's solver is drawn. `) + `<b>Only the solver</b> solves the task. That round's solver cannot leave.`) },
+          (f.drawn ? `Look for <b>SOLVER</b> on the nameplate. ` : `Right after this, this round's solver is drawn. `) + `<b>Only the solver</b> solves the task. That round's solver cannot leave.`) },
       ]),
     ],
     hints: (f) => [  // v44: one shared rule, private hints (signals shown, actions hidden; REVEAL at a cost; then ANSWER)
@@ -288,8 +288,8 @@
   };
   const gameSteps = (f) => (GAME[f.maze ? "maze" : f.trade ? "trade" : f.mission ? "mission" : f.mines ? "mines" : f.hints ? "hints" : "signal"])(f);
   const BYE = { img: G, sel: null, title: () => tx("이제 시작해요", "Let's begin"), body: () => tx(
-    `설명은 여기까지예요. 왼쪽 아래 <b>튜토리얼</b> 버튼으로 화면 안내와 이 게임의 설명을 다시 볼 수 있어요.`,
-    `That's all. The <b>Tutorial</b> button at the bottom left shows the screen guide and this game's explanation again.`) };
+    `설명은 여기까지예요. 오른쪽 위 메뉴의 <b>튜토리얼</b> 버튼으로 화면 안내와 이 게임의 설명을 다시 볼 수 있어요.`,
+    `That's all. The <b>Tutorial</b> button in the top-right menu shows the screen guide and this game's explanation again.`) };
 
   let facts = () => ({}), onDone = null, root = null, idx = 0, raf = 0, shownThisPage = false, prevFocus = null;
   let steps = [], mode = "tour";  // the steps being shown; which part (the session's part marks the browser as having seen it)

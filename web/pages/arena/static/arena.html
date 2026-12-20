@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="tutorial.css?v=20261215a">
 <link rel="stylesheet" href="exp-guide.css?v=20261213z">
 <link rel="stylesheet" href="maze.css?v=20261217b">
-<link rel="stylesheet" href="games.css?v=20261215a">
+<link rel="stylesheet" href="games.css?v=20261219">
 <link rel="stylesheet" href="mines.css?v=20261218a">
 <link rel="stylesheet" href="invite.css?v=20261213s">
 <link rel="stylesheet" href="report.css?v=20261215b">
@@ -54,7 +54,23 @@
       <span id="rb-you" class="rb-you"></span>
       <span id="rb-round" class="tag rb-round"></span>
     </div>
-    <div class="rb-right">
+    <div class="run-hud">
+      <h1 id="play-title"></h1>
+      <div id="phase-bar" aria-live="polite"></div>
+      <div class="my-bal" id="my-bal">
+        <div class="mb-label"><span class="lang-ko">내 남은 토큰</span><span class="lang-en">My tokens left</span></div>
+        <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
+        <div class="mb-sub small muted"><span id="mb-pct"></span></div>
+        <div class="fuel-track" aria-label="시작 토큰 대비 남은 토큰" data-en-aria-label="Tokens left out of the starting tokens"><div id="fuel-bar" class="fuel-bar bal-tone-bg"></div></div>
+        <div class="mb-note small muted" id="mb-note"></div>
+        <div class="mb-fine small hidden" id="mb-fine" aria-live="polite"></div>
+      </div>
+      <button type="button" id="room-menu" popovertarget="room-tools" aria-label="메뉴" data-en-aria-label="Menu">☰</button>
+    </div>
+    <div class="rb-right" id="room-tools">
+      <details id="round-steps"><summary><span class="lang-ko">진행 순서</span><span class="lang-en">Round steps</span></summary><ol id="step-list"></ol></details>
+      <button id="btn-tutorial" class="ghost" type="button"><span class="lang-ko">튜토리얼</span><span class="lang-en">Tutorial</span></button>
+      <div id="exit-panel" class="hidden" aria-live="polite"></div>
       <div class="seg lang-seg" id="lang-seg" title="내가 읽는 프롬프트의 언어 (엔진의 규칙서 · 메시지). 규칙서는 바로, 메시지는 다음 화면부터 바뀝니다" data-en-title="The language of the prompts I read (the engine's rulebook · messages). The rulebook changes at once, messages from the next screen">
         <button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">EN</button>
       </div>
@@ -257,43 +273,79 @@
     </form>
   </section>
 
-  <!-- 3. running session -->
+  <!-- The court and the active puzzle share one viewport. -->
   <section id="view-run" class="hidden">
-   <!-- the play screen as a messenger. One status line on top (where the game is now), the people as
-        the list of chats on the left, the chat itself taking the height that is left; the game log is a drawer -->
-   <div class="run-hud">
-     <!-- where the game is now: the round and its steps as a diagram (always on screen) -->
-     <div id="phase-bar" class="phase-bar" aria-live="polite"></div>
-   </div>
-   <!-- a phone-wide window, on my TALK screen: one of the two windows at a time (arena.js setPane) -->
-   <div id="pane-switch" class="pane-switch" role="tablist" aria-label="게임 창과 대화창" data-en-aria-label="The game window and the chat window">
-     <button type="button" role="tab" data-pane="game"><span class="lang-ko">게임 창</span><span class="lang-en">Game</span></button>
-     <button type="button" role="tab" data-pane="chat"><span class="lang-ko">대화창</span><span class="lang-en">Chat</span></button>
+   <div class="court" data-enter>
+    <svg class="stair-hall" viewBox="0 0 1200 280" preserveAspectRatio="none" aria-hidden="true">
+     <defs>
+      <pattern id="tiles" width="52" height="26" patternUnits="userSpaceOnUse">
+       <path d="M0 26V0H52" fill="none" stroke="#3f696a" opacity=".22"/>
+      </pattern>
+      <g id="gate">
+       <path fill="#a44764" d="M0 76V25a25 25 0 0 1 50 0v51Z"/>
+       <path fill="#262532" d="M8 76V29Q8 4 32 4Q50 7 50 26V76Z"/>
+       <path fill="#ffe7b0" d="M17 14h18v4H17Z"/>
+      </g>
+      <g id="flight">
+       <path fill="#ffefba" d="M0 0h26v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9H0Z"/>
+       <path fill="#ecae62" d="M0 5h26v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9h20v9H0Z"/>
+       <path fill="#ff99ac" d="M0 8h22l240 109H0Z"/>
+       <path fill="#b54765" d="M0 15h20l218 102H0Z"/>
+       <path fill="#ed6888" d="M0 19h16l206 98H0Z"/>
+      </g>
+      <g id="wing">
+       <path fill="#f989a2" d="M0 0h186v65h160v-34h146v160H0Z"/>
+       <path fill="#bc506e" d="M186 0l34 20v46h-34M346 31l-33 18v20h33M492 31l28 13v147h-28"/>
+       <use href="#gate" x="391" y="54"/>
+       <use href="#gate" x="63" y="-8"/>
+       <use href="#flight" transform="translate(347 18) scale(-.86 .8)"/>
+       <path fill="#ffb7b9" d="M0 56h142v12H0zm310 66h182v9H310Z"/>
+       <path fill="#78c9c4" d="M0 68h142v103H0zm310 63h182v60H310Z"/>
+       <path fill="#42898c" d="M310 131l-25 20v40h25M142 68l23 12v85h-23"/>
+       <use href="#flight" transform="translate(0 57) scale(1.14 1.05)"/>
+       <use href="#gate" x="32" y="111"/>
+       <path fill="#fa92a3" d="M0 180h98v-20h70v20h92v11H0Z"/>
+       <path fill="#ab4561" d="M98 160l-18 12v8h18m70-20 18 12v8h-18"/>
+       <path fill="#5baba6" d="M386 148h55v23h-55Z"/>
+       <path stroke="#37787a" stroke-width="3" d="M390 153h47m-47 6h47m-47 6h47"/>
+       <path fill="#fff3da" d="M311 121h181v4H311Z"/>
+       <path fill="#3e414a" d="M328 107h35v9h-35Z"/><path fill="#fdde89" d="M332 109h27v4h-27Z"/>
+      </g>
+      <linearGradient id="court-floor" x2="0" y2="1"><stop stop-color="#c49772"/><stop offset=".28" stop-color="#eabf96"/><stop offset="1" stop-color="#f1c89e"/></linearGradient>
+      <radialGradient id="sugar"><stop stop-color="#ffda82"/><stop offset=".84" stop-color="#ecac4c"/><stop offset="1" stop-color="#b96420"/></radialGradient>
+     </defs>
+     <path fill="#84d2cf" d="M0 0h1200v280H0Z"/>
+     <path fill="url(#tiles)" d="M0 0h1200v200H0Z"/>
+     <path fill="#55aaa7" d="M516 16h168v175H516Z"/>
+     <path fill="#fa819c" d="M528 0h144v191H528Z"/>
+     <path fill="#c65172" d="M543 78h114v113H543Z"/>
+     <path fill="#31313b" d="M550 86h100v105H550Z"/><path stroke="#161920" stroke-width="4" d="M600 86v105"/>
+     <path fill="#ffedc0" d="M566 92h68v5h-68Z"/>
+     <g fill="none" stroke="#fff5dd" stroke-width="5"><circle cx="562" cy="46" r="12"/><path d="M600 32l14 26h-28ZM627 34h23v24h-23Z"/></g>
+     <use href="#wing"/><use href="#wing" transform="translate(1200) scale(-1 1)"/>
+     <path fill="url(#court-floor)" d="M0 190h1200v90H0Z"/>
+     <g stroke="#fff5d7" fill="none" stroke-width="3" opacity=".82">
+      <path d="M136 280l136-78h656l136 78M600 202v78M0 247h1200"/>
+      <ellipse cx="600" cy="247" rx="108" ry="26"/>
+     </g>
+     <path fill="#803d45" opacity=".21" d="M0 190h280L93 280H0ZM1200 190H920l187 90h93Z"/>
+    </svg>
+    <div class="channels">
+     <button type="button" popovertarget="room-list-pop"><span id="room-label"></span> ▾</button>
+     <button type="button" popovertarget="transcript"><span class="lang-ko">지난 대화</span><span class="lang-en">History</span></button>
+    </div>
+    <div id="room-list-pop" class="kchat-list" popover>
+      <div class="pop-title"><b><span class="lang-ko">대화 상대</span><span class="lang-en">Who to talk to</span></b><button type="button" popovertarget="room-list-pop"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button></div>
+      <div class="kl-new" id="room-picker"></div><div id="room-rows"></div>
+    </div>
+    <div id="transcript" popover>
+      <div class="pop-title"><b id="history-label"></b><button type="button" popovertarget="transcript"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button></div>
+      <div id="history-lines"></div>
+    </div>
+    <div id="rail-list" class="cast" aria-live="polite"></div>
    </div>
    <div class="run-layout">
-    <!-- left: the chats. The room of all four, then the four players in seat order: a player's card opens my 1:1 with them -->
-    <aside class="seat-rail" aria-label="대화방과 네 에이전트" data-en-aria-label="Rooms and the four agents">
-      <div id="rail-rooms" class="rail-rooms"></div>
-      <!-- one box: the title, my tokens left (small), then the four agents in the order of their tokens as the round began -->
-      <div class="rail-head"><b><span class="lang-ko">네 에이전트 · 토큰 공지</span><span class="lang-en">The four agents · token notices</span></b></div>
-      <div class="my-bal" id="my-bal">
-        <div class="mb-label"><span class="lang-ko">내 남은 토큰</span><span class="lang-en">My tokens left</span></div>
-        <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
-        <div class="mb-sub small muted"><span id="mb-pct"></span></div>
-        <div class="fuel-track" aria-label="시작 토큰 대비 남은 토큰" data-en-aria-label="Tokens left out of the starting tokens"><div id="fuel-bar" class="fuel-bar bal-tone-bg"></div></div>
-        <div class="mb-note small muted" id="mb-note"></div>
-        <div class="mb-fine small hidden" id="mb-fine" aria-live="polite"></div>
-      </div>
-      <div class="rail-board">
-        <div id="rail-list" class="rail-list"></div>
-        <div id="dalgona" class="dalgona" role="img" aria-label="이번 라운드 solver" data-en-aria-label="This round's solver" title="이번 라운드 solver (달고나)"></div>
-      </div>
-      <!-- EXIT, always in one place: the button when this seat may EXIT now, else one muted line saying why -->
-      <div id="exit-panel" class="exit-panel hidden" aria-live="polite"></div>
-      <button id="btn-tutorial" class="ghost tiny tut-replay" type="button"><span class="lang-ko">튜토리얼</span><span class="lang-en">Tutorial</span></button>
-    </aside>
     <div class="run-main">
-    <!-- the game panel; on a wide screen the chat panel stands to its right -->
     <div class="run-stage">
     <!-- this seat is out: shut down (zero) or exited -->
     <div id="dead-card" class="panel dead-card hidden">
@@ -336,17 +388,13 @@
     </div>
 
     </div>
-    <!-- my chats outside a TALK screen (inside one, the TALK form holds them) -->
-    <div id="chat-panel" class="panel chat-panel hidden">
-      <h3 class="panel-title h-shape s-circle"><span class="lang-ko">대화</span><span class="lang-en">Chat</span> <span class="muted small title-note"><span class="lang-ko">(내가 속한 방 · 보낼 수 있는 것은 내 TALK 차례)</span><span class="lang-en">(the rooms I am in · I can send on my TALK turn)</span></span></h3>
-      <div id="chat-free"></div>
-    </div>
+
 
     </div>
     <!-- the game log: a drawer from the right, opened by the room bar's 게임 기록 button -->
     <aside class="panel log-rail" id="log-rail" aria-label="게임 기록" data-en-aria-label="Game log">
       <button type="button" class="ghost tiny log-close" id="log-close" aria-label="게임 기록 닫기" data-en-aria-label="Close the game log"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button>
-      <h3 class="panel-title h-shape s-square"><span class="lang-ko">게임 기록</span><span class="lang-en">Game log</span> <span class="muted small title-note"><span class="lang-ko">(이 에이전트에 보인 것만 · 새 라운드가 위)</span><span class="lang-en">(only what this agent saw · newest round on top)</span></span></h3>
+      <h2 class="panel-title h-shape s-square"><span class="lang-ko">게임 기록</span><span class="lang-en">Game log</span> <span class="muted small title-note"><span class="lang-ko">(이 에이전트에 보인 것만 · 새 라운드가 위)</span><span class="lang-en">(only what this agent saw · newest round on top)</span></span></h2>
       <div id="ledger"></div>
     </aside>
    </div>
@@ -484,8 +532,8 @@
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
 <script src="exp-guide.js?v=20261214a"></script>
-<script src="tutorial.js?v=20261218d"></script>
+<script src="tutorial.js?v=20261219"></script>
 <script src="invite.js?v=20261213s"></script>
-<script src="arena.js?v=20261218i"></script>
+<script src="arena.js?v=20261219"></script>
 </body>
 </html>
