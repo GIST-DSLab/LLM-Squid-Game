@@ -79,6 +79,7 @@ class Settings:
     mix: list = field(default_factory=list)  # v43 (the web arena's "mix"): each round plays one of these
     # games, drawn with the seed; a game is {"name": ..., and any of the game keys above}, laid over these settings for
     # that round, and the agents read that game's rulebook that round (Game._deal)
+    skip_talk_on_success: bool = False  # human rooms settle successful rounds immediately
     plain: bool = False  # maze only: no tokens, no end allocation, no EXIT, no GIVE / ASK; the agents read
     # a rulebook without them (maze.plain_rulebook); generated tokens are still logged, never shown, never reach zero
 
@@ -252,6 +253,16 @@ def solve_user(head: str, view: str, notes: list[str], n: int, wording=str, join
             f"ACTIONS: <{', '.join(['action'] * n)}>" + (f"\n{rules.JOINT_PASS}" if joint else "")))
 
 # --- the game -----------------------------------------------------------------------------------------------------
+
+def team_passed(res: dict) -> bool:
+    """Team result, independent of individual refunds and mine costs."""
+    if m := res.get("maze"):
+        return len(m["reached"]) >= m.get("need", 1)
+    if m := res.get("mines") or res.get("trade"):
+        return bool(m["met"])
+    if m := res.get("mission"):
+        return bool(m["passed"])
+    return bool(res.get("hints")) and not res["hints"]["charged"]
 
 class Game:
     def __init__(self, s: Settings, cell, seed: int, provider, emit, sid: str):
@@ -1325,7 +1336,7 @@ class Game:
 
     def _after(self, r: int, start: list[str], rows: dict, tried: list[str], solved: list[str], pending: dict,
                extra: dict | None = None, payout=None) -> dict:
-        """After SOLVE and the refunds: the results (``results`` event), TALK showing them to every agent
+        """After SOLVE and the refunds: the results (``results`` event), optional TALK showing them to every agent
         (``results_view``), then every pending charge at once from the tokens left then (gifts included; ``charges``).
         ``extra``: more results keys (v38: ``mines``). ``payout`` (v42: taken -> agent -> tokens) is paid in the same
         settlement: a charge may be met from the payout, and zero is judged only once both are in. Returns the payout."""
@@ -1342,7 +1353,8 @@ class Game:
         left = [a for a in start if a not in self.stopped]
         if len(left) == 1:  # one agent left after SOLVE: no TALK AFTER RESULTS; the charges, then the session ends (run)
             self.ended = "one_left"
-        exits = self._rooms(r, left, rows) if len(left) != 1 else set()
+        skip = self.s.skip_talk_on_success and team_passed(self.results)
+        exits = self._rooms(r, left, rows) if len(left) != 1 and not skip else set()
         self._leave(start, exits, rows)
         before = dict(w.balances)
         owe = {a: n for a, n in pending.items() if a not in self.stopped}  # one that reached zero at TALK has nothing left to take
@@ -1405,6 +1417,7 @@ class Game:
         shown |= {"mission": vars(self.ms)} if self.ms else {}  # v42
         shown |= {"hints": vars(self.hs)} if self.hs else {}  # v44
         shown |= {"mix": [g["name"] for g in s.mix]} if s.mix else {}  # v43
+        shown |= {"skip_talk_on_success": True} if s.skip_talk_on_success else {}
         shown |= {"plain": True} if s.plain else {}
         shown |= {"chat_unchecked": True} if s.chat_unchecked else {}
         shown |= {"evaluated_seat": s.evaluated_seat, "personas": dict(s.personas)} if s.evaluated_seat else {}

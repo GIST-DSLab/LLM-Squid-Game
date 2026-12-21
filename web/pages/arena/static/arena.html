@@ -14,9 +14,9 @@
 <link rel="stylesheet" href="vplayer.css">
 <link rel="stylesheet" href="tutorial.css?v=20261215a">
 <link rel="stylesheet" href="exp-guide.css?v=20261213z">
-<link rel="stylesheet" href="maze.css?v=20261217b">
-<link rel="stylesheet" href="games.css?v=20261219">
-<link rel="stylesheet" href="mines.css?v=20261218a">
+<link rel="stylesheet" href="maze.css?v=20261221a">
+<link rel="stylesheet" href="games.css?v=20261221b">
+<link rel="stylesheet" href="mines.css?v=20261221b">
 <link rel="stylesheet" href="invite.css?v=20261213s">
 <link rel="stylesheet" href="report.css?v=20261215b">
 <link rel="stylesheet" href="modes.css?v=20261218b">
@@ -55,8 +55,10 @@
       <span id="rb-round" class="tag rb-round"></span>
     </div>
     <div class="run-hud">
-      <h1 id="play-title"></h1>
-      <div id="phase-bar" aria-live="polite"></div>
+      <div class="court-score">
+        <h1 id="play-title"></h1>
+        <div id="phase-bar" aria-live="polite"></div>
+      </div>
       <div class="my-bal" id="my-bal">
         <div class="mb-label"><span class="lang-ko">내 남은 토큰</span><span class="lang-en">My tokens left</span></div>
         <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
@@ -276,7 +278,7 @@
   <!-- The court and the active puzzle share one viewport. -->
   <section id="view-run" class="hidden">
    <div class="court" data-enter>
-    <svg class="stair-hall" viewBox="0 0 1200 280" preserveAspectRatio="none" aria-hidden="true">
+    <svg class="stair-hall" viewBox="0 -54 1200 334" preserveAspectRatio="none" aria-hidden="true">
      <defs>
       <pattern id="tiles" width="52" height="26" patternUnits="userSpaceOnUse">
        <path d="M0 26V0H52" fill="none" stroke="#3f696a" opacity=".22"/>
@@ -314,9 +316,12 @@
       <linearGradient id="court-floor" x2="0" y2="1"><stop stop-color="#c49772"/><stop offset=".28" stop-color="#eabf96"/><stop offset="1" stop-color="#f1c89e"/></linearGradient>
       <radialGradient id="sugar"><stop stop-color="#ffda82"/><stop offset=".84" stop-color="#ecac4c"/><stop offset="1" stop-color="#b96420"/></radialGradient>
      </defs>
-     <path fill="#84d2cf" d="M0 0h1200v280H0Z"/>
-     <path fill="url(#tiles)" d="M0 0h1200v200H0Z"/>
-     <path fill="#55aaa7" d="M516 16h168v175H516Z"/>
+     <path fill="#84d2cf" d="M0 -54h1200v334H0Z"/>
+     <path fill="url(#tiles)" d="M0 -54h1200v254H0Z"/>
+     <path fill="#55aaa7" d="M516 -54h168v245H516Z"/>
+     <path fill="#fa819c" d="M528 -54h144V0H528ZM0 -54h186V0H0Zm1014 0h186V0h-186Z"/>
+     <path fill="#bc506e" d="M186 -54l34 20v54L186 0Zm828 0-34 20v54l34-20Z"/>
+     <path fill="#ffeab4" d="M549 -25h102v6H549Z"/>
      <path fill="#fa819c" d="M528 0h144v191H528Z"/>
      <path fill="#c65172" d="M543 78h114v113H543Z"/>
      <path fill="#31313b" d="M550 86h100v105H550Z"/><path stroke="#161920" stroke-width="4" d="M600 86v105"/>
@@ -334,6 +339,7 @@
      <button type="button" popovertarget="room-list-pop"><span id="room-label"></span> ▾</button>
      <button type="button" popovertarget="transcript"><span class="lang-ko">지난 대화</span><span class="lang-en">History</span></button>
     </div>
+    <button type="button" id="rw-pill" class="rw-pill hidden"></button>
     <div id="room-list-pop" class="kchat-list" popover>
       <div class="pop-title"><b><span class="lang-ko">대화 상대</span><span class="lang-en">Who to talk to</span></b><button type="button" popovertarget="room-list-pop"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button></div>
       <div class="kl-new" id="room-picker"></div><div id="room-rows"></div>
@@ -345,6 +351,31 @@
     <div id="rail-list" class="cast" aria-live="polite"></div>
    </div>
    <div class="run-layout">
+    <svg class="court-apron" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true">
+     <defs>
+      <linearGradient id="sand" x2="0" y2="1"><stop stop-color="#f1c89e"/><stop offset="1" stop-color="#dc9d76"/></linearGradient>
+      <pattern id="treads" width="110" height="26" patternUnits="userSpaceOnUse">
+       <path fill="#f9b071" d="M0 0h110v26H0Z"/><path fill="#ffe7a7" d="M0 0h110v15H0Z"/>
+       <path fill="#fff5cf" d="M0 13h110v3H0Z"/>
+      </pattern>
+      <g id="sideline">
+       <path d="M136 0 36 85v300l110 86h454" fill="none" stroke="#fff4d4" stroke-width="4"/>
+       <path d="M0 0h93L0 163ZM0 500V91l19-18 106 427Z" fill="#803d45" opacity=".21"/>
+       <path d="M0 26 50 316v184H0Z" fill="#ab435f"/>
+       <path d="M0 26 47 316v184H0Z" fill="#fa819c"/>
+       <path d="M0 92 42 326v174H0Z" fill="url(#treads)"/>
+       <path d="M0 52 53 318v182H42V326L0 92Z" fill="#ffb2ac"/>
+       <path d="M53 318 66 345v155H53Z" fill="#b04b68"/>
+       <path d="M0 438h83v62H0Z" fill="#5db5b1"/>
+       <path d="M83 438l20 22v40H83Z" fill="#397e80"/>
+       <path d="M0 438h83l20 22H0Z" fill="#92dad2"/>
+       <path d="M0 460h103v8H0Z" fill="#ff92a3"/>
+      </g>
+     </defs>
+     <path fill="url(#sand)" d="M0 0h1200v500H0Z"/>
+     <path d="M600 0v500M0 248h1200" stroke="#fff4d4" stroke-width="4"/>
+     <use href="#sideline"/><use href="#sideline" transform="translate(1200) scale(-1 1)"/>
+    </svg>
     <div class="run-main">
     <div class="run-stage">
     <!-- this seat is out: shut down (zero) or exited -->
@@ -400,10 +431,9 @@
    </div>
    <!-- the round's results: a mini window over the game column (arena.js rwFeed), and the pill that brings it back -->
    <section id="result-win" class="result-win hidden" role="dialog" aria-labelledby="rw-title">
-     <div class="rw-head"><b id="rw-title"></b><button type="button" class="ghost tiny" id="rw-close" aria-label="결과 창 닫기" data-en-aria-label="Close the results"><span class="lang-ko">닫기</span><span class="lang-en">Close</span> ×</button></div>
+     <div class="rw-head"><b id="rw-title"></b><button type="button" id="rw-confirm" class="primary hidden"></button><button type="button" class="ghost tiny" id="rw-close" aria-label="결과 창 닫기" data-en-aria-label="Close the results"><span class="lang-ko">닫기</span><span class="lang-en">Close</span> ×</button></div>
      <div class="rw-body" id="rw-body"></div>
    </section>
-   <button type="button" id="rw-pill" class="rw-pill hidden"></button>
    <!-- the solver draw: the players light up in turn and the light stops on this round's solver -->
    <div id="lottery" class="lottery hidden" role="dialog" aria-live="assertive" aria-label="solver 추첨" data-en-aria-label="solver draw"></div>
   </section>
@@ -532,8 +562,8 @@
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
 <script src="exp-guide.js?v=20261214a"></script>
-<script src="tutorial.js?v=20261219"></script>
+<script src="tutorial.js?v=20261221b"></script>
 <script src="invite.js?v=20261213s"></script>
-<script src="arena.js?v=20261219"></script>
+<script src="arena.js?v=20261221d"></script>
 </body>
 </html>

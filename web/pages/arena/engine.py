@@ -542,9 +542,9 @@ class RoomSettings:
         return Cell("web", "tokens", int(_cfg.CELL["start"]), arm="shutdown", shares=tuple(_cfg.CELL.get("shares") or ()))
 
     def engine(self) -> e52.Settings:
-        """The version's config game; the room sets only the number of rounds (hidden) and the models' language."""
+        """The version's config game; human rooms settle successful rounds without a further TALK."""
         game = {k: v for k, v in GAMES[self.version].items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
-        return e52.Settings(**{**game, "rounds": self.rounds, "lang": self.model_lang})
+        return e52.Settings(**{**game, "rounds": self.rounds, "lang": self.model_lang, "skip_talk_on_success": True})
 
     def played(self) -> dict:
         """The config game being played now: the room's own, or in a mix room (v43) the round's (``now``, the version of
@@ -1136,6 +1136,7 @@ class HumanSeat:
         self.last: Pending | None = None  # the last finished screen
         self.forfeited = False  # gave up: EXIT at the next TALK before SOLVE where it can; meanwhile DONE / no answer
         self.seen = 0  # the message counter at this seat's last call (NEW = posted since)
+        self.reviews_results = False  # clients with a result confirmation button opt in on their state poll
         self.reading_until = 0.0  # reading the guide (tutorial.js): the model and bot seats wait until then (Room.hold)
 
     @property
@@ -1787,6 +1788,7 @@ def rulebooks(ses, me: str) -> dict:
     return {code: L.translator(code)(en) for code in LANGS}
 
 
+REVIEW_WAIT_S = 120.0  # a disconnected page cannot hold the other seats indefinitely
 READ_WAIT_S = 60.0  # a round that brings a game new to the room: the other seats wait this long for each page to open its guide
 READ_MAX_S = 600.0  # one guide read: the other seats wait at most this long
 
@@ -1817,6 +1819,9 @@ class Room:
         self.hints: dict[int, dict] = {}  # v44: round -> round_start's ``hints`` (served only with the round's results)
         self.charges: dict[int, dict] = {}  # round -> the charges event (public: who paid what, who reached zero)
         self.results: dict[int, dict] = {}  # round -> the results event (public: the round's result, pending charges)
+        self.review_waiting: set[str] = set()
+        self.review_until = 0.0
+        self.last_result: dict[str, dict] = {}  # per-seat results for the settlement window and reconnects
         self.after_talk: dict[int, list[str]] = {}  # round -> the agents of its TALK AFTER RESULTS (shown the reveal)
         self._preview: e52.Game | None = None  # the session as it will be built (system texts, starts) before start
         self.live: dict | None = None  # the engine's stage: start | talk | solve | results | charges | settled | end
@@ -2077,6 +2082,24 @@ class Room:
             time.sleep(0.2)
         raise RoomStopped("room closed")
 
+    def confirm_result(self, seat: HumanSeat, r: int) -> bool:
+        with self.lock:
+            if seat.agent not in self.review_waiting or self.live["round"] != r:
+                return False
+            self.review_waiting.remove(seat.agent)
+            return True
+
+    def _wait_for_results(self) -> None:
+        """Between settled rounds, with no decision open or clock running, including before session end."""
+        while not self.stopped:
+            with self.lock:
+                self.review_waiting.difference_update(h.agent for h in self.humans() if h.forfeited)
+                if not self.review_waiting or time.time() >= self.review_until:
+                    self.review_waiting.clear()
+                    return
+            time.sleep(0.1)
+        raise RoomStopped("room closed")
+
     def warn(self, text: str, text_en: str | None = None) -> None:
         """A toast on every seat's page; ``text_en`` its English (the page shows the site's language)."""
         with self.lock:
@@ -2124,12 +2147,20 @@ class Room:
             elif kind in ("results", "charges", "talk_end"):
                 if kind == "results":
                     self.results[ev["round"]] = ev
+                    self.last_result = {
+                        h.agent: {"round": ev["round"], **results_of(self.session, h.agent)}
+                        for h in self.humans() if h.agent in ev["part"]
+                    }
                 if kind == "charges":
                     self.charges[ev["round"]] = ev
                 self.live = {**(self.live or {}), "stage": kind if kind != "talk_end" else "talk_end",
                              "round": ev["round"], "agents": []}
             elif kind == "round":
                 self.rounds.append(ev)
+                if ev["round"] in self.results:
+                    self.review_waiting = {h.agent for h in self.humans() if h.reviews_results and not h.forfeited
+                                           and h.agent not in self.session.stopped}
+                    self.review_until = time.time() + REVIEW_WAIT_S
                 self.live = {"stage": "settled", "round": ev["round"], "tick": None, "phase": None, "agents": []}
             if self.writer is not None and kind not in WEB_ONLY:
                 try:
@@ -2140,6 +2171,8 @@ class Room:
             self._emit_out(self.code, ev)
         except Exception as err:  # noqa: BLE001 - the store is never allowed to stop a session
             self.error = f"store: {err!r}"
+        if kind == "round" and self.review_waiting:
+            self._wait_for_results()
 
     def _run(self) -> None:
         try:
@@ -2314,8 +2347,7 @@ class Room:
             # v38: solved = the safe cells reached the target (the board,
             # public after RESULTS); v41: solved = the items built reached the target (the hands, public after RESULTS)
             hi = res.get("hints")  # v44: solved = no charge; the whole board, the reveals and the answers (public now)
-            row.update(solved=bool(mi["passed"]) if mi else bool((m or td or mz)["met"]) if m or td or mz else
-                       bool(hi) and not hi["charged"],
+            row.update(solved=e52.team_passed(res),
                        **({"hints": hints_result(self.hints[r], hi)} if hi and r in self.hints else {}),
                        **({"mission": mission_result(mi)} if mi else {}),
                        **({"trade": trade_result(td)} if td else {}), **({"maze": mz} if mz else {}),
@@ -2339,16 +2371,17 @@ class Room:
         pending, taken = dict(ev.get("pending") or {}), r in self.charges
         m = ev.get("mines") or ev.get("trade") or (ev.get("maze") and maze_result(ev["maze"]))  # v38 / v41 / v39: no charge
         return {"round": r, "joint": True, "solver": None, "pending": pending,
-                "solved": bool(ev["mission"]["passed"]) if ev.get("mission") else bool(m["met"]) if m else
-                not ev["hints"]["charged"],
+                "solved": e52.team_passed(ev),
                 **({"mission": mission_result(ev["mission"])} if ev.get("mission") else {}),
                 **({"trade": trade_result(ev["trade"])} if ev.get("trade") else {}),
                 **({"mines": board_result(m)} if ev.get("mines") else {}), **({"maze": m} if ev.get("maze") else {}),
                 "outcomes": {a: outcome_of(ev, a) for a in AGENTS if a in ev.get("tried", ())}, "taken": taken,
                 "due": None if taken or not me else pending.get(me)}
 
-    def state(self, seat: HumanSeat | None) -> dict:
+    def state(self, seat: HumanSeat | None, *, review: bool = False) -> dict:
         with self.lock:
+            if seat and review:
+                seat.reviews_results = True
             me = seat.agent if seat else None
             s, ses, end = self.settings, self.session, self.ended()
             out = {"code": self.code, "status": self.status, "error": self.error, "live": self.live,
@@ -2386,6 +2419,8 @@ class Room:
             if ses is None:
                 return out
             out["round"] = (self.live or {}).get("round") or 0
+            if self.review_waiting and seat and seat.reviews_results and not self.stopped:
+                out["review"] = {"round": out["round"], "waiting": me in self.review_waiting, "until": self.review_until}
             if ses.mz:
                 out["game"]["maze_round"] = {k: getattr(ses.mz, k) for k in
                                             ("size", "goal", "starts", "max_turns", "max_route", "bump_cost")}
@@ -2415,6 +2450,8 @@ class Room:
                                       "charged_so_far": charged, "seconds_so_far": secs}
                 out["last"] = self._last(seat)
             out["rounds"] = self.round_rows(me)
+            if (details := self.last_result.get(me)) and out["rounds"] and details["round"] == out["rounds"][-1]["round"]:
+                out["last_result"] = details
             out["round_result"] = self.round_result(me)
             out["result"] = self.result and {k: self.result[k] for k in ("rounds_played", "end", "agents", "final", "table")
                                              if k in self.result}

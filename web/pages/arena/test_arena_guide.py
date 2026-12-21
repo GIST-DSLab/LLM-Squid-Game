@@ -35,3 +35,16 @@ def test_the_other_seats_wait_until_the_person_closes_the_guide(client, monkeypa
         time.sleep(0.05)
     assert len(answered) == 3 and not me.state()["you"]["reading"]
     client.app_state.rooms[me.code].force_stop()
+
+
+def test_disconnected_result_reader_does_not_block_the_room(client, monkeypatch):
+    from web.testing import basic, play
+
+    monkeypatch.setattr(engine, "REVIEW_WAIT_S", 0.5)
+    ps = make_room(client, 1, game="mission", rounds=1)
+    p = ps[0]
+    client.get(f"/api/rooms/{p.code}/state", params={"token": p.token, "review": True})
+    start(client, ps)
+    result = play(ps, basic, until=lambda s: s.get("review"))
+    assert result["review"]["waiting"] and result["pending"] is None
+    assert play(ps, basic, max_s=5)["status"] == "finished"

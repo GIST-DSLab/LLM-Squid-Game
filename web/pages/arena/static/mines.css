@@ -1,6 +1,12 @@
 /* v38: the joint minefield (arena.js mineGrid / mineNotes / wholeBoardHTML). Unknown cells are raised
    tiles, shown cells are sunken with classic number colours; my notes (🚩 / ✓) sit in the middle of an unknown tile and in
    a corner of a revealed one. Tokens only (styles.css), so the board follows the page palette. */
+/* The same seat colours identify the figures, clues and their sources on the dark board. */
+#view-run.minefield { --a0: #85bcff; --a1: #ffd365; --a2: #ff98bb; --a3: #79e6a2; }
+#view-run.minefield .nameplate b { color: var(--c); }
+#view-run.minefield .self .nameplate, #view-run.minefield .self .figure::before { background: var(--c); }
+#view-run.minefield .self .nameplate b { color: inherit; }
+#view-run.minefield .self .figure::before { box-shadow: 0 0 0 3px white; }
 .mn-panel { display: block; }
 .mn-board { --cell: clamp(40px, calc(11vw / var(--z, 1)), 54px); display: grid; grid-template-columns: 18px repeat(6, var(--cell));
   grid-template-rows: 18px; grid-auto-rows: var(--cell); gap: 4px; width: max-content; margin: 8px 0 6px; padding: 8px;
@@ -16,8 +22,8 @@
 .mn-c.unk:active { transform: translateY(1px); }
 .mn-c.open { background: color-mix(in srgb, var(--bg) 70%, var(--panel)); box-shadow: inset 0 0 0 1px var(--border); }
 .mn-c.pub { background: color-mix(in srgb, var(--text-dim) 14%, var(--panel)); }
-.mn-c.own { background: color-mix(in srgb, var(--info) 20%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 55%, transparent); }
-.mn-c.area { outline: 1.5px dashed color-mix(in srgb, var(--info) 70%, transparent); outline-offset: 1px; }
+.mn-c.own { --sc: var(--mn-me); }
+.mn-c.area { outline: 1.5px dashed color-mix(in srgb, var(--mn-me) 70%, transparent); outline-offset: 1px; }
 .mn-c.dark { opacity: 0.38; }
 .mn-c.pick { color: #1b1408; font-size: calc(var(--cell) * 0.4);
   background: linear-gradient(180deg, #f6cd63, #d99a1e); box-shadow: 0 0 0 2px var(--gold), 0 4px 14px rgba(227, 178, 60, 0.35); }
@@ -58,8 +64,8 @@
 .mn-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-dim); margin-top: 2px; }
 .mn-legend .lg { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
 .mn-legend .lg.pub { background: color-mix(in srgb, var(--text-dim) 30%, var(--panel)); }
-.mn-legend .lg.own { background: color-mix(in srgb, var(--info) 45%, var(--panel)); }
-.mn-legend .lg.area { border: 1.5px dashed var(--info); }
+.mn-legend .lg.own { background: var(--mn-me); }
+.mn-legend .lg.area { border: 1.5px dashed var(--mn-me); }
 .mn-legend .lg.dark { background: var(--panel-alt); opacity: 0.45; }
 .mn-legend .lg.got { background: color-mix(in srgb, var(--ok) 50%, var(--panel)); }
 .mn-legend .lg.hit { background: #d9474c; }
@@ -75,8 +81,8 @@
   box-shadow: none; border: 0; cursor: default; }
 .mn-legend .lg.hole { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--border) 3px 4px); }
 
-/* a cell another agent shared with SHARE, in that agent's colour (--sc); who shared and whom I shared with */
-.mn-c.got { background: color-mix(in srgb, var(--sc) 22%, var(--panel)); box-shadow: inset 0 0 0 2px var(--sc); }
+/* Only live clues have an owner. The revealed board marks counted cells separately. */
+.mn-c.own, .mn-c.got:not(.rev) { color: var(--sc); font-weight: 700; background: color-mix(in srgb, var(--sc) 10%, #112825); box-shadow: inset 0 0 0 2px var(--sc); }
 .mn-shared { margin-top: 8px; display: grid; gap: 4px; }
 .mn-shared ul { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 2px; }
 .mn-shared .lg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
@@ -106,12 +112,12 @@
 
 /* SOLVE (.mn-slot.solving): a cell I can open is a bright raised tile with a teal rim (⛏ on hover); a cell already shown
    (a number) is flat and dim and takes no click; my area's dashed outline steps back */
-.mn-slot.solving .mn-c.unk.can:not(.pick) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--teal-bright) 55%, transparent), inset 0 -3px 0 rgba(0, 0, 0, 0.35); }
+.mn-slot.solving .mn-c.unk.can:not(.pick, .told) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--teal-bright) 55%, transparent), inset 0 -3px 0 rgba(0, 0, 0, 0.35); }
 .mn-slot.solving .mn-c.unk.can:not(.pick):hover { box-shadow: inset 0 0 0 2px var(--teal-bright), 0 0 10px color-mix(in srgb, var(--teal-bright) 35%, transparent); }
 .mn-slot.solving .mn-c.unk.can:not(.pick):not(:has(.mn-note)):hover::before { content: "⛏"; font-size: calc(var(--cell) * 0.38); opacity: 0.55; }
-.mn-slot.solving .mn-c.open { cursor: not-allowed; opacity: 0.8; background: color-mix(in srgb, var(--bg) 85%, var(--panel)); }
-.mn-slot.solving .mn-c.open:not(.got) { box-shadow: none; }  /* a shared cell keeps its sharer's rim */
-.mn-slot.solving .mn-c.area { outline-color: color-mix(in srgb, var(--info) 30%, transparent); }
+.mn-slot.solving .mn-c.open { cursor: not-allowed; }
+.mn-slot.solving .mn-c.open:not(.own, .got) { opacity: 0.8; background: color-mix(in srgb, var(--bg) 85%, var(--panel)); box-shadow: none; }
+.mn-slot.solving .mn-c.area { outline-color: color-mix(in srgb, var(--mn-me) 30%, transparent); }
 .mn-tools.solving { align-items: center; }
 .mn-tools-k { margin-left: 8px; font-size: 11.5px; color: var(--text-dim); }
 .web5 .mn-tool.memo { padding: 3px 9px; font-size: 12px; color: var(--text-dim); background: none; }

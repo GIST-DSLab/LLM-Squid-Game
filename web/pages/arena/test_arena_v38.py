@@ -81,7 +81,8 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
     assert r1["mines"]["last"] == len(r1["mines"]["turns"]) and r1["mines"]["end"] in ("bar", "pass", "cap")
     assert any(c["cell"] == mine[1][0] and ps[0].agent in c["by"] for c in t1["cells"]) and later == list(range(2, r1["mines"]["last"] + 1))
     assert me["outcome"] in ("clean", "wrong") and ps[0].agent not in r1["mines"]["own"]  # one cell is below its bar: no refund
-    assert next(x for x in seen[2]["rows"] if x["agent"] == ps[0].agent)["outcome"] == "passed"  # a PASS never meets its bar
+    assert 2 not in seen and s["last_result"]["round"] == 2 and s["last_result"]["solved"]
+    assert next(x for x in s["last_result"]["rows"] if x["agent"] == ps[0].agent)["outcome"] == "passed"  # a PASS never meets its bar
     rows = s["rounds"]
     assert len(rows) == 2 and [(x["mines"]["bar"], x["mines"]["need"]) for x in rows] == [(4, 2), (3, 2)]
     assert "target" not in rows[0]["mines"] and rows[1]["outcomes"][ps[0].agent] == "passed"
@@ -155,3 +156,58 @@ def test_a_talk_inside_solve_costs_a_person_its_seconds_and_other_talks_their_ch
     assert timed(trading) and HumanSeat.cost(seat, trading, 112.0) == (120, 12.0)
     assert not timed(NS(kind="talk", phase="prep", view={"trade": {"hidden": True}}))  # before SOLVE no card: characters
     assert not timed(NS(kind="talk", phase="rescue", view={"trade": {"hand": {}}}))  # the TALK after RESULTS: characters
+
+
+def test_team_pass_settles_without_another_talk(client):
+    ps = make_room(client, 4, seed=SEED, rounds=2, version="v38")
+    url = f"/api/rooms/{ps[0].code}"
+    for p in ps:
+        assert client.get(f"{url}/state", params={"token": p.token, "review": True}).status_code == 200
+
+    def confirm(p, r):
+        return client.post(f"{url}/confirm", params={"token": p.token}, json={"round": r})
+
+    start(client, ps)
+
+    def policy(p, pend):
+        if pend["kind"] == "talk":
+            return done()
+        if pend["round"] == 2:
+            return {"pass": True}
+        board = client.app_state.rooms[p.code].session.board
+        dealt = set(board.public).union(*board.clues)
+        safe = [c for c in mines.CELLS if c not in dealt | board.mines | board.holes]
+        turn, bar = pend["view"]["turn"], pend["view"]["mines"]["own_bar"]
+        if p == ps[0] and turn == 1:
+            return {"cells": safe[:bar]}
+        if p == ps[1] and turn == 2:
+            return {"cells": safe[bar:2 * bar]}
+        if p == ps[2] and turn == 2:
+            return {"cells": [min(board.mines)]}
+        return {"pass": True}
+
+    for r in (1, 2):
+        state = play(ps, policy, until=lambda s: s.get("review", {}).get("waiting"))
+        assert state["status"] == "running" and state["pending"] is None
+        assert state["round"] == r == state["rounds"][-1]["round"]
+        assert state["rounds"][-1]["solved"] == (r == 1)
+        assert state["last_result"]["round"] == r and state["last_result"]["mines"]["met"] == (r == 1)
+        assert confirm(ps[0], r - 1).status_code == 409
+        assert client.post(f"{url}/confirm", json={"round": r}).status_code == 403
+        for p in ps[:-1]:
+            assert confirm(p, r).status_code == 200
+            assert not p.state()["review"]["waiting"]
+        assert ps[-1].state()["review"]["waiting"]
+        assert ps[-1].state()["live"]["stage"] == "settled"
+        assert confirm(ps[-1], r).status_code == 200
+    s = play(ps, policy)
+    assert s["status"] == "finished", s["error"]
+    won, lost = s["rounds"]
+    assert won["solved"] and won["mines"]["end"] == "bar" and won["mines"]["last"] == 2
+    assert won["agents"][ps[2].agent]["charged"] == 1000
+    assert not lost["solved"]
+    for p in ps:
+        assert any(x["pending"]["view"]["move_turn"] == 2 for x in p.screens("talk", 1))
+        assert not any(x["phase"] == "rescue" for x in p.screens("talk", 1))
+        assert p.screens("talk", 2)[0]["phase"] == "prep"
+        assert any(x["phase"] == "rescue" for x in p.screens("talk", 2))

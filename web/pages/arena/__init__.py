@@ -331,12 +331,12 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, str(err)) from err
 
     @app.get("/api/rooms/{code}/state")
-    def state(code: str, request: Request, token: str = Query("")) -> dict:
+    def state(code: str, request: Request, token: str = Query(""), review: bool = False) -> dict:
         room = room_of(code)
         if token and token in room.kicked:
             return {"kicked": True, "code": room.code}
         seat = room.seat_by_token(token) if token else None
-        out = room.state(seat)
+        out = room.state(seat, review=review)
         rel = run_rel(mon_root, room.run_dir)  # where the game-log viewer finds this room's run dir
         out["monitor"] = {"run": rel, "session": room.session.sid} if rel is not None and room.session else None
         if room.blind and not is_admin(account(request)):
@@ -355,6 +355,13 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(409, str(err)) from err
         return {"kind": p.kind, "round": p.round, "tick": p.tick, "phase": p.phase, "charged": p.charged,
                 "seconds": p.seconds, "typed": p.typed if p.kind == "talk" else None, "outcome": p.outcome, "void": p.charged >= p.cap, "reply": p.reply.text}
+
+    @app.post("/api/rooms/{code}/confirm")
+    def confirm(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:
+        room = room_of(code)
+        if not room.confirm_result(seat_of(room, token), body.get("round")):
+            raise HTTPException(409, "no result awaiting confirmation for this round")
+        return {"confirmed": True}
 
     @app.post("/api/rooms/{code}/reading")
     def reading(code: str, token: str = Query(""), body: dict = Body(default={})) -> dict:

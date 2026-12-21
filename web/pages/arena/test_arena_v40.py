@@ -6,6 +6,7 @@ order (the last, v43, is the mix: one of five games each round); a room made by 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -49,7 +50,7 @@ def test_the_mix_room_uses_its_runnable_engine_config():
 
     path = CONFIGS_BY_VERSION["v43"]
     assert path.name == "e52v43_public_sol4.yaml"
-    assert RoomSettings(seed=5518, game="mix").engine() == load(path, EXPERIMENTS).settings
+    assert RoomSettings(seed=5518, game="mix").engine() == replace(load(path, EXPERIMENTS).settings, skip_talk_on_success=True)
 
 
 def test_an_unknown_game_is_a_400(client):

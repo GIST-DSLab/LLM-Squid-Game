@@ -41,3 +41,36 @@ test("a mine is marked by a broken dalgona, with an accessible name", () => {
   assert.match(html, /class="cracked".*aria-label="Mine"/);
   assert.doesNotMatch(pill({ cell: "A2", by: ["A"], number: 0 }, "A"), /class="cracked"/);
 });
+
+test("a passed round opens its board once during the next round's prep", () => {
+  const feed = script.slice(script.indexOf("  let rw ="), script.indexOf("  function rwPaint()"));
+  const st = { status: "running", last_result: { round: 1, mines: {} }, rounds: [{ round: 1, solved: true }],
+    pending: { kind: "talk", round: 2, view: { phase: "prep" } } };
+  const stored = new Map();
+  const read = runInNewContext(feed + "\n() => { rwFeed(); return rw; }", {
+    sessionStorage: { getItem: k => stored.get(k), setItem: (k, v) => stored.set(k, v) },
+    st, sess: { code: "TEST" }, mnLoad: () => ({ marks: { A1: "flag" } }), rwPaint() {}, splashBusy: () => false,
+  });
+  const passed = read();
+  assert.equal(passed.open, true);
+  assert.equal(passed.results, st.last_result);
+  assert.equal(passed.marks.A1, "flag");
+  passed.open = false;
+  assert.equal(read().open, false);
+  st.pending.view = { phase: "rescue", results: { solved: false } };
+  const failed = read();
+  assert.equal(failed.round, 2);
+  assert.equal(failed.open, true);
+  failed.open = false;
+  st.pending = null;
+  st.rounds.push({ round: 2, solved: false });
+  st.review = { round: 2, waiting: true };
+  assert.equal(read().open, true);
+  assert.equal(read().required, true);
+  st.review.waiting = false;
+  assert.equal(read().open, false);
+  delete st.review;
+  st.rounds.push({ round: 3, solved: true });
+  st.pending = { kind: "solve", round: 4 };
+  assert.equal(read().open, false);
+});

@@ -79,11 +79,9 @@
     { img: "guard_sign", sel: ["#room-menu"], title: () => tx("게임 기록", "Game log"), body: () => tx(
       `라운드마다 결과, 주고받은 토큰, 벌금이 쌓여요. 메뉴에서 <b>게임 기록</b> 버튼을 누르면 오른쪽에 열리고, 새 라운드가 위에 와요.`,
       `Each round's result, the tokens passed around and the charges pile up here. The <b>Game log</b> button opens it on the right, newest round on top.`) },
-    { img: "guard_sign", sel: ["#phase-bar"], title: () => tx("한 라운드 요약 — 여섯 단계", "A round in six steps"), body: (f) => tx(
-      `한 라운드는 여섯 단계로 진행돼요. <b>${f.joint ? "라운드 시작" : "solver 추첨"}</b> → <b>풀이 전 대화</b>(EXIT도 여기서) → <b>풀이</b> → <b>결과 공개</b> → ` +
-      `<b>결과 뒤 대화</b> → <b>벌금 · 정산</b>. 맨 위에서 지금 단계를 볼 수 있어요.`,
-      `Each round has six steps. <b>${f.joint ? "round start" : "solver draw"}</b> → <b>talk before solving</b> (EXIT is here too) → <b>solving</b> → <b>result</b> → ` +
-      `<b>talk after the result</b> → <b>charge · settlement</b>. The current step is at the top.`) },
+    { img: "guard_sign", sel: ["#phase-bar"], title: () => tx("한 라운드 진행 순서", "How a round works"), body: () => tx(
+      `<b>풀이 전 대화</b>에서 정보를 나누고 문제를 풀어요. 팀이 통과하면 바로 정산하고 다음 라운드로 넘어가요. 실패하면 벌금을 내기 전에 한 번 더 대화하고 토큰을 주고받을 수 있어요.`,
+      `Share information before solving. If the team passes, the round settles immediately. Otherwise, you can talk and transfer tokens again before charges are taken.`) },
   ];
   // after the session's part: how a finished game turns into EXP and levels, the leaderboard's three steps with their
   // pictures (exp-guide.js), told by the guard; this room's difficulty multiplies the EXP

@@ -6,6 +6,7 @@ everyone) and answer by their candidates, and nothing of a held example leaks in
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -34,7 +35,7 @@ def test_v44_settings_and_the_reveal_reply():
 
     rs = RoomSettings(seed=4101, game="signal_hints")
     assert rs.version == "v44" and rs.hints and rs.joint
-    assert rs.engine() == load(CONFIGS_BY_VERSION["v44"], EXPERIMENTS).settings
+    assert rs.engine() == dataclasses.replace(load(CONFIGS_BY_VERSION["v44"], EXPERIMENTS).settings, skip_talk_on_success=True)
     assert MIX[0] == "signal_hints" and GAME_LIST["signal_hints"]["ko"] == "시그널" and GAME_LIST["signal_hints"].get("offered", True)
     body = {"reveals": {"H4": [A11, A17], "H5": "ALL", "H6": [], "X": [A6], "H7": ["agent-6\nDONE"]}}
     text = solve_text(body, reveal=True)
@@ -152,8 +153,13 @@ def test_two_people_two_bots_v44(client, runs_root):
                     assert (x["action"] is not None) == (hand["agent"] == who.agent or x["id"] in got), (who.agent, x)
                     assert x["from"] == got.get(x["id"])
         assert first_id in {x["id"] for hand in seen[(bob.agent, r, "answer")]["hints"]["hands"] for x in hand["examples"] if x["from"] == ann.agent}
-        res = seen[(ann.agent, r, "results")]  # the whole board after RESULTS: every example with its action, every
-        hr = res["hints"]  # reveal, each answer and the truth
+        if s["rounds"][r - 1]["solved"]:
+            assert (ann.agent, r, "results") not in seen
+            res = (json.loads(talk[(ann.agent, 2)]) if r == 1 else ann.state())["last_result"]
+            assert res["round"] == r
+        else:
+            res = seen[(ann.agent, r, "results")]
+        hr = res["hints"]  # the whole board after RESULTS: every example, reveal, answer and truth
         assert sorted(f"{i} {x}" for hand in hr["hands"].values() for i, x in hand.items()) == sorted(held_lines(evs, r))
         assert {(x["src"], x["dst"], x["id"], x["cost"]) for x in hr["reveals"]} == {(e["src"], e["dst"], e["id"], 500) for e in reveals}
         row = next(x for x in hr["signals"] if x["agent"] == ann.agent)
@@ -202,7 +208,6 @@ def test_the_public_log_keeps_held_examples_hidden():
 def test_the_rules_window_is_the_engines_rulebook(key):
     """engine.rulebooks (the rules window's text, state.system_texts) is the rulebook the engine sends, in both languages,
     with the room's ``chat_unchecked`` and without it."""
-    import dataclasses
 
     from squid import game as e52
 

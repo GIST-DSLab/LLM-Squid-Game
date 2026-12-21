@@ -35,11 +35,13 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     assert not {"explore_target", "min_path", "maze_rounds"} & set(e.maze)
     ps = make_room(client, 1, seed=7, rounds=2, version="v39", rate=50)
     start(client, ps)
-    seen, sent = [], {}
+    seen, sent, results = [], {}, {}
 
     def policy(p, pend):
         v = pend["view"]
         seen.append(pend)
+        if pend["phase"] == "prep" and pend["round"] == 2:
+            results[1] = p.state()["last_result"]
         if pend["kind"] == "solve":  # a move turn's reply is MOVES only
             mv = route(v)
             sent[(pend["round"], v["turn"])] = mv
@@ -68,10 +70,11 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     assert between and all(x["view"]["can_share"] and x["view"]["last_turn"] and x["view"]["maze"] for x in between)
     assert between[0]["view"]["move_turn"] == 2 and "TALK BEFORE MOVE TURN 2" in between[0]["text"]
     resc = [x for x in seen if x["kind"] == "talk" and x["view"]["phase"] == "rescue"]
-    assert resc and not any(x["view"]["can_share"] for x in resc) and all(x["view"]["maze"] for x in resc)
+    assert not resc and all(x["solved"] for x in s["rounds"])
     prep = [x for x in seen if x["kind"] == "talk" and x["view"]["phase"] == "prep"]
     assert prep and all(x["view"]["can_share"] for x in prep)
-    res = resc[0]["view"]["results"]
+    res = results[1]
+    assert res["round"] == 1 and s["last_result"]["round"] == 2
     mz, rows = res["maze"], res["rows"]
     assert mz["end"] in ("goal", "stay", "cap") and res["solved"] == (len(mz["reached"]) >= 2) == mz["met"] and mz["need"] == 2
     assert mz["goals"] == dict(zip(TEAM_AGENTS, ("A1", "J1", "A10", "J10")))
@@ -89,7 +92,7 @@ def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, run
     assert turns and [e["turn"] for e in turns if e["round"] == 1] == list(range(1, mz["last"] + 1))
     assert all(set(e["paid"]) <= set(e["bumps"]) and e["balances"] for e in turns)  # a wall hit is paid at its move turn
     starts = {e["round"]: e["maze"]["walls"] for e in ev if e["event"] == "round_start"}  # the whole maze, each settled round
-    assert resc[0]["view"]["results"]["maze"]["board"]["walls"] == starts[1]
+    assert mz["board"]["walls"] == starts[1]
     assert [x["maze"]["board"] for x in s["rounds"]] == [{"size": 10, "goal": None, "walls": starts[r],  # round 2: loops
                                                          "goals": dict(zip(TEAM_AGENTS, ("A1", "J1", "A10", "J10")))} for r in (1, 2)]
     shares = [e for e in ev if e["event"] == "maze_share"]
