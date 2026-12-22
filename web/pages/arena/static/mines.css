@@ -106,6 +106,16 @@
 /* one window (arena.html body.one-screen): at SOLVE the board's cells also shrink with the window's height, so the six
    rows and the OPEN buttons stay in view; the tools keep to one line */
 .one-screen .solve-left .mn-board { --cell: clamp(28px, min(calc((100cqi - 62px) / 6), calc((100vh / var(--z, 1) - 600px) / 6)), 54px); margin: 4px 0; }
+/* TALK: the board on the left at the height the game column has, the tools, my clues and the legend to its right */
+@media (min-width: 761px) {
+  .one-screen #view-run .talk-game:has(> .mn-panel #mn-talk) { container-type: size; }
+  .talk-game > .mn-panel:has(#mn-talk) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; align-items: start; justify-items: start; }
+  .talk-game > .mn-panel:has(#mn-talk) > :not(#mn-talk) { grid-column: 2; margin: 0; }
+  .talk-game > .mn-panel :is(#mn-talk, .mn-wrap) { display: contents; }
+  .talk-game > .mn-panel #mn-talk .mn-slot { grid-column: 1; grid-row: 1 / span 12; }
+  .talk-game > .mn-panel #mn-talk > :not(.mn-wrap), .talk-game > .mn-panel #mn-talk .mn-side { grid-column: 2; margin: 0; padding: 0; }
+  #view-run .talk-game #mn-talk .mn-board { --cell: clamp(28px, calc((100cqh - 70px) / 6), 54px); margin: 0; }
+}
 .one-screen .solve-left .mn-tools { gap: 4px; }
 .one-screen .solve-left .mn-tool { padding: 4px 8px; font-size: 12px; }
 .one-screen #view-run .solve-head .rep-note { font-size: 12px; line-height: 1.5; }

@@ -185,7 +185,7 @@
 .hn-hands { margin: 0; }
 .hn-seat .sg-seat-h { flex-wrap: wrap; }
 .hn-q { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; color: var(--text-dim); }
-.sg-card.hn-card { position: relative; min-width: 70px; padding-top: 14px; }
+.sg-card.hn-card { position: relative; min-width: 70px; padding-top: 18px; }
 .hn-card .hn-id { position: absolute; top: 2px; left: 6px; font-size: 10.5px; color: var(--text-dim); }
 .hn-card.got { border-color: var(--teal); }
 .hn-card .hn-from { font-size: 10.5px; color: var(--teal-bright); }
@@ -209,7 +209,7 @@
 .rules-book-text { max-height: calc(50vh / var(--z, 1)); }
 @media (max-width: 860px) { .hn-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) {
-  .sg-card.hn-card { min-width: 60px; padding: 14px 6px 6px; }
+  .sg-card.hn-card { min-width: 60px; padding: 18px 6px 6px; }
 }
 
 /* the first-play survey window (arena.js maybeSurvey): the EXP window's size and place */
@@ -253,6 +253,8 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
 #my-bal .mb-value { text-shadow: none; font-size: 21px; }
 #my-bal .mb-sub, #my-bal .mb-note { display: none; }
 #my-bal .fuel-track { margin: 0; height: 4px; }
+/* a coming charge hangs under my tokens, so the bar keeps its height and the court does not move */
+#roombar #my-bal .mb-fine { position: absolute; top: calc(100% + 8px); right: 42px; margin: 0; white-space: nowrap; background: #13282b; }
 #roombar #room-menu { width: 44px; height: 44px; padding: 0; font-size: 20px; background: none; border: 0; }
 #room-tools[popover], #view-run [popover] { margin: auto; padding: 16px; width: min(480px, 94vw); max-height: 78dvh; border: 1px solid #635d53; border-radius: 12px; background: #1c1b19; color: #fff; overflow: auto; }
 #room-tools[popover] { flex-wrap: wrap; justify-content: center; }
@@ -268,6 +270,7 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
 .court { flex: none; position: relative; --court-height: clamp(260px, calc(33dvh / var(--z)), 360px); height: var(--court-height); isolation: isolate; background: #84d2cf; }
 .stair-hall, .court-apron { position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
 .stair-hall { height: calc(100% + 64px); z-index: -1; }
+.channels .kbadge { position: static; display: inline-block; margin-left: 4px; }
 .channels:not([hidden]) { display: flex; gap: 6px; position: absolute; top: 8px; left: 2%; z-index: 1; }
 #view-run .channels button { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 44px; padding: 6px 13px; border: 0; color: white; background: #17191cf2; font-size: 13px; }
 #view-run .court #rw-pill { position: absolute; inset: 8px 2% auto auto; min-height: 44px; padding: 6px 10px; border-radius: 8px; background: #13282b; color: #fff1ac; }
@@ -283,7 +286,7 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
 .nameplate b { color: color-mix(in srgb, var(--c) 75%, white); }
 .self .nameplate { background: #fff1ac; color: #21190b; }
 .self .nameplate b { color: inherit; }
-.figure .low { position: absolute; bottom: 30px; background: #a82e48; font-size: 11px; }
+.figure .low { position: absolute; bottom: 30px; max-width: none; padding: 4px 7px; background: #a82e48; font-size: 11px; }
 .figure .kbadge { position: absolute; right: 0; top: 0; }
 #view-run .speech, .thinking { position: relative; padding: 10px 15px; border: 2px solid #322727; border-radius: 15px; background: #fffdf5; box-shadow: 0 3px #37212d40; color: #241f1b; max-width: 94%; font: 600 15px/1.4 var(--font); white-space: normal; }
 .speech span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -329,6 +332,17 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
   #view-run .tx-on .tr-panel { display: grid; grid-template-columns: 480px minmax(0,1fr); gap: 12px; }
   #view-run .tx-on #tx-box { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
   #view-run .tx-on .tr-panel > :is(:has(.tr-items), .muted) { grid-column: 1 / -1; }
+}
+/* BUILD: the others' cards beside mine, and the buttons stay in view while the items scroll */
+@media (min-width: 1050px) {
+  #view-run #tr-cards > .tr-panel { display: grid; grid-template-columns: 480px minmax(0, 1fr); gap: 4px 20px; align-items: start; margin-top: 0; }
+  #view-run #tr-cards > .tr-panel > :first-child { grid-row: 1 / span 6; }
+  #view-run #tr-cards > .tr-panel > :not(:first-child) { grid-column: 2; }
+}
+.one-screen #view-run #form-decision:has(#tr-cards) .sg-submit { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: 8px 0 2px; background: var(--bg); }
+@media (max-width: 760px) {
+  .one-screen #view-run #form-decision:has(#tr-cards) .sg-submit { flex-flow: row nowrap; gap: 6px; }
+  .one-screen #view-run #form-decision:has(#tr-cards) .sg-submit button { flex: 1 1 auto; width: auto; min-height: 44px; padding: 8px 6px; font-size: 13px; }
 }
 @media (max-width: 520px) {
   #view-run .tr-cards { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; padding-right: 6px; }
@@ -380,7 +394,9 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
 #view-run .hn-panel .hn-shape pre { font-size: 12px; line-height: 1.5; margin: 0; }
 #view-run .sg-seat .sg-hand { flex-wrap: wrap; }
 #view-run .sg-acts { gap: 6px; }
-#view-run .hn-panel .hn-card { flex: 1 1 0; min-width: 55px; padding-inline: 3px; }
+#view-run .hn-panel .hn-card { flex: 1 1 0; min-width: 55px; padding: 17px 3px 5px; }
+#view-run .hn-panel .hn-card .sg-glyphs { flex-wrap: nowrap; gap: 1px; }
+#view-run .hn-panel .hn-card .glyph { width: 16px; height: 16px; }
 #view-run .hn-card .sg-glyphs { flex-wrap: wrap; }
 #talk-chat { display: flex; align-items: end; gap: 10px; border-top: 1px solid #547770; padding: 10px 0 14px; background: var(--bg); max-height: 44dvh; overflow-y: auto; }
 #talk-chat .kchat { flex: 1; display: block; min-width: 0; height: auto; border: none; background: none; border-radius: 0; }
@@ -391,8 +407,10 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
 #talk-chat .k-send { width: auto; height: auto; background: #315955; }
 #talk-chat .kc-in textarea { min-height: 44px; padding: 11px 12px; border-radius: 8px; background: #0e2929; border: 1px solid #66887d; font: 400 16px/1.3 var(--font); }
 #talk-chat .kc-in textarea:focus { border-color: #91cebd; }
+#view-run #talk-chat .kc-in textarea:focus-visible { outline-width: 2px; outline-offset: -2px; }
 #talk-chat .kchat-submit { display: flex; gap: 8px; }
 #talk-chat :is(.kchip, .kc-fin) { background: #0e2929; border-color: #66887d; }
+#talk-chat .kchip.on { background: #f4e9d4; border-color: #f4e9d4; color: #14302e; }
 #talk-chat .kc-go { background: #cc1257; border-color: #cc1257; color: white; }
 #talk-chat .kc-hint:empty { display: none; }
 #talk-chat .kc-hint:not(:empty) { flex-basis: 100%; }
@@ -469,8 +487,32 @@ body.one-screen main.arena:has(#view-run:not(.hidden)) { max-width: none; paddin
   .one-screen #view-run #form-decision[data-kind="talk"] > .talk-game { min-height: 66px; }
 }
 body:has(#view-run:not(.hidden)) #status-win { display: none; }
+/* a notice in play: between the step bar and my tokens; under the bar in a narrow window; at the bottom over a window */
+body:has(#view-run:not(.hidden)) #flash { top: 9px; left: auto; right: 330px; transform: none; max-width: min(460px, 34vw); padding: 7px 12px; font-size: 13px; line-height: 1.4; }
+@media (max-width: 1050px) { body:has(#view-run:not(.hidden)) #flash { top: 108px; left: 50%; right: auto; transform: translateX(-50%); max-width: 92vw; width: max-content; pointer-events: none; } }
+body:has(.modal:not(.hidden)):has(#flash) #flash.flash { top: auto; bottom: 16px; left: 50%; right: auto; transform: translateX(-50%); }
 #view-run .hn-panel .sg-acts { grid-template-columns: repeat(4,minmax(0,1fr)); }
 #view-run .hn-panel .hn-shape pre { white-space: pre-wrap; }
+/* a low window: the Signals talk in two columns, what everyone sees left (under the question) and the hands right */
+@media (min-width: 1051px) and (max-height: 920px) {
+  .one-screen #view-run .talk-game:has(> .hn-panel) { padding: 2px 0 4px; }
+  #view-run .talk-game > .hn-panel .question { max-width: calc(50% - 6px); font-size: 16px; }
+  #view-run .talk-game > .hn-panel .hn-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 0 12px; margin-top: -24px; }
+  #view-run .talk-game > .hn-panel .hn-top { grid-row: 1 / 3; display: flex; padding-top: 28px; }
+  #view-run .talk-game > .hn-panel .sg-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-run .talk-game > .hn-panel .sg-seat { gap: 3px; padding: 4px 10px 6px; }
+  #view-run .talk-game > .hn-panel .hn-card { gap: 2px; padding: 17px 3px 2px; }
+  #view-run .talk-game > .hn-panel .sg-hand { gap: 5px; }
+  #view-run .talk-game > .hn-panel .hn-legend { margin: 0 0 3px; }
+  #view-run .talk-game > .hn-panel .hn-hands { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-self: start; }
+  #view-run .talk-game > .hn-panel .sg-actbox { display: flex; align-items: flex-start; gap: 6px; }
+  #view-run .talk-game > .hn-panel .sg-actbox-h { flex-direction: column; margin: 0; }
+}
+@media (min-width: 1051px) and (max-width: 1200px) and (max-height: 920px) {
+  #view-run .talk-game > .hn-panel .hn-card { padding-inline: 1px; }
+  #view-run .talk-game > .hn-panel .hn-card { min-width: 0; }
+  #view-run .talk-game > .hn-panel .hn-card .glyph { width: 13px; height: 13px; }
+}
 #view-run .hn-panel :is(.sg-actbox, .spec-shape) { background: #102b2b; border-color: #476964; }
 #view-run .sg-actbox.empty { opacity: 1; }
 #view-run .k-draft::placeholder { color: #bcb6ae; }
@@ -487,6 +529,7 @@ body:has(#view-run:not(.hidden)) #status-win { display: none; }
 
 #view-run :focus-visible, .run-hud :focus-visible, #room-tools :focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 #view-run .court button:focus-visible { outline: 3px solid #080706; box-shadow: 0 0 0 5px white; }
+#room-tools .xp-text { flex-basis: 160px; }
 #room-tools #round-steps { flex-basis: 100%; font-size: 14px; }
 #room-tools #round-steps summary { cursor: pointer; padding: 8px; }
 #step-list li { padding: 4px; }

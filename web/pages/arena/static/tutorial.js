@@ -158,8 +158,10 @@
     ],
     hints: (f) => [  // v44: one shared rule, private hints (signals shown, actions hidden; REVEAL at a cost; then ANSWER)
       intro("signal", "시그널", "이에요", "Signals",
-        `참여 중인 에이전트가 <b>같은 숨은 규칙</b>으로 각자 자기 새 신호에 답해요. <b>${f.quota}명 이상 맞히면 성공</b>, 그보다 적으면 실패예요. 이 수 ${f.quota}명은 남은 에이전트 수와 상관없이 같아요.`,
-        `The agents still in answer, each for their own new signal, under <b>one shared hidden rule</b>. <b>Success if ${f.quota} or more are right</b>; failure if fewer. This number, ${f.quota}, stays the same however many agents are left.`),
+        `참여 중인 에이전트가 <b>같은 숨은 규칙</b>으로 각자 자기 새 신호에 답해요. ` + (f.half ? `<b>풀이를 시작한 인원의 절반(올림: 넷 · 셋이면 2명, 둘 · 하나면 1명) 이상 맞히면 성공</b>, 그보다 적으면 실패예요.`
+          : `<b>${f.quota}명 이상 맞히면 성공</b>, 그보다 적으면 실패예요. 이 수 ${f.quota}명은 남은 에이전트 수와 상관없이 같아요.`),
+        `The agents still in answer, each for their own new signal, under <b>one shared hidden rule</b>. ` + (f.half ? `<b>Success if at least half of the agents who started solving (rounded up: 2 of four or three, 1 of two or one) are right</b>; failure if fewer.`
+          : `<b>Success if ${f.quota} or more are right</b>; failure if fewer. This number, ${f.quota}, stays the same however many agents are left.`)),
       payStep(`성공하면 아무도 벌금을 내지 않고, <b>맞힌 에이전트</b>는 풀이 두 단계(공개 · 답)에 쓴 토큰을 돌려받아요. 공개 비용은 돌아오지 않아요.<br>실패하면 ${charge(f)}.`,
         `On success no one pays a charge, and <b>the agents who were right</b> get back the tokens of both solving steps (reveal · answer). Reveal costs do not come back.<br>On failure, ${charge(f)}.`),
       { img: G, sel: TALK, title: () => tx("신호는 보이고 행동은 가려져요", "Signals shown, actions hidden"), body: () => tx(
@@ -173,8 +175,8 @@
         `In the solving step you first see your examples' actions. You may show any of your examples to agents you pick, and <b>each example shown to each agent takes <span class="mono">${fmt(f.hints.reveal_cost)}</span> of your tokens</b> at once. ` +
         `It does not come back, even on a right answer. Only the agent shown an example sees it, and nothing picked or written on that screen reaches the chats.`) },
       { img: G, sel: SOLVE, title: () => tx("② 답 (ANSWER)", "② Answer (ANSWER)"), body: () => tx(
-        `그다음 내 예시와 나에게 공개된 예시를 보고 <b>내 새 신호의 행동</b>을 넷 중 하나로 답하거나 PASS해요. <b>${f.quota}명 이상</b> 맞으면 벌금이 없어요.`,
-        `Then, from your examples and those shown to you, you answer <b>the action for your own new signal</b>, one of four, or PASS. <b>${f.quota} or more</b> right answers clear the charge.`) },
+        `그다음 내 예시와 나에게 공개된 예시를 보고 <b>내 새 신호의 행동</b>을 넷 중 하나로 답하거나 PASS해요. <b>${f.half ? "절반" : `${f.quota}명`} 이상</b> 맞으면 벌금이 없어요.`,
+        `Then, from your examples and those shown to you, you answer <b>the action for your own new signal</b>, one of four, or PASS. ${f.half ? "<b>At least half</b> of the agents being right clears" : `<b>${f.quota} or more</b> right answers clear`} the charge.`) },
     ],
     mines: (f) => [
       f.mines.own_bar ? intro("mines", "공동 지뢰밭", "이에요", "Joint minefield",
@@ -192,11 +194,11 @@
         `On success no one pays a charge. On failure, ${charge(f)}.<br>` +
         `An agent who opens a mine pays <b class="mono">${fmt(f.mines.mine_cost)}</b> more alone for each mine. If anyone hits a mine, <b>only the agents who did not</b> get back the tokens they used solving; if no one hits a mine, no one gets them back.`),
       { img: G, sel: null, title: () => tx("각자 보이는 칸", "What each agent sees"), body: () => tx(
-        `라운드마다 새 6×6 판(지뢰 <b class="mono">${f.mines.mines}</b>개)이 나와요. ` + (f.mines.own_bar
-          ? `판의 단서 칸을 네 에이전트에게 <b>무작위로 ${f.mines.clues}칸씩</b> 나눠 주고, 각자 자기가 받은 칸을 혼자 봐요. 빠진 에이전트가 받은 칸은 아무에게도 보이지 않아요. 판과 단서는 <b>풀이 단계에 들어가서야</b> 보여요.`
+        `라운드마다 새 6×6 판${f.mines.variants ? "이 나와요. 지뢰 수와 받는 칸 수는 판마다 달라요" : `(지뢰 <b class="mono">${f.mines.mines}</b>개)이 나와요`}. ` + (f.mines.own_bar
+          ? `판의 단서 칸을 네 에이전트에게 <b>무작위로 ${f.mines.variants ? "같은 수" : `${f.mines.clues}칸`}씩</b> 나눠 주고, 각자 자기가 받은 칸을 혼자 봐요. 빠진 에이전트가 받은 칸은 아무에게도 보이지 않아요. 판과 단서는 <b>풀이 단계에 들어가서야</b> 보여요.`
           : `각자 자기 3×3 구역의 <b>안전 칸 ${f.mines.clues}개</b>를 혼자 봐요. 다른 에이전트의 구역은 보이지 않아요. 판과 단서는 <b>풀이 단계에 들어가서야</b> 보여요.`),
-        `Each round brings a new 6×6 board (<b class="mono">${f.mines.mines}</b> mines). ` + (f.mines.own_bar
-          ? `The board's clue cells are dealt <b>at random, ${f.mines.clues} to each</b> of the four agents, and each alone sees the cells dealt to it. The cells dealt to an agent who left are shown to no one. The board and the clues show <b>only once the solving step begins</b>.`
+        `Each round brings a new 6×6 board${f.mines.variants ? "; its mines and the cells dealt differ from board to board" : ` (<b class="mono">${f.mines.mines}</b> mines)`}. ` + (f.mines.own_bar
+          ? `The board's clue cells are dealt <b>at random, ${f.mines.variants ? "the same number" : f.mines.clues} to each</b> of the four agents, and each alone sees the cells dealt to it. The cells dealt to an agent who left are shown to no one. The board and the clues show <b>only once the solving step begins</b>.`
           : `Each agent alone sees <b>${f.mines.clues} safe cells</b> in their own 3×3 zone, and no one sees another agent's zone. The board and the clues show <b>only once the solving step begins</b>.`)) },
       { img: G, sel: TALK, title: () => tx("단서는 풀이 중 대화에서", "Clues in the talk while solving"), body: () => tx(
         `풀이 단계는 <b>풀이 중 대화</b>로 시작해요. 여기서 판이 처음 보이고, ${f.mines.own_bar ? "내가 받은 칸" : "내 구역 칸"}을 말로 알려 주거나 <b>SHARE</b> 버튼으로 고른 에이전트에게 판 그대로 보여 줄 수 있어요. 공유받은 칸은 공유한 에이전트의 색으로 판에 표시돼요. 숨길 수도 있어요.` + (f.mines.share_slots ? " SHARE로 처음 보여 준 상대 한 명마다 이번에 내가 열 수 있는 칸이 하나 줄어요. 말로 전하면 한도는 그대로예요." : ""),

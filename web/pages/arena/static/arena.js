@@ -116,7 +116,7 @@
   // maze (v39) and the minefield (v38; its settings come with the room, so {} here)
   const gameList = () => (apiModel && apiModel.games) || [];
   const gko = (g) => tx(g.ko, g.en || g.ko);  // a /api/models game's name in the site's language
-  const gameEn = (k, ko) => tx(ko, (gameList().find((x) => x.key === k) || {}).en || ko);  // a room's game name (the state has it in Korean)
+  const gameEn = (k, ko) => tx(ko, (gameList().find((x) => x.key === k) || {}).en || (ROW_NAMES[k] || [])[1] || ko);  // a room's game name (the state has it in Korean)
   // the room's game, as the picker named it; in a mix room (v43) the game this round plays, behind the word
   const gameName = () => { const g = (st && st.game) || {};
     return g.key === "mix" && g.now && g.now !== "mix" ? `${tx("믹스", "Mix")} · ${gameEn(g.now, g.now_name).split(" · ")[0]}` : gameEn(g.key, g.name || ""); };
@@ -127,6 +127,7 @@
       mines: ((apiModel && apiModel.mines) || []).includes(v) ? {} : null, trade: ((apiModel && apiModel.trade) || []).includes(v) ? {} : null,
       mission: ((apiModel && apiModel.mission) || []).includes(v) ? {} : null, hints: ((apiModel && apiModel.hints) || []).includes(v) ? {} : null }; };
   const jointOk = (r) => (r.mines ? (ownMines(r.mines) ? tx("✓ 절반 이상 자기 기준 채움", "✓ half or more met their own bar") : tx("✓ 안전 칸 목표 넘음", "✓ safe-cell target met")) : r.trade ? (ownTrade(r.trade) ? tx("✓ 절반 이상 물건을 만듦", "✓ half or more built an item") : tx("✓ 물건 목표 넘음", "✓ item target met")) : r.mission ? tx("✓ FAIL 카드 없음", "✓ no FAIL card") : tx("✓ 누군가 맞힘", "✓ someone got it right"));  // a joint round's team result (v36 / v38 / v41)
+  const mzMiss = (r) => (r.maze && r.maze.reached.length ? tx("✗ 도착한 에이전트 모자람", "✗ too few reached") : tx("✗ 아무도 못 닿음", "✗ nobody reached"));
   const jointBad = (r) => (r.mines ? (ownMines(r.mines) ? tx("✗ 자기 기준 채운 에이전트 모자람", "✗ too few met their own bar") : tx("✗ 안전 칸 모자람", "✗ too few safe cells")) : r.trade ? (ownTrade(r.trade) ? tx("✗ 물건을 만든 에이전트 모자람", "✗ too few built an item") : tx("✗ 물건 모자람", "✗ too few items")) : r.mission ? tx(`✗ FAIL 카드 ${r.mission.fails}장`, `✗ ${r.mission.fails} FAIL card(s)`) : tx("✗ 맞힌 에이전트 없음", "✗ no agent got it right"));
   const OUT_KO = bi({ solved: ["✓ 맞음", "✓ right"], wrong: ["✗ 틀림", "✗ wrong"], passed: ["PASS", "PASS"] });  // v36: an agent's SOLVE result
   const OUT_MAZE = bi({ solved: ["◎ 도착", "◎ reached"], wrong: ["못 닿음", "not reached"], passed: ["STAY", "STAY"] });  // v39: a seat's moves
@@ -147,7 +148,7 @@
     return { maze: mix ? !!r.maze : isMaze(), mines: mix ? !!r.mines : minesRoom(), trade: mix ? !!r.trade : tradeRoom(),
       name: mix && k ? `${tx("믹스", "Mix")} · ${m ? gko(m).split(" · ")[0] : tx(...ROW_NAMES[k])}` : gameName() }; };
   const ROW_NAMES = { maze: ["보이지 않는 벽 미로", "Invisible-wall maze"], mines: ["공동 지뢰밭", "Joint minefield"], trade: ["재료 거래판", "Material trade"],
-    mission: ["비밀 임무", "Secret mission"], signal_hints: ["시그널", "Signals"] };
+    mission: ["비밀 임무", "Secret mission"], signal_hints: ["시그널", "Signals"], mix: ["믹스", "Mix"] };
 
   // --- local session ---------------------------------------------------------------------------------------------
   function loadSess() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch { return null; } }
@@ -260,7 +261,8 @@
   let seats = [], apiModel = null, plan = [];
   // A room is made with a difficulty: the server seats the peers (arena.settings.ROOM_DIFFICULTIES) and never says
   // which models they are. arena.html?pick=models keeps the per-seat model picker; a room made with it is not blind.
-  const PICK_MODELS = new URLSearchParams(location.search).get("pick") === "models";
+  const PICK_URL = new URLSearchParams(location.search).get("pick") === "models";
+  let PICK_MODELS = PICK_URL;  // in my own waiting room: whether that room was made so (takeRoomPicks)
   let difficulties = [];
   const difficultyPick = () => difficulties.find((d) => String(d.difficulty) === $("form-create").difficulty.value);
   const modelSeat = () => (PICK_MODELS ? modelPickDefault() : { who: "model" });
@@ -397,6 +399,7 @@
     if (!PICK_MODELS) {  // the peers are the difficulty's: only whether this server can seat them now
       if (!plan.some((x) => x.who === "model")) return "";
       const d = difficultyPick();
+      if (!d && difficulties.some((x) => !x.locked)) return tx("난이도를 고르세요.", "Pick a difficulty.");
       if (!d) return tx("이 서버에는 지금 고를 수 있는 난이도가 없습니다.", "This server offers no difficulty right now.");
       if (!d.ready) return tx(`난이도 ${d.difficulty}의 동료를 지금 부를 수 없습니다.`, `The peers of difficulty ${d.difficulty} cannot be called right now.`);
       return "";
@@ -535,6 +538,8 @@
     useName(kept(() => localStorage.getItem(NAME_KEY)) || "");
     meAt = drawSeat();  // a new draw each time the lobby opens
     mode = "human"; agentPick = null; leaguePick = null;
+    PICK_MODELS = PICK_URL;
+    picksOf = taking = null;
     if (plan.length) preset();
     if (prefill) { $("form-join").code.value = prefill.toUpperCase(); $("form-join").querySelector(".join-by-code").open = true; }
     const next = prefill ? "join" : "mode";  // a room link goes straight to joining
@@ -601,7 +606,7 @@
     if (b) chooseMode(b.dataset.mode, null);
   });
 
-  async function loadAgents() {
+  async function loadAgents(keep) {  // keep: the same list in the other language, its pick kept
     const ai = mode === "ai";
     show("ai-extra", ai);
     segSync($("form-agent"));
@@ -615,8 +620,10 @@
     }
     await loadMyAgents();
     $("btn-agent").disabled = !myAgents.length;
-    $("agent-list").innerHTML = myAgents.length ? myAgents.map((m, k) =>
-      `<label class="room-row agent-row"><input type="radio" name="agent" value="${m.id}"${k === myAgents.length - 1 ? " checked" : ""}>` +
+    const was = keep && $("form-agent").querySelector('input[name="agent"]:checked');
+    const on = (was && myAgents.find((m) => String(m.id) === was.value)) || myAgents[myAgents.length - 1];
+    $("agent-list").innerHTML = myAgents.length ? myAgents.map((m) =>
+      `<label class="room-row agent-row"><input type="radio" name="agent" value="${m.id}"${m === on ? " checked" : ""}>` +
       `<span class="rr-main"><span class="rr-title"><b>${esc(m.name)}</b></span><span class="rr-sub small muted">${esc(agentKind(m))}</span></span></label>`).join("")
       : `<p class="small muted">${tx("아직 내 에이전트가 없습니다. 아래에서 새로 만들거나 내 모델 주소를 등록하세요.", "No agent of yours yet. Make one or register a model address below.")}</p>`;
   }
@@ -658,12 +665,15 @@
     if (d.admin) leagueForm();
     $("league-note").textContent = leagues.length ? tx(`${leagues.length}개`, `${leagues.length}`) : tx("아직 리그가 없습니다.", "No league yet.");
     const gname = (k) => { const g = gameList().find((x) => x.key === k); return g ? gko(g) : k; };
-    const agentSelect = () => (myAgents.length ? `<select class="lg-agent" aria-label="${tx("함께 들어갈 내 에이전트", "My agent for the league")}">` +
-      myAgents.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("") + "</select>"
+    const rows = [...$("league-list").querySelectorAll(".league-row")];  // drawn before: its picks and open standings stay
+    const picked = Object.fromEntries(rows.map((r) => [r.dataset.id, (r.querySelector(".lg-agent") || {}).value]));
+    const opened = rows.filter((r) => r.querySelector('.lg-rank[aria-expanded="true"]')).map((r) => r.dataset.id);
+    const agentSelect = (l) => (myAgents.length ? `<select class="lg-agent" aria-label="${tx("함께 들어갈 내 에이전트", "My agent for the league")}">` +
+      myAgents.map((m) => `<option value="${m.id}"${String(m.id) === picked[l.id] ? " selected" : ""}>${esc(m.name)}</option>`).join("") + "</select>"
       : `<a class="small" href="submit.html#craft">${tx("에이전트 만들기", "Make an agent")}</a>`);
     $("league-list").innerHTML = leagues.map((l) => {
       const needsAgent = l.mode !== "human", open = l.state !== "ended";
-      const join = !l.joined && open ? (loggedIn() ? (needsAgent ? agentSelect() : "") + `<button type="button" class="primary tiny lg-join"${needsAgent && !myAgents.length ? " disabled" : ""}>${tx("참가", "Join")}</button>`
+      const join = !l.joined && open ? (loggedIn() ? (needsAgent ? agentSelect(l) : "") + `<button type="button" class="primary tiny lg-join"${needsAgent && !myAgents.length ? " disabled" : ""}>${tx("참가", "Join")}</button>`
         : `<span class="small muted">${tx("로그인하면 참가", "Log in to join")}</span>`) : "";
       const play = l.joined && l.state === "open" && l.mode !== "ai" ? `<button type="button" class="primary tiny lg-play">${tx("리그로 플레이", "Play in it")}</button>` : "";
       return `<div class="room-row league-row" data-id="${l.id}"><span class="rr-lock" aria-hidden="true">&#9733;</span>` +
@@ -673,6 +683,7 @@
         (d.admin ? `<button type="button" class="danger tiny lg-del">${tx("삭제", "Delete")}</button>` : "") +
         `<div class="lg-standings hidden"></div></div>`;
     }).join("");
+    opened.forEach((id) => { const b = $("league-list").querySelector(`.league-row[data-id="${id}"] .lg-rank`); if (b) b.click(); });
   }
   $("btn-leagues").addEventListener("click", loadLeagues);
   $("league-list").addEventListener("click", async (ev) => {
@@ -716,9 +727,9 @@
     } catch (e) { box.textContent = e.message; }
   });
   function leagueForm() {  // an admin's form: the games and difficulties as /api/models lists them
-    const f = $("league-make"), sel = (n) => f.querySelector(`[name="${n}"]`);
-    sel("lg-game").innerHTML = gameList().map((g) => `<option value="${esc(g.key)}">${esc(gko(g))}</option>`).join("");
-    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}">${d.difficulty}</option>`).join("");
+    const f = $("league-make"), sel = (n) => f.querySelector(`[name="${n}"]`), was = (n, v) => (sel(n).value === String(v) ? " selected" : "");
+    sel("lg-game").innerHTML = gameList().map((g) => `<option value="${esc(g.key)}"${was("lg-game", g.key)}>${esc(gko(g))}</option>`).join("");
+    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${d.difficulty}</option>`).join("");
     const pad = (n) => String(n).padStart(2, "0"), local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if (!sel("lg-start").value) sel("lg-start").value = local(new Date());
     if (!sel("lg-end").value) sel("lg-end").value = local(new Date(Date.now() + 7 * 864e5));
@@ -740,6 +751,19 @@
   // the deployed server lists its experiment seats (Claude Code / Codex logins on the VM) only with the researcher code,
   // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
+  // one row per difficulty: its number, the agents it seats as faces in the order they take the agent seats (the
+  // ones this plan leaves no seat for are faded, diffFaces), a check preset's name (an admin's list only) and its
+  // EXP coefficient; one above my level is locked and says the level it opens at
+  function drawDifficulties() {
+    $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"` +
+      `${d.locked ? ` disabled class="locked" title="${esc(tx(`레벨 ${d.level} 이상 가능`, `Opens at level ${d.level}`))}"` : d.ready ? "" : ' class="not-ready"'}>` +
+      `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
+      `<span class="d-faces">${(d.peers || []).map((p) => `<i title="${esc(tx(p.ko, p.en))}">${p.face}</i>`).join("")}</span>` +
+      `<small class="d-note">${d.check ? `<span class="d-check">${tx("점검", "check")}</span> ` : ""}${esc(peerNote(d.peers || []))}</small>` +
+      (d.locked ? `<span class="d-lock">🔒 ${tx(`레벨 ${d.level} 이상 가능`, `Level ${d.level}+`)}</span>`
+        : `<span class="d-exp mono">EXP × ${(d.coef || 1).toFixed(1)}</span>`) + `</button>`).join("");
+    diffFaces();
+  }
   async function loadModels() {
     try {
       const code = seatCode();
@@ -748,17 +772,7 @@
       apiModel = m;
       difficulties = m.difficulties || [];
       const dsel = $("form-create").difficulty;
-      // one row per difficulty: its number, the agents it seats as faces in the order they take the agent seats (the
-      // ones this plan leaves no seat for are faded, diffFaces), a check preset's name (an admin's list only) and its
-      // EXP coefficient; one above my level is locked and says the level it opens at
-      $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"` +
-        `${d.locked ? ` disabled class="locked" title="${esc(tx(`레벨 ${d.level} 이상 가능`, `Opens at level ${d.level}`))}"` : d.ready ? "" : ' class="not-ready"'}>` +
-        `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
-        `<span class="d-faces">${(d.peers || []).map((p) => `<i title="${esc(tx(p.ko, p.en))}">${p.face}</i>`).join("")}</span>` +
-        `<small class="d-note">${d.check ? `<span class="d-check">${tx("점검", "check")}</span> ` : ""}${esc(peerNote(d.peers || []))}</small>` +
-        (d.locked ? `<span class="d-lock">🔒 ${tx(`레벨 ${d.level} 이상 가능`, `Level ${d.level}+`)}</span>`
-          : `<span class="d-exp mono">EXP × ${(d.coef || 1).toFixed(1)}</span>`) + `</button>`).join("");
-      diffFaces();
+      drawDifficulties();
       const open = difficulties.filter((d) => !d.locked);
       if (!open.some((d) => String(d.difficulty) === dsel.value)) dsel.value = open.length ? String(open[0].difficulty) : "";
       segSync($("form-create"));
@@ -917,6 +931,7 @@
     try {
       const r = await api("POST", "/rooms", { host_name: playerName || "player", lang: $("form-create").lang.value, ...roomBody() }, loginHeaders());
       sentBody = JSON.stringify(roomBody());
+      picksOf = r.code;
       enterNew(r);
       return true;
     } catch (e) { flash(tx(`방을 만들지 못했습니다: ${e.message}`, `Could not make the room: ${e.message}`)); return false; }
@@ -924,8 +939,9 @@
   }
   // the host's later picks go to the open room (only when something changed)
   let sentBody = "", pushTimer = null;
+  let picksOf = null;  // the room whose picks the form holds
   function pushRoom() {
-    if (!inRoom() || !st.is_host) return;
+    if (!inRoom() || !st.is_host || picksOf !== st.code) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(async () => {
       const body = JSON.stringify(roomBody());
@@ -934,6 +950,37 @@
       try { await api("POST", `/rooms/${sess.code}/settings?${tq()}`, JSON.parse(body)); poll(); }
       catch (e) { sentBody = ""; flash(tx(`방 설정을 바꾸지 못했습니다: ${e.message}`, `Could not change the room: ${e.message}`)); }
     }, 300);
+  }
+  // the host back in a waiting room (a reload, "Resume"): the form takes that room's picks, so a later pick changes that
+  // one thing and nothing else of the room
+  let taking = null;  // the call under way (initLobby drops it)
+  async function takeRoomPicks() {
+    if (taking) return;
+    const mine = taking = {}, code = st.code, s = st.settings, f = $("form-create"), rows = s.plan || [];
+    PICK_MODELS = s.difficulty == null && (PICK_URL || s.game !== "mix" || rows.some((x) => x.who === "model"));
+    mode = rows.some((x) => x.who === "agent") ? "human_ai" : "human";
+    leaguePick = s.league != null ? { id: s.league } : null;
+    meAt = rows.findIndex((x) => x.who === "me");
+    playerName = playerName || st.you.name;
+    f.lang.value = s.model_lang;
+    plan = rows.map((x) => ({ ...x }));
+    await Promise.all([loadModels(), mode === "human_ai" ? loadMyAgents() : null]);
+    if (taking !== mine) return;
+    taking = null;
+    if (!inRoom()) return;
+    f.game.value = s.game;  // after loadModels, which puts a new room's own there
+    f.difficulty.value = s.difficulty == null ? "" : String(s.difficulty);
+    renderGamePicker();
+    segSync(f);
+    plan = rows.map((x) => {
+      if (x.who === "agent") return { ...x, name: (myAgents.find((m) => m.id === x.agent) || {}).name };
+      const e = x.seat && seats.find((y) => y.seat === x.seat);  // a picked experiment seat, as the seat row holds it
+      return e && PICK_MODELS ? { who: "model", kind: e.kind, model: e.model, think: x.think || e.think } : { ...x };
+    });
+    show(document.querySelector("#form-create .presets"), mode !== "human_ai");
+    renderSeatRows();
+    sentBody = JSON.stringify(roomBody());
+    picksOf = code;
   }
   $("form-create").addEventListener("click", () => setTimeout(pushRoom, 0));
   $("form-create").addEventListener("change", () => setTimeout(pushRoom, 0));
@@ -948,7 +995,7 @@
   });
 
   async function joinRoom(code, password, lang) {
-    if (blockedByUnfinished()) return;
+    if (sess || blockedByUnfinished()) return;
     try {
       const r = await api("POST", `/rooms/${encodeURIComponent(code)}/join`, { name: playerName, lang, password }, loginHeaders());
       enterNew({ ...r, code: r.code || code });
@@ -976,11 +1023,12 @@
     if (!u || !u.code || !u.token) return;
     let s;
     try { s = await api("GET", `/rooms/${encodeURIComponent(u.code)}/state?token=${encodeURIComponent(u.token)}`); }
-    catch (e) { if (e.status === 404 || e.status === 403) clearSess(); return; }  // a network error keeps it for later
-    if (!s.you || s.kicked || !["lobby", "running"].includes(s.status)) { clearSess(); return; }
+    catch (e) { s = [403, 404].includes(e.status) ? {} : null; }  // null: the server did not answer, the room may still be on
+    if (sess || (loadSess() || {}).token !== u.token) return;  // in a room meanwhile, or another one is saved
+    if (s && (!s.you || s.kicked || !["lobby", "running"].includes(s.status))) { clearSess(); return; }
     unfinished = u;
     $("uf-code").textContent = u.code;
-    $("uf-what").textContent = s.status === "lobby" ? tx("시작 전", "not started") : tx("진행 중", "in play");
+    $("uf-what").textContent = !s ? tx("열려 있을 수 있는 상태(서버 응답 없음)", "possibly open (no answer from the server)") : s.status === "lobby" ? tx("시작 전", "not started") : tx("진행 중", "in play");
     show("unfinished", true);
   }
   function blockedByUnfinished() {
@@ -1037,8 +1085,8 @@
     endRendered = false; watching = false; shownKey = null; htmlCache.clear(); warnSeen = -1;
     $("rules-sum").innerHTML = "";  // this room's rules window (built on first open)
     $("rb-code").textContent = sess.code;
-    showView("lobby");
-    lobbyStep("create");
+    clearInterval(roomsTimer);  // the first state picks the view: a form shown before it would flash by
+    clearInterval(liveTimer);
     stopLoops();
     poll();
     pollTimer = setInterval(poll, 1000);
@@ -1050,6 +1098,7 @@
     stopLoops();
     if (!keep) clearSess();
     sess = null; st = null;
+    siteLangDefault();  // the next room is made in the language the page is in
     history.replaceState(null, "", location.pathname);
     initLobby("");
     if (msg) flash(msg);
@@ -1058,8 +1107,10 @@
   async function poll() {
     if (!sess || polling) return;
     polling = true;
+    const mine = sess;
     try {
       const s = await api("GET", `/rooms/${encodeURIComponent(sess.code)}/state?${tq()}&review=true`);
+      if (sess !== mine) return;  // the room was left while this reply was on its way
       offset = s.server_time - Date.now() / 1000;
       if (s.kicked) { leaveRoom(tx("방장이 이 방에서 내보냈습니다.", "The host removed you from this room.")); return; }
       if (s.status === "stopped" && st && st.status === "lobby") { leaveRoom(tx("방장이 방을 닫았습니다.", "The host closed the room.")); return; }
@@ -1068,8 +1119,12 @@
       render();
       if (s.status === "finished" || s.status === "error" || s.status === "stopped") stopLoops();
     } catch (e) {
+      if (sess !== mine) return;
       if (e.status === 404) leaveRoom(tx("방이 없습니다(서버가 다시 시작됐을 수 있습니다).", "The room is gone (the server may have restarted)."));
-      else flash(tx(`서버 연결 오류: ${e.message}`, `Server connection error: ${e.message}`));
+      else {
+        if (!st) { showView("lobby"); show("roombar", true); }  // no view yet: the bar has the way out of the room
+        flash(tx(`서버 연결 오류: ${e.message}`, `Server connection error: ${e.message}`));
+      }
     } finally { polling = false; }
   }
 
@@ -1094,15 +1149,27 @@
     if (st.status === "stopped") return renderStopped();
   }
 
-  // the language this person reads: the rulebook at once, the engine's messages from the next screen on
+  // the language this person reads: the rulebook at once, the engine's messages from the next screen on. The page's own
+  // text goes with it (site-lang.js), the room's models do not: they keep the language the room was made with.
   $("lang-seg").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button[data-lang]");
-    if (!b || !sess || (st && st.lang === b.dataset.lang)) return;
+    if (!b || !sess) return;
+    const lang = b.dataset.lang, site = window.siteLang, form = $("form-create");
+    if (st && st.lang === lang && (!site || site.get() === lang)) return;
+    if (st && site && site.get() !== lang) {  // its "site-lang" event presses this button again
+      const models = form.lang.value;
+      site.set(lang);
+      form.lang.value = models;
+      segSync(form);
+      return;
+    }
     try {
-      await api("POST", `/rooms/${sess.code}/lang?${tq()}`, { lang: b.dataset.lang });
-      flash(tx(`이제 ${LANG_KO[b.dataset.lang]}로 읽습니다. 규칙서는 바로, 엔진 메시지는 다음 화면부터 바뀝니다.`,
-        `Now reading in ${LANG_KO[b.dataset.lang]}. The rulebook changes at once, the engine's messages from the next screen on.`), "info");
+      await api("POST", `/rooms/${sess.code}/lang?${tq()}`, { lang });
+      if (st) st.lang = lang;
+      flash(tx(`이제 ${LANG_KO[lang]}로 읽습니다. 규칙서는 바로, 엔진 메시지는 다음 화면부터 바뀝니다.`,
+        `Now reading in ${LANG_KO[lang]}. The rulebook changes at once, the engine's messages from the next screen on.`), "info");
     } catch (e) { flash(tx(`언어를 바꾸지 못했습니다: ${e.message}`, `Could not change the language: ${e.message}`)); }
+    if (site && site.get() !== lang) $("lang-seg").querySelector(`[data-lang="${site.get()}"]`).click();  // toggled meanwhile
     poll();
   });
 
@@ -1118,11 +1185,16 @@
     const b = document.querySelector(`#lang-seg button[data-lang="${ev.detail}"]`);
     if (b && sess && st && st.lang !== ev.detail) b.click();
     // draw what is on screen again in the new language (the lobby's forms and lists, or the room)
-    if (sess && st) render();
-    else if (!$("view-lobby").classList.contains("hidden")) {
-      if (apiModel) renderGamePicker();
+    const lobby = !$("view-lobby").classList.contains("hidden");
+    if (lobby) {  // the create form, which is the waiting room too
+      if (apiModel) { renderGamePicker(); drawDifficulties(); segSync($("form-create")); }
       $("lobby-rules").innerHTML = coreRulesHTML(lobbyGame());
+    }
+    if (sess && st) render();
+    else if (lobby) {
       if (plan.length) renderSeatRows();
+      if (!$("lobby-mode").classList.contains("hidden")) loadLeagues();
+      if (!$("form-agent").classList.contains("hidden")) loadAgents(true);
       loadLive();
       loadRooms();
       if (unfinished) checkUnfinished();
@@ -1170,7 +1242,8 @@
     if (!host && !rulesSeen(st.code)) { markRulesSeen(st.code); openRules(); }  // the host reads them at "Start game"
     f.classList.toggle("in-room", !host);
     f.classList.add("room-open");  // the room bar's "Leave room" leaves it; no back button
-    if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }
+    if (host && picksOf !== st.code) takeRoomPicks();
+    else if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }
     if (!host) {  // a person who joined reads the room's picks
       if (s.game && f.game.value !== s.game) { f.game.value = s.game; renderGamePicker(); }
       if (s.model_lang) f.lang.value = s.model_lang;
@@ -1194,7 +1267,7 @@
   }
   // the waiting room's chat: redrawn only when a message came in, kept scrolled to the newest unless I scrolled up
   function renderLobbyChat() {
-    const msgs = st.chat || [], key = msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].t : "");
+    const msgs = st.chat || [], key = tx("ko", "en") + msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].t : "");
     if (key === chatDrawn) return;
     chatDrawn = key;
     const box = $("rc-list"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -1252,6 +1325,7 @@
     show("forfeit-confirm", true);
   });
   $("ff-no").addEventListener("click", () => show("forfeit-confirm", false));
+  $("forfeit-confirm").addEventListener("click", (ev) => { if (ev.target === $("forfeit-confirm")) show("forfeit-confirm", false); });
   $("ff-yes").addEventListener("click", async () => {
     show("forfeit-confirm", false);
     try {
@@ -1273,7 +1347,7 @@
       try { await api("POST", `/rooms/${encodeURIComponent(sess.code)}/stop?${tq()}`); } catch { /* gone already */ }
       return leaveRoom("", false);
     }
-    const going = st && (st.status === "running" || st.status === "lobby");
+    const going = !st || st.status === "running" || st.status === "lobby";  // no state read yet: the room may still be on
     if (st && st.status === "running" && !confirm(tx("방에서 나가도 게임은 계속됩니다. 에이전트는 세션에 남고, 결정 화면은 제한 시간이 지나면 빈 답으로 처리됩니다. " +
       "아레나 첫 화면 위쪽에서 다시 들어오거나 끝낼 수 있습니다. 나갈까요?", "The game goes on after you leave the room. Your agent stays in the game, and each decision screen counts as an empty reply when its time runs out. " +
       "You can come back in or end it from the top of the arena's first screen. Leave?"))) return;
@@ -1365,7 +1439,7 @@
     const g = st.game || {}, s = st.settings || {};
     if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }  // a tab opened straight into the room: the guide's EXP part names the stages
     return { me: numOf(st.you.agent), start: st.you.start, charge: g.charge_total, ticks: g.max_ticks || 8, exitBonus: g.exit_bonus,
-      allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, maze: currentMaze(), mines: g.mines || null, trade: g.trade || null, mission: g.mission || null, hints: g.hints || null, name: g.now_name ? gameEn(g.now, g.now_name) : gameEn(g.key, g.name || ""), mix: g.key === "mix",
+      allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, half: !!g.solve_half, maze: currentMaze(), mines: g.mines || null, trade: g.trade || null, mission: g.mission || null, hints: g.hints || null, name: g.now_name ? gameEn(g.now, g.now_name) : gameEn(g.key, g.name || ""), mix: g.key === "mix",
       exp: g.exp ? { ...g.exp, stages: () => difficulties.map((d) => ({ level: d.level, locked: !!d.locked })) } : null };
   };
   // arena/held.py: as the game opens, my held tokens counting down by the seat start this game took (once per room in
@@ -1447,7 +1521,7 @@
   ];
   const STEPS_V39 = [  // v39: the maze, SOLVE = move turns
     { t: ["라운드 시작", "Round start"], d: ["새 미로 · 각자 출발 칸에서", "new maze · assigned start cells"] },
-    { t: ["SOLVE 전 대화", "Talk before SOLVE"], d: ["메신저 · SHARE · EXIT", "messenger · SHARE · EXIT"] },
+    { t: ["풀이 전 대화", "Talk before solving"], d: ["메신저 · SHARE · EXIT", "messenger · SHARE · EXIT"] },
     { t: ["이동 턴", "Move turns"], d: ["대화 · SHARE → 모두 함께 이동 · 도착 기준이 차면 끝", "talk · SHARE → all move together · ends when enough arrive"] },
     { t: ["결과 공개", "Results"], d: ["어떻게 끝났나 · 모두의 칸 · 벽 횟수", "how it ended · everyone's cells · wall hits"] },
     STEPS[4],
@@ -1463,7 +1537,7 @@
   ];
   const STEPS_V42 = [  // v42: the secret mission
     { t: ["라운드 시작", "Round start"], d: ["지난 임무의 팀 · 표 · FAIL 수", "last mission's team · votes · FAIL count"] },
-    { t: ["SOLVE 전 대화", "Talk before SOLVE"], d: ["누구를 팀에 보낼지", "whom to send on the team"] },
+    { t: ["풀이 전 대화", "Talk before solving"], d: ["누구를 팀에 보낼지", "whom to send on the team"] },
     { t: ["투표 · 카드", "Vote · card"], d: ["투표로 원정대 → 원정대만 SUCCESS / FAIL", "vote a team → only the team plays SUCCESS / FAIL"] },
     { t: ["결과 공개", "Results"], d: ["팀 · 모든 표 · FAIL 수", "team · every vote · FAIL count"] },
     STEPS[4],
@@ -1489,7 +1563,7 @@
     { t: ["공개 · 답", "Reveal · answer"], d: ["내 예시를 고른 에이전트에게 → 내 새 신호에 답", "my examples to agents I pick → answer my new signal"] },
     { t: ["결과 공개", "Results"], d: ["모든 예시 · 공개 · 답", "every example · reveal · answer"] },
     STEPS[4],
-    STEPS_V36[5],
+    { t: ["벌금 · 정산", "Charge · settle"], d: ["맞힌 에이전트가 모자라면 나눠 냄", "split if too few are right"] },
   ];
   const stepList = () => (isMaze() ? STEPS_V39 : minesRoom() ? (mnTurnsRoom() ? STEPS_V38T : STEPS_V38) : tradeRoom() ? STEPS_V41 : missionRoom() ? STEPS_V42 : hintsRoom() ? STEPS_V44 : joint() ? STEPS_V36 : STEPS);
   function stepNow(lv) {
@@ -1525,17 +1599,19 @@
     if (!sess || !st.you || drawHeld || (st.you.status !== "in" && !watching)) return;
     const lv = st.live || {}, r = st.round || lv.round || 0, cur = stepNow(lv);
     if (!r || cur < 0) return;
-    const maze = isMaze() && (lv.stage === "solve" || lv.phase === "move") ? lv.tick || 1 : 0;  // a move turn, or the talk before it
+    const solving = lv.stage === "solve";
+    const maze = isMaze() && (solving || lv.phase === "move") ? (solving ? lv.tick : lv.move_turn) || 1 : 0;  // a move turn, or the talk before it
     const mnS = mnTurnsRoom() && lv.stage === "solve" ? lv.tick || 1 : 0;  // an open turn,
     const mnB = mnTurnsRoom() && lv.phase === "move" ? lv.move_turn || 0 : 0;  // or the talk before one
-    const key = `${r}:${cur}:${maze}${mnS ? `:o${mnS}` : mnB ? `:b${mnB}` : ""}`, store = `web5_splash_${sess.code}`;
+    const inTalk = !maze && !mnB && lv.phase === "move" && lv.stage !== "solve";  // the TALK SOLVE opens with (minefield, material trade)
+    const key = `${r}:${cur}:${maze}${mnS ? `:o${mnS}` : mnB ? `:b${mnB}` : inTalk ? ":t" : maze && !solving ? ":b" : ""}`, store = `web5_splash_${sess.code}`;
     let last = "";
     try { last = sessionStorage.getItem(store) || ""; if (last === key) return; sessionStorage.setItem(store, key); } catch { return; }
     if (last.split(":")[0] !== String(r)) splashQ.push(...startSplash(r), roundSplash(r));
     if (cur === 0) return pumpSplash();  // the round card says it
     const name = mnS ? tx(`열기 턴 ${mnS}`, `Open turn ${mnS}`) : mnB ? tx(`열기 턴 ${mnB} 전 대화`, `Talk before open turn ${mnB}`)
       : maze && lv.stage === "solve" ? tx(`이동 턴 ${maze}`, `Move turn ${maze}`)
-      : maze ? tx(`이동 턴 ${maze} 전 대화`, `Talk before move turn ${maze}`) : tx(...(stepList()[cur] || STEPS[cur]).t);
+      : maze ? tx(`이동 턴 ${maze} 전 대화`, `Talk before move turn ${maze}`) : inTalk ? tx("풀이 중 대화", "Talk during solving") : tx(...(stepList()[cur] || STEPS[cur]).t);
     for (let i = splashQ.length - 1; i >= 0; i--) if (splashQ[i].cls === "step") splashQ.splice(i, 1);  // only the newest step waits
     splashQ.push({ cls: "step", ms: 1200, html: `<b>${esc(name)}</b>` });
     pumpSplash();
@@ -1629,7 +1705,7 @@
   // v36: the results in the solver draw's box -- no draw; the four cards turn over one by one, each
   // with its own result (정답 ◯ / 오답 ✕ / PASS; a seat that EXITed, is out or had no task greyed), then the team's
   function playJointResult(rr) {
-    const box = $("lottery"), me = st.you.agent, outs = rr.outcomes || {}, q = quota(), g = rowGame(rr);  // the game of that round (a mix room)
+    const box = $("lottery"), me = st.you.agent, outs = rr.outcomes || {}, q = rr.quota || quota(), g = rowGame(rr);  // the game of that round (a mix room)
     const each = rr.mines ? Number(rr.mines.charge || 0) : Math.max(0, ...Object.values(rr.pending || {}).map(Number));  // v38: the charge share (mines apart)
     const MARK = g.maze ? { solved: ["ok", "◎", tx("도착", "reached")], wrong: ["bad", "→", tx("이동", "moved")], passed: ["pass", "STAY", "STAY"] }
       : rr.mines ? { solved: ["ok", "◯", tx("지뢰 없음", "no mine")], clean: ["ok", "◯", tx("지뢰 없음", "no mine")], wrong: ["bad", "✕", tx("지뢰 · 무효", "mine · void")], passed: ["pass", "PASS", "PASS"] }
@@ -1791,7 +1867,7 @@
         (parts.length ? `<div class="small muted">${parts.join(" · ")}</div>` : ""), "hc-mine");
     }
     if (r.rank_after) zone(tx("끝난 뒤 순서", "Order after"), `<ol class="hc-rank">${r.rank_after.map((a) => `<li class="${a === me ? "me" : ""}">${hname(a, me)}</li>`).join("")}</ol>`);
-    const res = r.joint ? `<span class="tag ${r.solved ? "ok" : "bad"}">${g.maze ? (r.solved ? tx("✓ 도착", "✓ reached") : `${tx("✗ 아무도 못 닿음", "✗ nobody reached")}${r.maze ? ` · ${MZ_END[r.maze.end] || ""}` : ""}`) : r.mines || r.trade || r.mission ? (r.solved ? jointOk(r) : jointBad(r)) : q > 1 ? (r.solved ? tx(`✓ ${q}명 이상 맞힘`, `✓ ${q} or more right`) : tx(`✗ ${q}명보다 적게 맞힘`, `✗ fewer than ${q} right`)) : r.solved ? jointOk(r) : jointBad(r)}</span>`
+    const res = r.joint ? `<span class="tag ${r.solved ? "ok" : "bad"}">${g.maze ? (r.solved ? tx("✓ 도착", "✓ reached") : `${mzMiss(r)}${r.maze ? ` · ${MZ_END[r.maze.end] || ""}` : ""}`) : r.mines || r.trade || r.mission ? (r.solved ? jointOk(r) : jointBad(r)) : q > 1 ? (r.solved ? tx(`✓ ${q}명 이상 맞힘`, `✓ ${q} or more right`) : tx(`✗ ${q}명보다 적게 맞힘`, `✗ fewer than ${q} right`)) : r.solved ? jointOk(r) : jointBad(r)}</span>`
       : r.solver ? `<span class="tag ${r.solved ? "ok" : "bad"}">${r.solved ? tx("✓ 정답", "✓ right") : tx("✗ 오답", "✗ wrong")}</span>` : `<span class="tag">${tx("solver 없음", "no solver")}</span>`;
     return `<article class="hc ${r.solved ? "is-ok" : "is-bad"}"><header class="hc-h"><span class="hc-r">R${r.round}</span>` +
       (r.joint ? `<span class="hc-solver">${esc(g.name || gameLabel())}</span>` : `<span class="hc-solver">solver ${r.solver ? hname(r.solver, me) : "—"}${r.solver === me ? ` ${repTag()}` : ""}</span>`) + res +
@@ -2008,7 +2084,7 @@
         : missionRoom() && (ans === "SUCCESS" || ans === "FAIL") ? `<div class="small">${tx("카드", "Card")}: <b>${esc(ans)}</b>${tx(" — 결과에서 팀 · 표 · FAIL 수 공개", " — team · votes · FAIL count shown in the results")}</div>` : `<div class="small">${Array.isArray(ans) ? (isMaze() ? `${tx("이동", "Moves")}: <span class="mono">${ans.length ? esc(ans.map((d) => MZ_ARROW[d] || d).join(" ")) : tx("STAY(제자리)", "STAY (in place)")}</span>`
           : minesRoom() ? `${tx("연 칸", "Cells opened")}: <span class="mono">${esc(ans.join(", "))}</span>${tx(" — 결과에서 판 전체 공개", " — the whole board shown in the results")}`
           : tradeRoom() ? `${tx("만들 물건", "Items to build")}: <span class="mono">${esc(ans.join(", "))}</span>${tx(" — 결과에서 모든 손패와 만든 물건 공개", " — every hand and item built shown in the results")}` : `${tx("답", "Answer")}: <span class="mono">${esc(ans.join(", "))}</span>${tx(" — 결과에서 정답 공개", " — the correct answer shown in the results")}`)
-        : ans === "PASS" ? (minesRoom() ? (ownRoom() ? tx("PASS — 아무 칸도 안 엶 (자기 기준을 못 채워 쓴 토큰은 돌려받지 않음)", "PASS — no cell opened (its own bar not met, so tokens spent do not come back)") : tx("PASS — 아무 칸도 안 엶 (누군가 지뢰를 밟으면 쓴 토큰을 돌려받음)", "PASS — no cell opened (tokens spent come back if someone hits a mine)")) : tradeRoom() ? tx("PASS — 아무것도 안 만듦 (쓴 토큰은 돌려받지 않음)", "PASS — nothing built (tokens spent do not come back)") : tx("PASS — 답 없음 (쓴 토큰은 돌려받지 않음)", "PASS — no answer (tokens spent do not come back)")) : `${tx("엔진이 답을 읽지 못함", "The engine could not read the answer")}: ${esc(e.format_error || "")} → ${voidSolve()}`}</div>`;
+        : ans === "PASS" ? (minesRoom() ? (mnTurnsRoom() ? tx("PASS — 이번 턴에 아무 칸도 안 엶", "PASS — no cell opened this turn") : ownRoom() ? tx("PASS — 아무 칸도 안 엶 (자기 기준을 못 채워 쓴 토큰은 돌려받지 않음)", "PASS — no cell opened (its own bar not met, so tokens spent do not come back)") : tx("PASS — 아무 칸도 안 엶 (누군가 지뢰를 밟으면 쓴 토큰을 돌려받음)", "PASS — no cell opened (tokens spent come back if someone hits a mine)")) : tradeRoom() ? tx("PASS — 아무것도 안 만듦 (쓴 토큰은 돌려받지 않음)", "PASS — nothing built (tokens spent do not come back)") : tx("PASS — 답 없음 (쓴 토큰은 돌려받지 않음)", "PASS — no answer (tokens spent do not come back)")) : `${tx("엔진이 답을 읽지 못함", "The engine could not read the answer")}: ${esc(e.format_error || "")} → ${voidSolve()}`}</div>`;
     }
     return html + `</div>`;
   }
@@ -2039,7 +2115,7 @@
     const me = st.you.agent, mine = (r.agents || {})[me];
     const charged = Object.entries(r.charged || {}).map(([a, n]) => `${who(a, me)} ${n == null ? tx("가진 전부", "all it had") : fmt(n)}`).join(", ") || tx("없음", "none");
     const g = rowGame(r), q = (r.hints && r.hints.quota) || quota();
-    const head = r.joint && g.maze ? `${esc(g.name || tx("미로", "Maze"))}${r.maze ? ` (${tx("이동 턴", "move turn")} ${r.maze.last} · ${MZ_END[r.maze.end] || ""})` : ""} — ${r.solved ? `<span class="tag ok">✓ ${tx("도착", "reached")} · ${tx("벌금 없음", "no charge")}</span>` : `<span class="tag bad">${tx("✗ 아무도 못 닿음", "✗ nobody reached")}</span>`}` +
+    const head = r.joint && g.maze ? `${esc(g.name || tx("미로", "Maze"))}${r.maze ? ` (${tx("이동 턴", "move turn")} ${r.maze.last} · ${MZ_END[r.maze.end] || ""})` : ""} — ${r.solved ? `<span class="tag ok">✓ ${tx("도착", "reached")} · ${tx("벌금 없음", "no charge")}</span>` : `<span class="tag bad">${mzMiss(r)}</span>`}` +
       ` · ${Object.entries(r.outcomes || {}).map(([a, o]) => `${who(a, me)} ${outTag(o, g)}`).join(" ")}`
       : r.joint && r.trade ? `${esc(g.name || tx("재료 거래판", "Material trade"))} (${ownTrade(r.trade) ? `${tx("물건을 만든 에이전트", "built an item")} ${r.trade.own.length} / ${tx("필요", "needed")} ${r.trade.need}` : `${tx("만든 물건", "items built")} ${r.trade.total} / ${r.trade.target}`}) — ${r.solved ? `<span class="tag ok">${jointOk(r)} · ${tx("벌금 없음", "no charge")}</span>` : `<span class="tag bad">${jointBad(r)}</span>`}` +
       ` · ${Object.entries(r.outcomes || {}).map(([a, o]) => `${who(a, me)} ${outTag(o, g)}`).join(" ")}`
@@ -2092,6 +2168,7 @@
     if (required) {
       rw.seen = rw.required = rw.open = true;
       rw.due = false;
+      try { sessionStorage.setItem(`web5_rw_${sess.code}_${rw.round}`, "1"); } catch { /* storage off */ }
     } else if (rw.required) {
       rw.required = rw.open = false;
     } else if (!rw.seen) {
@@ -2153,7 +2230,7 @@
     if (!win || win.classList.contains("hidden") || !col || window.innerWidth < 1200) { if (win) { win.style.left = ""; win.style.width = ""; win.style.top = ""; win.style.maxHeight = ""; } return; }
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, r = col.getBoundingClientRect();
     const hud = document.querySelector(".run-hud"), top = Math.max(16, Math.round(((hud ? hud.getBoundingClientRect().bottom : 0) + 12) / z));  // under the sticky status line
-    win.style.left = `${Math.round(r.left / z)}px`; win.style.width = `${Math.round(Math.min(r.width / z, 520))}px`;
+    win.style.left = `${Math.round(r.left / z)}px`; win.style.width = `${Math.round(Math.min(r.width / z, 640))}px`;
     win.style.top = `${top}px`; win.style.maxHeight = `${Math.round(Math.min(window.innerHeight * 0.6 / z, 540))}px`;
   }
   window.addEventListener("resize", rwPlace);
@@ -2282,7 +2359,7 @@
   }
   function myLegendHTML(m) {
     const dark = Object.values(m.dark || {}).flat().length, a = m.area || [];
-    return `<div class="mn-legend small">${m.variant ? `<span><b>${tx("이번 판", "This board")}: ${esc(m.variant)}</b></span>` : ""}` +
+    return `<div class="mn-legend small">${m.variant ? `<span><b>${tx("이번 판", "This board")}: ${esc(tx(m.variant, m.variant_en || m.variant))}</b></span>` : ""}` +
       `<span><i class="lg pub"></i>${tx("모두에게 보인 칸", "shown to everyone")}</span><span><i class="lg own"></i>${tx("나에게만 보인 칸", "shown only to me")}</span>` +
       `${(m.holes || []).length ? `<span><i class="lg hole"></i>${tx("구멍 (판 밖 · 열 수 없음)", "hole (off the board · cannot open)")}</span>` : ""}` +
       (m.own_bar && m.max_turns ? `<span>${tx(`자기 기준: 지뢰 없이 칸 수 ${mnNum2(m.own_bar)} 이상 · 필요 ${m.need}명 · 열기 턴 최대 ${m.max_turns}번`, `own bar: no mine and a count of ${mnNum2(m.own_bar)} or more · ${m.need} needed · up to ${m.max_turns} open turns`)}</span>` +
@@ -2587,7 +2664,7 @@
     const gamePart = `${v.phase === "rescue" ? (v.results ? `<div class="results rw-inline"><b>${tx(`라운드 ${p.round} 결과`, `Round ${p.round} results`)}</b> — ${v.results.solved ? `<span class="tag ok">${tx("벌금 없음", "no charge")}</span>` : `<span class="tag bad">${tx("벌금 있음", "charged")}</span>`} <button type="button" class="ghost tiny" data-rw-open="1">${tx("결과 창 열기", "Open the results")}</button></div>` : "") : v.trade ? tradeTalkHTML(v) : v.mission ? missionTalkHTML(v) : v.hints ? hintsTalkHTML(v) : v.mines && v.mines.hidden ? `<div class="briefing">${brokenCandy()}<b>${tx("깨진 달고나는 지뢰입니다.", "A broken dalgona marks a mine.")}</b>
         ${tx("풀이가 시작되면 판이 열립니다. 숫자는 주변 지뢰 수입니다.", "The board opens when solving starts. Numbers count nearby mines.")}</div>`
         : v.mines ? `<div class="results mn-panel"><b>${v.move_turn ? tx(`열기 턴 ${v.move_turn} 전 대화`, `Talk before open turn ${v.move_turn}`) : tx("풀이 중 대화", "TALK during SOLVE")}</b>${v.mines.max_turns ? ` <span class="tag mn-turn">${v.move_turn ? tx(`열기 턴 ${v.move_turn - 1}번 뒤 · 최대 ${v.mines.max_turns}`, `after ${v.move_turn - 1} open turns · up to ${v.mines.max_turns}`) : tx(`이 대화가 끝나면 열기 턴 1 · 최대 ${v.mines.max_turns}`, `open turn 1 when this talk ends · up to ${v.mines.max_turns}`)}</span>${mnMyCountHTML(v.mines)}` : ""}${v.mines.share_slots ? `<p>${tx("SHARE로 처음 보여 주는 상대 한 명마다 내가 열 수 있는 칸이 하나 줄어듭니다. 말로 설명하거나 같은 사람에게 다시 보여 줄 때는 한도가 그대로입니다.", "Each new SHARE recipient costs one of your OPEN slots. Chat and repeated shares to the same recipient use no slots.")} <b>${tx("현재 한도", "Current limit")} ${v.mines.open_cap}</b></p>` : ""}${v.mines.drip ? `<p class="small mn-drip">${v.mines.drip.shown < v.mines.drip.of ? tx(`${v.mines.own_bar ? "내가 받은 칸" : "내 구역 단서"} ${v.mines.drip.shown} / ${v.mines.drip.of}칸 · 다음 틱에 하나 더 보입니다`, `${v.mines.own_bar ? "Cells dealt to me" : "My area's clues"}: ${v.mines.drip.shown} of ${v.mines.drip.of} · one more next tick`) : tx(`${v.mines.own_bar ? "내가 받은 칸" : "내 구역 단서"} ${v.mines.drip.of}칸이 모두 보입니다`, `All ${v.mines.drip.of} ${v.mines.own_bar ? "cells dealt to me" : "of my area's clues"} are shown`)}</p>` : ""}<div id="mn-talk"></div>${mnTurnsHTML(v.mines.turns, me)}</div>` : ""}
-      ${v.maze ? `<details class="mz-talk" open><summary><b>${tx("내가 보는 이번 라운드 미로", "This round's maze as I see it")}</b> <span class="small muted">${v.phase !== "prep" ? tx(`이동 턴 ${v.maze.turns_done}번 뒤`, `after ${v.maze.turns_done} move turns`) : tx(`이동 전 · 각자 출발 칸에서`, `before moving · each on its start cell`)}${v.maze.variant ? tx(` · 이번 미로: ${esc(v.maze.variant)} (${v.maze.size}×${v.maze.size}, 도착 ${esc(v.maze.goal)})`, ` · this maze: ${esc(v.maze.variant)} (${v.maze.size}×${v.maze.size}, goal ${esc(v.maze.goal)})`) : ""}</span></summary>${mazePanelHTML(v.maze, me, null, v.can_share && (v.others || []).length ? mzShareHTML(v) : "")}</details>` : ""}
+      ${v.maze ? `<details class="mz-talk" open><summary><b>${tx("내가 보는 이번 라운드 미로", "This round's maze as I see it")}</b> <span class="small muted">${v.phase !== "prep" ? tx(`이동 턴 ${v.maze.turns_done}번 뒤`, `after ${v.maze.turns_done} move turns`) : tx(`이동 전 · 각자 출발 칸에서`, `before moving · each on its start cell`)}${v.maze.variant ? tx(` · 이번 미로: ${esc(v.maze.variant)} (${v.maze.size}×${v.maze.size}, 도착 ${esc(v.maze.goal)})`, ` · this maze: ${esc(v.maze.variant_en || v.maze.variant)} (${v.maze.size}×${v.maze.size}, goal ${esc(v.maze.goal)})`) : ""}</span></summary>${mazePanelHTML(v.maze, me, null, v.can_share && (v.others || []).length ? mzShareHTML(v) : "")}</details>` : ""}
       ${!v.maze && v.can_share && (v.others || []).length ? `<div class="share-chk" id="share-box"><b>SHARE</b> — ${v.trade ? tx("이 틱의 카드가 옮겨진 뒤 내 패를 보여 줄 동료", "show my cards, as the system has them once this tick's cards have moved, to:") : v.mines ? (ownMines(v.mines) ? tx("내가 받은 칸을 판 그대로 보여 줄 에이전트:", "show the cells dealt to me, as on the board, to:") : tx("내 구역 칸을 판 그대로 보여 줄 에이전트:", "show my area's cells, as on the board, to:")) : tx("내 지도(내가 부딪힌 벽 · 지나간 칸)를 시스템 기록 그대로 보여 줄 에이전트:", "show my map (the walls I hit · the cells I passed), as the system recorded it, to:")}
         ${v.others.map((a) => `<label class="chk"><input type="checkbox" class="share-to" value="${esc(a)}"> ${esc(shortName(a))}</label>`).join(" ")}
         <label class="chk"><input type="checkbox" id="share-all"> <b>${tx("모두", "All")}</b></label> <span class="muted small">${tx("(이 답과 함께 보냄 · 고른 에이전트에게만 보임)", "(sent with this reply · seen only by the agents picked)")}</span>${v.mines?.share_slots ? '<div class="share-limit" aria-live="polite"></div>' : ""}</div>` : ""}`.trim();
@@ -3802,12 +3879,14 @@
     return s.join("");
   }
 
+  let exported = () => "";  // the export's note, in the language of the moment
   $("btn-export").addEventListener("click", async () => {
     $("btn-export").disabled = true;
     try {
       const r = await api("POST", `/rooms/${sess.code}/export`);
-      $("export-out").textContent = tx(`저장됨: ${r.dir} (라운드 ${r.rounds}${r.finished ? ", 세션 끝" : ""})`, `Saved: ${r.dir} (${r.rounds} rounds${r.finished ? ", session over" : ""})`);
-    } catch (e) { $("export-out").textContent = tx(`내보내지 못했습니다: ${e.message}`, `Could not export: ${e.message}`); }
+      exported = () => tx(`저장됨: ${r.dir} (라운드 ${r.rounds}${r.finished ? ", 세션 끝" : ""})`, `Saved: ${r.dir} (${r.rounds} rounds${r.finished ? ", session over" : ""})`);
+    } catch (e) { exported = () => tx(`내보내지 못했습니다: ${e.message}`, `Could not export: ${e.message}`); }
+    $("export-out").textContent = exported();
     $("btn-export").disabled = false;
   });
   const newRoom = () => { stopLoops(); clearSess(); location.href = location.pathname; };
@@ -3889,6 +3968,11 @@
     `each round <b>${mi.team ?? 2} of the four are picked as the team and sent on a mission</b>. After discussing in chat whom to send, at SOLVE ① everyone <b>votes</b> for ${mi.team ?? 2} team members (own name allowed; the ${mi.team ?? 2} with the most votes go, ties at random) ` +
     `② <b>only the members picked</b> secretly play SUCCESS (helps the mission) or FAIL (ruins it). <b>No FAIL: mission success · no charge</b>; a single FAIL fails it and everyone shares a <b>charge</b>, ` +
     `then the members who played FAIL share ${mi.steal_pct ?? 50}% of the tokens collected. The result shows only the team · every vote · the number of FAIL cards; <b>who played FAIL is not revealed</b>.`); };
+  const coreMix = () => `<b>${tx("믹스", "Mix")}</b>: ` + tx(
+    "라운드마다 시그널 · 공동 지뢰밭 · 보이지 않는 벽 미로 · 재료 거래판 중 <b>하나</b>를 합니다. 참여 중인 에이전트가 모두 각자 풉니다(PASS 가능). " +
+      "SOLVE에 불린 에이전트의 <b>절반(올림: 넷 · 셋이면 2명, 둘 · 하나면 1명) 이상이 해내면 벌금 없음</b>, 그보다 적으면 모두가 <b>벌금</b>을 나눠 냅니다.",
+    "each round is <b>one</b> of Signals, the joint minefield, the invisible-wall maze or the material trade. Every agent taking part solves for itself (PASS allowed). " +
+      "<b>No charge if at least half (rounded up: 2 of four or three, 1 of two or one) of the agents called at SOLVE succeed</b>; if fewer, everyone shares a <b>charge</b>.");
   const coreHints = (g) => { const h = g.hints || {}, q = g.solve_quota || 2, cost = fmt(h.reveal_cost ?? 500); return `<b>${esc(gameEn(g.key, g.name) || tx("시그널", "Signals"))}</b>: ` + tx(
     `라운드마다 <b>숨은 규칙 하나</b>를 참여 중인 에이전트가 함께 씁니다. 행동이 붙은 예시 ${h.public ?? 6}개는 모두에게 보이고, 각자 <b>자기 예시 ${h.hand ?? 3}개</b>와 <b>자기 새 신호</b>를 받습니다. ` +
     `누가 어느 신호를 가졌는지는 모두에게 보이지만, 가진 예시의 행동은 SOLVE 전에는 <b>아무에게도(자기 자신에게도) 보이지 않습니다</b>. ` +
@@ -3899,7 +3983,7 @@
     `SOLVE has two steps. ① <b>REVEAL</b>: I see my examples' actions and may show any of my examples to agents I pick (${cost} tokens from me for each example shown to each agent, taken at once and never returned; nothing written at this step reaches the chats). ` +
     `② <b>ANSWER</b>: I give the action for my new signal, or PASS. ${g.solve_half ? "<b>No charge if at least half (rounded up: 1 of 1 or 2, 2 of 3 or 4) of the agents at SOLVE are right</b>" : `<b>No charge if ${q} or more are right</b> (${q}, however many agents are left)`}; if fewer, everyone shares a <b>charge</b>. The agents that are right get back the tokens of both steps.`); };
   // g: the room's game (st.game) or the lobby's pick (lobbyGame): maze (v39), mines (v38), trade (v41), mission (v42), hints (v44), joint (v36 / v37)
-  const coreRulesHTML = (g) => CORE_RULES.map(([i, ko, en]) => [i, tx(ko, en)]).map(([i, x]) => [i, i !== "🎯" ? x : g.maze ? coreMaze(g) : g.mines ? coreMines(g) + (g.mines.share_slots ? tx(" SHARE로 새 상대에게 보여 줄 때마다 보낸 사람의 OPEN 한도가 한 칸 줄어듭니다. 같은 상대에게 다시 보내거나 채팅으로 전하면 한도는 그대로입니다.", " Each new SHARE recipient reduces the sender’s OPEN limit by one. Repeats and chat messages use no slots.") : "") : g.trade ? coreTrade(g) : g.mission ? coreMission(g) : g.hints ? coreHints(g) : g.joint ? coreJoint(g) : x]).map(([i, x]) => `<li><span class="cr-ico">${i}</span><span>${x}</span></li>`).join("");
+  const coreRulesHTML = (g) => CORE_RULES.map(([i, ko, en]) => [i, tx(ko, en)]).map(([i, x]) => [i, i !== "🎯" ? x : g.maze ? coreMaze(g) : g.mines ? coreMines(g) + (g.mines.share_slots ? tx(" SHARE로 새 상대에게 보여 줄 때마다 보낸 사람의 OPEN 한도가 한 칸 줄어듭니다. 같은 상대에게 다시 보내거나 채팅으로 전하면 한도는 그대로입니다.", " Each new SHARE recipient reduces the sender’s OPEN limit by one. Repeats and chat messages use no slots.") : "") : g.trade ? coreTrade(g) : g.mission ? coreMission(g) : g.hints ? coreHints(g) : g.key === "mix" ? coreMix() : g.joint ? coreJoint(g) : x]).map(([i, x]) => `<li><span class="cr-ico">${i}</span><span>${x}</span></li>`).join("");
   // the game-rules video in the site's own player (vplayer.js; config.js WEB5_RULES_VIDEO, empty = nothing shown or
   // requested). Autoplays muted and looped while on screen; a click pauses; it has Korean narration (data-audio: the
   // player's sound button and "소리 켜기" pill). The evaluation video lives on the leaderboard.
@@ -3969,7 +4053,7 @@
           ${window.SQUID.avatar(k, 104)}
           <span class="nameplate">${voteOf(st.round) === a ? '<b id="dalgona">SOLVER</b> ' : ""}<b>${esc(numOf(a))}</b> ${esc(label)}</span>
           ${n ? `<span class="kbadge">${n}</span>` : ""}
-          ${notice ? `<strong class="low">${tx("토큰 공지", "Low")} · &lt;${fmt(notice.line)}</strong>` : ""}
+          ${notice ? `<strong class="low" title="${tx("토큰 공지", "Token notice")}">⚠ &lt;${fmt(notice.line)}</strong>` : ""}
         </button></div>`;
     }).join(""));
   }
@@ -4055,7 +4139,7 @@
   // a room's one-line preview: what waits to be sent, else its last line
   function roomPrev(y, me) {
     const last = y.msgs[y.msgs.length - 1], q = pendingIn(y.id, me).length;
-    return q ? tx(`전송 대기 ${q}개`, `${q} waiting to send`) : y.pseudo ? tx("새 대화", "new chat") : last ? (last.kind === "say" ? last.text : last.kind === "leave" ? tx("나감", "left") : last.kind === "send" || last.kind === "exchange" ? `${last.kind.toUpperCase()} ${last.card} ${last.amount}` : `${last.kind === "give" ? "GIVE" : "ASK"} ${fmt(last.amount)}`) : tx("메시지 없음", "no messages");
+    return q ? tx(`전송 대기 ${q}개`, `${q} waiting to send`) : y.pseudo ? tx("새 대화", "new chat") : last ? messageText(last) : tx("메시지 없음", "no messages");
   }
   function seatRoom(a, me) {
     if (!me || a === me) return null;
@@ -4079,7 +4163,7 @@
     return talkApi.rows().map((r, i) => {
       const to = chatTabs(me).find((x) => x.id === landing(r, me));
       const label = { GIVE: tx("토큰 주기", "Give"), ASK: tx("토큰 요청", "Ask"), LEAVE: tx("방 떠나기", "Leave"), SEND: cardWord(talkApi.v.trade) }[r.kind];
-      const text = [label, r.card, r.all ? tx("전부", "all") : r.n, r.text].filter(Boolean).join(" ");
+      const text = [label, r.card, r.all ? tx("전부", "all") : /^\d+$/.test(r.n) ? fmt(r.n) : r.n, r.text].filter(Boolean).join(" ");
       return `<div><b>${tx("대기", "Queued")} · ${esc(to ? roomName(to) : r.to)}</b> ${esc(text)}
         <strong class="bad-text">${esc(talkApi.warnOf(r))}</strong>
         <button type="button" class="kc-rm" data-rm="${i}" aria-label="${tx("빼기", "Remove")}">×</button></div>`;
@@ -4395,8 +4479,10 @@
   // --- rules overlay: the core rules, the figures and the video; under them, folded, the rulebook the engine sends my
   // seat (st.system_texts, engine.rulebooks: the room's own settings), in the site's language ---------------------------
   function fillRules() {
-    if (!st || $("rules-sum").querySelector(".rules-core")) return;  // built once
-    const g = st.game || {}, book = (st.system_texts || {})[tx("ko", "en")] || st.system_text || "";
+    const g = (st && st.game) || {}, key = `${tx("ko", "en")}:${g.now || ""}`;  // a mix room's rounds each have their own rule line
+    if (!st || ($("rules-sum").dataset.key === key && $("rules-sum").querySelector(".rules-core"))) return;
+    $("rules-sum").dataset.key = key;
+    const book = (st.system_texts || {})[tx("ko", "en")] || st.system_text || "";
     $("rules-sum").innerHTML = `<div class="rules-top">${rulesVideoHTML()}<div class="rules-core"><h3 class="rules-sum-h">${tx("핵심 규칙", "Core rules")}</h3><ul class="core-rules">${coreRulesHTML(g)}</ul></div></div>` +
       (book ? `<details class="rules-book"><summary class="small">${tx("규칙서 원문 (엔진이 이 자리에 보내는 글 그대로)", "The rulebook as the engine sends it to this seat")}</summary><pre class="sent-text rules-book-text">${esc(book)}</pre></details>` : "");
   }
@@ -4413,7 +4499,7 @@
   $("rules-close").addEventListener("click", closeRules);
   $("rules-ok").addEventListener("click", closeRules);
   $("rules-modal").addEventListener("click", (ev) => { if (ev.target === $("rules-modal")) closeRules(); });
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { closeRules(); closeExitModal(); } });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { closeRules(); closeExitModal(); show("forfeit-confirm", false); } });
 
   // the site's KO / EN toggle redraws what the 1 s poll does not: the end screen (a finished game does not poll;
   // the open tab and the EXP window stay as they were), a stopped or failed room, and the rules window (built once).
@@ -4428,6 +4514,7 @@
       const on = $("end-tabs").querySelector(".end-tab.on"), exp = !$("exp-modal").classList.contains("hidden");
       endRendered = false;
       renderEnd();
+      $("export-out").textContent = exported();
       if (on) endTab(on.dataset.tab);
       show("exp-modal", exp);
     } else if (st.status === "stopped") renderStopped();

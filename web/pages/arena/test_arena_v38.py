@@ -45,6 +45,7 @@ def test_one_person_three_bots_v38_two_rounds(client, runs_root):
             assert m["own_bar"] == (3 if ring else 4) and m["need"] == 2 and "target" not in m and m["max_turns"] == 4
             assert "OPEN: PASS" in pend["text"] and m["open_cap"] == 0 and f"OPEN TURN {t} (at most 4)." in pend["text"]
             assert m["holes"] == (["C3", "D3", "C4", "D4"] if ring else []) and m["variant"] == ("가운데 구멍" if ring else "기본 판")
+            assert m["variant_en"] == ("ring" if ring else "classic")
             assert [x["turn"] for x in m["turns"]] == list(range(1, t))  # the turns before this one, on the board
             if pend["round"] == 1 and t == 1:
                 opened = set(m["public"]) | set(m["own"]) | {c for g in m["got"].values() for c in g["cells"]}

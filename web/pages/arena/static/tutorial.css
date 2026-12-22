@@ -29,11 +29,11 @@
 .tut-body b { color: #111; }
 .tut-art { display: block; width: 100%; height: 132px; margin: 2px 0 8px; object-fit: contain; background: #1a1920; border-radius: 8px; }  /* a game's picture, its first step */
 .tut-nav { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-.tut-dots { display: inline-flex; gap: 4px; margin: 0 auto; }
-.tut-dots i { width: 6px; height: 6px; border-radius: 50%; background: #d6d3dc; }
+.tut-dots { display: flex; flex: 0 1 auto; min-width: 0; gap: clamp(1px, .5vw, 4px); margin: 0 auto; overflow: hidden; }
+.tut-dots i { flex: 0 1 auto; width: 6px; min-width: 2px; height: 6px; border-radius: 50%; background: #d6d3dc; }
 .tut-dots i.done { background: #9b97a6; }
-.tut-dots i.on { background: var(--accent); width: 14px; border-radius: 3px; }
-.web5 .tut-nav button { padding: 6px 12px; font-size: 13px; }
+.tut-dots i.on { background: var(--accent); flex: none; width: 14px; border-radius: 3px; }
+.web5 .tut-nav button { flex: none; padding: 6px 12px; font-size: 13px; }
 .web5 .tut-nav .ghost { background: transparent; color: #3a3842; border-color: #c9c5d1; }
 .web5 .tut-nav .tut-skip { border: 0; color: #6b6875; padding: 6px 4px; }
 .web5 .tut-nav .ghost:disabled { opacity: .4; }

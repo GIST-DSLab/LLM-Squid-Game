@@ -94,3 +94,9 @@ def test_the_people_in_the_waiting_room_chat_with_each_other(client):
     assert [(m["name"], m["text"]) for m in chat] == [("host", "hi all"), ("ann", "x" * 300)]
     client.post(f"/api/rooms/{code}/start", params={"token": host["token"]})
     assert say(ann["token"], "late").status_code == 409
+
+
+def test_a_page_is_checked_with_the_server_each_time(client):
+    """Its scripts and styles carry a version (?v=); a page kept by the browser would go on naming the old ones."""
+    assert client.get("/arena.html").headers["cache-control"] == "no-cache"
+    assert "cache-control" not in client.get("/arena.js").headers

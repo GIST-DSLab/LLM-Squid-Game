@@ -2,6 +2,9 @@
  * A kraft-paper card on the darkened page: it shows its ○ △ □ side, turns over, and the written side asks for a name. */
 
 html.invite-open { overflow: hidden; }
+/* the unfinished-room strip (arena.css) sits above the card, not on its title */
+html.invite-open .unfinished { position: fixed; top: 8px; left: 50%; width: min(800px, calc(100% - 32px)); transform: translateX(-50%); }
+html.invite-open:has(.unfinished:not(.hidden)) .invite-pop { padding-top: 72px; }
 
 .invite-pop {
   --paper: #d9c29c;

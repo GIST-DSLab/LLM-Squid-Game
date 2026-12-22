@@ -133,6 +133,7 @@ main.arena:has(#view-end:not(.hidden)) { max-width: 1320px; }
 .end-h1 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: 0; display: flex; align-items: baseline; gap: 10px; }
 .end-h1 .end-kicker { margin: 0; color: var(--accent); letter-spacing: .3em; font-size: 13px; }
 .end-top .end-actions { margin: 0; gap: 8px; align-items: center; }
+.end-top #export-out:not(:empty) { flex-basis: 100%; }
 .end-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
   background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%), var(--panel);
   min-height: min(620px, calc(calc(100vh / var(--z, 1)) - 210px)); grid-template-rows: 1fr auto; }

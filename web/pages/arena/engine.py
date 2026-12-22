@@ -821,7 +821,7 @@ def mines_of(ses, me: str, hidden: bool = False, tick: int | None = None) -> dic
                if p.get("own_bar") else {"target": p["open_target"], "area": minefield.area(i),
                                          "dark": {a: minefield.area(AGENTS.index(a)) for a in AGENTS if a not in ses.live_at_start}}),
             "open_cap": minefield.open_limit(p, got, me), "share_slots": bool(p.get("share_slots")), "mine_cost": p["mine_cost"], "n_mines": p["mines"],
-            "holes": sorted(b.holes, key=minefield.CELLS.index), "variant": variant_label(ses)}
+            "holes": sorted(b.holes, key=minefield.CELLS.index), "variant": variant_label(ses), "variant_en": variant_en(ses)}
 
 
 def open_turn_of(b, x: dict) -> dict:
@@ -901,6 +901,11 @@ def variant_label(ses) -> str | None:
     return v.get("ko") or v.get("name")
 
 
+def variant_en(ses) -> str | None:
+    """The same in English: the config's own name of the variant (``small_open`` as "small open")."""
+    return ((getattr(ses, "variant", None) or {}).get("name") or "").replace("_", " ") or None
+
+
 def tick_key(tick, move_turn=None):
     """A TALK tick as a key: (move turn, tick) in a maze TALK between move turns (each restarts at tick 1)."""
     return (move_turn, tick) if move_turn else tick
@@ -967,7 +972,7 @@ def maze_of(ses, me: str) -> dict | None:
     own = ({"goals": {a: M.label(x) for a, x in ses.goals.items() if a in ses.pos},
             "need": ses.need if ses.phase != "prep" else -(-sum(a not in ses.stopped for a in ses.pos) // 2)} if mz.corners else {})
     return {"size": mz.size, "goal": M.label(ses.goals[me]), **own, "max_route": mz.max_route, "max_turns": mz.max_turns,
-            "bump_cost": mz.bump_cost, "turns_done": len(ses.turns), "variant": variant_label(ses),
+            "bump_cost": mz.bump_cost, "turns_done": len(ses.turns), "variant": variant_label(ses), "variant_en": variant_en(ses),
             "cell": M.label(ses.pos[me]), "starts": ses._starts(),
             "positions": {me: M.label(ses.pos[me])} | {b: x for b, (x, _) in cells.items()},  # last known: start or shared
             "walls": sorted(hit + [list(w) for w in got if list(w) not in hit]), "hit": hit,
@@ -2372,6 +2377,7 @@ class Room:
         m = ev.get("mines") or ev.get("trade") or (ev.get("maze") and maze_result(ev["maze"]))  # v38 / v41 / v39: no charge
         return {"round": r, "joint": True, "solver": None, "pending": pending,
                 "solved": e52.team_passed(ev),
+                **({"quota": ev["hints"]["quota"]} if ev.get("hints") else {}),  # v44: the right answers this round needed
                 **({"mission": mission_result(ev["mission"])} if ev.get("mission") else {}),
                 **({"trade": trade_result(ev["trade"])} if ev.get("trade") else {}),
                 **({"mines": board_result(m)} if ev.get("mines") else {}), **({"maze": m} if ev.get("maze") else {}),

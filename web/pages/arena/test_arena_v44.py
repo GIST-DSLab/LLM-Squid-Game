@@ -115,6 +115,7 @@ def test_two_people_two_bots_v44(client, runs_root):
             return done()
         if pend["kind"] == "talk":
             seen[(p.agent, pend["round"], "results")] = v["results"]
+            assert p.state()["round_result"]["quota"] == 2  # the results box counts against half of the four called
             return done()
         h = v["hints"]
         seen[(p.agent, pend["round"], v["step"])] = v

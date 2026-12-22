@@ -571,9 +571,6 @@ details.legend { margin-top: 12px; }
 .mtable { margin-top: 10px; font-size: 13px; color: var(--text-dim); }
 .mtable.ok { color: var(--ok); }
 
-.forfeit-confirm { margin: 10px 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--danger-color);
-  background: rgba(220, 38, 38, .08); }
-.forfeit-confirm p { margin: 6px 0 10px; }
 .instr-one { padding: 12px 16px; }
 .instr-one .instr-title { margin: 0; font-size: 17px; }
 
@@ -1786,11 +1783,11 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 @media (prefers-reduced-motion: reduce) { .result-win { animation: none; } }
 @media (max-width: 1199px) { .web5 .rw-pill { left: auto; right: 12px; bottom: 96px; } }
 
-/* a wall hit taken at its move turn: "−300 벽" floats up from my tokens once (arena.js bumpFx) */
+/* a wall hit taken at its move turn: "−300 벽" drops from my tokens once (arena.js bumpFx) */
 .my-bal { position: relative; }
-.bump-float { position: absolute; right: 12px; top: 6px; z-index: 5; pointer-events: none; font-size: 20px; font-weight: 800; color: var(--danger-color, #e3342b);
+.bump-float { position: absolute; right: 12px; top: calc(100% + 4px); white-space: nowrap; z-index: 5; pointer-events: none; font-size: 20px; font-weight: 800; color: var(--danger-color, #e3342b);
   text-shadow: 0 0 12px color-mix(in srgb, var(--danger-color, #e3342b) 55%, transparent); animation: bump-up 2.4s ease-out both; }
-@keyframes bump-up { 0% { opacity: 0; transform: translateY(10px) scale(.9); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
+@keyframes bump-up { 0% { opacity: 0; transform: translateY(-10px) scale(.9); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) { .bump-float { animation: none; } }
 
 /* transition splashes (arena.js maybeSplash): a round card, then each step's name; never takes a click */
@@ -2083,8 +2080,8 @@ body.one-screen:has(#view-run:not(.hidden)) > .topbar { display: none; }
 .one-screen #form-create.room-open .rc-list { flex: 1 1 auto; max-height: 96px; }
 .one-screen #form-create.in-room .seg-pick.diff-list button:not(.on) { display: none; }
 /* the start button stays at the bottom of the form while the rest scrolls */
-.one-screen #form-create > .row:has(#btn-create) { position: sticky; bottom: -14px; z-index: 3; margin: 0 -14px -14px; padding: 10px 14px 14px;
-  background: linear-gradient(transparent, var(--panel) 35%); }
+.one-screen #form-create > .row:has(#btn-create) { position: sticky; bottom: -20px; z-index: 3; margin: 0 -14px -20px; padding: 10px 14px 20px;
+  background: linear-gradient(transparent, var(--panel) 12px); }
 /* one window, the lobby's host: the picture is cut to the host (source rows 150..700 of 780: the empty top and most of
    the table go), it fills the band's height at every window size, and a band narrower than the picture loses the
    picture's sides, never its size. The band's colours follow the cut: the table line sits at (617 - 150) / 550 of the

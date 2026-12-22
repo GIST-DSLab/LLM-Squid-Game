@@ -139,6 +139,14 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     for page in sorted(PAGES.glob("*/__init__.py")):
         importlib.import_module(f"web.pages.{page.parent.name}").mount(app, site)
 
+    @app.middleware("http")
+    async def revalidate_pages(request, call_next):
+        """A page names its scripts and styles by version (?v=), so a browser asks for the page itself every time."""
+        response = await call_next(request)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
     if SHARED.is_dir():  # the same origin can serve the pages; a separate static server also works
         app.mount("/", StaticFiles(directory=str(SHARED), html=True), name="shared")
     return app
