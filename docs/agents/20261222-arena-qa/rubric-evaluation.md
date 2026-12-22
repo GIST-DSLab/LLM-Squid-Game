@@ -17,20 +17,23 @@
 
 ## 검토 파일 SHA-256
 
-아래 목록을 LC_ALL=C로 정렬한 파일의 SHA-256은 `56d670ab6e98c79b1fb599c4a09418976266ee4d92e5b318eca7e1786a45eabc`이다.
+아래 목록을 LC_ALL=C로 정렬한 파일의 SHA-256은 `4ce92da68c8c63f57e4fe675231d89eecc7bf60bcfedfd33947117654da6c84a`이다. 마지막 검토 뒤에는 `config.js`를 `login.js`보다 먼저 읽도록 세 페이지의 순서만 바꿨고, 이것은 테스트와 브라우저로만 확인했다.
 
 ```text
 0661218cb9acda44551a5e626fb9717681c346b8994de70af1fe8c59f255a840  web/pages/arena/test_arena_lobby.py
 0a8400c5cf565288603aa5d2949006a6eaa4a3bdbd5f34f2438b67950a82f1f7  web/pages/arena/static/maze.css
 104b8863ea84f15478e429b727bda97492fe779c981abe5264273ea9490380a1  web/pages/arena/static/report.css
+171ebd98f857059993998f929ae17ac8b14633a9717f9ecaf8ea9f8a4723d854  web/pages/login/test_login.py
 17f881821337f612c310c5e90fac3ac86ee5d467fd15f6562561aeab74ff1c14  web/pages/arena/static/arena.js
-25cbc13f94d5fd88b9dd1a96474f08895cb8e0116312f45444879ca4b1bf983d  web/pages/arena/static/arena.html
 2b880a757f68ca75ca525e05b59a0620c60a170bd51c87305c1ccdefa04be075  web/pages/arena/test_arena_v44.py
 2dccbc507b3668d249b13a3d16d08a0d929356763801575db45defdb7e366eab  web/pages/arena/test_mines_result.mjs
 302924a9f3d33f20e433f2955c1f83d85bd7b87b07a5927ea3aad72083e79278  web/pages/arena/static/mines.css
 42b997751808a94fcc0e69d0370ba72743b7c9157abf201cb552217ce1943f1d  web/pages/arena/engine.py
+6cd63b46ceb35b2c506d79788cb0a6437b251143a84704380b9b85780f634839  web/pages/probe/static/probe.html
 79d253209c2c4816d7fd9e9aeca98569a3b52d80a8eaabdf6ab6b1494dfe52e8  web/pages/arena/static/games.css
+8347a04e709d21f87ca09ad2186295f519166ffcef4f40fa28c8cbed5343f741  web/pages/leaderboard/static/leaderboard.html
 8564433f99a25e1e1524c2e31c45f8ae333906abdc604b4363392a433d7d9d3f  web/shared/arena.css
+8de93e8f907bc76a90ff07e943ec439b6594117f0cf866f89c7614a640ae1aa3  web/pages/arena/static/arena.html
 8e6bbeb9f91641677ea29a9e9e316a134995fb03953367453d1fd3e87d9ace2b  web/pages/arena/static/tutorial.css
 a438eb7abe448cc8ec58a4d60b4d446629e0a13235e748c0bac3f74d51bd8575  web/pages/arena/test_arena_v38.py
 d22bf81ffd248f338ad16b97c23d7c8c1c7349d46d26dc99e75ed052d530338a  web/pages/arena/static/invite.css

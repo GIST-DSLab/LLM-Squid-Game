@@ -78,7 +78,7 @@ def test_every_page_has_the_login_button_in_its_top_bar(client):
         html = page.read_text()
         if 'http-equiv="refresh"' in html:
             continue  # a redirect
-        assert 'src="login.js' in html and 'src="config.js' in html, page.name
+        assert 0 < html.find('src="config.js') < html.find('src="login.js'), page.name  # login.js calls the API as it loads
 
 
 def test_google_login_makes_an_account_that_plays_but_registers_no_model(client, monkeypatch):
