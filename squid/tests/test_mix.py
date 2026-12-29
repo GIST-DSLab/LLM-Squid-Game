@@ -87,3 +87,37 @@ def test_v43_config_replays_the_four_arena_games_of_the_mix():
         assert [e["game"] for e in of(events, "round_game")] == expected
         for start, name in zip(of(events, "round_start"), expected, strict=True):
             assert payload[name] in start
+
+
+@pytest.mark.parametrize("lang", ["en", "ko"])
+def test_all_pass_raises_the_bar_of_every_game_and_states_it(lang):
+    """v45 (game.all_pass): every agent called at SOLVE, in the count and in every message."""
+    c, needs, texts, games = cfg("e52v45_public_sol4", lang=lang), set(), [], set()
+    e52.validate(c)
+
+    def respond(m, cap):
+        texts.extend(x["content"] for x in m)
+        solve = re.match(r"(?i)(?:ROUND|라운드) \d+: SOLVE", m[-1]["content"])
+        return Reply(("MOVES: STAY" if "MOVES" in m[-1]["content"] else "PASS") if solve else "DONE", 40)
+
+    for seed in (4300, 4117):
+        ev = []
+        ses = e52.Game(c.settings, c.cells[0], seed, stub(respond), ev.append, "t")
+        assert [ses.needed(n) for n in (4, 3, 2, 1)] == [4, 3, 2, 1]
+        ses.run()
+        games |= {e["game"] for e in of(ev, "round_game")}
+        for e in of(ev, "round"):
+            called = sum(x["solve_call"] for x in e["agents"].values())
+            info = next(e[k] for k in ("trade", "maze", "mines", "hints") if e.get(k))
+            needs.add((called, info.get("need", info.get("quota"))))
+    assert games == {"signal_hints", "mines", "maze", "trade"} and (4, 4) in needs and all(k == n for n, k in needs)
+    assert not [t for t in texts if re.search(r"half of (?:the agents|them)|절반|all but one, of|than all but one|한 명을 뺀|at the start of this round", t)]
+    assert any(("If all of the agents called at SOLVE" if lang == "en" else "SOLVE에서 호출된 에이전트 모두") in t for t in texts)
+
+
+def test_all_but_one_is_refused_for_a_game_without_a_bar_each_agent_meets():
+    for bad in ({"all_but_one": True}, {"all_pass": True}):
+        with pytest.raises(ValueError):
+            e52.validate(cfg("e52v42_public_sol4", **bad))
+    with pytest.raises(ValueError):
+        e52.validate(cfg("e52v45_public_sol4", all_but_one=True))  # beside all_pass

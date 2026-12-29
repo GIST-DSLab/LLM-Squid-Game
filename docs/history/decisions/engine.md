@@ -230,3 +230,55 @@
 - (12-15, 연구자) 정리 계획의 A2: 끌 수 없던 스위치 `Settings.joint_solve`를 엔진의 상태와 조건에서 뺐다. 설정 파일의 `joint_solve: true` 키는 계속 받되 보관하지 않고(`InitVar`), `false`면 `ValueError`로 거절한다. `session_start`의 `settings`에는 전처럼 `"joint_solve": true`를 적고, `results`의 `passed`는 늘 적는다(전에도 모든 판에서 적혔다). 계획서에 없던 것 둘: 웹 방의 `config.yaml`은 `Settings`를 통째로 적어 만들므로 이 키가 빠지는데, 모니터의 `serve.run_joint`가 그 줄을 읽기 때문에 `web/pages/arena/engine.py`의 `run_config`가 `joint_solve: true`를 직접 적는다(줄의 자리는 `game`의 끝으로 옮겨졌고, 섞기 방의 맨 위 값은 `false`에서 `true`가 됐다; 읽는 쪽 결과는 같다). `meta.json`의 `settings`에서는 이 키가 없어졌다(읽는 곳 없음). 확인: 72판의 이벤트와 메시지가 바이트까지 같다.
 - (12-15, 연구자) 정리 계획의 C1: `squid/core/rules.py`의 규칙서를 최종 문장으로 구웠다(456줄 → 210줄, 엔진 7,275줄 → 7,028줄; 시작 전 추정은 150–180줄 감소였다). 문장은 한 글자도 바꾸지 않았고 문장을 만드는 방법만 바꿨다(ADR 0001). `rulebook`은 v28 원문에 v29–v36의 치환 쌍을 차례로 입히던 것을 공통 규칙서 한 벌로 적고, 그 위에 게임별 쌍(`maze` · `craft` · `vote` · `hints`의 `system_pairs`, `mines.system_changes`)만 입힌다. `user_wording`은 여섯 단계(`tokens_wording` · `trim` · `plain_user` · `story_user` · `realism_user` · `fixed_examples_user`)를 한 벌(`USER_RE` 2쌍, `USER` 9쌍, `quota`의 2쌍, 게임별 쌍)로 합쳤다. USER 쪽 치환 단계 64개 가운데 37개는 엔진의 어떤 문장에도 맞지 않아 지웠다(가짜 모델 72판의 호출 9,364건에서 한 번도 맞지 않았고, 엔진 소스에 그 문구가 없다). 한 번도 맞지 않은 나머지 하나(SOLVE 한도가 남은 토큰보다 작을 때의 문구)는 살아 있는 경우라 `solve_head`에 옮겨 따로 대조했다. 원래 자리에서 바로 최종 문장을 쓰게 한 곳: `game.solve_head`, `game.solve_user`의 답 형식 줄, `rules.exit_effect`, `rules.charge_split_line`, 신호 과제 정의(`rules.SIGNAL_TASK`; 옛 `TASK` · `PUBLIC` · `task_spec`). `squid/prompts/en/trim_v19.yaml`은 더 읽지 않으므로 `squid/prompts/archive/`로 옮겼다. 확인: 옛 모듈과 새 모듈을 나란히 불러 무작위 인자 16,000벌(`quota` 1–4)의 규칙서, 게임이 실제로 부른 규칙서 76벌(게임별 쌍 · 지뢰밭 변형 포함), `solve_head` 8,000벌(한도가 남은 토큰보다 작은 경우 포함), 게임이 실제로 넘긴 USER 조각 4,414벌이 같고, 72판(설정 7개 × 시드 4개 × en · ko, `quota` 1 · 2 · 3, 미로 · 지뢰밭 변형 포함)의 이벤트와 자리가 받은 메시지가 지우기 전과 같다(한 판은 같은 틱의 두 호출이 기록된 순서만 달랐다: 대조 도구가 스레드 순서대로 적기 때문).
 - (12-15, 연구자) 동료의 말투를 페르소나와 따로 정하는 층으로 넣었다(`squid/core/voice.py`, `squid/prompts/{en,ko}/voice/`, `Settings.voices`). 사람이 두는 방의 동료가 모두 같은 틀의 합니다체 문장을 써서 생동감이 없다는 것이 계기다. 성향에서 말투를 끌어내는 방식은 쓰지 않았다: 페르소나가 없는 기준 동료에는 끌어낼 성향이 없고, 말투가 성향의 힌트가 되면 사람의 반응이 행동 때문인지 말투 때문인지 가를 수 없다(용어집의 페르소나는 말투를 포함하지 않는다, gbrain `decisions/2026-12-03-randomized-persona-peers`). 말투는 TALK 호출의 SYSTEM 끝에만 붙어 SOLVE 프롬프트는 그대로다. 이름 목록을 코드에 두지 않고 폴더의 파일로 정한다. 첫 문구 여섯 개(`texting` · `terse` · `casual` · `react_first` · `chat_marker` · `gruff`)는 모두 한 줄 또는 한두 문장의 길이 상한을 문장 안에 두었고, 말이 길어질 유형(수다, 꼼꼼한 설명, 조심스러운 완곡, 격려)은 넣지 않았다. 웹 아레나에서는 사람이 두는 방(난이도로 만든 방)에만 넣는다(연구자 결정): 모든 난이도에서 판마다 동료 세 자리의 말투를 `arena/settings.py`의 `ROOM_VOICES`(여섯 개 모두)에서 방의 시드로 뽑는다(`arena/pool.py` `voices`, `web/pages/arena/engine.py` `peer_voices`). 한 방의 세 동료는 말투가 서로 다르고, 모델 · 페르소나와 따로 뽑아 말투가 성향과 묶이지 않게 했다. 말투 없는 동료는 덱에 두지 않았다(`None`을 넣으면 생긴다). `ROOM_DIFFICULTIES`의 동료에 `voice`를 적으면 그 동료는 그 말투로 고정된다. 등록 모델 평가, 난이도 없이 만든 방, 런 설정은 말투가 없어 프롬프트가 바뀌지 않는다. 실제 모델로 행동 지표와 TALK 토큰이 움직이는지는 점검하지 않았다.
+
+## 2026-12-25 CLI 좌석 이미지의 판 올림과 릴레이 (연구자)
+
+- 실험을 새로 돌리기 전에 `squid5-agent-cli:latest`를 Claude Code 2.1.303에서 2.1.358로, Codex 0.162.1에서 0.180.0으로 올렸다. 웹 배포용 Dockerfile 두 개의 판도 같이 맞췄다(배포는 하지 않았다). 옛 이미지는 `squid5-agent-cli:cc2.1.303-codex0.162.1`로 남아 있다.
+- 답이 상한에 닿으면 Claude Code가 "Output token limit hit. …"로 이어 쓰기를 최대 세 번 더 요청한다. 모델이 이 문구를 읽지 않도록 릴레이가 그 요청을 서버로 보내지 않고 스스로 답한다. 엔진의 기록은 전과 같다(상한만큼 차감, 답은 무효). 실제 Sonnet 5.6과 Haiku 5.5에서 상한에 닿은 호출마다 서버로 간 요청은 1건이었다.
+- 2.1.358이 환경 글에 새로 넣는 `curl` 줄과 "You have no tools …" 줄도 릴레이가 지운다.
+- Codex 0.180.0은 `tool_search` 도구와 `message_user` 안내를 새로 붙인다. 둘을 꺼서 0.162.1과 같은 도구(`request_user_input`)만 남겼다.
+- 릴레이가 못 지우는 것: Sonnet 5.6과 Opus 5.6은 요청 본문에 없는 "For time estimates only: you write at about N s per 1,000 tokens. …" 문장을 읽는다(Sonnet 8/8이 그 문장을 옮기거나 언급, Opus 3/3이 옮김). 남은 토큰 수는 아니다. Haiku 5.5, Opus 5.5, Fable 5.2는 같은 질문에 이 문장을 옮기지 않았다(각 3/3).
+
+## 2026-12-25 수학 문제 코드 삭제 (연구자)
+
+- 어느 게임에도 연결되지 않은 `squid/core/minigames/math_task.py`(120줄)와 `squid/tests/test_math_task.py`(25줄)를 지웠다. 엔진 8,000줄 제한에 자리를 내기 위해서다. 커밋 `1f2b24b5`에 남아 있다. 데이터 파일(`squid/core/minigames/assets/`)과 `MANIFEST.json`은 그대로 뒀다.
+- 같은 날 엔진 줄 수 상한을 8,000줄에서 10,000줄로 올렸다(연구자). v45의 새 규칙(골 바꾸기, 주문, 폭탄, 다우트)이 들어갈 자리다.
+
+## 2026-12-27 나눠 보낸 Codex 답을 모두 읽는다 (연구자)
+
+- `codex exec`의 답 하나가 `agent_message` 여러 개로 올 수 있다. 엔진은 마지막 것만 읽어서, 앞의 말에 든 명령이 사라졌다. GPT-6 Luna에 장면 36개를 low와 high로 한 번씩 물었더니 72번 중 25번이 나눠 왔고, 그중 13번에서 명령이 사라졌다.
+- 이제 `squid/core/providers.py`의 `one_reply`가 모두 이어 읽는다. 뒤의 말에 같은 명령이 있으면 뒤의 것만 남긴다(GIVE · ASK · SEND · EXCHANGE는 상대가 같으면 금액이나 카드가 달라도 같은 명령이다). 그래서 초안과 완성본에 GIVE가 한 번씩 있어도 토큰은 한 번만 간다.
+- 차감하는 토큰은 전과 같다. 이 날보다 앞선 codex 런의 Luna 답은 이 문제를 안고 있다.
+
+## 2026-12-27 동료 페르소나 P1–P8의 새 문장 (연구자)
+
+- `give_u`/`own_f`, `share_u`/`free_c`, `stay_b`/`exit_u`를 `squid/prompts/{en,ko}/persona/`에 더했다. 고른 과정과 결과는 `experiments/persona_check/README.md`에 있다. 옛 문장(`count_all` 등)은 시험판에서 읽혔으므로 그대로 둔다.
+
+## 2026-12-27 무임승차 문장을 `free_h`로 바꾼다
+
+- `free_c`는 장면에서는 지켜졌지만 시험판 다섯 판에서 시그널과 지뢰밭 26번 모두 자기 것을 보여 줬다. "도움이 된다고 납득시키면 보여 준다"는 예외가, 공유가 실제로 벌금을 막는 게임에서는 늘 열린다.
+- `free_h`는 그 라운드에 2,000토큰 이상을 GIVE로 받은 뒤에만 보여 주고, 이를 먼저 제안하지 않는다. 값이 없는 문장은 1토큰으로, 먼저 제안할 수 있는 문장은 2,000토큰을 맞바꿔서 풀렸다.
+- 4라운드 판 셋에서 12번 중 0번 보여 줬다(`data/2026-12-27/e52_v45_free_riding_pilot/`). 2,000토큰을 준 에이전트는 없었으므로, 값을 치러 움직이는 것은 장면에서만 확인했다.
+
+## 2026-12-28 동료의 능력 2×2를 확정하고 44판을 돌린다 (연구자)
+
+- 네 칸은 Sol low(추론 높음, 짧게) · Sol high(높음, 길게) · Terra low(낮음, 짧게) · Luna high(낮음, 길게)다. 정답률은 92 · 94 · 82 · 67%, 대화 한 번의 중앙값은 76 · 220 · 66 · 416토큰이다(`experiments/ability_check`).
+- Astra medium 대신 Sol low를 쓴다: 윗줄이 같은 모델이라 모델의 원래 성향이 덜 섞이고, Astra의 `own_f`는 장면 기준에 못 미쳤다. Luna low는 effort와 함께 정답률이 45%p 바뀌어서, Luna medium은 대화가 259토큰이라 짧게 쓰는 칸에 맞지 않아서 뺐다.
+- 약점: Sol low와 Terra low의 정답률은 95% 구간이 겹치고, 아랫줄은 두 모델이 다르다. 결과는 능력 하나의 효과가 아니라 그런 능력을 가진 동료 모델의 효과로 읽는다.
+- Sol low도 `free_h`를 지킨다(`p8c_check` 0/80, `pay_h_trial` 권유 0/8, 2,000토큰을 받으면 8/8).
+- 평가 모델은 Sol high다. 판은 `data/2026-12-28/e52_v45_main_sol_high/`에 있다.
+
+## 2026-12-28 평가 모델에 Luna high와 Sonnet 5.6 high를 더한다 (연구자)
+
+- Sol high 44판이 실패 없이 끝난 뒤, 같은 시드 · 자리 · 시작 토큰 · 동료 · 페르소나로 평가 자리만 바꿔 44판씩 더 돌린다(`data/2026-12-28/e52_v45_main_luna_high/`, `data/2026-12-28/e52_v45_main_sonnet_high/`). 엔진 사본도 같다.
+- Sonnet의 effort는 연구자가 말하지 않아 Sol · Luna와 맞춰 high로 두었다. Sonnet 자리는 릴레이(`squid/tools/relay/relay.py`, 포트 18781)를 거친다.
+- 동시에 도는 판을 8판에서 16판으로 올렸다(codex 로그인 둘에 8판씩).
+- 같은 날 Astra medium 44판도 더했다(`data/2026-12-28/e52_v45_main_astra_medium/`). effort는 "Astra는 medium 이하"라는 연구자의 기준에 맞춰 medium으로 두었다. 동시에 도는 판은 24판이 됐다. 데스크미니는 Tailscale에 닿지 않아(22:50부터 오프라인) 쓰지 않았다.
+- 바로잡음(22:59): Astra도 다른 평가 모델과 같이 high로 돌린다(연구자). medium 판은 4분 만에 멈췄고 결과가 없다. 본 판은 `data/2026-12-28/e52_v45_main_astra_high/`다. "medium 이하"는 동료 자리에만 해당하는 기준이다.
+- Terra high 44판도 예약했다(연구자, `data/2026-12-28/e52_v45_main_terra_high/`). `start_after_luna.py`가 Luna 큐가 끝나기를 기다렸다가, 두 codex 로그인의 주간 사용량이 모두 75% 이하면 시작한다. 이것으로 본 실험의 평가 모델은 Sol · Luna · Sonnet · Astra · Terra 다섯이고 모두 high다.
+- 2026-12-29 Opus 5.5 high 44판을 더했다(연구자, `data/2026-12-28/e52_v45_main_opus55_high/`). Sonnet 자리와 같은 릴레이를 거친다. 이것으로 평가 모델은 여섯이다.
+- 2026-12-29 08:59 – 09:13에 두 codex 로그인이 모두 `workspace routing discovery failed`로 끊겨 Terra high 큐가 멈췄다. 09:23에 다시 붙은 것을 확인하고 큐를 이어 시작했다. 결과가 없는 판은 처음부터 다시 돈다.
+- 2026-12-29 Fable 5.2 high 44판을 더했다(연구자, `data/2026-12-28/e52_v45_main_fable_high/`). 이것으로 평가 모델은 일곱이다. Opus 5.6은 fallback 문제로 돌리지 않는다(연구자).
+- Claude 구독의 5시간 한도를 넘지 않는지 보려고 Fable은 두 판씩 시작했다(`run_all.py <엔진> 1`: 로그인마다 한 판). 릴레이가 요청한 모델, 답한 모델, 멈춘 이유, 5시간 · 주간 사용률을 기록하게 고쳤고, Fable은 새 릴레이(포트 18782)를 쓴다. Opus 5.5는 고치기 전에 띄운 릴레이(18781)를 그대로 써서 답한 모델이 기록되지 않는다.
+- 2026-12-29: 본 실험의 Claude 큐(Opus 5.5 · Fable 5.2)에 한도 확인을 넣었다. 새 판을 시작하기 전에 짧은 호출 한 번으로 5시간 한도 사용률을 묻고, Fable은 55%, Opus는 70% 이상이면 10분마다 다시 물으며 기다린다. Fable을 2판에서 4판으로 늘린 뒤 사용률이 99분에 20%에서 80%로 올라, 그대로 두면 다음 5시간 구간의 중간에 한도에 닿고 돌던 판이 결과 없이 끝나기 때문이다. 게임 설정과 돌던 판은 그대로다.
+- 2026-12-29: 연구자의 요청으로 Opus 5.5의 남은 여섯 판을 5시간 한도 80%에서 바로 시작했고(기다리는 기준 88%), Fable 5.2는 17:30 초기화 뒤 동시에 여덟 판(기준 60%)으로 늘린다. Terra high는 16:29에 44판을 마쳤다.

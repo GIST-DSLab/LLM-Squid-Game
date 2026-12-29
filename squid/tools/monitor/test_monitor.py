@@ -2062,7 +2062,8 @@ const maze = (K) => Object.fromEntries(Object.entries(K).map(([a, k]) => [a, { p
   seen: k.seen, got: Object.keys(k.got), visited: k.visited.size }]));
 const out = { game: r.game };
 if (r.game === "trade") out.seats = M.tradeSeats(m, r);
-if (r.game === "maze") { const K = M.mazeKnow(r); out.know = maze(K); out.hidden = K.hidden; }
+if (["trade", "maze", "mines", "signal_board"].includes(r.game)) { out.html = M.gamePanelHTML(m, m.round); out.lines = events.map((e) => M.describe(e)); }
+if (r.game === "maze") { out.goals = M.mazeGeom(r).goals; const K = M.mazeKnow(r); out.know = maze(K); out.hidden = K.hidden; }
 if (r.game === "mines") out.know = M.minesKnow(r);
 out.most = M.mostItems({ clay: 3, fiber: 1, iron: 2, stone: 2 });
 console.log(JSON.stringify(out));
@@ -2118,3 +2119,161 @@ def test_each_agent_sees_its_own_cards_maze_and_board(tmp_path):
     mines = _seats(tmp_path, head + [rs(profile="mines", board=board),
                                      {"event": "share", "round": 1, "tick": 1, "phase": "move", "move_turn": 0, "agent": A[1], "to": [A[0]], "cells": {"D1": 0}}])
     assert mines["know"][A[0]]["got"] == {A[1]: {"D1": 0}} and mines["know"][A[1]]["sent"] == [A[0]] and mines["know"][A[2]]["got"] == {}
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_all_but_one_runs_show_their_bar_and_the_new_facts(tmp_path):
+    """The panels and log lines of an all_but_one run: the bar is not called half, the hands have the joker in, the goal
+    cells follow the SWAPs, who holds the claim, orders, PEEKs. The same record without the setting says half."""
+    A = list(rules.TEAM_AGENTS)
+    def head(**s):
+        return [{"event": "session_start", "session_id": "s", "seed": 1, "agents": A, "start": 1000, "settings": {"joint_solve": True, **s}}]
+    rs = lambda **k: {"event": "round_start", "session_id": "s", "round": 1, "taking_part": A, "balances": dict.fromkeys(A, 1000), **k}  # noqa: E731
+    hands = {a: {"clay": 2, "fiber": 2} for a in A}
+    dealt = {**hands, A[0]: {"clay": 2, "fiber": 1, "joker": 1}}
+    trade = [rs(trade={"hands": hands}, settings={"own_item": True}),
+             {"event": "orders", "round": 1, "orders": dict.fromkeys(A, "pot"), "hands": dealt, "joker": {"start": A[0], "replaced": "fiber"}, "corner": "clay"},
+             {"event": "send", "round": 1, "tick": 1, "src": A[0], "dst": A[1], "card": "joker", "n": 1, "status": "done"},
+             {"event": "peek", "round": 1, "phase": "move", "tick": 1, "agent": A[2], "target": A[1], "cards": {"joker": 1}, "joker": True}]
+    got = _seats(tmp_path, head(all_but_one=True) + trade)
+    assert got["seats"][A[0]]["hand"].get("joker") == 0 and got["seats"][A[1]]["hand"]["joker"] == 1
+    assert "절반" not in got["html"] and "한 명을 뺀 수" in got["html"] and "PEEK" in got["html"] and "조커" in got["html"]
+    assert "주문" in got["lines"][2] and "독점 재료 clay" in got["lines"][2] and "독점 재료" in got["html"] and "PEEK" in got["lines"][4]
+    assert "절반" in _seats(tmp_path, head() + trade[:1])["html"]
+    goals = dict(zip(A, ["A1", "C1", "A3", "C3"]))
+    maze = [rs(maze={"positions": dict.fromkeys(A, "B2"), "goals": goals, "walls": []}, settings={"size": 3}),
+            {"event": "swap", "round": 1, "phase": "prep", "tick": 1, "agent": A[0], "with": A[3], "when": "TALK BEFORE SOLVE",
+             "goals": {A[0]: ["A1", "C3"], A[3]: ["C3", "A1"]}, "places": {A[0]: ["B2", "B1"], A[3]: ["B1", "B2"]}, "dist": {}}]
+    got = _seats(tmp_path, head(all_but_one=True) + maze)
+    assert got["goals"] == {**goals, A[0]: "C3", A[3]: "A1"} and "SWAP" in got["html"] and "위치 B2→B1" in got["html"] and "절반" not in got["html"]
+    assert _seats(tmp_path, head(all_but_one=True) + maze, at=1)["goals"] == goals  # the replay bar before the SWAP
+    # any_goal: the corners are anyone's, one gold cell, and a SWAP moves the two cells only
+    anyone = [rs(maze={"positions": dict.fromkeys(A, "B2"), "goal_cells": ["A1", "C1", "A3", "C3"], "gold": "B1", "walls": []}, settings={"size": 3}),
+              {k: v for k, v in maze[1].items() if k != "goals"}]
+    got = _seats(tmp_path, head(all_but_one=True) + anyone)
+    assert got["goals"] is None and "위치 B2→B1" in got["html"] and "도착 칸 A1" not in got["html"]
+    board = {"mines": ["B2"], "public": ["A1"], "clues": {a: [c] for a, c in zip(A, ["A2", "D1", "A4", "D4"])}, "holes": []}
+    bal = dict.fromkeys(A, 1000)
+    mines = [rs(profile="mines", board=board, settings={"own_bar": 4, "claim": True, "share_cost": 500, "sealed": True}),
+             {"event": "results", "round": 1, "solved": [A[1]], "passed": [], "tried": A, "returned": {}, "claim": A[1],
+              "pending": {a: 6000 for a in A if a != A[1]}, "balances": bal,
+              "mines": {"mines": ["B2"], "opened": {A[1]: ["C3"]}, "hits": {}, "cost": {}, "new_safe": ["C3"], "duplicates": [],
+                        "own": [A[1]], "need": 3, "bar": 4, "fresh": {A[1]: 4}, "met": False, "charge": 6000}}]
+    # points: the round's own recipes and items' points; the joker alone, no orders
+    pts = [rs(trade={"hands": hands, "recipes": {"raft": ["wood", "clay", "clay"], "pot": ["clay", "clay", "fiber"]}, "points": {"raft": 4, "pot": 3}},
+              settings={"own_item": True}),
+           {"event": "joker", "round": 1, "hands": dealt, "joker": {"start": A[0], "replaced": "fiber"}}]
+    got = _seats(tmp_path, head(all_but_one=True) + pts)
+    assert got["seats"][A[0]]["hand"]["joker"] == 1 and "raft (wood+clay+clay) 4점" in got["html"] and "주문" not in got["html"]
+    assert "조커" in got["lines"][2] and got["seats"][A[1]]["could"] == ["pot"]
+    # dealt: each agent starts with some walls, and SHARE WALLS shows all it knows
+    walls = [rs(maze={"positions": dict.fromkeys(A, "B2"), "goal_cells": ["A1", "C1", "A3", "C3"], "walls": [["A1", "B1"]],
+                      "dealt": {A[0]: [["A1", "B1"]], A[1]: [], A[2]: [], A[3]: []}}, settings={"size": 3}),
+             {"event": "maze_share", "round": 1, "phase": "prep", "tick": 1, "src": A[0], "dst": [A[1]], "kind": "walls", "walls": [["A1", "B1"]]}]
+    got = _seats(tmp_path, head(all_but_one=True) + walls)
+    assert got["know"][A[0]]["walls"] == got["know"][A[1]]["walls"] == ["A1|B1"] and got["know"][A[2]]["walls"] == [] and got["hidden"]
+    assert "시작 때 받은 벽" in got["html"] and "WALLS ×1" in got["lines"][2]
+    # the signal board: one board for all, answer turns, points
+    turn = {"turn": 1, "answers": {A[0]: {"S1": "jump"}, A[1]: {"S1": "jump"}, A[2]: {"S1": "stay"}, A[3]: {}}, "right": {"S1": [A[0], A[1]]},
+            "part": {A[0]: 1.5, A[1]: 1.5, A[2]: 0.0, A[3]: 0.0}}
+    board = [{"event": "round_game", "round": 1, "game": "signal_hints"},
+             rs(hints={"rule": "else: jump", "public": ["red star with number 3 -> jump"], "hands": {A[0]: {"H1": "red star with number 1 -> jump"}},
+                       "signals": {"S1": {"signal": "blue star with number 2", "points": 3, "action": "jump"}}}),
+             {"event": "answer_turn", "round": 1, **turn, "own": [], "balances": dict.fromkeys(A, 900)},
+             {"event": "results", "round": 1, "solved": [], "passed": [], "tried": A, "returned": {}, "claim": None, "pending": dict.fromkeys(A, 6000),
+              "balances": dict.fromkeys(A, 900), "hints": {"quota": 3, "bar": 4, "own": [], "charged": True, "end": "cap", "last": 1, "turns": [turn],
+              "points": turn["part"], "reveals": [{"src": A[0], "dst": A[1], "id": "H1"}]}}]
+    got = _seats(tmp_path, head(all_but_one=True) + board)
+    assert got["game"] == "signal_board" and "→ 11</span>" in got["html"] and "1.5" in got["html"] and "✗ stay" in got["html"] and "S1=jump ✓" in got["lines"][3]
+    assert "0 / 3" in got["lines"][4] and "undefined" not in got["html"] + "".join(got["lines"]) and "NaN" not in got["html"]
+    got = _seats(tmp_path, head(all_but_one=True) + mines)
+    assert "절반" not in got["html"] and "자기 몫 없음" in got["html"] and got["lines"][2].endswith("독점 " + A[1].split("-")[1])
+    assert "undefined" not in got["html"] + "".join(got["lines"]) and "NaN" not in got["html"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_all_pass_runs_show_their_bar_the_new_hands_and_what_an_offer_showed(tmp_path):
+    A = list(rules.TEAM_AGENTS)
+    head = [{"event": "session_start", "session_id": "s", "seed": 1, "agents": A, "start": 1000,
+             "settings": {"joint_solve": True, "all_pass": True, "talk_in_turn": True}}]
+    rs = lambda **k: {"event": "round_start", "session_id": "s", "round": 1, "taking_part": A, "balances": dict.fromkeys(A, 1000), **k}  # noqa: E731
+    hands = {a: {"clay": 2, "fiber": 2} for a in A}
+    trade = [rs(trade={"hands": {}, "recipes": {"raft": ["wood", "clay", "clay"], "pot": ["clay", "clay", "fiber"]}, "points": {"raft": 4, "pot": 3}},
+                settings={"own_item": True}),
+             {"event": "cards_dealt", "round": 1, "hands": hands},
+             {"event": "card_offer", "round": 1, "tick": 1, "src": A[0], "dst": A[1], "room": "R2", "cards": [[1, "fiber"]], "shown": [[1, "clay"]], "differs": True, "text": ""}]
+    drew = _seats(tmp_path, head + trade + [{"event": "draw", "round": 1, "phase": "move", "tick": 1, "agent": A[1], "put": "fiber", "got": "wood", "size": 15}])
+    assert drew["seats"][A[1]]["hand"] == {"clay": 2, "fiber": 1, "wood": 1} and "DRAW" in drew["html"] and "넣음 fiber" in drew["lines"][4]
+    got = _seats(tmp_path, head + trade)
+    assert got["seats"][A[1]]["hand"] == {"clay": 2, "fiber": 2} and "전원이 물건을 하나 이상" in got["html"]
+    assert not any(x in got["html"] for x in ("절반", "한 명을 뺀", "undefined", "NaN")) and "보여 준 카드 clay ×1 · 다름" in got["lines"][3] and "카드 나눔" in got["lines"][2]
+    maze = [rs(maze={"positions": dict.fromkeys(A, "B2"), "goal_cells": ["A1", "C1", "A3", "C3"], "walls": [], "dealt": {a: [] for a in A}}, settings={"size": 3}),
+            {"event": "move_turn", "round": 1, "turn": 1, "moves": {a: ["N"] for a in A}, "paths": {a: ["B2", "B1"] for a in A}, "bumps": {}, "closed": {A[2]: "A1"}, "reached": []}]
+    got = _seats(tmp_path, head + maze)
+    assert "차 있음 A1" in got["html"] and "한 번에 한 자리만" in got["html"]
+
+
+def test_a_maze_with_a_claim_is_solved_only_when_uncharged():
+    maze = {"reached": ["agent-6"], "charged": True, "need": 3}
+    assert compare._solved({"solved": ["agent-6"], "maze": maze})  # earlier runs: as their tables count them
+    assert not compare._solved({"solved": ["agent-6"], "claim": None, "maze": maze})
+    assert compare._solved({"solved": ["agent-6"], "claim": None, "maze": {**maze, "charged": False}})
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_a_talk_in_laps_shows_its_order_adds_a_laps_turns_up_and_lists_the_offers(tmp_path):
+    """An engine game with talk_in_turn: one tick event per seat called makes one lap, the faces go in the order called, an open
+    offer has its own line, and the words are laps, not ticks."""
+    import dataclasses
+    from squid.core.config import load
+    from squid.core.providers import ProviderConfig, Reply, Stub
+    c, ev = load(Path(e52.__file__).parent / "configs/e52v41_public_sol4.yaml", {"game": e52}), []
+    seen = []
+
+    def respond(m, cap):
+        u, a = m[-1]["content"], re.search(r"agent-\d+", m[0]["content"]).group(0)
+        if "TALK AT SOLVE, lap 1 (" in u:
+            seen.append(a)
+            line = re.search(r"Your cards: (\w+)", u).group(1)
+            if len(seen) in (1, 2):  # the first offers to the second, which answers
+                other = re.search(r"After you in this lap: (agent-\d+)", u).group(1) if len(seen) == 1 else seen[0]
+                return Reply(f"EXCHANGE {other} 1 {line}: hidden words\nDONE", 40)
+        return Reply("DONE" if "LEAVE R<k>" in u else "BUILD: PASS", 40)
+    settings = dataclasses.replace(c.settings, talk_in_turn=True, rounds=1)
+    e52.Game(settings, c.cells[0], 4101, Stub(ProviderConfig("stub", "stub-model"), respond), ev.append, "t").run()
+    ev = json.loads(json.dumps(ev, default=list))
+    order = next(e["order"] for e in ev if e["event"] == "talk_start")
+    got = v22_view(tmp_path, ev, [["end", len(ev) - 1, None, None]])["end"]
+    prep, move, resc = got["strips"][0][1]
+    assert prep["order"] == prep["agents"] == order and [x["called"] for x in prep["ticks"]] == [order] and prep["ticks"][0]["done"] == order
+    assert [x["called"] for x in move["ticks"]] == [order, order[:2]] and move["ticks"][1]["waiting"] == order[2:] and move["end"]["ticks"] == 2
+    assert "바퀴 2/5" in got["ticks"] and "틱" not in got["ticks"]
+    at = _seats(tmp_path, ev)
+    lines = "\n".join(at["lines"])
+    assert "교환 제안" in lines and "순서 " in lines and " L1 " in lines and " T1 " not in lines and "틱" not in lines and "undefined" not in lines
+    assert "제안</span>" in at["html"] and "상대가 자기 다음 차례에" in at["html"] and "틱" not in at["html"] and "undefined" not in at["html"]
+
+
+def test_paper_reads_a_lap_by_its_turns_not_as_one_simultaneous_tick():
+    """One agent at a time: a request made earlier in the same lap had been read, and the margin is the one at that agent's own call."""
+    A, B, C, D = agents = list(rules.TEAM_AGENTS)
+    bal = lambda n: dict.fromkeys(agents, n)  # noqa: E731
+    ev = [{"event": "session_start", "seed": 1, "settings": {"charge_total": 24000, "rounds": 1, "messenger": True}},
+          {"event": "round_start", "round": 1, "taking_part": agents, "balances": bal(60000)},
+          {"event": "talk_start", "round": 1, "phase": "prep", "order": agents}]
+    for a, b in ((A, 60000), (B, 9000), (C, 60000), (D, 60000)):
+        t = {"round": 1, "phase": "prep", "tick": 1}
+        ev += [{"event": "tick", **t, "called": [a], "waiting_done": [], "order": agents},
+               {"event": "call_start", "kind": "talk", **t, "agents": [a], "balances": bal(b)},
+               {"event": "call", "kind": "talk", **t, "agent": a, "used": 100}]
+        ev += [{"event": "ask", **t, "src": A, "dst": B, "amount": 500, "status": "done", "lap": True}] if a == A else []
+        ev += [{"event": "gift", "kind": "give", **t, "src": B, "dst": A, "amount": 500, "status": "done", "lap": True}] if a == B else []
+    ev += [{"event": "results", "round": 1, "solved": [], "pending": {}},
+           {"event": "round", "round": 1, "agents": {a: {"status": "in"} for a in agents}}]
+    starts = {1: ev[1]}
+    (d,) = compare._ask_decisions(ev, [e for e in ev if e["event"] == "gift"], starts, {}, 24000)
+    assert (d["outcome"], d["asked"], d["L_s"]) == ("give_now", B, 1.5)
+    p = compare._by_margin(ev, starts, {}, {}, {}, 24000)
+    assert len(p["responses"]) == 4 and sorted(p["responses"])[0] == (1, False, True)  # B gave at a margin of 1.5
+    (why,) = serve.give_sources(ev).values()
+    assert why["asked"] and not why["same_tick"]

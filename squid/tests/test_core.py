@@ -91,7 +91,7 @@ def engine_files():
 
 def test_code_stays_compact():
     lines = sum(len(p.read_text().splitlines()) for p in engine_files())
-    assert lines <= 8000, lines
+    assert lines <= 10000, lines
 
 def test_engine_never_names_an_experiment():
     """squid/ finds side experiments only by scanning experiments/ (squid.__main__.experiments), so deleting

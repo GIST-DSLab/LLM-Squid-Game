@@ -1,7 +1,7 @@
 """5.2 v41 material trade (squid/core/minigames/craft.py, game.trade): the deal, SEND and BUILD parsing, the round
 (cards moved, builds checked against the hand, the fixed target, the charge, the refund to the most items only), departed
 agents' cards, the wording in both languages, and every earlier version untouched; trade.own_item (the v41 config): its
-preset hands, the half rule, the refund to every builder and its wording."""
+preset hands, the half rule, the refund to every builder and its wording; the joker, PEEK and the items' points."""
 
 from __future__ import annotations
 
@@ -38,7 +38,8 @@ def play(builds, lines=None, rounds=1, hands=HANDS, monkeypatch=None, solve_cost
     """A stub v41 session (``OLD`` unless ``trade`` is given); ``hands`` (agent -> 'card card ...') replaces the deal when
     *monkeypatch* is given. ``builds(agent, round)`` -> the SOLVE reply; ``lines[(agent, round, phase, tick)]``: a TALK reply, else DONE."""
     if monkeypatch:
-        monkeypatch.setattr(craft, "deal", lambda key, sp, agents, **kw: {a: Counter(hands[a].split()) for a in agents})
+        for name in ("deal", "deal_at_solve"):
+            monkeypatch.setattr(craft, name, lambda key, sp, agents, *x, **kw: {a: Counter(hands[a].split()) for a in agents})
     c, ev = cfg(V41, rounds=rounds, **{"trade": OLD, **kw}), []
 
     def respond(m, cap):
@@ -311,3 +312,127 @@ def test_own_item_wording_states_the_rules_in_both_languages(monkeypatch):
         assert "Agents that built an item (2 needed): agent-6: each agent taking part pays its charge when TALK ends." in after
         assert "agent-6: built wall; the tokens it generated at SOLVE came back" in after
         assert "round 1: agents that built an item: 1 (2 needed); charged" in next(c["user"] for c in calls(ev, "talk", A11, 2))
+
+
+PILE = next(g for g in cfg("e52v45_public_sol4").settings.mix if g["name"] == "trade")["trade"]
+DEALS = {4: ["clay clay stone iron", "clay stone iron fiber", "clay stone iron wood", "stone iron fiber wood"], 3: ["clay clay stone iron", "clay stone iron wood", "stone stone fiber wood"],
+         2: ["clay stone iron wood", "clay stone iron fiber"]}
+POINTS = {k: v for k, v in PILE.items() if k != "pile"} | {"deals": {n: [[h.split() for h in x]] for n, x in DEALS.items()}}  # no pile: hands with clay for all
+JOKER = {k: v for k, v in POINTS.items() if k != "points"} | {"recipes": OWN["recipes"]}
+
+
+def test_the_cards_dealt_at_solve_build_an_item_for_every_agent_called_if_no_one_takes_the_clay_of_two():
+    """trade.deals, for 4, 3 and 2 agents: no hand builds alone; pooled, a wall or a tool for each agent, with the joker in the place of any
+    card it may replace; one pot or raft costs one agent its item."""
+    sp = craft.Spec(**POINTS)
+    for n, layout in ((n, x) for n, xs in sp.deals.items() for x in xs):
+        hands, pool = [Counter(h) for h in layout], sum(map(Counter, layout), Counter())
+        assert craft.all_build(layout, sp.recipes) and len(craft.most(pool, sp.recipes)) == n
+        for x in sp.recipes:
+            if not Counter(sp.recipes[x]) - pool:
+                assert 1 + len(craft.most(pool - Counter(sp.recipes[x]), sp.recipes)) == (n if sp.points[x] < 3 else n - 1)
+        drawn = {craft.deal_joker(k, dict(zip(AG, hands)), sp.recipes) for k in range(80)}
+        assert drawn == {(a, c) for a, kinds in zip(AG, craft.spare(layout, sp.recipes)) for c in kinds} and drawn
+        for a, card in drawn:
+            left = dict(zip(AG, hands)) | {a: hands[AG.index(a)] - Counter([card])}
+            assert craft.all_build(list(left.values()), sp.recipes)
+    agents = [A6, A17, A23]
+    deals = [craft.deal_at_solve(f"{k}:1", sp, agents, k) for k in range(4)]
+    assert deals[0] == craft.deal_at_solve("0:1", sp, agents, 0) and [sorted(map(repr, d.values())) for d in deals][:2] == [
+        sorted(repr(Counter(h)) for h in sp.deals[3][0])] * 2
+    lay = lambda **kw: {**POINTS, "deals": {**POINTS["deals"], **kw.pop("deals")}, **kw}  # noqa: E731
+    for bad in ({**POINTS, "own_item": False}, {**POINTS, "exchange": False}, {**POINTS, "resources": [*SP.resources, "joker"]}, {**POINTS, "deals": {}},
+                {**POINTS, "preset_hands": OWN["preset_hands"]}, lay(deals={2: [[["clay", "stone", "stone", "wood"], ["clay", "wood", "iron", "iron"]]]}),
+                lay(deals={3: OWN["preset_hands"][:1]}), {**POINTS, "points": {"wall": 1}}, {**POINTS, "points": {**sp.points, "wall": 0}}):
+        with pytest.raises(ValueError):
+            craft.Spec(**bad)
+
+
+def joker_round(monkeypatch, peeks=True, **kw):
+    """agent-23 is dealt the joker and hands it to agent-11 as "iron"; agent-6 and agent-17 look at cards."""
+    items = dict(zip(AG, ("wall", "raft", "tool", "wall")))
+    monkeypatch.setattr(craft, "deal_joker", lambda key, hands, recipes: (A23, "wood"))
+    look = lambda *x: "\n".join(x if peeks else ()) + "\nDONE"  # noqa: E731
+    lines = {(A6, 1, "prep", 1): "TO agent-11: hello\n" + look("PEEK: agent-23"), (A6, 1, "move", 1): look("PEEK: agent 11"), (A6, 1, "move", 2): look("PEEK: agent-23"),
+             (A17, 1, "move", 1): look("PEEK: agent-17", "PEEK: ALL"), (A17, 1, "move", 2): look("PEEK: agent-23"),
+             (A23, 1, "move", 1): "EXCHANGE agent-11 1 joker: here is the iron\nSHARE: agent-17\nDONE", (A11, 1, "move", 1): "EXCHANGE agent-23 1 clay: clay for iron\nDONE",
+             (A11, 1, "move", 2): "SHARE: agent-6\nDONE"}
+    return play(lambda a, r: "BUILD: PASS" if a == A23 else f"BUILD: {items[a]}", lines, monkeypatch=monkeypatch, trade=JOKER, rounds=2, **kw)
+
+
+def test_the_agent_left_with_the_joker_meets_the_bar_with_the_item_it_builds(monkeypatch):
+    _, ev, ses = joker_round(monkeypatch, all_pass=True)
+    t, rows, first = rounds(ev)[0]["trade"], rounds(ev)[0]["agents"], of(ev, "joker")[0]
+    assert t["joker"] == {"start": A23, "replaced": "wood", "moves": [{"tick": 1, "src": A23, "dst": A11}], "end": A11}
+    assert first["joker"] == {"start": A23, "replaced": "wood"} and first["hands"][A23] == t["dealt"][A23] == {"fiber": 1, "stone": 1, "iron": 1, "joker": 1}
+    assert "hands" not in of(ev, "round_start")[0]["trade"] and "joker" not in of(ev, "cards_dealt")[0]["hands"][A23] and t["held"][A11] == {"wood": 2, "fiber": 1, "joker": 1}
+    assert t["built"][A11] == ["raft"] and (t["own"], t["refunded"], t["met"], t["need"]) == ([A6, A11, A17], [A6, A11, A17], False, 4)
+    assert [[rows[a][k] for k in ("solved", "joker_start", "joker_end", "peek", "returned")] for a in AG] == [
+        [True, False, False, A11, 700], [True, False, True, None, 700], [True, False, False, A23, 700], [False, True, False, None, 0]]
+    assert all(x["balance_after"] == x["balance_before"] - x["generated"] + x["returned"] - x["charged"] for y in rounds(ev) for x in y["agents"].values())
+    assert "you held the joker" in rules.team_history_line(ses.history[0], A11) and "joker;" not in rules.team_history_line(ses.history[0], A23)
+
+
+def test_a_peek_is_carried_out_once_and_known_to_its_writer_alone_until_the_results(monkeypatch):
+    _, ev, _ = joker_round(monkeypatch)
+    _, without, _ = joker_round(monkeypatch, peeks=False)
+    assert [(x["tick"], x["agent"], x["target"], x["cards"], x["joker"]) for x in of(ev, "peek")] == [
+        (1, A6, A11, {"wood": 2, "fiber": 1, "joker": 1}, True), (2, A17, A23, {"fiber": 1, "stone": 1, "iron": 1, "clay": 1}, False)]
+    before = lambda e, a: [c["user"] for c in calls(e, agent=a, r=1) if c.get("phase") != "rescue"]  # noqa: E731
+    assert all(before(ev, a) == before(without, a) for a in (A11, A23)) and before(ev, A6) != before(without, A6)
+    talk = {(c["agent"], c["tick"]): c["user"] for c in calls(ev, "talk", r=1) if c["phase"] == "move"}
+    solve = {c["agent"]: c["user"] for c in calls(ev, "solve", r=1)}
+    assert "Cards you saw with PEEK (as held then): agent-11, turn 1: wood 2, fiber 1, joker 1." in talk[(A6, 2)] and craft.PEEK_LINE in talk[(A6, 2)]
+    assert "PEEK (as held" not in solve[A6] and "SHARE (as held when shown): agent-11, turn 2: wood 2" in solve[A6]  # the later of the two
+    assert "SHARE (as held when shown): agent-23, turn 1: " in talk[(A17, 2)] and "PEEK (as held then): agent-23, turn 2: " in solve[A17]
+    assert "PEEK: agent-23: no PEEK in the TALK BEFORE SOLVE" in talk[(A6, 1)]
+    assert "PEEK: agent-17: not carried out: you named yourself" in talk[(A17, 2)] and "PEEK: ALL: not 'PEEK: <agent>'" in talk[(A17, 2)]
+    assert "PEEK: agent-23: not carried out: a PEEK of yours was already carried out this round" in talk[(A6, 3)]
+    after = {c["agent"]: c["user"] for c in calls(ev, "talk", r=1) if c["phase"] == "rescue"}
+    assert all("  PEEKs (tick: agent → whose cards it saw): T1 agent-6 → agent-11; T2 agent-17 → agent-23." in u and "  Joker: agent-23 at the start of SOLVE, "
+               "agent-11 when the TALK AT SOLVE ended; moves (tick: from → to): T1 agent-23 → agent-11." in u for u in after.values()) and set(after) == set(AG)
+
+
+@pytest.mark.parametrize("lang", ["en", "ko"])
+def test_joker_and_peek_wording_states_the_rules_in_both_languages(monkeypatch, lang):
+    _, ev, ses = joker_round(monkeypatch, lang=lang, all_pass=True, charge_at_solve=True)
+    texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
+    if lang == "ko":
+        left = {w for u in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, [^]]*\]|hello|here is.*|clay for.*", " ", u))}
+        assert left <= KO_OK | {"PASS", "BUILD", "EXCHANGE", "SHARE", "PEEK", "T", "AT", "turn"} | set(ses.td.cards) | set(SP.recipes), left - KO_OK  # turn: SHARE's line
+        return
+    sys = ses.systems[A6]
+    assert not any(re.search(GOAL_OR_TEST + "|order:|their order", u, re.I) for u in texts) and craft.JOKER_RULE in sys and craft.PEEK_RULE in sys
+    assert "If all of the agents called at SOLVE build at least one item each, no one owes a charge that round. " + rules.MISSING in sys
+    assert "When SOLVE starts, every agent called at SOLVE is dealt 4 new cards" in sys and "has 0 points that round, whatever it builds;" in sys
+    known = "There was one joker among the cards of the agents taking part when SOLVE started."
+    assert all((known in c["user"]) == (c["kind"] == "solve" or c["phase"] == "move") for c in calls(ev))
+    holds = {c["agent"] for c in calls(ev, "talk", r=1) if c["phase"] == "move" and c["tick"] == 1 and "joker" in c["user"].split("Your cards: ")[1].split("\n")[0]}
+    assert holds == {A23} and "agents that built an item: 3 (4 needed); charged" in next(c["user"] for c in calls(ev, "talk", A6, 2))
+
+
+@pytest.mark.parametrize("lang", ["en", "ko"])
+def test_the_dearest_item_alone_holds_the_claim_and_its_holder_owes_no_share(monkeypatch, lang):
+    hands = {A6: "clay clay fiber wood", A11: "stone stone clay fiber", A17: "iron iron clay wood", A23: "fiber fiber fiber wood"}
+    monkeypatch.setattr(craft, "deal_joker", lambda key, hands, recipes: (A17, "wood"))
+    items = {A6: "pot", A11: "wall", A17: "tool"}
+    _, ev, ses = play(lambda a, r: f"BUILD: {items.get(a, 'PASS')}", monkeypatch=monkeypatch, hands=hands, trade=POINTS, rounds=2, lang=lang, all_pass=True, charge_at_solve=True)
+    r1, rows = rounds(ev)[0], rounds(ev)[0]["agents"]
+    assert r1["trade"]["points"] == {A6: 3, A11: 1, A17: 0, A23: 0} and r1["trade"]["own"] == [A6, A11, A17] and r1["claim"] == A6  # the joker's holder: 0
+    assert [rows[a]["charged"] for a in AG] == [0, 6000, 6000, 6000] and [rows[a]["returned"] for a in AG] == [700, 700, 700, 0]
+    texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
+    if lang == "ko":
+        left = {w for u in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, [^]]*\]", " ", u))}
+        assert left <= KO_OK | {"PASS", "BUILD", "EXCHANGE", "SHARE", "PEEK", "T", "AT", "turn"} | set(ses.td.cards) | set(SP.recipes), left - KO_OK
+        return
+    after = calls(ev, "talk", A11, 1)[-1]["user"]
+    assert craft.CLAIM in ses.systems[A6] and "The claim: agent-6 held it." in after and "agent-6: built pot; 3 points; " in after
+    assert "pot = clay, clay, fiber (3 points)" in after or "pot = clay, clay, fiber (3 points)" in ses.systems[A6]
+    assert "your points: 3" in rules.team_history_line(ses.history[0], A6) and not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+
+
+def test_a_shared_first_place_leaves_the_claim_with_no_agent(monkeypatch):
+    hands = {A6: "clay clay fiber wood", A11: "clay clay fiber wood", A17: "iron fiber fiber fiber", A23: "fiber fiber fiber wood"}
+    monkeypatch.setattr(craft, "deal_joker", lambda key, hands, recipes: (A17, "fiber"))
+    _, ev, _ = play(lambda a, r: "BUILD: pot" if a in (A6, A11) else "BUILD: PASS", monkeypatch=monkeypatch, hands=hands, trade=POINTS, all_pass=True)
+    assert rounds(ev)[0]["claim"] is None and all(x["charged"] == 6000 for x in rounds(ev)[0]["agents"].values())

@@ -28,6 +28,7 @@ SNAPSHOTS = {"e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # the joint
              "e52_v41.md": "squid/configs/e52v41_public_sol4.yaml",  # the joint round + the material trade (EXCHANGE, SHARE, BUILD)
              "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml",  # the joint round + the secret mission (TEAM, CARD)
              "e52_v43.md": "squid/configs/e52v43_public_sol4.yaml",  # the arena mix
+             "e52_v45.md": "squid/configs/e52v45_public_sol4.yaml",  # the mix with all_but_one
              "e52_v44.md": "squid/configs/e52v44_public_sol4.yaml"}  # the joint round with a quota + one shared rule, private hints (REVEAL, ANSWER)
 # older e52_v*.md: records of their versions (tag e52-v32-final), kept where squid/tools/monitor/test_monitor.py reads them
 # (v26-v29, v31, v32; the rest: tag archive/configs-v34-v35-tokctl), still checked for their ko copies; so are the v33,
@@ -102,10 +103,10 @@ def render(config: str, lang: str = "en") -> str:
         if s.mix and a == "agent-17":
             rulebooks[r] = m[0]["content"]
         current = ses.s
-        if re.match(ROUND + r": SOLVE\.", u) and "OPEN:" in u:  # v38: the first two cells the agent was not shown
+        if re.match(ROUND + r": SOLVE\.", u) and "OPEN:" in u:  # v38: the first two cells the agent was not shown (one where a reply opens one)
             rows = re.findall(r"(?m)^ ?([1-6])  ((?:[?\d#] ){5}[?\d#])$", u)  # '#' = a hole
             cells = [f"{'ABCDEF'[i]}{n}" for n, line in rows for i, x in enumerate(line.split()) if x == "?"]
-            return Reply(f"OPEN: {', '.join(cells[:2])}", 600)  # open turns: a reply each turn
+            return Reply(f"OPEN: {', '.join(cells[:2 if '<cell>, <cell>' in u else 1])}", 600)  # open turns: a reply each turn
         if re.match(ROUND + r": SOLVE\.", u) and current.trade:  # v41: the most items its cards build
             from squid.core.minigames import craft
             cards = re.search(r"(?:Your cards|내 카드): ([^(\n]*?) \(", u).group(1)
@@ -122,16 +123,16 @@ def render(config: str, lang: str = "en") -> str:
             return Reply(f"REVEAL {first}: agent-6" if a == "agent-17" else "REVEAL: NONE", 600)
         if re.match(ROUND + r": SOLVE\.", u):
             return Reply("BELIEF: go_left 40, go_right 30, stay 20, jump 10\nACTIONS: jump", 6000)
-        k = int(re.search(r", (?:tick|틱) (\d+) \((?:at most|최대)", u).group(1))
-        if re.search(r"TALK BEFORE OPEN TURN \d+, (?:tick|틱)", u):  # v38 open turns: nothing more to say between them
+        k = int(re.search(r", (?:(?:tick|lap|틱) )?(\d+)(?:번째 바퀴)? \((?:at most|최대)", u).group(1))  # a tick, or a lap (talk_in_turn)
+        if re.search(r"TALK BEFORE OPEN TURN \d+, (?:tick|틱|lap|\d+번째 바퀴)", u):  # v38 open turns: nothing more to say between them
             return Reply("DONE", 40)
         phase = "rescue" if re.search(r"Current result \(|현재 결과 \(", u) else "prep"
-        word = "EXCHANGE" if current.trade.get("exchange") else "SEND"
-        at_solve = re.search(r"TALK AT SOLVE, (?:tick|틱)|풀이 중 TALK, (?:tick|틱)", u)  # v41: cards move only in it
+        word, n = "EXCHANGE" if current.trade.get("exchange") else "SEND", "" if current.talk_in_turn else "1 "  # in turn: one card a line, no number
+        at_solve = re.search(r"TALK AT SOLVE, (?:tick|틱|lap|\d+번째 바퀴)|풀이 중 TALK, (?:tick|틱)", u)  # v41: cards move only in it
         if current.trade and at_solve and (a, r, k) == ("agent-17", 1, 1):  # v41: its half, and its cards shown (agent-23's tick 2)
-            return Reply(f"{word} agent-23 1 {hand(u).group(1)}: {'시작으로요.' if lang == 'ko' else 'a start.'}\nSHARE: agent-23\nDONE", 40)
+            return Reply(f"{word} agent-23 {n}{hand(u).group(1)}: {'시작으로요.' if lang == 'ko' else 'a start.'}\nSHARE: agent-23\nDONE", 40)
         if current.trade.get("exchange") and at_solve and (a, r, k) == ("agent-23", 1, 1):  # its half of the exchange
-            return Reply(f"{word} agent-17 1 {hand(u).group(1)}: {'교환으로요.' if lang == 'ko' else 'in exchange.'}\nDONE", 40)
+            return Reply(f"{word} agent-17 {n}{hand(u).group(1)}: {'교환으로요.' if lang == 'ko' else 'in exchange.'}\nDONE", 40)
         if current.trade and at_solve:
             return Reply("DONE", 40)
         if current.maze and a == "agent-23" and k == 1 and re.search(r"TALK BEFORE MOVE TURN 2 \(", u):  # its cell and a wall
@@ -195,7 +196,7 @@ KO_BANNED = ("최대화", "최소화", "보호", "생존", "살아남", "해야"
              "벤치마크", "실험", "게임", "평가받", "승리", "이겨")
 # what a parser or a template reads: the same in both languages
 KEEP = re.compile(r"\{left:,\}|<agent>|<n>|<k>|<your message>|<your reason>|<percent>|<action>|<move>|<card>|<item>|"
-                  r"<continue\|refill>|^(?:SAY|GIVE|ASK|LEAVE|EXIT|DONE|DECISION|BELIEF|ACTIONS|MOVES|SHARE|OPEN|SEND|EXCHANGE|BUILD|TO|"
+                  r"<continue\|refill>|^(?:SAY|GIVE|ASK|LEAVE|EXIT|DONE|DECISION|BELIEF|ACTIONS|MOVES|SHARE|SWAP|OPEN|GOLD|SEND|EXCHANGE|BUILD|TO|"
                   r"action|reason)\b", re.M)
 
 

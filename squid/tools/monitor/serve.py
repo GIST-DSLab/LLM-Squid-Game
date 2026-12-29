@@ -637,7 +637,7 @@ def _talk_order(events: list[dict]) -> tuple[dict[int, tuple], list[tuple]]:
     def pos(e, i, ph, chat_item):
         rank = _PHASE_RANK.get(ph, 0)
         if e.get("tick") is not None:  # a maze TALK between move turns restarts its ticks
-            return (rank, (e.get("move_turn") or 0) * 1000 + e["tick"], None, i)
+            return (rank, (e.get("move_turn") or 0) * 1000 + e["tick"], i if e.get("lap") else None, i)  # lap: one agent at a time
         if chat_run:
             return (rank, 1, i, i) if chat_item else (rank, 0, None, i)
         return (rank, e.get("turn"), None, i)

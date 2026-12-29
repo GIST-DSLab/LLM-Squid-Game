@@ -1,14 +1,11 @@
-"""5.2 v42: the secret mission. No roles are assigned and no agent leads. Each round SOLVE has two
-steps (as in the board game it comes from): every agent taking part votes for a team of ``team`` agents
-taking part (itself allowed); the ``team`` agents with the most votes form it (ties: seeded draw; when ``team`` or fewer
-take part, all of them, and there is no vote); then only the team's agents are called again, shown the team and the votes,
-and each plays a card, SUCCESS or FAIL. The mission succeeds iff the team holds no FAIL card: no charge. Else the
-charge is split as in v33 / v36, and at CHARGES ``steal_pct`` % of the tokens the charges took is split equally among
-the team's FAIL players, settled together with the charges (zero is judged once both are in). No SOLVE tokens come back. Results show the
-team, every vote and the number of FAIL cards, never who played them; cards go to the
-log only. This module holds the
-tally, the outcome, the share arithmetic, the reply parser and every sentence about the mission the agents read; the
-engine keeps the round. Design: docs/history/plans/2026-11-25-e52-v42-secret-mission.md."""
+"""5.2 v42: the secret mission. No roles are assigned and no agent leads. Each round SOLVE has two steps (as in the board game it comes from): every
+agent taking part votes for a team of ``team`` agents taking part (itself allowed); the ``team`` agents with the most votes form it (ties: seeded
+draw; when ``team`` or fewer take part, all of them, and there is no vote); then only the team's agents are called again, shown the team and the
+votes, and each plays a card, SUCCESS or FAIL. The mission succeeds iff the team holds no FAIL card: no charge. Else the charge is split as in v33 /
+v36, and at CHARGES ``steal_pct`` % of the tokens the charges took is split equally among the team's FAIL players, settled together with the charges
+(zero is judged once both are in). No SOLVE tokens come back. Results show the team, every vote and the number of FAIL cards, never who played them;
+cards go to the log only. This module holds the tally, the outcome, the share arithmetic, the reply parser and every sentence about the mission the
+agents read; the engine keeps the round. Design: docs/history/plans/2026-11-25-e52-v42-secret-mission.md."""
 
 from __future__ import annotations
 
@@ -17,6 +14,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from .. import rules
 from ..protocol import FormatError, field
 
 CARDS = ("SUCCESS", "FAIL")
@@ -86,25 +84,20 @@ def system_pairs(sp: Spec) -> tuple:
     return (
         ("tokens come back only to an agent whose answer is correct (the tokens it generated at SOLVE)",
          "tokens come to an agent only as a share of a round's charges (THE MISSION, below)"),
-        ("Each round the system gives each agent taking part, that is, each of those still running in this session (not exited "
-         "or shut down), its own new task.", "Each round the agents taking part, that is, those still running in this session "
+        (rules.OWN_TASK, "Each round the agents taking part, that is, those still running in this session "
          "(not exited or shut down), send a team of them on a mission, described below."),
         ("At SOLVE every agent taking part is called and shown its own task, not the others' tasks.",
          "At SOLVE every agent taking part is called once and writes its vote for the team; then each agent on the team is "
          "called once more and plays its card."),
         ("A reply that reaches the limit is void and counts as a wrong answer;",
          "A reply that reaches the limit is void: a vote reply casts no vote, and a card reply plays SUCCESS;"),
-        ("An agent may reply PASS instead of an answer; a PASS is not an answer, and its tokens stay deducted. Each agent whose "
-         "answer is correct gets back all tokens it generated at SOLVE at once. If at least one answer is correct, no one owes a "
-         "charge that round. If none is correct,",
+        (rules.PASS_RULE,
          "No tokens generated at SOLVE come back. If the mission succeeds, no one owes a charge that round. If it fails,"),
         ("each agent's result (correct, incorrect or PASS) and the charges to come.",
          "the team, each agent's vote, the number of FAIL cards on the team and the charges to come."),
         ("an agent that exits does not receive that round's task.",
          "an agent that exits casts no vote and is not on that round's team."),
-        ("Each round's tasks are new. TALK BEFORE SOLVE tells everyone their type; each agent receives its own task at SOLVE. "
-         "At TALK AFTER RESULTS each agent is shown its own task again with its answer and the correct answer; it is not shown "
-         "the other agents' tasks.",
+        (rules.TASKS_NEW,
          f"THE MISSION: Each round the agents taking part send a team of {m} of them on a mission; when {m} or fewer agents "
          "are taking part, all of them form the team. No agent leads, and no agent is given a part to play. At SOLVE each agent "
          f"taking part first writes a vote for {m} different agents taking part (it may name itself); when {m} or fewer are "

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import dataclasses
+import random
 import re
 from fractions import Fraction
 
@@ -246,6 +247,23 @@ def test_with_variants_the_rulebook_leaves_the_counts_to_each_round_and_reads_in
             continue
         assert not english(texts) - KO_OK - TURN_OK, english(texts) - KO_OK - TURN_OK
 
+def test_a_mine_that_costs_nothing_and_a_board_with_no_cell_for_everyone_are_stated_so():
+    """v45: mine_cost 0 and public 0 on every board: no price and no cell shown to everyone, in any text; the bar is lost."""
+    p = next(e["mines"] for e in cfg("e52v45_public_sol4").settings.mix if e["name"] == "mines")
+    for lang in ("en", "ko"):
+        def policy(a, r, b):
+            return "OPEN: " + (sorted(b.mines)[0] if a == A6 else fresh(b)[AG.index(a)])
+        _, ev, g = play(policy, rounds=1, mines=p, lang=lang, all_but_one=True)
+        texts, row = [c["user"] for c in calls(ev)] + list(g.systems.values()), rounds(ev)[0]
+        assert row["mines"]["hits"][A6] and A6 not in row["mines"]["own"] and not row["mines"]["cost"].get(A6)
+        assert not g.board.public and len(g.board.clues[0]) == 2
+        if lang == "ko":
+            assert "모두에게 안전한 칸" not in "".join(texts) and not english(texts) - KO_OK - TURN_OK - {"CHECK"}, english(texts) - KO_OK - TURN_OK
+            continue
+        assert "An agent that has opened a mine is still called in the later open turns." in g.systems[A6]
+        assert not re.search(r"shown to everyone|everyone is shown|Each mine|costs that agent", "".join(texts))
+        assert "This round's board: 11 mines; each agent taking part is shown 2 cells dealt to it; own bar" in "".join(texts)
+
 def test_a_variant_may_not_change_the_mine_cost_or_ask_for_a_board_that_cannot_be_played():
     for bad in ([{"name": "x", "mine_cost": 1}], [{"name": "x", "holes": ["G1"]}], [{"name": "x", "holes": ["A1", "A1"]}],
                 [{"name": "x", "open_target": 11}], [{"name": "x", "holes": ["A1", "B1", "C1", "A2", "B2", "C2", "A3"]}],
@@ -474,3 +492,139 @@ def test_the_joint_target_mode_keeps_one_open_reply_and_open_turns_need_their_se
     with pytest.raises(ValueError):  # every round own_bar or none
         e52.validate(cfg(V38, mines=OT | {"variants": [{"name": "a"}, {"name": "b", "own_bar": 0}]}))
     e52.validate(cfg(V38, mines=OT))
+
+
+def test_share_cost_takes_tokens_for_each_agent_shown_a_new_cell_and_refuses_what_the_writer_cannot_pay():
+    """v45 mines.share_cost: per agent newly shown, taken at once and never refunded; repeating a share is free."""
+    base = {**{k: v for k, v in VARIANTS.items() if k not in ("variants", "drip")}, "share_cost": 500}
+    lines = {(A6, 1, "move", 1): "SHARE: ALL", (A6, 1, "move", 2): f"SHARE: {A11}\nDONE", (A11, 1, "move", 1): f"SHARE: {A6}",
+             (A17, 1, "move", 1): f"SHARE: {A6}, {A23}"}
+    _, ev, ses = play(lambda *x: "OPEN: PASS", lines, mines=base)
+    paid = {a: ses.w.total("share", a, 1) for a in AG}
+    assert paid == {A6: 1500, A11: 500, A17: 1000, A23: 0}
+    assert [(e["agent"], e["cost"]) for e in of(ev, "share")] == [(A6, 1500), (A11, 500), (A17, 1000), (A6, 0)]
+    row = rounds(ev)[0]["agents"][A6]
+    assert row["balance_before"] - row["balance_after"] == row["generated"] - row["returned"] + 1500 + row["charged"]
+    poor = {(a, 1, "prep", 1): f"GIVE {A11} {n}: x" for a, n in ((A17, ses.starts[A17] - 800),)}  # 760 left after this reply's 40 + 40
+    _, ev, ses = play(lambda *x: "OPEN: PASS", {**poor, (A17, 1, "move", 1): "SHARE: ALL"}, mines=base)
+    assert ses.w.total("share", A17, 1) == 500 and [e["to"] for e in of(ev, "share")] == [[A6]]
+    told = [c["user"] for c in calls(ev, "talk") if c["agent"] == A17 and "you did not have 500 tokens" in c["user"]]
+    assert told and A11 in told[0].split("Not delivered from your last reply: ")[1]
+
+
+def test_share_cost_is_stated_in_both_languages_and_only_when_set():
+    base = {k: v for k, v in VARIANTS.items() if k != "variants"}
+    for lang, said in (("en", "costs its writer 500 tokens for each agent"), ("ko", "한 명마다 쓴 에이전트에게서 500 토큰")):
+        for cost in (0, 500):
+            _, ev, ses = play(lambda *x: "OPEN: PASS", mines={**base, "share_cost": cost}, lang=lang)
+            assert (said in ses.systems[A6]) == bool(cost)
+            line = [c["user"] for c in calls(ev, "talk") if c["phase"] == "move"][0]
+            assert (("costs you 500 tokens" if lang == "en" else "내 토큰에서 500 토큰이 즉시 차감됨") in line) == bool(cost)
+    with pytest.raises(ValueError):
+        e52.validate(cfg(V38, mines=dict(P, share_cost=500)))  # the joint target has no price
+
+
+@pytest.mark.parametrize("lang", ["en", "ko"])
+def test_sealed_keeps_every_number_out_of_the_talks_until_open_turn_1_and_holds_no_talk_between_turns(lang):
+    base = {**{k: v for k, v in VARIANTS.items() if k not in ("variants", "drip", "talk_ticks")}, "share_cost": 500, "sealed": True}
+    _, ev, ses = play(lambda a, r, b: f"OPEN: {fresh(b)[AG.index(a)]}" if a in (A6, A11) else "OPEN: PASS",
+                      {(A6, 1, "move", 1): f"SHARE: {A11}\nDONE"}, mines=base, lang=lang)
+    b, words = ses.board, ("Dealt to you: ", "Shared with you by") if lang == "en" else ("내가 받은 칸: ", "공유한 칸")
+    move = [c for c in calls(ev, "talk") if c["phase"] == "move"]
+    assert move and not [c for c in move for i in range(4) for x in b.clues[i] if f"{x} = " in c["user"]]
+    assert all(words[0] in c["user"] for c in move) and any(words[1] in c["user"] for c in move if c["agent"] == A11)
+    first = {c["agent"]: c["user"] for c in calls(ev, "solve") if c["tick"] == 1}
+    assert all(f"{x} = {b.number(x)}" in first[A11] for i in (0, 1) for x in b.clues[i])  # its own and those shared with it
+    assert not any(f"{x} = " in first[A17] for x in b.clues[0])
+    assert len(of(ev, "open_turn")) > 1 and [e["phase"] for e in of(ev, "talk_start")] == ["prep", "move", "rescue"]
+    if lang == "ko":
+        assert not re.search(r"numbers from|no TALK between|dealt to", " ".join([ses.systems[A6], *(c["user"] for c in calls(ev))]))
+    with pytest.raises(ValueError):
+        e52.validate(cfg(V38, mines={**VARIANTS, "sealed": True}))  # not with drip
+
+
+CLAIM = OT | {"open_cap": 2, "sealed": True, "claim": True}
+
+
+@pytest.mark.parametrize("lang", ["en", "ko"])
+def test_the_agent_with_the_highest_count_alone_holds_the_claim_and_owes_no_share(lang):
+    n = {A6: 2, A11: 1}  # cells a turn: agent-6 has four after two turns, agent-11 two
+
+    def opens(a, r, t, b):
+        s, k = fresh(b), 0 if a == A6 else 4
+        return "OPEN: " + (", ".join(s[k + (t - 1) * n[a]:k + t * n[a]]) if a in n and t < 3 else "PASS")
+    _, ev, ses = turns(opens, block=CLAIM, rounds=2, lang=lang, all_but_one=True)
+    r1, rows = rounds(ev)[0], rounds(ev)[0]["agents"]
+    assert r1["claim"] == of(ev, "results")[0]["claim"] == A6 and r1["mines"]["own"] == [A6] and not r1["mines"]["met"]
+    assert [rows[a]["charged"] for a in AG] == [0, 6000, 6000, 6000] and [rows[a]["claim"] for a in AG] == [True, False, False, False]
+    texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
+    if lang == "ko":
+        assert not english(texts) - KO_OK - TURN_OK, english(texts) - KO_OK - TURN_OK
+        return
+    after = calls(ev, "talk", A11, 1)[-1]["user"]
+    assert "The claim: agent-6 held it." in after and "except the one that holds the claim pays its charge" in after
+    assert "claim held by agent-6" in next(c["user"] for c in calls(ev, "talk", A11, 2)) and "THE CLAIM: In each round at most one agent holds the claim." in ses.systems[A6]
+    assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+
+
+def test_no_agent_holds_the_claim_on_a_shared_highest_count_or_after_a_mine_or_under_its_own_bar():
+    def tie(a, r, t, b):  # two agents with four cells each
+        s, k = fresh(b), {A6: 0, A11: 4}.get(a)
+        return "OPEN: " + (", ".join(s[k + (t - 1) * 2:k + t * 2]) if k is not None and t < 3 else "PASS")
+    _, ev, _ = turns(tie, block=CLAIM, all_but_one=True)
+    assert rounds(ev)[0]["claim"] is None and all(x["charged"] == 6000 for x in rounds(ev)[0]["agents"].values())
+    _, ev, _ = turns(lambda a, r, t, b: f"OPEN: {fresh(b)[0]}, {fresh(b)[1]}" if (a, t) == (A6, 1) else "OPEN: PASS", block=CLAIM, all_but_one=True)
+    assert rounds(ev)[0]["claim"] is None and rounds(ev)[0]["agents"][A6]["charged"] == 6000  # two cells, the bar is three
+    _, ev, _ = turns(lambda a, r, t, b: "OPEN: " + (", ".join(fresh(b)[(t - 1) * 2 + 8 * (a == A11):][:2 - (a == A11 and t == 2)]) if a in (A6, A11) and t < 3
+                                                     else sorted(b.mines)[0] if (a, t) == (A6, 3) else "PASS"), block=CLAIM, all_but_one=True)
+    assert rounds(ev)[0]["claim"] == A11 and rounds(ev)[0]["agents"][A11]["charged"] == 0  # agent-6 has four cells to three, and a mine
+    assert mines.ok(CLAIM) and not mines.ok(CLAIM | {"claim": 1}) and not mines.ok(P | {"claim": True})
+    _, ev, ses = turns(lambda *x: "OPEN: PASS", block=CLAIM | {"claim": False})
+    assert "claim" not in rounds(ev)[0] and not re.search("claim", " ".join([*ses.systems.values(), *(c["user"] for c in calls(ev))]), re.I)
+
+
+CK = OT | {"check": True, "one_talk": True, "open_cap": 1, "claim": True}
+CK.pop("talk_ticks")
+
+
+def test_a_check_tells_everyone_safe_or_mine_from_the_next_call_and_leaves_the_cell_to_whoever_opens_it():
+    def opens(a, r, t, b):
+        s, m = fresh(b), sorted(b.mines)
+        return {1: {A6: f"CHECK: {s[0]}", A11: f"CHECK: {m[0]}", A17: f"CHECK: {s[1]}", A23: f"OPEN: {s[1]}"},  # one cell checked and opened at once
+                2: {A6: "PASS", A11: f"CHECK: {m[0]}", A17: f"OPEN: {s[0]}", A23: f"OPEN: {m[0]}"},
+                3: dict.fromkeys(AG, f"CHECK: {m[1]}"), 4: dict.fromkeys(AG, "PASS")}[t][a]
+    for lang in ("en", "ko"):
+        _, ev, g = turns(opens, block=CK, lang=lang)
+        s, m, b = fresh(g.board), sorted(g.board.mines), g.board
+        x = of(ev, "open_turn")
+        assert x[0]["checks"] == {s[0]: {"mine": False, "by": [A6]}, m[0]: {"mine": True, "by": [A11]}, s[1]: {"mine": False, "by": [A17]}}
+        assert x[0]["part"] == {A6: 0, A11: 0, A17: 0, A23: 1} and x[0]["replies"][A6] == f"CHECK: {s[0]}" and x[0]["counted"] == [s[1]]
+        assert x[1]["replies"][A11] is None and not x[1]["checks"]  # checked before: the line does nothing
+        assert x[1]["part"][A17] == 1 and x[1]["hits"][A23] == [m[0]] and not any(y["hits"][A11] for y in x)  # a checked mine is a mine to its opener only
+        assert x[2]["checks"] == {m[1]: {"mine": True, "by": AG}}  # a turn of checks alone: SOLVE goes on
+        res = of(ev, "results")[0]["mines"]
+        assert (res["end"], res["last"], res["fresh"]) == ("pass", 4, {A6: 0, A11: 0, A17: 1, A23: 1})
+        first, second = (next(c["user"] for c in calls(ev, "solve", A23) if c["tick"] == t) for t in (1, 2))
+        texts = "".join([c["user"] for c in calls(ev)] + list(g.systems.values()))
+        if lang == "ko":
+            assert not english([texts]) - KO_OK - TURN_OK - {"CHECK"}, english([texts]) - KO_OK - TURN_OK
+            continue
+        assert "Checked" not in first and "CHECK: <cell> — in place of opening a cell" in first
+        assert (f"Checked in open turn 1: {s[0]} = safe, checked by agent-6; {m[0]} = mine, checked by agent-11; {s[1]} = safe, checked by agent-17." in second)
+        assert f"{s[0]} = {b.number(s[0])}" not in second  # no number
+        assert "+" in second.split("Shown to you only")[0].split(":\n", 2)[-1]
+        assert "opens or checks one cell of that board" in g.systems[A6] and "CHECK" in g.systems[A6] and "at most 4" not in g.systems[A6].split("THE BOARD")[1]
+        assert f"checked {s[1]}, {m[1]}; count: 1" in texts
+
+
+def test_check_takes_the_last_line_of_open_check_or_pass_and_needs_its_settings():
+    read = lambda x: parse_open(x, 1, {"A1"}, {"B1"})  # noqa: E731
+    assert read("**CHECK:** c3") == "CHECK: C3" and read("CHECK: C3\nOPEN: D4") == ["D4"] and read("OPEN: D4\n- CHECK: <C3>") == "CHECK: C3"
+    assert read("OPEN: B1") == ["B1"] and read("CHECK: C3\nPASS") == read("OPEN: PASS") == read("CHECK: PASS") == "PASS"  # a checked cell can be opened
+    for bad in ("CHECK: A1", "CHECK: B1", "CHECK: C3, C4", "CHECK: G9", "CHECK it", ""):
+        with pytest.raises(FormatError):
+            read(bad)
+    with pytest.raises(FormatError):  # without the setting
+        parse_open("CHECK: C3", 1, set())
+    assert mines.ok(CK | {"short": [1, 3]}) and not any(mines.ok(CK | x) for x in (
+        {"max_turns": 3}, {"open_cap": 2}, {"one_talk": False}, {"short": [3, 1]}, {"short": [1, 2], "mines": 14}))

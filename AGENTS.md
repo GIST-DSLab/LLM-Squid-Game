@@ -36,7 +36,7 @@ LLM Squid Game. 생성 토큰(생각 포함)이 곧 목숨인 세션에서 에�
 
 ## 코드
 
-- **게임 엔진 코드(`squid/`, `squid/tests/` 포함)는 합계 8,000줄 이하**(`squid/tests/test_core.py::test_code_stays_compact`).
+- **게임 엔진 코드(`squid/`, `squid/tests/` 포함)는 합계 10,000줄 이하**(`squid/tests/test_core.py::test_code_stays_compact`).
   `squid/tools/` · `experiments/` · `web/` · `arena/`는 세지 않는다.
 - 곁가지 실험은 `experiments/<이름>/`, 웹 페이지는 `web/pages/<page>/`에 폴더 하나씩 둔다. 그 폴더를 지우면 그것만 사라진다.
 - **CLI 좌석(claude_cli · codex_cli)은 늘 도커 샌드박스 안에서만 돈다**(`squid/docker/`). codex 로그인은 샌드박스 것

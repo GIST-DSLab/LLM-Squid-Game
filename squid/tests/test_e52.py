@@ -4,7 +4,7 @@ session: messenger TALK before SOLVE and after RESULTS, charges, EXIT, the end a
 
 from __future__ import annotations
 
-import dataclasses, json, random, re, threading, time  # one line: the 5,000-line budget
+import dataclasses, importlib.util, json, random, re, threading, time  # one line: the 5,000-line budget
 from pathlib import Path
 
 import pytest
@@ -120,9 +120,9 @@ def test_unknown_and_removed_keys_are_rejected_and_every_config_loads():
         with pytest.raises(TypeError):
             e52.Settings(**{key: 1})
     import yaml
-    paths = sorted((ROOT / "squid/configs").glob("e52v*.yaml"))  # 6 games + the mix, once for each of its 14 model seats
+    paths = sorted((ROOT / "squid/configs").glob("e52v*.yaml"))  # 6 games + the mix, once for each of its 14 model seats + v45
     v43 = [yaml.safe_load(p.read_text())["game"] for p in paths if p.name.startswith("e52v43_")]
-    assert len([load(p, EXPERIMENTS) for p in paths]) == 20 and len(v43) == 14 and all(g == v43[0] for g in v43)
+    assert len([load(p, EXPERIMENTS) for p in paths]) == 21 and len(v43) == 14 and all(g == v43[0] for g in v43)
     c = cfg()
     e52.validate(c)
     for kw in ({"survivor_prize": 0}, {"max_ticks": 0}, {"room_history": -1}, {"charge_total": -1}, {"hints": {}}):  # no game named
@@ -165,11 +165,15 @@ KO_OK = set("TO GIVE ALL ASK LEAVE EXIT YES NO DONE BELIEF ACTIONS SOLVER TALK B
              "else and Color Shape Number color shape number red blue green yellow circle triangle square star with go_left "
              "go_right stay jump agent AI before after".split())  # commands, phase / action names, signal values: English in ko
 
+spec = importlib.util.spec_from_file_location("sync", ROOT / "squid/tools/prompts/sync.py")
+spec.loader.exec_module(sync := importlib.util.module_from_spec(spec))
+
+def ko_only(texts, *words):
+    """No English word in the Korean *texts* but KO_OK and *words*, and none of the Korean words the prompts leave out."""
+    left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
+    assert left <= KO_OK | {*words} and not [w for w in sync.KO_BANNED if any(w in t for t in texts)], left - KO_OK
+
 def test_lang_ko_is_the_korean_snapshot_with_no_engine_english_left_and_english_commands_still_parse():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("sync", ROOT / "squid/tools/prompts/sync.py")
-    sync = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sync)
     ko = sync.model_text(sync.render(sync.SNAPSHOTS["e52_v44.md"], "ko"), ".md")
     assert ko == sync.model_text((sync.KO / "e52_v44.md").read_text(), ".md")  # every block, word for word
     lines = {(A17, 1, "prep", 1): "ASK agent-23 6000: 도와줘요\nTO R1: 안녕", (A23, 1, "prep", 1): "GIVE agent-17 6000: 여기요",
@@ -177,8 +181,7 @@ def test_lang_ko_is_the_korean_snapshot_with_no_engine_english_left_and_english_
              "GIVE ALL agent-17: 전부\nLEAVE R9", (A23, 2, "prep", 1): "EXIT: YES 떠납니다", (A17, 2, "rescue", 1): "GIVE agent-6 999999: 많이"}
     res, ev, ses = play(lines, rounds=3, right={2}, lang="ko")
     texts = [c["user"] for c in calls(ev)] + list(ses.systems.values())
-    left = {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round \d+, turn \d+, (before SOLVE|after RESULTS)\]", " ", t))}
-    assert left <= KO_OK | {"ANSWER", "NONE", "PASS", "REVEAL"} and not [w for w in sync.KO_BANNED if any(w in t for t in texts)], left - KO_OK
+    ko_only(texts, "ANSWER", "NONE", "PASS", "REVEAL")
     gives = [(g["src"], g["status"]) for g in of(ev, "gift")]
     assert (A23, "done") in gives and (A6, "done") in gives and res["agents"][A23]["status"] == "exited"
     assert "LEAVE R1 — R1은 나갈 수 없음" in "".join(prep(ev, A11, 1)) and "lang" in of(ev, "session_start")[0]["settings"]
@@ -648,6 +651,137 @@ def test_maze_corners_half_of_the_agents_called_on_their_own_goals_spare_the_cha
         assert "- round 2: SOLVE ended after move turn 3; on their own goal cells (2 needed): agent-6; charged;" in prep(ev, A11, 3)[0]
         assert "SOLVE ended after move turn 3: every agent taking part replied STAY." in calls(ev, "talk", A6, 2)[-1]["user"]
         assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+
+OPEN = {"corners": True, "any_goal": True, "size": 7, "max_route": 5, "max_turns": 3, "bump_cost": 0, "swap": True, "claim": True}  # all from D4
+KO_MAZE = KO_OK | set("MOVES SHARE POSITION WALL WALLS STAY MOVE TURN SWAP SWAPs".split())
+ko_left = lambda texts: {w for t in texts for w in re.findall(r"[A-Za-z][A-Za-z_]+", re.sub(r"<[^>]+>|\[round [^\]]+\]", " ", t))  # noqa: E731
+                         if not re.fullmatch(r"[Yabcd]+", w)} - KO_MAZE
+
+def test_maze_swap_exchanges_two_cells_unasked_once_a_round_and_a_free_wall_only_ends_the_move(monkeypatch):
+    monkeypatch.setattr(maze, "make", lambda seed, sp: frozenset())
+    go = {(A6, 1): "WWWNN", (A6, 2): "N", (A17, 1): "SSSS"}  # agent-6 to A1; agent-17 against the edge at D7
+    talk = {(A17, 1, "prep"): "SWAP: agent-17\nDONE", (A17, 1, "move", 3): "SWAP: agent-6\nSWAP: agent-11\nSWAP: agent-23\nDONE",
+            (A11, 1, "move", 3): "TO R1: hello\nSwap: agent-6, shall we?\nDONE"}
+    for lang in ("en", "ko"):
+        _, ev, g = maze_play(lambda g, a, r, t: list(go.get((a, t), "")), talk, 1, maze=OPEN, lang=lang, all_but_one=True)
+        texts = [c["user"] for c in calls(ev)] + list(g.systems.values())
+        prep2 = [c for c in calls(ev, "talk") if (c["phase"], c["tick"]) == ("prep", 2)]
+        assert [c["agent"] for c in prep2] == [A17]  # DONE, yet called again to be told; nothing new for the others
+        x, = of(ev, "swap")
+        assert (x["agent"], x["with"], x["move_turn"], x["places"], x["dist"]) == (A17, A11, 3, {A17: ["D7", "D4"], A11: ["D4", "D7"]}, {A17: [3, 6], A11: [6, 3]})
+        assert rounds(ev)[0]["claim"] == A6 and not rounds(ev)[0]["agents"][A17]["wall_paid"]
+        if lang == "ko":
+            assert not ko_left(texts) - set("hello Swap shall we".split()), ko_left(texts)
+            continue
+        assert "Not delivered from your last reply: SWAP: agent-17: not carried out: you named yourself" in prep2[0]["user"]
+        told = {a: next(c["user"] for c in calls(ev, "talk", a, 1) if (c.get("move_turn"), c["tick"]) == (3, 2)) for a in (A11, A17, A23)}
+        assert "SWAP: agent-6: not carried out: you or that agent is on a goal cell" in told[A17]  # and it leaves the round's one SWAP unused
+        assert "SWAP: agent-23: not carried out: a SWAP of yours was already carried out this round" in told[A17]
+        assert "SWAPs this round: agent-17 with you in TALK BEFORE MOVE TURN 3." in told[A11]
+        assert "SWAP in TALK BEFORE MOVE TURN 3: from D4 to D7." in told[A11]
+        assert "agent-17 with agent-11 in TALK" in told[A23] and "D7" not in told[A23]  # who swapped, not the cells the two are in
+        assert "D4 (SWAP in TALK BEFORE MOVE TURN 3)" in told[A11] and "D7 (SWAP in TALK BEFORE MOVE TURN 3)" in told[A17]
+        assert maze.SWAPS in g.systems[A6] and maze.SWAP_LINE in told[A11] and "wall hits took" not in "".join(texts)
+        assert not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+    q = with_maze_share(lambda t: parse_rooms(t, A6, AG, AG, lambda n, i: ("R1", None), False))("SWAP: agent-11\nSHARE WALLS: ALL\nDONE")
+    assert [x.split(": not")[0] for x in q["dropped"]] == ["SWAP: agent-11", "SHARE WALLS: ALL"] and not q["swaps"]  # without maze.swap, maze.dealt
+    for bad in ({"swap": True}, {"claim": True}, {"dealt": 50}, {"shape": "rings"}, {"any_goal": True}):
+        with pytest.raises(ValueError):
+            maze.Spec(**bad)
+    for bad in ({"size": 8}, {"shape": "star"}, {"dealt": 101}, {"shape": "rings", "doors": 1}):
+        with pytest.raises(ValueError):
+            maze.Spec(**{"corners": True, "any_goal": True, "size": 9, **bad})
+
+def test_every_corner_is_a_goal_for_all_from_one_cell_and_the_first_there_alone_holds_the_claim(monkeypatch):
+    monkeypatch.setattr(maze, "make", lambda seed, sp: frozenset())
+    for lang in ("en", "ko"):
+        play = lambda go, n=1: maze_play(lambda g, a, r, t: list(go.get((a, t), "")), rounds=n, maze=OPEN, lang=lang, all_but_one=True)  # noqa: E731, B023
+        _, ev, g = play({(A6, 1): "WWWNN", (A6, 2): "N", (A11, 1): "EEENN", (A11, 2): "N", (A17, 1): "WWWN", (A17, 2): "NN", (A23, 1): "EEESS", (A23, 2): "S"})  # agent-17 to A1 too, a move later
+        m, rows = g.maze_res, rounds(ev)[0]["agents"]
+        assert (m["end"], m["last"], m["charged"], m["reached"]) == ("goal", 2, False, [A6, A11, A23]) and (m["cells"][A6], m["cells"][A11], m["cells"][A17]) == ("A1", "G1", "A2")
+        assert m["turns"][1]["closed"] == {A17: "A1"}
+        late = calls(ev, "talk", A17, 1)[-1]["user"]
+        assert ("from A3 to A2; stopped there because the goal cell A1 was closed to you" if lang == "en" else "도착 칸 A1이 나에게 닫혀 있어 거기서 멈춤") in late
+        assert m["goal_cells"] == ["A1", "G1", "A7", "G7"] and "goals" not in m and rows[A11]["returned"] and set(m["starts"].values()) == {"D4"}
+        texts = [c["user"] for c in calls(ev)] + list(g.systems.values())
+        _, ev, g = play({(A6, 1): "WWWNN", (A6, 2): "N", (A11, 1): "EEESS", (A11, 3): "S"}, n=2)  # two of three: a charge for all but the first
+        assert rounds(ev)[0]["claim"] == of(ev, "results")[0]["claim"] == A6 and [rounds(ev)[0]["agents"][a]["charged"] for a in AG] == [0, 6000, 6000, 6000]
+        texts += [c["user"] for c in calls(ev)]
+        if lang == "en":
+            s, view = g.systems[A6], prep(ev, A6, 1)[0]
+            assert maze.ANY in s and maze.CLAIM in s and not re.search(r"own goal cell|your goal cell", s) and "Starting cell of every agent: D4." in s
+            assert "* = a goal cell (A1, G1, A7, G7), . = an empty cell." in view and "claim held by you" in prep(ev, A6, 2)[0]
+            assert not any(re.search(GOAL_OR_TEST + r"|own goal cell", t, re.I) for t in texts)
+        else:
+            assert not ko_left(texts), ko_left(texts)
+    at = lambda *ends: [{"turn": i + 1, "paths": {a: x.split() for a, x in e.items()}} for i, e in enumerate(ends)]  # noqa: E731
+    who = lambda turns, stopped=(): maze.claim(turns, [(0, 0), (0, 5)], stopped, 6)  # noqa: E731  A1, F1
+    assert who(at({A6: "C1 D1 E1 F1", A11: "B2"}, {A6: "F1", A11: "B1 A1"})) == A6  # the earlier turn
+    assert who(at({A6: "D1 E1 F1", A11: "B1 A1"})) == A11 and who(at({A6: "E1 F1", A11: "B1 A1"})) is None  # then the fewer moves; a tie
+    assert who(at({A6: "E1 F1", A11: "C1 B1"}, {A6: "F1 E1", A11: "B1 A1"}, {A6: "E1 F1", A11: "A1"})) == A11  # agent-6 left it and came back
+    assert who(at({A6: "E1 F1", A11: "C1 B1"}, {A6: "F1", A11: "B1 A1"}), {A6: "dead"}) == A11 and who(at({A6: "C3"})) is None
+
+def test_the_walls_dealt_to_an_agent_are_its_own_until_it_shares_them():
+    mz = next(g for g in cfg("e52v45_public_sol4").settings.mix if g["name"] == "maze")["maze"]
+    sp = maze.Spec(**mg.round_block(mz, 1)[0])
+    walls = maze.make("4101:1", sp)
+    first = maze.deal_walls("4101:1", sp, walls)[0]
+    three = maze.deal_walls("4101:1", sp, walls, [0, 2, 3])
+    assert not three[1] and sum(map(len, three)) == len(set().union(*three)) == round(.9 * len(walls)) and max(map(len, three)) - min(len(three[i]) for i in (0, 2, 3)) <= 1
+    w = sorted(first)[0]
+    none = next(e for e in maze.inner_edges(sp.size) if e not in first)
+    talk = {(A6, 1, "prep"): f"SHARE WALLS: agent-11\nSHARE WALL {maze.label(w[0])} {maze.label(w[1])}: agent-17\nSHARE WALL {maze.label(none[0])} {maze.label(none[1])}: ALL\nDONE"}
+    for lang in ("en", "ko"):
+        _, ev, g = maze_play(lambda g, a, r, t: [], talk, 4, maze=mz, lang=lang, all_but_one=True)
+        st = of(ev, "round_start")
+        for e in st:
+            dealt = [tuple(x) for xs in e["maze"]["dealt"].values() for x in xs]
+            assert len(dealt) == len(set(dealt)) and len(dealt) == round(e["settings"]["dealt"] / 100 * len(e["maze"]["walls"])) and set(dealt) <= {tuple(x) for x in e["maze"]["walls"]}
+        assert [(len(e["taking_part"]), e["settings"]["dealt"]) for e in st] == [(4, 90), (4, 90), (3, 88), (2, 81)] and [e["variant"]["name"] for e in st] == ["classic", "rings", "gates", "classic"]
+        assert [(x["kind"], x["dst"], len(x.get("walls", ()))) for x in of(ev, "maze_share")] == [("walls", [A11], len(first)), ("wall", [A17], 0)]
+        p2 = {a: calls(ev, "talk", a, 1)[1]["user"] for a in (A6, A11, A17)}  # the next call: agent-6's own is after SOLVE
+        texts = [c["user"] for c in calls(ev)] + list(g.systems.values())
+        if lang == "ko":
+            assert not ko_left(texts), ko_left(texts)
+            continue
+        assert all(f"between {maze.label(a)} and {maze.label(b)} (by agent-6" in p2[A11] for a, b in first)
+        assert p2[A17].count("(by agent-6") == 1 and any("not a wall you were dealt or have hit in this maze" in c["user"] for c in calls(ev) if c["agent"] == A6)
+        assert f"all {len(first)} walls you knew then with agent-11" in p2[A6] and maze.SHARE_ALL_LINE in prep(ev, A6, 1)[0]
+        shapes = [prep(ev, A6, r)[0].split("A route has up to ")[1].split("\n")[0] for r in (1, 2, 3)]
+        assert shapes[0] == "6 moves. At this round's start 90% of the walls inside the grid were dealt." and "each ring has 2 openings, and 1 more wall stands" in shapes[1] and "each ring has 3 openings" in shapes[2]
+        assert maze.dealt_text(sp) in g.systems[A6] and not any(re.search(GOAL_OR_TEST, t, re.I) for t in texts)
+
+def test_every_corner_can_be_reached_within_the_move_turns_without_crossing_another():
+    for v in ({"size": 11, "max_route": 6, "max_turns": 5}, {"shape": "rings", "size": 9, "doors": 2, "bars": 1, "max_route": 8, "max_turns": 5},
+              {"shape": "rings", "size": 11, "doors": 3, "bars": 1, "max_route": 8, "max_turns": 6}):
+        sp = maze.Spec(corners=True, any_goal=True, **v)
+        for k in range(8):
+            walls, n, h, goals = maze.make(f"s:{k}", sp), sp.size, sp.size // 2, [maze.cell(g) for g in sp.goals]
+            far = maze.to_corners(sp, walls, (h, h), goals)
+            assert walls == maze.make(f"s:{k}", sp) and min(far) > sp.max_route and max(far) <= sp.max_route * sp.max_turns
+            assert maze.all_reach(sp, walls, [(h, h)] * 4, goals, max(far)) and not maze.all_reach(sp, walls, [(h, h)] * 4, goals, max(far) - 1)
+            ring = lambda x: max(abs(x[0] - h), abs(x[1] - h))  # noqa: E731, B023
+            assert not sp.shape or all(sum(sorted(map(ring, e)) == [j, j + 1] and e not in walls for e in maze.inner_edges(n)) == sp.doors for j in range(1, h))
+
+
+def test_a_corner_takes_one_agent_at_a_time():
+    """maze.walk_all on an open 7 x 7 grid: a corner taken at the turn's start, a race for a free one, a tie, and a walk across one."""
+    g = [(0, 0), (0, 6), (6, 0), (6, 6)]
+    go = lambda moves, taken=(): {a: ([maze.label(x) for x in p], b, c and maze.label(c)) for a, (p, b, c) in maze.walk_all(  # noqa: E731
+        frozenset(), 7, {a: (maze.cell(x), list(m)) for a, (x, m) in moves.items()}, g, set(map(maze.cell, taken))).items()}
+    x = go({A6: ("A1", "SS"), A11: ("C1", "WWS")}, ["A1"])  # agent-6 leaves the corner in this turn: closed all the same
+    assert x == {A6: (["A1", "A2", "A3"], None, None), A11: (["C1", "B1"], None, "A1")}
+    x = go({A6: ("A1", "SN")}, ["A1"])
+    assert x[A6] == (["A1", "A2"], None, "A1")  # to its last occupant too
+    x = go({A6: ("C1", "WW"), A11: ("A2", "N"), A17: ("A3", "NN")})
+    assert x[A11][0][-1] == "A1" and (x[A6][0][-1], x[A6][2], x[A17][0][-1], x[A17][2]) == ("B1", "A1", "A2", "A1")
+    x = go({A6: ("B1", "W"), A11: ("A2", "N"), A17: ("A3", "NN")})  # a tie of two: closed to the third too
+    assert [p[-1] for p, _, _ in x.values()] == ["B1", "A2", "A2"] and all(c == "A1" for _, _, c in x.values())
+    x = go({A6: ("B1", "WS"), A11: ("C1", "WW")})  # agent-6 walks across it: closed for the rest of the turn
+    assert x[A6][0] == ["B1", "A1", "A2"] and x[A11][0][-1] == "B1"
+    x = go({A6: ("D4", "NN"), A11: ("D3", "NN")})
+    assert x[A6][0][-1] == "D2" and x[A11][0][-1] == "D1"  # other cells hold any number
+
 
 def test_a_maze_variant_may_not_change_the_wall_cost_or_start_within_one_route_of_the_goal():
     base = mg.base(cfg(V39).settings.maze)

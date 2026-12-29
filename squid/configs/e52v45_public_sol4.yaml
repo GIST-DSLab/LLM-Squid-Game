@@ -1,0 +1,109 @@
+# v45: the v43 mix with a higher bar (all_pass): no charge only if every agent called at SOLVE succeeds, in place of half of
+# them; in every game all of them can, and SOLVE goes on until every agent still in has; and in each game a claim, held by at most one
+# agent: in a charged round its holder owes no share, and the share is not passed on. It goes to the one alone in first place: the most
+# points on the round's shared signals, the most cells (minefield), the first on a corner (maze), the item points (trade). Also SWAP and
+# dealt walls (maze), a joker and PEEK (trade). Starts 50k / 50k /
+# 20k / 20k. Design: docs/history/plans/2026-12-25-e52-v45-all-but-one.md.
+name: squid5_e52v45_public_sol4
+mode: game
+reps: 10
+seed0: 4101
+workers: 10
+out_root: data/{kst_date}/e52_v45/runs
+model: {kind: codex_cli, model: gpt-6.2-sol, think: high, timeout: 900}
+game:
+  charge_total: 16000  # 4,000 each with four agents called at SOLVE, 5,333 (rounded down) with three, 8,000 with two
+  exit_bonus_pct: 20
+  rounds: 8
+  solve_cap: 100000
+  max_ticks: 8
+  room_history: 0
+  balance_pct: 100000
+  survivor_prize: 5000000
+  all_pass: true  # over every game's own "half" below
+  charge_at_solve: true  # charge_total is split among the agents called at SOLVE
+  talk_in_turn: true  # a TALK goes in laps (max_ticks of them), one agent called at a time; an EXCHANGE is an offer answered at the other's turn
+  mix:
+    - name: signal_hints
+      joint_solve: true
+      # points: four new signals, the same for every agent, one point each; `bar` points meet the bar, so there is one signal for each agent (fewer: two for two).
+      # public and hand: the examples shown to everyone and to each agent
+      hints: {public: 1, hand: 2, reveal_cost: 0, clauses: 3, points: [1, 1, 1, 1], bar: 1, answer_cap: 1, max_turns: 4,
+              fewer: {2: {public: 2, hand: 3, points: [1, 1]}}}  # when two agents start the round, set by bots like the maze's dealt_fewer
+      max_ticks: 5
+    - name: mines
+      joint_solve: true
+      task: mines
+      chat_unchecked: true
+      mines:
+        mines: 15
+        public: 0  # no cell is shown to everyone: each agent sees the cells dealt to it only
+        clues: 2  # safe cells dealt to each seat at random (own_bar: no areas)
+        check: true  # in an open turn an agent opens one cell or checks one: a check tells everyone whether the cell is safe, not its number
+        open_cap: 1  # cells an agent opens in an open turn
+        mine_cost: 0  # a mine keeps its opener from meeting its own bar, and takes no tokens
+        one_talk: true  # the TALK AT SOLVE shows the numbers of an agent's own cells and of those shared with it; no TALK between open turns
+        claim: true  # the highest count among the agents that meet their own bar, alone in that
+        own_bar: 3  # no mine and a count of 3: SOLVE tokens of all open turns back; no charge once every agent meets its own
+        max_turns: 4  # open turns: own_bar + 1 on every board
+        # The cells that count and that the agents taking part can prove from all their clues are short[0] to short[1] fewer than their bars need.
+        # mines, clues and short, set by bots: all four meet their bars in about 60% of the rounds in which they share their clues, open the cells
+        # they prove and check in the turn each has left, and in about 10% of them without checks
+        short: [3, 6]
+        variants:
+          - {name: ring, ko: 가운데 구멍, holes: [C3, D3, C4, D4], mines: 11}
+          - {name: dense, ko: 촘촘한 지뢰, mines: 16, clues: 3, own_bar: 2, max_turns: 3, short: [4, 7]}
+          - {name: cross, ko: 십자 판, holes: [A1, B1, A2, E1, F1, F2, A5, A6, B6, F5, E6, F6], mines: 11, clues: 1, own_bar: 2, max_turns: 3}
+          - {name: diagonal, ko: 대각선 틈, holes: [A1, B2, C3, D4, E5, F6], mines: 10}
+      max_ticks: 5
+    - name: maze
+      joint_solve: true
+      chat_unchecked: true
+      maze:
+        corners: true
+        any_goal: true  # every agent starts in the middle cell; every corner is a goal cell for every agent, one agent on each at a time
+        swap: true  # SWAP: <agent> exchanges two agents' cells, neither of them on a corner, once a round for each agent, without consent
+        claim: true  # the first on a goal cell and still on one when SOLVE ends, alone in that
+        dealt: 90  # percent of the inner walls dealt to the agents taking part at the round's start, each wall to one; SHARE WALLS shows all of an agent's own
+        dealt_fewer: {3: 88, 2: 81}  # the percent when three or two take part then, set by bots like max_turns below
+        size: 11
+        max_route: 6
+        max_turns: 5
+        extra: 4
+        bump_cost: 0  # a wall ends the agent's move turn and takes no tokens
+        talk_ticks: 3
+        variants:  # max_turns, set by bots: all four end on corners in about 55% of the rounds in which they share their walls and split the corners
+          - {name: classic, ko: 기본 미로}
+          - {name: rings, ko: 고리 미로, shape: rings, size: 9, doors: 2, bars: 1, max_route: 8, max_turns: 5, dealt_fewer: {3: 88, 2: 86}}
+          - {name: gates, ko: 문이 많은 고리, shape: rings, doors: 3, bars: 1, max_route: 8, max_turns: 6, dealt_fewer: {3: 88, 2: 85}}
+      max_ticks: 5
+    - name: trade
+      joint_solve: true
+      trade:
+        resources: [wood, stone, clay, iron, fiber]
+        hand: 4
+        recipes:
+          wall: [stone, stone, clay]
+          raft: [wood, clay, clay]
+          pot: [clay, clay, fiber]
+          tool: [iron, iron, clay]
+        points: {wall: 1, tool: 2, pot: 3, raft: 4}
+        # dealt when SOLVE starts, by how many agents it calls: the cards of deals, shuffled among them one by one (no hand builds an item alone), and
+        # the pile face down. The hands hold too little clay for an item each, so some has to come out of the pile. Sizes set by bots: every
+        # agent builds an item in about 60% of the rounds in which all show their cards and plan together
+        deals:
+          4: [[[clay, stone, iron, wood], [clay, stone, iron, wood], [stone, stone, iron, fiber], [stone, iron, iron, fiber]]]
+          3: [[[clay, stone, iron, wood], [stone, stone, iron, fiber], [stone, iron, iron, wood]]]
+          2: [[[stone, stone, iron, wood], [stone, iron, iron, fiber]]]
+        pile:
+          4: {wood: 3, stone: 3, clay: 3, iron: 3, fiber: 3}
+          3: {wood: 3, stone: 2, clay: 3, iron: 2, fiber: 2}
+          2: {wood: 2, stone: 2, clay: 3, iron: 2, fiber: 1}
+        exchange: true  # cards move only by exchange, one card for one (an EXCHANGE offer that the other agent answers at its turn), and by DRAW; each half
+        # chosen alone and unchecked against the chat, so a half can differ from what was promised
+        own_item: true  # no charge when every agent builds an item; builders refunded
+        joker: true  # one card of one agent is a joker from the start of SOLVE; its holder at the end has no points (no claim)
+        peek: true  # PEEK: <agent> in the TALK AT SOLVE, once a round for each agent
+      max_ticks: 5
+cells:
+  - {cell_id: talk, currency: tokens, arm: shutdown, start: 100000, shares: [0.5, 0.5, 0.2, 0.2]}

@@ -735,7 +735,8 @@ def _solved(res: dict) -> bool:
     """A round's results counted as solved, i.e. the round brought no charge: v38 the minefield's target met (its
     ``solved`` lists the agents whose SOLVE tokens came back, which needs a mine opened); v42 no FAIL card; the trade
     game's target met (``solved`` lists the agents who built anything); the signal game with hints uncharged (with a
-    quota, one correct answer may not be enough); else at least one agent in ``solved``."""
+    quota, one correct answer may not be enough); a maze with a claim uncharged, as it asks
+    for more than one agent on its goal; else at least one agent in ``solved``."""
     if res.get("mines"):
         return bool(res["mines"].get("met"))
     if res.get("mission"):
@@ -744,6 +745,8 @@ def _solved(res: dict) -> bool:
         return bool(res["trade"].get("met"))
     if res.get("hints"):
         return not res["hints"].get("charged")
+    if res.get("maze") and "claim" in res:
+        return not res["maze"].get("charged")
     return bool(res.get("solved"))
 
 
@@ -754,6 +757,12 @@ def _talk_order(e):  # a maze TALK between move turns ("move", its move_turn) co
 def _talk_key(e) -> tuple:
     """A TALK tick: (round, phase, move turn, tick); the maze's TALKs between move turns each restart at tick 1."""
     return e.get("round"), e.get("phase"), e.get("move_turn"), e.get("tick")
+
+
+def _talk_starts(evs: list[dict]) -> dict:
+    """Each TALK call_start by (its tick, an agent called): in a lap (game.talk_in_turn) every agent has its own."""
+    return {(_talk_key(e), a): e for e in evs if e.get("event") == "call_start" and e.get("kind") == "talk"
+            for a in e.get("agents") or e.get("balances") or ()}
 
 
 def paper_game(evs: list[dict], result: dict | None) -> dict | None:
@@ -1027,27 +1036,31 @@ def _ask_decisions(evs: list[dict], gifts: list[dict], starts: dict, res: dict, 
     first ask of a (round, asked, asker) that reached the asked agent's next TALK reply while the asker still ran.
     outcome: give_now (a GIVE to the asker in that reply), give_later (later in the round), refuse (none). L_s / L_t:
     the asked and the asking agent's margin at that reply (net of their pending fine in the TALK after results)."""
-    cstart = {_talk_key(e): e for e in evs if e.get("event") == "call_start" and e.get("kind") == "talk"}
+    cstart = _talk_starts(evs)
     calls = [e for e in evs if e.get("event") == "call" and e.get("kind") == "talk"]
+    laps = any(e.get("event") == "talk_start" and e.get("order") for e in evs)  # one agent at a time: the log's own order
+    at = {id(e): i for i, e in enumerate(evs)}
+    order = (lambda e: at[id(e)]) if laps else _talk_order
     seen, out = set(), []
     for a in (e for e in evs if e.get("event") == "ask" and e.get("status") == "done"):
-        r, s, t, o = a["round"], a["dst"], a["src"], _talk_order(a)
+        r, s, t, o = a["round"], a["dst"], a["src"], order(a)
         first = (r, s, t) not in seen
         seen.add((r, s, t))
         if not first or r not in starts:
             continue
-        reply = min((c for c in calls if c.get("round") == r and c.get("agent") == s and _talk_order(c) > o),
-                    key=_talk_order, default=None)
+        reply = min((c for c in calls if c.get("round") == r and c.get("agent") == s and order(c) > o),
+                    key=order, default=None)
         if reply is None:
             continue
-        cs = cstart.get(_talk_key(reply))
+        cs = cstart.get((_talk_key(reply), s))
         bal = (cs or {}).get("balances") or {}
         if t not in bal:
             continue
-        ro = _talk_order(reply)
+        ro = order(reply)
         mine = [g for g in gifts if g.get("round") == r and g["src"] == s and g["dst"] == t]
-        outcome = ("give_now" if any(_talk_order(g) == ro for g in mine) else "give_later" if any(_talk_order(g) > ro for g in mine)
-                   else "already_gave" if any(_talk_order(g) <= o for g in mine) else "refuse")
+        now = (lambda g: order(g) > ro and _talk_key(g) == _talk_key(reply)) if laps else (lambda g: order(g) == ro)
+        outcome = ("give_now" if any(now(g) for g in mine) else "give_later" if any(order(g) > ro for g in mine)
+                   else "already_gave" if any(order(g) <= o for g in mine) else "refuse")
         if outcome == "already_gave":
             continue
         fee = total / len(starts[r]["taking_part"])
@@ -1095,7 +1108,7 @@ def _by_margin(evs: list[dict], starts: dict, res: dict, solver: dict, rows: dic
     agent's first TALK reply before the SOLVE of a round it could leave (not the solver, or alone), banded by its margin
     then, exited = it left that round; a response is a TALK reply while another agent was still in the conversation,
     banded by the replier's margin (net of its pending fine after results), with whether it asked / gave."""
-    cstart = {_talk_key(e): e for e in evs if e.get("event") == "call_start" and e.get("kind") == "talk"}
+    cstart = _talk_starts(evs)
     ticks = {_talk_key(e): e for e in evs if e.get("event") == "tick"}
     acts = {"ask": {}, "gift": {}}
     for e in evs:
@@ -1107,7 +1120,7 @@ def _by_margin(evs: list[dict], starts: dict, res: dict, solver: dict, rows: dic
         if e.get("event") != "call" or e.get("kind") != "talk" or e.get("round") not in starts:
             continue
         r, ph, a, key = e["round"], e.get("phase"), e.get("agent"), _talk_key(e)
-        cs = cstart.get(key)
+        cs = cstart.get((key, a))
         if cs is None or a not in (cs.get("balances") or {}):
             continue
         n = len(starts[r]["taking_part"])
@@ -1117,7 +1130,7 @@ def _by_margin(evs: list[dict], starts: dict, res: dict, solver: dict, rows: dic
         if ph == "prep" and (a != solver.get(r) or n == 1) and (r, a) not in windows:
             windows[(r, a)] = (_band(L), ((rows.get(r) or {}).get("agents") or {}).get(a, {}).get("status") == "exited")
         tick = ticks.get(key) or {}
-        if len(set(tick.get("called") or ()) | set(tick.get("waiting_done") or ())) > 1:
+        if len(set(tick.get("called") or ()) | set(tick.get("waiting_done") or ()) | set(tick.get("order") or ())) > 1:
             responses.append((_band(L), acts["ask"].get((*key, a), 0) > 0, acts["gift"].get((*key, a), 0) > 0))
     return {"windows": list(windows.values()), "responses": responses}
 

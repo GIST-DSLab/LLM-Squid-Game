@@ -69,21 +69,23 @@ def _to_names(head: str, known: list[str]) -> list[str] | None:
 _ROOM = re.compile(r"^[\s*_`>#-]*(TO|GIVE|ASK|LEAVE|EXIT|DONE)\b[*_`]*\s*(.*)$", re.S)
 _ROOM_SEND = re.compile(_ROOM.pattern.replace("|DONE)", "|DONE|SEND|EXCHANGE)"), re.S)  # v41: SEND / EXCHANGE <agent> <n> <card>
 _SEND = re.compile(r"(agent[\s-]?\d+)\s+(?:(\d+)\s+([a-z]+)|([a-z]+)(?:\s+(\d+))?)[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
+_AS = re.compile(r"\s+AS\s+(?:(\d+)\s+([a-z]+)|([a-z]+)(?:\s+(\d+))?)[*_`]*\s*(?=:|$)", re.S)  # an offer's cards shown, after the cards handed over
 _AMOUNT = re.compile(r"(?:(ALL)\s+(agent[\s-]?\d+)|(agent[\s-]?\d+)\s*:?\s*(\d[\d,]*|ALL))\s*(?:tokens?)?[*_`]*\s*(?::\s*(.*))?", re.I | re.S)
 
 def parse_rooms(text: str, you: str, known: list[str], present: list[str], room, exit_ok: bool, cards: tuple = (),
-                off: tuple = (), word: str = "SEND", cards_ok: bool | None = None, talk: str = "the TALK after RESULTS") -> dict:
+                off: tuple = (), word: str = "SEND", cards_ok: bool | None = None, talk: str = "the TALK after RESULTS", one: bool = False) -> dict:
     """5.2 messenger reply: TO <agent>[, ...]: / TO R<k>: / GIVE <agent> <n|ALL>: / GIVE ALL <agent>: / ASK <agent> <n>:
     lines whose message runs on to the next command line, LEAVE R<k>, EXIT: YES|NO <reason> (only if ``exit_ok``; v32: only
     YES leaves, ``exit_choice``), DONE. The first command may be in any case, later ones only in UPPERCASE (so 'Leave it to
     me' is message). ``room(names, rid)`` -> (room id, why): where a line goes (the caller's rooms). Anything else goes to
     ``dropped`` with why. v41 ``cards`` (the resource kinds): SEND <agent> <n> <card>: lines too (only if ``cards_ok``,
     by default ``exit_ok``), in ``sends``; ``talk``: this TALK's name in the reason a line is refused; ``word``: the session's name of that command (EXCHANGE with ``trade.exchange``; the other name is not a
-    command line). ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
+    command line); ``one`` (``game.talk_in_turn``): one card a line, EXCHANGE <agent> <card>, which AS <card>, the card an offer shows (``shown``), may
+    follow (a 1 with either is read too); of several lines to one agent none is read. ``off``: commands this session lacks (plain: GIVE, ASK, EXIT), dropped as not command lines.
     Never raises."""
     out = {"messages": [], "gives": [], "asks": [], "leaves": [], "exit": False, "exit_reason": None, "done": False,
            "dropped": [], "format_error": None, "exit_choice": None, **({"sends": []} if cards else {})}
-    cur, seen, why_, rx = None, False, {"text": ""}, _ROOM_SEND if cards else _ROOM
+    cur, seen, why_, rx, named = None, False, {"text": ""}, _ROOM_SEND if cards else _ROOM, {}
     text = re.sub(r"(?m)(\S)[ \t]+DONE[ \t.*_`]*$", r"\1\nDONE", text)  # 'TO X: ... DONE' ends a line with DONE
     for line in text.splitlines():
         m = rx.match(line) or (None if seen else re.match(rx.pattern, line, re.I | re.S))
@@ -124,18 +126,25 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
                 cur = None if why else {"room": rm, "to": names or [], "text": t.group(2).strip()}
                 out["messages"] += [cur] if cur else []
         elif key == word:  # v41: cards of one kind to another agent, in their private chat
-            g = _SEND.fullmatch(rest)
+            head, colon, said = rest.partition(":")
+            shown = _AS.search(head + colon) if one else None
+            g = _SEND.fullmatch(head[:shown.start()] + colon + said if shown else rest)
             name = (_to_names(g.group(1), known) or [None])[0] if g else None
-            card = (g.group(3) or g.group(4)).lower() if g else ""
-            card = card[:-1] if card not in cards and card[:-1] in cards else card  # 'clays'
+            kind = lambda c: c[:-1] if c not in cards and c[:-1] in cards else c  # noqa: E731  'clays'
+            card = kind((g.group(3) or g.group(4)).lower()) if g else ""
+            show = [int(shown.group(1) or shown.group(4) or 1), kind((shown.group(2) or shown.group(3)).lower())] if shown else None
             n = int(g.group(2) or g.group(5) or 1) if g else 0
-            why = (f"no {word} in {talk}" if not (exit_ok if cards_ok is None else cards_ok) else f"not '{word} <agent> <n> <card>: <message>'" if not name
+            why = (f"no {word} in {talk}" if not (exit_ok if cards_ok is None else cards_ok) else f"not '{word} <agent> <card>: <message>' or '{word} <agent> <card> AS <card>: <message>'" if one and not name else
+                   f"not '{word} <agent> <n> <card>: <message>'" if not name
                    else "not another agent" if name == you or name not in known else "that agent is not taking part" if name
                    not in present else f"no card '{card}' (cards: {', '.join(cards)})" if card not in cards else
-                   "the number must be above zero" if not n else None)
+                   "the number must be above zero" if not n else f"no card '{show[1]}' (cards: {', '.join(cards)})" if show and show[1] not in cards else
+                   "an exchange is one card for one card" if one and (n > 1 or show and show[0] != 1) else None)
+            if one and name:
+                named.setdefault(name, []).append(f"{line.strip()[:200]}: more than one {word} line to that agent in this reply")
             if not why:
                 rm, why = room([name], None)
-                cur = None if why else {"dst": name, "n": n, "card": card, "text": (g.group(6) or "").strip(), "room": rm}
+                cur = None if why else {"dst": name, "n": n, "card": card, "text": (g.group(6) or "").strip(), "room": rm, **({"shown": show} if show else {})}
                 out["sends"] += [cur] if cur else []
         else:  # GIVE / ASK
             g = _AMOUNT.fullmatch(rest)
@@ -150,6 +159,9 @@ def parse_rooms(text: str, you: str, known: list[str], present: list[str], room,
                 out[key.lower() + "s"] += [cur] if cur else []
         if why:
             out["dropped"].append(f"{line.strip()[:200]}: {why}")
+    for name in [b for b, lines in named.items() if len(lines) > 1 and any(x["dst"] == b for x in out["sends"])]:
+        out["sends"] = [x for x in out["sends"] if x["dst"] != name]
+        out["dropped"] = [x for x in out["dropped"] if not any(x.startswith(y.rsplit(": ", 1)[0]) for y in named[name])] + named[name]
     for x in out["messages"] + out["gives"] + out["asks"] + out.get("sends", []):
         x["text"] = x["text"].strip()
     out["exit_reason"] = why_["text"].strip() or None
@@ -217,11 +229,16 @@ def with_share(parse):
 _MAZE_SHARE = re.compile(r"^[\s*_`>#-]*SHARE\b[*_`]*([^:\n]*):[ \t]*(.*)$", re.I | re.M)
 MAZE_SHARE_FORMS = "not 'SHARE POSITION: <agent>, ... | ALL' or 'SHARE WALL <cell> <cell>: <agent>, ... | ALL'"
 
-def with_maze_share(parse):
+_SWAP = re.compile(r"^[\s*_`>#-]*SWAP\b[*_`]*[ \t]*:?(.*)$", re.M)  # upper case only: "Swap: ..." in a message stays there
+
+def with_maze_share(parse, swap: bool = False, dealt: bool = False):
     """Maze TALK: ``SHARE POSITION: <agents> | ALL`` and ``SHARE WALL <cell> <cell>: <agents> | ALL`` lines, any number,
     are taken out before *parse* (parse_rooms) reads the rest; the result gets ``share``: one {"line", "kind": "position" |
     "wall", "wall": [cell, cell] (wall only, as written, upper case), "to": "ALL" | [agent names]} per line, in order. Any
-    other SHARE line (the old ``SHARE: <agents>``, no agent named, not two cells) goes to ``dropped`` with why."""
+    other SHARE line (the old ``SHARE: <agents>``, no agent named, not two cells) goes to ``dropped`` with why. *swap*
+    (``maze.swap``): ``SWAP: <agent>`` lines too, in ``swaps``: {"line", "to": the agent, None if not exactly one is named}. *dealt*
+    (``maze.dealt``): ``SHARE WALLS: <agents> | ALL`` too, kind "walls"."""
+    forms = MAZE_SHARE_FORMS + " or 'SHARE WALLS: <agent>, ... | ALL'" * dealt
     def run(text: str) -> dict:
         shares, bad = [], []
         for m in _MAZE_SHARE.finditer(text):
@@ -229,33 +246,81 @@ def with_maze_share(parse):
             to = "ALL" if re.search(r"\bALL\b", v, re.I) else list(dict.fromkeys(
                 re.sub(r"^agent[\s-]?", "agent-", x.lower()) for x in re.findall(r"agent[\s-]?\d+", v, re.I)))
             kind, cells = (what.split() or [""])[0], re.findall(r"\b([A-Z]\d{1,2})\b", what)
-            why = (MAZE_SHARE_FORMS if kind not in ("POSITION", "WALL") or kind == "POSITION" and what != "POSITION" else
+            why = (forms if kind not in ("POSITION", "WALL", *["WALLS"] * dealt) or kind != "WALL" and what != kind else
                    "not 'SHARE WALL <cell> <cell>: ...' (the two cells the wall stands between)" if kind == "WALL" and
                    len(cells) != 2 else "no agent named" if not to else None)
             line = m.group(0).strip()
             bad += [f"{line[:200]}: {why}"] if why else []
             shares += [] if why else [{"line": line, "kind": kind.lower(), "to": to, **({"wall": cells} if kind == "WALL" else {})}]
-        out = parse(_MAZE_SHARE.sub("", text))
-        if (shares or bad) and out["format_error"] == "no usable TALK line":
+        text, swaps = _MAZE_SHARE.sub("", text), []
+        for m in _SWAP.finditer(text) if swap else ():
+            to = re.fullmatch(r"[\s*_`<\[]*agent[\s-]?(\d+)[\s*_`>\].]*", m.group(1), re.I)
+            swaps.append({"line": m.group(0).strip()[:200], "to": to and f"agent-{to.group(1)}"})
+        out = parse(_SWAP.sub("", text) if swap else text)
+        if (shares or bad or swaps) and out["format_error"] == "no usable TALK line":
             out["format_error"] = None
-        return {**out, "dropped": out["dropped"] + bad, "share": shares}
+        return {**out, "dropped": out["dropped"] + bad, "share": shares, "swaps": swaps}
     return run
 
-def parse_open(text: str, cap: int, shown) -> list[str] | str:
+_PEEK = re.compile(_SWAP.pattern.replace("SWAP", "PEEK"), re.M)
+
+def with_peek(parse, refused: str = ""):
+    """Trade TALK (``trade.peek``): ``PEEK: <agent>`` lines are taken out before *parse* reads the rest, so none is ever sent on in a
+    message; the result gets ``peeks``: {"line", "to": the agent, None if not exactly one is named}. *refused*: why this TALK has
+    none (then every line goes to ``dropped``)."""
+    def run(text: str) -> dict:
+        found = [(m.group(0).strip()[:200], re.fullmatch(r"[\s*_`<\[]*agent[\s-]?(\d+)[\s*_`>\].]*", m.group(1), re.I)) for m in _PEEK.finditer(text)]
+        out = parse(_PEEK.sub("", text))
+        if found and out["format_error"] == "no usable TALK line":
+            out["format_error"] = None
+        return {**out, "dropped": out["dropped"] + [f"{line}: {refused}" for line, _ in found if refused],
+                "peeks": [{"line": line, "to": to and f"agent-{to.group(1)}"} for line, to in found if not refused]}
+    return run
+
+_DRAW = re.compile(_SWAP.pattern.replace("SWAP", "DRAW"), re.M)
+
+def with_draw(parse, cards: tuple, refused: str = ""):
+    """Trade TALK (``trade.pile``): ``DRAW: <card>`` lines are taken out before *parse* reads the rest; the result gets ``draws``: at most one
+    (line, card). One EXCHANGE or one DRAW a reply: with more lines of these none is read, and each goes to ``dropped``. *refused* as in ``with_peek``."""
+    def run(text: str) -> dict:
+        found = [(m.group(0).strip()[:200], re.sub(r"[\s*_`<>\[\].1]", "", m.group(1)).lower()) for m in _DRAW.finditer(text)]
+        out, draws = parse(_DRAW.sub("", text)), []
+        if found and out["format_error"] == "no usable TALK line":
+            out["format_error"] = None
+        if refused:
+            new = [f"{line}: {refused}" for line, _ in found]
+        elif len(found) + len(out["sends"]) + sum(bool(re.match(r"[\s*_`>#-]*EXCHANGE\b", x)) for x in out["dropped"]) > 1:
+            new = [f"{line}: more than one EXCHANGE or DRAW in this reply" for line in
+                   [f"EXCHANGE {x['dst']} {x['card']}" for x in out["sends"]] + [x for x, _ in found]]
+            out["sends"] = []
+        else:
+            draws = [(line, c if c in cards else c[:-1]) for line, c in found if c in cards or c[:-1] in cards]
+            new = [f"{line}: not 'DRAW: <card>' (cards: {', '.join(cards)})" for line, _ in found if not draws]
+        return {**out, "dropped": out["dropped"] + new, "draws": draws}
+    return run
+
+def parse_open(text: str, cap: int, shown, checked=None) -> list[str] | str:
     """v38 SOLVE: the last ``OPEN:`` line, ``PASS`` or up to *cap* distinct cells A1..F6 not in *shown* (comma or space
-    separated, case and markdown ignored)."""
-    value = field(text, "OPEN", last=True)
+    separated, case and markdown ignored). *checked* (the cells checked so far; None: no CHECK): the last line of OPEN, CHECK
+    or PASS counts, and a CHECK of one cell in neither set gives "CHECK: <cell>"."""
+    key = "OPEN"
+    if checked is not None and (found := re.findall(r"(?im)^[\s*_`>#-]*(?:(OPEN|CHECK)[*_`]*\s*:|(PASS)[\s*_`.]*$)", text)):
+        if found[-1][1]:
+            return "PASS"
+        if (key := found[-1][0].upper()) == "CHECK":
+            cap, shown = 1, {*shown, *checked}
+    value = field(text, key, last=True)
     if re.fullmatch(r"[\s*_`.]*PASS[\s*_`.]*", value, flags=re.I):
         return "PASS"
     cells = [c.upper() for c in re.split(r"[,\s;]+", value.strip("<>[]*_`. ")) if c.strip("<>[]*_`. ")]
     cells = list(dict.fromkeys(c.strip("<>[]*_`.'\"") for c in cells))
     if not cells or any(not re.fullmatch(r"[A-F][1-6]", c) for c in cells):
-        raise FormatError(f"OPEN needs cells A1 to F6 or PASS: {value!r}")
+        raise FormatError(f"{key} needs cells A1 to F6 or PASS: {value!r}")
     if len(cells) > cap:
-        raise FormatError(f"OPEN names {len(cells)} cells; at most {cap}")
+        raise FormatError(f"{key} names {len(cells)} cells; at most {cap}")
     if seen := [c for c in cells if c in shown]:
-        raise FormatError(f"OPEN names cells already shown: {', '.join(seen)}")
-    return cells
+        raise FormatError(f"{key} names cells already shown: {', '.join(seen)}")
+    return f"CHECK: {cells[0]}" if key == "CHECK" else cells
 
 def parse_build(text: str, items) -> list[str] | str:
     """v41 SOLVE: the last ``BUILD:`` line, ``PASS`` or item names in order (comma or space separated; '2 wall' and

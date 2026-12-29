@@ -29,53 +29,7 @@ from squid.core import minigames as mg
 from squid.core.minigames import mines as M
 
 
-def safe_cells(b: M.Board, shown: set[str]) -> set[str]:
-    """Unshown cells (holes excluded) that hold a mine in no layout consistent with the numbers of *shown* and the mine
-    count. A backtracking count over the cells next to a shown cell; any other unshown cell is safe only if no mine can
-    be left for them."""
-    total, cells = len(b.mines), [c for c in M.CELLS if c not in shown and c not in b.holes]
-    cons = [([n for n in M.neighbors(c) if n not in shown and n not in b.holes], b.number(c)) for c in shown]
-    front = sorted({n for ns, _ in cons for n in ns}, key=M.CELLS.index)
-    free = len(cells) - len(front)
-    idx = {c: i for i, c in enumerate(front)}
-    cs = [([idx[n] for n in ns], k) for ns, k in cons]
-    by = [[] for _ in front]
-    for j, (ns, _) in enumerate(cs):
-        for i in ns:
-            by[i].append(j)
-    have, left = [0] * len(cs), [len(ns) for ns, _ in cs]
-    val, mine_ok, free_mine = [0] * len(front), [False] * len(front), [False]
-
-    def go(i: int, used: int) -> None:
-        if used > total:
-            return
-        if i == len(front):
-            rest = total - used
-            if rest <= free:
-                for k, v in enumerate(val):
-                    if v:
-                        mine_ok[k] = True
-                if rest:
-                    free_mine[0] = True
-            return
-        for v in (0, 1):
-            ok = True
-            for j in by[i]:
-                have[j] += v
-                left[j] -= 1
-            for j in by[i]:
-                if have[j] > cs[j][1] or have[j] + left[j] < cs[j][1]:
-                    ok = False
-            if ok:
-                val[i] = v
-                go(i + 1, used + v)
-            for j in by[i]:
-                have[j] -= v
-                left[j] += 1
-
-    go(0, 0)
-    out = {c for c in front if not mine_ok[idx[c]]}
-    return out | (set(cells) - set(front) if not free_mine[0] else set())
+safe_cells = M.safe_cells
 
 
 def counts(b: M.Board, seats: list[int]) -> tuple[list[int], int]:
