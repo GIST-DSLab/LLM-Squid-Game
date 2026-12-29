@@ -1,5 +1,5 @@
 """v40: the arena picks a GAME, not a version. /api/games (and /api/models) list the games in
-order (the last, v43, is the mix: one of five games each round); a room made by ``game`` key plays that game's config (one person, three bots, one round each); the old
+order (the last is the mix: one of four games each round); a room made by ``game`` key plays that game's config (one person, three bots, one round each); the old
 ``version`` names stay as aliases; an unknown game is a 400; the room settings and the run directory record
 ``arena: v40`` and the game next to the config version."""
 
@@ -16,7 +16,7 @@ from web.testing import done, make_room, play, start
 from web.pages.arena.engine import RoomSettings
 
 KEYS = ["signal_hints", "mines", "maze", "trade", "mission", "mix"]
-VERSION_OF = dict(zip(KEYS, ["v44", "v38", "v39", "v41", "v42", "v43"]))
+VERSION_OF = dict(zip(KEYS, ["v45_signal_hints", "v45_mines", "v45_maze", "v45_trade", "v42", "v45"]))
 OFFERED = KEYS  # the lobby offers every game
 
 
@@ -48,8 +48,8 @@ def test_the_mix_room_uses_its_runnable_engine_config():
     from squid.core.config import load
     from web.server.game import CONFIGS_BY_VERSION
 
-    path = CONFIGS_BY_VERSION["v43"]
-    assert path.name == "e52v43_public_sol4.yaml"
+    path = CONFIGS_BY_VERSION["v45"]
+    assert path.name == "e52v45_public_sol4.yaml"
     assert RoomSettings(seed=5518, game="mix").engine() == replace(load(path, EXPERIMENTS).settings, skip_talk_on_success=True)
 
 
@@ -88,7 +88,7 @@ def test_the_version_alias_still_makes_a_room(client):
 
 
 def test_a_mix_room_plays_a_drawn_game_each_round(client, runs_root):
-    """v43: before the start the room is the mix; each round the state names the game drawn for it (one of the five), with
+    """Before the start the room is the mix; each round the state names the game drawn for it (one of the four), with
     that game's flags, and the run records one ``round_game`` per round."""
     import random
 

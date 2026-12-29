@@ -88,9 +88,12 @@ def mount(app: FastAPI, site: Site) -> None:
                  **({"check": d["check"]} if admin and d.get("check") else {})}
                 for n, d in arena_settings.ROOM_DIFFICULTIES.items()]
 
+    rules = {k: _eng.lobby_rules(k) for k in GAME_LIST}
+
     def games() -> list[dict]:
-        """v40: the games the arena plays, in the lobby's order: key, config version and path, ko / en name and rule."""
-        return [{"key": k, **g} for k, g in GAME_LIST.items() if g.get("offered", True)]
+        """v40: the games the arena plays, in the lobby's order: key, config version and path, ko / en name and rule, and
+        the settings its rules are stated with (``rules``)."""
+        return [{"key": k, **g, "rules": rules[k]} for k, g in GAME_LIST.items() if g.get("offered", True)]
 
     @app.get("/api/games")
     def game_list() -> dict:
@@ -189,6 +192,8 @@ def mount(app: FastAPI, site: Site) -> None:
         if keep is not None:
             asked |= {k: getattr(keep, k) for k in SERVER_SETTINGS}
         asked = league_asked(request, asked)
+        if asked.get("game"):  # a new room plays the game's rules of now, whatever version the page still names
+            asked.pop("version", None)
         try:
             settings = RoomSettings(**asked)
         except (TypeError, ValueError) as err:

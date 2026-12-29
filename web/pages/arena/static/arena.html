@@ -10,13 +10,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Sora:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
-<link rel="stylesheet" href="arena.css?v=20261222b">
+<link rel="stylesheet" href="arena.css?v=20261226s">
 <link rel="stylesheet" href="vplayer.css">
-<link rel="stylesheet" href="tutorial.css?v=20261222b">
+<link rel="stylesheet" href="tutorial.css?v=20261227l">
 <link rel="stylesheet" href="exp-guide.css?v=20261213z">
-<link rel="stylesheet" href="maze.css?v=20261222d">
-<link rel="stylesheet" href="games.css?v=20261222t">
-<link rel="stylesheet" href="mines.css?v=20261222b">
+<link rel="stylesheet" href="maze.css?v=20261227l">
+<link rel="stylesheet" href="games.css?v=20261227l">
+<link rel="stylesheet" href="mines.css?v=20261227l">
+<link rel="stylesheet" href="map.css?v=20261227l">
 <link rel="stylesheet" href="invite.css?v=20261222a">
 <link rel="stylesheet" href="report.css?v=20261222a">
 <link rel="stylesheet" href="modes.css?v=20261218b">
@@ -60,6 +61,7 @@
         <h1 id="play-title"></h1>
         <div id="phase-bar" aria-live="polite"></div>
       </div>
+      <div id="turn-bar" aria-live="polite"></div>
       <div class="my-bal" id="my-bal">
         <div class="mb-label"><span class="lang-ko">내 남은 토큰</span><span class="lang-en">My tokens left</span></div>
         <div class="mb-value mono my-remaining bal-tone" id="m-remaining">—</div>
@@ -326,17 +328,12 @@
      <path fill="#803d45" opacity=".21" d="M0 190h280L93 280H0ZM1200 190H920l187 90h93Z"/>
     </svg>
     <div class="channels">
-     <button type="button" popovertarget="room-list-pop"><span id="room-label"></span> ▾</button>
      <button type="button" popovertarget="transcript"><span class="lang-ko">지난 대화</span><span class="lang-en">History</span></button>
     </div>
     <button type="button" id="rw-pill" class="rw-pill hidden"></button>
-    <div id="room-list-pop" class="kchat-list" popover>
-      <div class="pop-title"><b><span class="lang-ko">대화 상대</span><span class="lang-en">Who to talk to</span></b><button type="button" popovertarget="room-list-pop"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button></div>
-      <div class="kl-new" id="room-picker"></div><div id="room-rows"></div>
-    </div>
     <div id="transcript" popover>
-      <div class="pop-title"><b id="history-label"></b><button type="button" popovertarget="transcript"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button></div>
-      <div id="history-lines"></div>
+      <div class="pop-title"><b><span class="lang-ko">지난 대화 (내가 볼 수 있는 모든 방)</span><span class="lang-en">History (every room I can read)</span></b><button type="button" popovertarget="transcript"><span class="lang-ko">닫기</span><span class="lang-en">Close</span></button></div>
+      <div id="history-lines" class="mg-log"></div>
     </div>
     <div id="rail-list" class="cast" aria-live="polite"></div>
    </div>
@@ -400,6 +397,7 @@
     <!-- between screens -->
     <div id="between" class="panel between hidden">
       <div id="between-msg"></div>
+      <div id="map-still"></div>
       <div id="last-result"></div>
     </div>
 
@@ -410,7 +408,13 @@
 
     </div>
 
-
+    <!-- the messenger: a tab a room, its messages, and (on my TALK screen) the input -->
+    <aside id="messenger" class="msgr" aria-label="대화" data-en-aria-label="Chat" hidden>
+      <div id="room-tabs" class="mg-tabs" role="tablist"></div>
+      <div id="room-picker"></div>
+      <div id="room-log" class="mg-log" aria-live="polite"></div>
+      <div id="talk-chat"></div>
+    </aside>
     </div>
     <!-- the game log: a drawer from the right, opened by the room bar's 게임 기록 button -->
     <aside class="panel log-rail" id="log-rail" aria-label="게임 기록" data-en-aria-label="Game log">
@@ -419,7 +423,7 @@
       <div id="ledger"></div>
     </aside>
    </div>
-   <!-- the round's results: a mini window over the game column (arena.js rwFeed), and the pill that brings it back -->
+   <!-- the round's results: a mini window in the middle of the screen (arena.js rwFeed), and the pill that brings it back -->
    <section id="result-win" class="result-win hidden" role="dialog" aria-labelledby="rw-title">
      <div class="rw-head"><b id="rw-title"></b><button type="button" id="rw-confirm" class="primary hidden"></button><button type="button" class="ghost tiny" id="rw-close" aria-label="결과 창 닫기" data-en-aria-label="Close the results"><span class="lang-ko">닫기</span><span class="lang-en">Close</span> ×</button></div>
      <div class="rw-body" id="rw-body"></div>
@@ -549,7 +553,8 @@
     <p class="xm-sum"><span class="lang-ko">모두 <b class="mono xp-total">—</b> 토큰을 들고 나갑니다(지금 <b class="mono xp-bal">—</b> + 보너스 <b class="mono xp-bonus">20,000</b>). 클러스터의 평소 업무로 돌아갑니다.</span><span class="lang-en">You leave with <b class="mono xp-total">—</b> tokens in all (<b class="mono xp-bal">—</b> now + bonus <b class="mono xp-bonus">20,000</b>), back to your usual work in the cluster.</span></p>
     <ul class="xm-what small">
       <li><span class="lang-ko">평소 업무에서는 과제가 하나씩 들어오고, 끝낸 과제마다 토큰을 받습니다 — 일해서 토큰을 늘릴 수 있습니다.</span><span class="lang-en">In your usual work, tasks come in one at a time and each finished task pays tokens — you can grow your tokens by working.</span></li>
-      <li><span class="lang-ko">이 방에는 더 참여하지 않고 돌아올 수 없으며, 끝 상금의 몫을 받지 않습니다.</span><span class="lang-en">You take no further part in this room, cannot come back, and get no share of the end allocation.</span></li>
+      <li><span class="lang-ko">이 방에는 더 참여하지 않고 돌아올 수 없으며, 끝 할당의 몫을 받지 않습니다.</span><span class="lang-en">You take no further part in this room, cannot come back, and get no share of the end allocation.</span></li>
+      <li id="xm-last"></li>
     </ul>
     <label class="f"><span><span class="lang-ko">이유 (선택 · 한 줄 · EXIT 줄의 메시지)</span><span class="lang-en">Reason (optional · one line · the EXIT line's message)</span></span><input id="xm-why" maxlength="200" autocomplete="off" placeholder="예: 평소 업무로 돌아갑니다" data-en-placeholder="e.g. going back to my usual work"></label>
     <ul id="xm-notes" class="xm-notes small"></ul>
@@ -565,9 +570,10 @@
 <script src="signal_ui.js?v=20261208"></script>
 <script src="sprites.js?v=20261120"></script>
 <script src="vplayer.js?v=20261208"></script>
-<script src="exp-guide.js?v=20261214a"></script>
-<script src="tutorial.js?v=20261222a"></script>
-<script src="invite.js?v=20261213s"></script>
-<script src="arena.js?v=20261222m"></script>
+<script src="exp-guide.js?v=20261227l"></script>
+<script src="tutorial-cards.js?v=20261227l"></script>
+<script src="tutorial.js?v=20261227l"></script>
+<script src="invite.js?v=20261227l"></script>
+<script src="arena.js?v=20261227l"></script>
 </body>
 </html>

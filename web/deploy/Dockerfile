@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir fastapi "uvicorn[standard]" httpx pyyaml numpy ma
 COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:22-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
- && npm install -g @anthropic-ai/claude-code@2.1.303 @openai/codex@0.162.1 && npm cache clean --force
+ && npm install -g @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 && npm cache clean --force
 # the arena runs the experiment engine itself (web/pages/arena/engine.py imports squid from the repo root = /app); its game
 # definitions and seats come from squid/configs (web/server/game.py reads them at import time)
 COPY squid /app/squid

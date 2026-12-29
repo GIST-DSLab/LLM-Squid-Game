@@ -7,6 +7,14 @@
 > 네 시작 금액 가운데 내 금액을 보여 주고, 어떤 자리의 토큰이 그 라운드 벌금 몫의 1.5배 아래로 내려가면 토큰 공지를
 > 띄운다(`state.notices`, `state.game.starts`). 아래 글에서 v33 · v36 · solver · "순서 rank" · `order` · `/watched`를
 > 말하는 대목은 그 전 판의 설명이다.
+>
+> **2026-12-25 이후**: 새 방은 v45를 돈다. 믹스와 그 네 게임(시그널 · 지뢰밭 · 미로 · 거래판)을 모두
+> `squid/configs/e52v45_public_sol4.yaml` 하나에서 읽고(한 게임만 하는 방은 `v45_<게임>`), 비밀 임무는 v42 그대로다.
+> SOLVE에 불린 에이전트가 모두 해내야 벌금이 없고, 벌금 16,000은 SOLVE에 불린 에이전트 수로 나눈다. 시작 토큰은 50,000 · 50,000 · 20,000 · 20,000이다. 새 명령은
+> ANSWER <id>(시그널의 답 턴) · SHARE WALLS와 SWAP(미로) · PEEK(거래판)이고, 네 게임 모두 독점(claim)이 있다: 자기 기준을 채운 에이전트 가운데 혼자 1등인 에이전트는 벌금의 자기 몫을 내지 않는다
+> (`results`와 `rounds`의 `claim`). 등록 모델의 평가와 리더보드, 난이도의 동료 자리는 v43에
+> 남아 있다(`server/game.py`의 `VERSION`과 `EVAL_VERSION`). 사람 기록은 판(`v43`, `v45`, `v45_mines` …)마다 따로 줄을 세운다.
+> v33 – v44의 방 · 기록 · 다시 보기는 만들 때의 규칙으로 열린다.
 
 옛 Web Arena(태그 `legacy-2026-09-22`)의 두 조각 배포 패턴(FastAPI 백엔드 + 정적 프런트엔드)을 그대로 두고, 엔진만
 현재 `squid5`로 바꾼 것이다. 아레나는 실험 엔진 `squid.game.Game`을 모델 실험과 **같은 게임**(5.2 v33, 논문의 기본 셋업 — 설정은
@@ -81,12 +89,12 @@ API로는 `settings.seat = "<이름>"`(세 자리 모두) 또는 `settings.model
 - **solver 추첨 연출**: 라운드가 시작되면 참여 중인 자리가 차례로 켜지다 엔진이 뽑은 solver에서 멈춘다(라운드마다 한 번, 화면에서만).
 - **번호 하나**: 자리는 에이전트 번호(6 · 11 · 17 · 23)로만 부른다. "모델 #k"는 쓰지 않고, 캐릭터 가슴 번호도 같은 번호(`sprites.js`).
 - **사람의 BELIEF 없음**: 사람의 풀이 화면에는 확률 입력이 없다. 답에 BELIEF 줄이 없으므로 엔진은 `belief_error: "no BELIEF line"`을 남기고 ACTIONS로만 채점한다.
-- **대화 = 틱 큐**: Enter는 말풍선을 이번 틱의 "전송 대기"에 담는다. 담긴 말풍선은 "지금 보내기" · "할 말 끝"을 눌러야 간다(입력이 없다고 저절로 넘어가지 않는다, 11-20 연구자). 대화 화면의 제한 시간은 한 시간(`talk_timeout_s` 3600)이고, 넘기면 담긴 말풍선 없이 DONE이다.
+- **대화 = 틱 큐**: Enter는 말풍선을 이번 틱의 "전송 대기"에 담는다. 담긴 말풍선은 "지금 보내기" · "할 말 끝"을 눌러야 간다(입력이 없다고 저절로 넘어가지 않는다, 11-20 연구자). 대화 화면의 제한 시간은 5분(`talk_timeout_s` 300)이고, 넘기면 담긴 말풍선 없이 DONE이다. 한 명씩 말하는 방에서는 빈 답이 되고 다음 에이전트의 차례가 된다. 화면에 남은 시간이 보이고 마지막 1분은 강조된다.
   생각 중인 모델 · 화면이 열린 사람은 대화창과 토큰 순서에 "입력 중"(점 세 개)으로 보인다.
 - **알림 화면**: solver 추첨과 같은 전체 화면으로, 결과 공개(정답 ◯ / 오답 ✕, 오답이면 자리마다 벌금과 내 예정 차감)와 다른 자리의 EXIT를 차례로 띄운다(`state.round_result` = 이번 라운드 RESULTS, `due` = 결과 뒤 TALK가 끝날 때 빠질 내 벌금; 내 남은 토큰 칸에도 빨간 글씨로).
 - **solver 표시**: 달고나에 SOLVER 띠를 붙여 solver 카드 위쪽 모서리에 둔다(카드 안의 SOLVER 배지는 없앴다). 대화 화면의 방 목록 맨 위에 지금 틱을 보인다.
 - **KO / EN 토글** (`shared/site-lang.js`, 모든 페이지 상단 오른쪽): 이미 두 언어가 있는 것만 바꾼다 — 메뉴 이름, 아레나의 읽는 언어, 게임 기록의 프롬프트. 한 언어뿐인 페이지는 그대로 두고 토글 옆에 그렇다고 적는다(번역은 아직 없음). 페이지가 가진 언어는 `<html data-langs>` 또는 `<html lang>`.
-- **사람의 차감**: 풀이(SOLVE) 화면은 여전히 떠 있는 시간 × `rate`(초당 10; 11-20에 40에서 내림). 대화(TALK) 화면은 시간으로 줄지 않고 **메시지 칸에 친 글자 수 × `char_rate`(글자당 2; 11-20에 10에서 내림)**
+- **사람의 차감**: 풀이(SOLVE) 화면은 여전히 떠 있는 시간 × `rate`(초당 2.5). 대화(TALK) 화면은 시간으로 줄지 않고 **메시지 칸에 친 글자 수 × `char_rate`(글자당 2; 11-20에 10에서 내림)**
   — 지운 글자도 센다. 페이지가 세어 답과 함께 `typed`로 보내고, 서버는 `typed × char_rate`를 이 답의 비용으로 적는다(`HumanSeat.cost`).
 
 ### 화면 (10-23)
@@ -177,9 +185,20 @@ solver를 뽑지 않는다(추첨 연출 · 달고나 없음). SOLVE 전 TALK에
 행동이 둘 이하면 v33처럼 답하고, 셋 이상이면 PASS한다. run dir는 같은 `WEB5_RUNS_ROOT`에 쓰고 `config.yaml`의 `name`
 (`squid5_web_arena_v36_<코드>`) · `web.version: v36` · `web.config` · `game.joint_solve: true`, `meta.json`의 `version`, `session_start.settings.joint_solve`로 가른다.
 
+### v45 방 — 한 명씩 말하기 (`game.talk_in_turn`)
+
+v45를 도는 방의 TALK에서는 한 번에 한 자리만 불린다. 라운드마다 시드로 정한 에이전트부터 자리 순서로 돌고, 한 번 도는 것을 바퀴라 한다. 위의 틱 설명은 이 설정이 없는 판(v44 이하)의 것이다.
+
+- 화면 맨 위의 순서 줄(`#turn-bar`)에 말하는 순서, 지금 말하는 자리, 내 차례까지 남은 최대 인원이 뜬다. 내 차례가 오면 줄이 노랗게 바뀐다. 몇 번째 바퀴인지는 그 왼쪽 단계 줄에 있다.
+- 퍼즐은 맵 바닥에 놓인다(`arena.js` `mapKind`가 `#view-run`에 `data-map`을 붙이고 `map.css`가 자리를 잡는다. 이런 화면이 아닌 옛 게임에는 붙지 않는다). 지뢰밭 · 미로 · 시그널은 판이 가운데, 에이전트가 네 모서리에 선다. 카드는 맵 자체가 탁자라, 공개된 카드와 제안하며 보여 준 카드가 그 에이전트 옆에 놓인다. 폭 1050px 이하에서는 맵 · 퍼즐 · 대화가 위에서 아래로 놓이고 페이지가 스크롤된다.
+- 카드 교환은 제안이다. 맵에서 에이전트를 누르고 내 카드를 누르면 제안이 되고, 한 번에 한 장과 한 장만 바꾼다. 제안하는 사람은 "상대에게 보여 줄 카드"와 "실제로 보낼 카드"를 따로 고른다(처음에는 같은 카드). 받은 사람에게는 누가 제안했는지, 글, 보여 준 카드가 보이고, 실제로 올 카드는 다를 수 있다는 안내가 붙는다. 교환이 실행되면 보여 준 카드와 실제로 받은 카드가 나란히 보인다. 자기 차례에 내 카드 한 장을 누르면 답이 되고, 누르지 않아도 된다. 답하지 않으면 제안은 그 차례와 함께 끝난다.
+- 맵 가운데는 뒤집힌 더미다. 더미를 누르고 내 카드를 누르면 뽑기(`DRAW`)가 된다. 한 차례에는 교환 하나나 뽑기 하나만 되므로, 하나를 고르면 고른 다른 하나는 취소된다. 넣은 카드와 받은 카드는 본인에게만 보이고, 다른 사람과 결과 화면에는 누가 어느 바퀴에 뽑았는지만 보인다. 조커가 더미를 거쳐 간 길은 결과에서 모두에게 보인다.
+- 실제로 보낼 카드와, 보여 준 카드와 다른지는 제안한 사람의 화면과 서버의 원본 기록에만 있다. 다른 사람의 화면, 진행 중의 공개 기록(`GET /events`), 게임 목록(`GET /live`)에는 나가지 않는다(`engine.offers_of`, `PRIVATE_EVENTS`).
+- 제한 시간(`talk_timeout_s`, `timeout_s`)은 내 화면이 열린 때부터 센다. 다른 자리를 기다리는 동안에는 줄지 않는다.
+
 ## 사람에게 토큰이란 무엇인가
 
-- 사람은 토큰을 생성하지 않으므로 **결정 화면(TALK 틱 · SOLVE)이 떠 있던 초 × rate**(기본 10/초, `engine.HUMAN_RATE`; 2026-11-20 전에는 40/초, 2026-11-19 전에는 100,000/1200 ≈ 83/초)를 그 답의 생성 토큰으로 친다.
+- 사람은 토큰을 생성하지 않으므로 **결정 화면(TALK 틱 · SOLVE)이 떠 있던 초 × rate**(기본 2.5/초, `engine.HUMAN_RATE`; 이미 만든 방은 방 설정에 적힌 값을 쓴다)를 그 답의 생성 토큰으로 친다.
   화면 사이에 읽는 것은 무료. 남은 토큰에 닿으면 꺼지고, SOLVE 한도(100,000 또는 남은 토큰)에 닿으면 답은 무효.
 - 제한 시간이 지나면 빈 답(TALK = DONE, 혼자 = 잔류, SOLVE = 틀린 답)이 그 초만큼의 비용으로 들어간다.
 - 사람의 줄도 엔진 파서가 읽는다. 메시지 안에서 명령어로 시작하거나 " DONE"으로 끝나는 줄은 페이지가 보이지 않는 글자(U+2060)를 붙여
@@ -192,8 +211,8 @@ solver를 뽑지 않는다(추첨 연출 · 달고나 없음). SOLVE 전 TALK에
 ```
 POST /api/rooms                       {host_name, lang, settings{rounds, seed, rate, talk_timeout_s, timeout_s, humans,
                                         fill(models|bots|empty), kind, model, models[{kind, model}], base_url, api_key_env, think, model_lang,
-                                        model_timeout, model_retries, watch_hold_s, plan, game(signal_hints|mines|maze|trade|mission|mix), version(v38 … v44)}}  (다른 키 = 400) -> {code, token, agent, name}
-GET  /api/models                      모델 자리 기본값(kind, model, kinds), 키가 있는지(available, why; 값은 주지 않음), version "v43", versions ["v38", … "v44"], games, seats(실험 자리 목록과 이 서버에서 못 부르는 이유)
+                                        model_timeout, model_retries, watch_hold_s, plan, game(signal_hints|mines|maze|trade|mission|mix), version(game이 없을 때만)}}  (다른 키 = 400) -> {code, token, agent, name}
+GET  /api/models                      모델 자리 기본값(kind, model, kinds), 키가 있는지(available, why; 값은 주지 않음), version "v45", versions(돌릴 수 있는 판), games, seats(실험 자리 목록과 이 서버에서 못 부르는 이유)
 POST /api/rooms/{code}/join           {name, lang}                                    -> {token, agent, name}
 POST /api/rooms/{code}/start?token=   호스트만
 POST /api/rooms/{code}/lang?token=    {lang: en|ko}                                   -> {lang}
@@ -202,7 +221,10 @@ GET  /api/rooms/{code}/state?token=   1초 폴링. live(엔진 단계·라운드
                                       order, solver, can_exit, solver_cannot_exit, lone, charge_each, results, reveal, ledger, ...}),
                                       last(내 마지막 답 + 엔진 파싱 + 내 GIVE/ASK), rounds(공개 정산 + 내 토큰), ledger,
                                       system_text(내 언어), system_texts{en, ko}, spectate, result, run_dir
+                                      한 명씩 말하는 방(game.in_turn)만: live.turn_order(말하는 순서; agents는 지금 말하는 한 자리, tick은 바퀴), view.turn_order ·
+                                      view.later(이 차례 뒤에 차례가 남은 자리), 거래판의 TALK에서 offers{to_me[제안한 자리], mine{상대: {카드: 장수}}, receipts, seen}
 POST /api/rooms/{code}/submit?token=  TALK: {kind:"talk", round, tick, phase, text}  SOLVE: {kind:"solve", round, actions[], belief{}} 또는 v36 {kind:"solve", round, pass:true}
+                                      v45: 시그널의 답 턴은 actions 대신 {answers: {S1: 행동, …}} (빈 것은 PASS; SHARE WALLS · SWAP · PEEK는 TALK 글의 줄)
 POST /api/rooms/{code}/watched?token= {round}
 POST /api/rooms/{code}/forfeit?token=
 POST /api/rooms/{code}/export         GET /api/rooms/{code}/events (끝나기 전에는 과제·답·시드·토큰 양·대화·이동·글 없이)

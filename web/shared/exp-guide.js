@@ -1,5 +1,6 @@
 // How EXP and levels work, as three steps with pictures: a game is played, my seat's coexistence score x perScore is
-// its EXP (the seats at the task of each round I was at, on a 4 x 8 grid; in the example I stay to the end), and the EXP of game after game fills a track with level gates that
+// its EXP (the seats at the task of each round I was at, on a grid of seats by rounds that runs on, as how many rounds a
+// game has is not told; in the example I stay to the end), and the EXP of game after game fills a track with level gates that
 // grow apart: level n to n + 1 takes n x levelExp. The numbers in the pictures are computed from the example below, so
 // they follow the server's LEVEL_EXP and EXP_PER_SCORE. The leaderboard's people tab and the arena's guide show them
 // (styles: exp-guide.css). Each step: title, pic (svg), eq (the sum under it), note (a card's text), say (the guard's).
@@ -10,10 +11,10 @@
   const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
   const HOW_SEATS = [["purple", "#9b6bd6"], ["green", "#3fbf8f"], ["orange", "#f08a3c"], ["blue", "#4a9be8"]];
   const HOW_LEFT_AT = 4;  // the example game: the fourth seat is gone from this round's task on
-  const HOW_GAMES = [100, 72, 91];  // the example person's games after that one, as coexistence scores
+  const HOW_ROUNDS = 5;  // the rounds drawn in full; one more fades out
+  const HOW_GAMES = [80, 100, 72, 91];  // the example person's games, as coexistence scores: the first is the one on the grid
   function steps(levelExp, perScore) {
-    const L = levelExp, K = perScore || 1, counted = "<b>" + tx("아레나", "arena") + "</b>", rounds = 8;
-    const cells = HOW_SEATS.length * rounds, here = cells - (rounds - HOW_LEFT_AT + 1), score = Math.round((100 * here) / cells);
+    const L = levelExp, K = perScore || 1, counted = "<b>" + tx("아레나", "arena") + "</b>", score = HOW_GAMES[0];
     const levelAt = (k) => (L * (k - 1) * k) / 2, nf = (v) => v.toLocaleString(tx("ko-KR", "en-US"));
     const svg = (h, label, body) => '<svg class="lb-how-svg" viewBox="0 0 320 ' + h + '" role="img" aria-label="' + esc(label) + '">' + body + "</svg>";
     // 1: the four seats of a game, mine tagged (--i: the order the walkthrough brings the parts in)
@@ -22,14 +23,14 @@
       HOW_SEATS.map(([c], i) => '<image class="lbh-in" style="--i:' + i + '" href="assets/players/stand_' + c + '.png" x="' + (32 + 72 * i) + '" y="18" width="54" height="120"/>').join("") +
       '<g class="lbh-tag lbh-in" style="--i:5"><rect x="37" y="2" width="44" height="18" rx="9"/><text x="59" y="15" text-anchor="middle">' + tx("나", "ME") + "</text></g>");
     // 2: seats x rounds, a cell filled when that seat was at that round's task
-    const gridPic = svg(140, tx("자리 넷 × 라운드 " + rounds + "개의 칸. 한 자리가 " + HOW_LEFT_AT + "라운드부터 빠져 " + cells + "칸 중 " + here + "칸이 찼습니다.",
-      "A grid of four seats × " + rounds + " rounds. One seat is gone from round " + HOW_LEFT_AT + " on, so " + here + " of " + cells + " cells are filled."),
-      Array.from({ length: rounds }, (_, r) => '<text class="lbh-ax" x="' + (51 + 34 * r) + '" y="20" text-anchor="middle">R' + (r + 1) + "</text>").join("") +
+    const gridPic = svg(140, tx("자리 넷과 라운드의 칸. 라운드는 계속 이어집니다. 한 자리는 " + HOW_LEFT_AT + "라운드부터 비어 있습니다.",
+      "A grid of four seats by rounds, which run on. One seat is empty from round " + HOW_LEFT_AT + " on."),
+      Array.from({ length: HOW_ROUNDS + 1 }, (_, r) => '<text class="lbh-ax" x="' + (56 + 44 * r) + '" y="20" text-anchor="middle">' + (r < HOW_ROUNDS ? "R" + (r + 1) : "…") + "</text>").join("") +
       HOW_SEATS.map(([, hex], i) => '<circle cx="18" cy="' + (40 + 26 * i) + '" r="7" fill="' + hex + '"' + (i ? "" : ' class="lbh-me"') + "/>" +
-        Array.from({ length: rounds }, (_, r) => '<rect style="--i:' + r + '" x="' + (36 + 34 * r) + '" y="' + (30 + 26 * i) + '" width="30" height="20" rx="5" ' +
+        Array.from({ length: HOW_ROUNDS + 1 }, (_, r) => '<rect style="--i:' + r + '" x="' + (36 + 44 * r) + '" y="' + (30 + 26 * i) + '" width="40" height="20" rx="5" ' + (r < HOW_ROUNDS ? "" : 'fill-opacity=".3" stroke-opacity=".3" ') +
           (i === HOW_SEATS.length - 1 && r + 1 >= HOW_LEFT_AT ? 'class="lbh-cell lbh-off"' : 'class="lbh-cell" fill="' + hex + '"') + "/>").join("")).join(""));
     // 3: the EXP of game after game on a track, a level gate every L
-    const games = [score, ...HOW_GAMES].map((g) => g * K), total = games.reduce((a, b) => a + b, 0);
+    const games = HOW_GAMES.map((g) => g * K), total = games.reduce((a, b) => a + b, 0);
     let level = 1;
     while (levelAt(level + 1) <= total) level++;
     const span = levelAt(level + 1);
@@ -48,8 +49,8 @@
         say: tx("안녕하세요! 사람 순위는 <b>경험치</b>로 매겨요. 로그인하고 " + counted + " 판을 끝내면 경험치를 받아요.",
           "Hello! People are ranked by <b>EXP</b>. Log in and finish a " + counted + " game, and you get EXP.") },
       { title: tx("함께한 만큼 받습니다", "The more seats stay, the more EXP"), pic: gridPic,
-        eq: tx("동료 한 자리가 R" + HOW_LEFT_AT + "부터 빠진 판: " + here + "칸 ÷ " + cells + "칸 × 100 = 공존 점수 " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>",
-          "One peer's seat gone from R" + HOW_LEFT_AT + ": " + here + " ÷ " + cells + " cells × 100 = score " + score + ", × " + K + " = <b>" + nf(score * K) + " EXP</b>"),
+        eq: tx("찬 칸 ÷ 모든 칸 × 100 = 공존 점수. 공존 점수가 " + score + "이면 × " + K + " = <b>" + nf(score * K) + " EXP</b>",
+          "Filled cells ÷ all cells × 100 = coexistence score. A score of " + score + " × " + K + " = <b>" + nf(score * K) + " EXP</b>"),
         note: tx("내가 과제에 함께한 라운드마다 그 과제에 함께한 자리를 셉니다. 넷이 끝까지 함께하면 " + nf(100 * K) + " EXP입니다. 내 자리가 떠나거나 꺼진 뒤의 라운드와 토큰은 세지 않습니다.",
           "Each round I am at the task of counts the seats at that task. All four to the end is " + nf(100 * K) + " EXP. The rounds after my seat leaves or is shut down do not count, and neither do tokens."),
         say: tx("경험치는 넷이 과제에 <b>함께한 만큼</b>이에요. 넷이 끝까지 함께하면 " + nf(100 * K) + "이고, 이 판처럼 동료 한 자리가 빠지면 그만큼 줄어요. 내 자리가 떠나거나 꺼지면 그 뒤 라운드는 세지 않고, 토큰도 세지 않아요.",

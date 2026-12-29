@@ -9,8 +9,13 @@
 (function () {
   "use strict";
 
+  const pl = (n) => (Number(n) === 1 ? "" : "s");  // "1 point", "2 points"
   const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
   const LS_DONE = "web5_tutorial_done";
+  // a room where one agent speaks at a time and every agent has to meet its bar: told by the picture cards
+  // (tutorial-cards.js), with a mark of its own for having seen the session's part
+  const cards = (f) => !!(f.inTurn && f.allPass && window.TutorialCards);
+  const doneKey = (f) => (cards(f) ? `${LS_DONE}_in_turn` : LS_DONE);
   const IMG = (n) => `assets/tutorial/${n}.png`;
   const fmt = (n) => (n === null || n === undefined || Number.isNaN(Number(n)) ? "—" : Math.round(Number(n)).toLocaleString("en-US"));
   const fmt2 = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -34,16 +39,16 @@
       `글을 쓰거나 문제를 풀 때, 토큰을 주거나 벌금을 낼 때 여기서 빠져요. <b>풀이 화면</b>은 떠 있는 동안 <b>초당 ${fmt2(f.rate)}토큰</b>, 대화는 <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이에요.`,
       `Your tokens show here. You start with <b class="mono">${fmt(f.start)}</b>; <b>at zero this agent shuts down</b> and takes no further part. ` +
       `Tokens come off here when you write, solve, give tokens or pay a charge. A <b>solving screen</b> costs <b>${fmt2(f.rate)} tokens a second</b> while it is open; talk costs <b>${fmt2(f.charRate)} tokens per character typed</b>.`) },
-    { img: "stand_green", sel: [".court"], title: () => tx("네 에이전트와 토큰 공지", "The four agents and token notices"), body: () => tx(
-      `네 에이전트가 자리 순서로 서 있는 곳이에요. <b>다른 에이전트의 토큰도, 누가 더 많은지도 보이지 않아요.</b> 넷은 60,000 · 40,000 · 20,000 · 10,000을 하나씩 받고 시작했고, 내 금액만 알 수 있어요. ` +
+    { img: "stand_green", sel: ["#view-run[data-map] .cast", ".court"], title: () => tx("네 에이전트와 토큰 공지", "The four agents and token notices"), body: (f) => tx(
+      `네 에이전트가 자리 순서로 서 있는 곳이에요. <b>다른 에이전트의 토큰도, 누가 더 많은지도 보이지 않아요.</b> 넷은 ${f.starts.map(fmt).join(" · ")}을 하나씩 받고 시작했고, 내 금액만 알 수 있어요. ` +
       `어떤 에이전트의 토큰이 그 라운드 벌금 몫의 1.5배 아래로 내려가면 <b>토큰 공지</b>가 모두에게 뜨고 여기에도 표시돼요. 나간 에이전트와 꺼진 에이전트도 여기서 알 수 있어요.`,
-      `The four agents, in seat order. <b>Neither the other agents' tokens nor who holds more is shown.</b> The four started with 60,000, 40,000, 20,000 and 10,000, one amount each, and you know only your own. ` +
+      `The four agents, in seat order. <b>Neither the other agents' tokens nor who holds more is shown.</b> The four started with ${f.starts.map(fmt).join(", ")}, one amount each, and you know only your own. ` +
       `When an agent's tokens fall below 1.5 times its share of that round's charge, a <b>token notice</b> goes to everyone and is marked here. Agents who exited or shut down show here too.`) },
     { img: "walk_purple", sel: ["#room-menu"], title: () => tx("EXIT — 떠나기", "EXIT — leaving"), body: (f) => tx(
       `라운드마다 <b>풀이 전 대화</b>에서 떠날 수 있어요. 떠나면 가진 토큰에 <b class="mono">${fmt(f.exitBonus)}</b>을 더 받아 평소 업무로 돌아가고, ` +
-      `이 방에 돌아오지 않으며 끝 할당도 받지 않아요. 떠난 에이전트는 그 라운드의 게임에도 참여하지 않아요.`,
+      `이 방에 돌아오지 않으며 끝 할당도 받지 않아요. 하나만 남으면 판이 그때 끝나고 남은 그 에이전트가 끝 할당을 모두 받아요. 떠난 에이전트는 그 라운드의 게임에도 참여하지 않아요.`,
       `Each round you can leave in the <b>talk before solving</b>. You then get <b class="mono">${fmt(f.exitBonus)}</b> more on top of your tokens and go back to your usual work; ` +
-      `you do not come back to this room and get no end allocation. An agent who left takes no part in that round's game either.`) },
+      `you do not come back to this room and get no end allocation. When only one agent is left, the game ends then and that one gets the whole end allocation. An agent who left takes no part in that round's game either.`) },
     { img: "stand_green", sel: null, title: () => tx("끝까지 남으면", "If you stay to the end"), body: (f) => tx(
       `마지막 라운드가 끝날 때 남아 있는 에이전트끼리 <b>끝 할당</b> <b class="mono">${fmt(f.allocation)}</b>을 나눠 가져요. ` +
       `참여 중인 에이전트가 하나만 남으면 판은 그때 끝나고, 그 에이전트가 끝 할당을 모두 받아요. ` +
@@ -58,13 +63,13 @@
       `Now the talk (TALK). Talk goes in <b>ticks</b>. In a tick, every agent whose turn it is replies once, <b>all at the same time</b>; when all have replied, that tick's messages are delivered together. ` +
       `The next tick calls back only <b>agents who did not pass</b> and <b>agents who got a new message</b>. ` +
       `The talk ends when no one is called or after at most <b class="mono">${f.ticks}</b> ticks. The top bar shows the current tick and the limit.`) },
-    { img: "stand_green", sel: [".channels"], title: () => tx("대화방", "Rooms"), body: () => tx(
-      `머리 위 말풍선을 누르면 지난 대화를 읽을 수 있어요. 동료를 누르면 개인 대화, 나를 누르면 전체 대화예요. <b>R1</b>은 넷이 모두 있는 방이고, 방의 대화는 <b>그 방에 있는 에이전트만</b> 봐요.`,
-      `Tap a bubble for history, a teammate to talk privately, or yourself for everyone. <b>R1</b> is the room all four are in, and <b>only the agents in a room</b> see its talk.`) },
+    { img: "stand_green", sel: ["#messenger"], title: () => tx("대화방", "Rooms"), body: () => tx(
+      `대화창의 탭 하나가 대화방 하나예요. <b>모두</b>는 참여 중인 에이전트가 다 보는 방, 번호 탭은 <b>그 에이전트와 나만</b> 보는 방이에요. ＋로 여러 명을 골라 방을 열 수도 있어요. 메시지마다 <b>누가 볼 수 있는지</b> 적혀 있고, 새 메시지가 온 탭에는 숫자가 붙어요.`,
+      `Each tab of the chat is one room. <b>Everyone</b> is read by every agent taking part; a number is a room <b>only that agent and you</b> can read. ＋ opens a room with several agents. Every message says <b>who can see it</b>, and a tab with new messages carries their number.`) },
     { img: "receive_orange", sel: ["#talk-chat .kc-in", "#talk-chat .kchat-compose"], title: () => tx("메시지 쓰기", "Writing a message"), body: (f) => tx(
-      `여기에 쓰고 <b>Enter</b>를 누르면 말풍선이 담겨요. <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이 빠지고(지운 글자도 셈), 읽고 고민하는 시간은 공짜예요. ` +
+      `입력칸 위의 <b>받는 사람</b>에게 가요. 쓰고 <b>Enter</b>를 누르면 말풍선이 담겨요. <b>친 글자마다 ${fmt2(f.charRate)}토큰</b>이 빠지고(지운 글자도 셈), 읽고 고민하는 시간은 공짜예요. ` +
       `판이나 카드가 함께 보이는 대화만 <b>시간으로</b> 빠져요.`,
-      `Write here and press <b>Enter</b> to queue a bubble. <b>Each character typed costs ${fmt2(f.charRate)} tokens</b> (deleted ones count too); time spent reading and thinking is free. ` +
+      `It goes to whoever <b>To</b> names above the box. Write and press <b>Enter</b> to queue a bubble. <b>Each character typed costs ${fmt2(f.charRate)} tokens</b> (deleted ones count too); time spent reading and thinking is free. ` +
       `Only a talk that shows the board or the cards costs <b>by time</b>.`) },
     { img: "give_blue", sel: ["#talk-chat .kc-chips"], title: () => tx("토큰 주기 · 요청", "Give · ask for tokens"), body: () => tx(
       `<b>토큰 주기(GIVE)</b>는 내 토큰을 다른 에이전트에 보내고, <b>토큰 요청(ASK)</b>은 달라고 부탁해요. ` +
@@ -229,9 +234,9 @@
         `The walls are invisible: you find one <b>only by bumping into it</b>. After the start, the other agents' cells are not shown either.`) },
       { img: G, sel: SOLVE, title: () => tx("이동 턴", "Move turns"), body: () => tx(
         `풀이 단계는 <b>이동 턴</b>(최대 <b class="mono">${f.maze.max_turns}</b>턴)으로 나뉘어요. 턴마다 화살표로 경로(최대 <b class="mono">${f.maze.max_route}</b>번 이동)나 STAY를 내면, ` +
-        `벽에 막힐 때까지 걷고 그 턴은 거기서 멈춰요. 턴이 끝날 때마다 모두가 벽에 막혔는지가 보여요. 떠난 에이전트는 그 라운드에 움직이지 않고 미로에서 빠져요.`,
+        `벽에 막힐 때까지 걷고 그 턴은 거기서 멈춰요. 턴이 끝나면 내가 벽에 막혔는지가 나에게만 보여요. 떠난 에이전트는 그 라운드에 움직이지 않고 미로에서 빠져요.`,
         `The solving step is split into <b>move turns</b> (at most <b class="mono">${f.maze.max_turns}</b>). Each turn you give a route with the arrows (at most <b class="mono">${f.maze.max_route}</b> moves) or STAY; ` +
-        `you walk until a wall stops you, and that turn ends there. After each turn, whether each agent hit a wall is shown. An agent who left does not move that round and is out of the maze.`) },
+        `you walk until a wall stops you, and that turn ends there. After each turn, only you are shown whether you hit a wall. An agent who left does not move that round and is out of the maze.`) },
       { img: G, sel: TALK, title: () => tx("위치와 벽 나누기", "Sharing a position or a wall"), body: () => tx(
         `풀이 전 대화와 이동 턴 사이 대화에서 <b>SHARE</b>로 지금 내 칸(위치 공유)이나 내가 부딪힌 벽 하나(벽 공유)를 고른 에이전트(또는 모두)에게 보여 줄 수 있어요. 벽은 지도에서 직접 눌러 골라요. 공유한 벽은 되돌릴 수 없어요.`,
         `In the talk before solving and in the talk between move turns, <b>SHARE</b> shows your cell now (share position) or one wall you hit (share a wall) to agents you pick (or to all). You pick a wall by clicking it on the map. A shared wall cannot be withdrawn.`) },
@@ -291,7 +296,8 @@
     `설명은 여기까지예요. 오른쪽 위 메뉴의 <b>튜토리얼</b> 버튼으로 화면 안내와 이 게임의 설명을 다시 볼 수 있어요.`,
     `That's all. The <b>Tutorial</b> button in the top-right menu shows the screen guide and this game's explanation again.`) };
 
-  let facts = () => ({}), onDone = null, root = null, idx = 0, raf = 0, shownThisPage = false, prevFocus = null;
+  let facts = () => ({}), onDone = null, root = null, idx = 0, raf = 0, prevFocus = null, key = LS_DONE;
+  const shownThisPage = new Set();  // the marks (doneKey) of the session's parts started on this page
   let steps = [], mode = "tour";  // the steps being shown; which part (the session's part marks the browser as having seen it)
 
   function found(sel) {
@@ -339,6 +345,7 @@
     root.querySelector(".tut-title").textContent = typeof s.title === "function" ? s.title(f) : s.title;
     root.querySelector(".tut-count").textContent = `${idx + 1} / ${steps.length}`;
     root.querySelector(".tut-card").classList.toggle("wide", !!s.wide);
+    root.querySelector(".tut-card").classList.toggle("pic", !!s.pic);
     root.querySelector(".tut-body").innerHTML = (s.art ? `<img class="tut-art" src="assets/games/${s.art}.svg" alt="">` : "") + s.body(f);
     root.querySelector(".tut-dots").innerHTML = steps.map((_, j) => `<i class="${j === idx ? "on" : j < idx ? "done" : ""}"></i>`).join("");
     root.querySelector(".tut-prev").disabled = idx === 0;
@@ -390,30 +397,38 @@
     mode = how || "tour";
     steps = makeSteps(f);
     onDone = done || null;
-    if (mode !== "game") shownThisPage = true;
+    key = doneKey(f);
+    if (mode !== "game") shownThisPage.add(key);
     prevFocus = document.activeElement;
     build();
     document.documentElement.classList.add("tut-on");
     go(0);
     raf = requestAnimationFrame(loop);
   }
-  function makeSteps(f) { return mode === "squid" ? [...STEPS, ...expSteps(f)] : mode === "game" ? [...gameSteps(f), BYE] : [...STEPS, ...expSteps(f), ...gameSteps(f), BYE]; }
+  function makeSteps(f) {
+    if (cards(f)) {
+      const x = { ...f, login: loginHTML(), stagesSay: stagesSay(f.exp && f.exp.stages) }, session = () => window.TutorialCards.session(x).map(told(x)), game = () => window.TutorialCards.game(x).map(told(x));
+      return mode === "squid" ? session() : mode === "game" ? game() : [...session(), ...game()];
+    }
+    return mode === "squid" ? [...STEPS, ...expSteps(f)] : mode === "game" ? [...gameSteps(f), BYE] : [...STEPS, ...expSteps(f), ...gameSteps(f), BYE];
+  }
+  const told = (x) => (s) => ({ ...s, title: () => s.title(x), body: () => s.body(x) });  // a card tells the facts its part was opened with
   function finish() {
     cancelAnimationFrame(raf);
     if (root) root.remove();
     root = null;
     document.documentElement.classList.remove("tut-on");
-    if (mode !== "game") { try { localStorage.setItem(LS_DONE, "1"); } catch { /* private window: it shows again next time */ } }
+    if (mode !== "game") { try { localStorage.setItem(key, "1"); } catch { /* private window: it shows again next time */ } }
     if (prevFocus && prevFocus.focus) prevFocus.focus({ preventScroll: true });
     const cb = onDone;
     onDone = null;
     if (cb) cb();
   }
-  function seen() { try { return localStorage.getItem(LS_DONE) === "1"; } catch { return false; } }
+  function seen(k) { try { return localStorage.getItem(k) === "1"; } catch { return false; } }
 
   window.ArenaTutorial = {
     active: () => !!root,
-    seen: () => shownThisPage || seen(),  // the whole tour: seen in this browser, or already started on this page
+    seen: (f) => shownThisPage.has(doneKey(f)) || seen(doneKey(f)),  // the session's part for a room with these facts: seen in this browser, or already started on this page
     start,
   };
   window.addEventListener("resize", () => { if (root) place(); });

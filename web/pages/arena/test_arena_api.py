@@ -21,13 +21,13 @@ def test_models_endpoint_and_room_settings(client):
     m = client.get("/api/models").json()
     assert m["model"] == "gpt-oss:20b" and m["kind"] == "ollama" and m["base_url"] == "https://ollama.com"
     assert m["api_key_env"] == "OLLAMA_API_KEY" and set(m["kinds"]) == {"ollama", "openai", "anthropic"}
-    assert m["version"] == "v43" and m["langs"] == ["en", "ko"] and m["defaults"]["model_lang"] == "en"
+    assert m["version"] == "v45" and m["langs"] == ["en", "ko"] and m["defaults"]["model_lang"] == "en"
     for bad in ({"fill": "x"}, {"humans": 0}, {"model_lang": "fr"}, {"api_key_env": "HOME"}, {"rounds": 0},
                 {"base_url": "file:///etc"}, {"charge": 1}, {"kind": "codex_cli"}, {"models": [{"model": "a b"}]}):  # the economy is the config's: no charge override
         assert client.post("/api/rooms", json={"settings": bad}).status_code == 400, bad
     e = RoomSettings(seed=1).engine()
     assert (e.charge_total, e.exit_bonus_pct, e.survivor_prize, e.max_ticks, e.solve_cap, e.lang, e.rounds) == (
-        24_000, 20, 5_000_000, 8, 100_000, "en", 8) and len(e.mix) == 4
+        16_000, 20, 5_000_000, 8, 100_000, "en", 8) and len(e.mix) == 4
     k = RoomSettings(seed=1, rounds=3, model_lang="ko").engine()
     assert (k.rounds, k.lang) == (3, "ko")
 
@@ -56,7 +56,7 @@ def test_one_person_three_bots_plays_the_mix_to_the_end_in_korean(client):
     first = talks[0]["pending"]
     assert first["lang"] == "ko" and first["text"].startswith("라운드 1.\n내 남은 토큰: ") and first["view"]["solver"] is None
     v = first["view"]
-    assert (v["phase"], v["tick"], v["can_exit"], v["charge_each"]) == ("prep", 1, True, 6000)
+    assert (v["phase"], v["tick"], v["can_exit"], v["charge_each"]) == ("prep", 1, True, 4000)
     assert v["rooms"][0]["id"] == "R1" and v["rooms"][0]["group"] and "order" not in v and v["notices"] == []
     assert "토큰 순서" not in "".join(x["pending"]["text"] for x in ps[0].seen)  # no message tells the order of the tokens
     assert s["result"]["final"]["prize_each"] == 20_000_000 // len(s["result"]["final"]["winner"])
@@ -138,7 +138,7 @@ def test_a_charged_round_takes_the_split_from_every_seat(client):
     start(client, ps)
     s = play(ps, lambda p, pend: {"pass": True} if pend["kind"] == "solve" else done(), hold=0.05)
     r = s["rounds"][0]
-    assert r["solved"] == (not r["charged"]) and (r["solved"] or r["charged"] == {a: 6000 for a in TEAM_AGENTS})
+    assert r["solved"] == (not r["charged"]) and (r["solved"] or r["charged"] == {a: 4000 for a in TEAM_AGENTS if a != r["claim"]})
     assert r["outcomes"][A6] == "passed" and not r["agents"][A6]["returned"]
 
 
@@ -191,7 +191,7 @@ def test_public_log_before_the_end_and_export(client):
     import yaml
     from pathlib import Path
     cfg = yaml.safe_load((Path(r["dir"]) / "config.yaml").read_text())
-    assert cfg["game"]["charge_total"] == 24_000 and cfg["web"]["version"] == "v43" and cfg["game"]["lang"] == "en"
+    assert cfg["game"]["charge_total"] == 16_000 and cfg["web"]["version"] == "v45" and cfg["game"]["lang"] == "en"
     assert re.search(r'"event": "round"', (Path(r["dir"]) / "events.jsonl").read_text())
 
 
@@ -248,7 +248,6 @@ def test_the_server_draws_the_seed_and_keeps_its_own_clock(store, tmp_path):
     from fastapi.testclient import TestClient
 
     from web.server.app import make_app
-    from web.pages.arena.engine import GAME
 
     app = make_app(store, export_root=tmp_path / "x", runs_root=tmp_path / "live")
     with TestClient(app) as c:
@@ -256,7 +255,7 @@ def test_the_server_draws_the_seed_and_keeps_its_own_clock(store, tmp_path):
         codes = [c.post("/api/rooms", json={"settings": asked}).json()["code"] for _ in range(3)]
         rooms = [app.state.rooms[k].settings for k in codes]
     d = RoomSettings()
-    assert all((s.rate, s.talk_timeout_s, s.timeout_s, s.rounds) == (10.0, d.talk_timeout_s,
+    assert all((s.rate, s.talk_timeout_s, s.timeout_s, s.rounds) == (2.5, d.talk_timeout_s,
                                                                     d.timeout_s, 3) for s in rooms)
     assert not all(s.seed == 11 for s in rooms)  # drawn by the server (1 in 10^18 to be 11 three times)
 

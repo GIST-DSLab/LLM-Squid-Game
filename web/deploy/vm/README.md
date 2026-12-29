@@ -49,7 +49,7 @@ curl "$(PROJECT=<ID> bash web/deploy/vm/deploy.sh url)/api/health"
 ```bash
 claude setup-token                                    # 이 컴퓨터에서, 자리에 쓸 Claude 계정으로 (1년짜리 토큰을 출력)
 CLAUDE_SETUP_TOKEN=<출력값> PROJECT=<ID> bash web/deploy/vm/deploy.sh seats   # 토큰 + 연구자 코드를 Secret Manager로 (코드를 한 번 출력)
-PROJECT=<ID> bash web/deploy/vm/deploy.sh deploy     # 새 이미지(node + claude-code 2.1.303 + codex 0.162.1 + relay)
+PROJECT=<ID> bash web/deploy/vm/deploy.sh deploy     # 새 이미지(node + claude-code 2.1.358 + codex 0.180.0 + relay)
 PROJECT=<ID> bash web/deploy/vm/deploy.sh codex-login   # VM 안에서 codex 기기 로그인(브라우저에 코드 입력), /opt/arena/data/codex/auth.json
 ```
 

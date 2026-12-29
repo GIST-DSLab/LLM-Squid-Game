@@ -35,7 +35,7 @@ def test_an_account_starts_full_and_refills_by_the_hour_up_to_the_cap(client, gi
     me, s = play_one(client, token)
     spent = s["report"]["exp"]["held_spent"]
     h = held(client, token)
-    assert spent in (10_000, 20_000, 40_000, 60_000) and h["balance"] == 200_000 - spent
+    assert spent in (20_000, 50_000) and h["balance"] == 200_000 - spent
     assert h["full_at"] == clock() + spent * 3600 / 10_000
     clock.advance(1800)  # half an hour: 5,000
     assert held(client, token)["balance"] == min(200_000, 200_000 - spent + 5_000)
@@ -117,6 +117,6 @@ def test_a_persons_seat_start_goes_round_the_four_amounts_one_a_game(client, git
         ps, mine = room(ann)
         seen.append(mine)
         start(client, ps)
-    assert sorted(seen) == [10_000, 20_000, 40_000, 60_000]
+    assert sorted(seen) == [20_000, 20_000, 50_000, 50_000]
     assert room(ann)[1] == seen[0]  # the fifth game: round again
     assert room(bob)[1] == seen[1]  # bob's first game is ann's second amount

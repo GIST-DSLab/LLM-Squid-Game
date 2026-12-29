@@ -22,7 +22,7 @@ A6, A11, A17, A23 = TEAM_AGENTS
 
 
 def test_v41_settings_the_build_reply_and_the_bots_plan():
-    e = RoomSettings(seed=1, game="trade").engine()
+    e = RoomSettings(seed=1, version="v41").engine()
     assert e.trade["own_item"] and "target" not in e.trade and e.trade["hand"] == 4
     assert solve_text({"builds": ["Wall", "pot"]}, trade=True) == "BUILD: wall, pot" and solve_text({}, trade=True) == "BUILD: PASS"
     assert solve_text({"pass": True}, trade=True) == "BUILD: PASS"
@@ -38,7 +38,7 @@ def test_v41_settings_the_build_reply_and_the_bots_plan():
 def test_own_item_bots_plan_one_item_each_for_all_but_one_agent():
     """trade.own_item: on either layout and whichever hands take part, the plan gives one item to all agents but one and
     moves only cards an agent without an item or a spare card can hand over."""
-    t = RoomSettings(seed=1, game="trade").engine().trade
+    t = RoomSettings(seed=1, version="v41").engine().trade
     for layout in (t["opening_hands"], t["preset_hands"]):
         for n in (4, 3, 2):
             for ix in itertools.combinations(range(4), n):
@@ -57,7 +57,7 @@ def test_own_item_bots_plan_one_item_each_for_all_but_one_agent():
 def test_one_person_three_bots_own_item_results(client):
     """The person shows its cards to every bot and writes back each exchange a bot asks of it in the chat: the results
     name the agents that built an item, the number needed, and refund exactly those agents."""
-    ps = make_room(client, 1, seed=5, rounds=2, game="trade")
+    ps = make_room(client, 1, seed=5, rounds=2, version="v41")
     start(client, ps)
     old = set()
 
@@ -85,9 +85,9 @@ def test_one_person_three_bots_own_item_results(client):
 
 def test_one_person_three_bots_v41_two_rounds(client, runs_root):
     m = client.get("/api/models").json()
-    assert m["trade"] == ["v41"] and m["joint"]["v41"] == 1 and m["games"][3]["key"] == "trade"
+    assert m["trade"] == ["v41", "v45_trade"] and m["joint"]["v41"] == 1 and m["games"][3]["key"] == "trade"
     # the two layouts alternate on trade rounds; the person shows its cards to one bot only, so the bots plan among themselves
-    ps = make_room(client, 1, seed=2, rounds=2, game="trade")
+    ps = make_room(client, 1, seed=2, rounds=2, version="v41")
     start(client, ps)
     seen = {"prep": [], "move": [], "solve": [], "rescue": {}, "text": {}}
 

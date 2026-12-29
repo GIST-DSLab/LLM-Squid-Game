@@ -11,7 +11,8 @@ Rooms (part 2)
     POST /api/rooms/{code}/lang?token=      {lang: en | ko}: what this person reads (the rulebook at once, the messages
                                             from the next call on; the engine's own text, Game.set_lang)
     GET  /api/rooms/{code}/state?token=     poll every ~1 s; ``pending`` is your open decision screen, if any
-    POST /api/rooms/{code}/submit?token=    TALK (pending.kind "talk"): {kind, round, tick, phase, text} (the reply in the
+    POST /api/rooms/{code}/submit?token=    TALK (pending.kind "talk"): {kind, round, tick, phase, text} (``tick``: the lap in a
+                                            room with game.talk_in_turn, where one seat is called at a time; the reply in the
                                             messenger grammar: TO / GIVE / GIVE ALL / ASK / LEAVE / EXIT: YES|NO / DONE);
                                             SOLVE: {kind: "solve", round, actions[], belief{action: %}}
                                             (v36: {kind: "solve", round, pass: true} = ACTIONS: PASS, no answer)
@@ -123,12 +124,13 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
                 client_settings=client_settings, public=os.environ.get("WEB5_PUBLIC", "").strip() == "1", clock=clock)
     site.accounts = Accounts(site.store, clock)
     site.registered = RegisteredModels(site.store, clock)
-    site.held = HeldTokens(site.store, clock, int(site_game.CELL["start"] * max(site_game.CELL.get("shares") or (1,))))
+    site.held = HeldTokens(site.store, clock, site_game.START_MAX)
     site.invites, site.trials = Invites(site.store, clock, site.held), Trials(site.store, clock)
     site.usage = Usage(site.store, clock, limit_readers)
     site.leagues = Leagues(site.store, clock)
     site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
-                             site_game.GAME, site_game.CELL, describe=load_compare().seat, extra=workers.POOL.extra_games,
+                             site_game.GAMES[site_game.EVAL_VERSION], site_game.CELLS[site_game.EVAL_VERSION],
+                             describe=load_compare().seat, extra=workers.POOL.extra_games,
                              usage=site.usage)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}
 

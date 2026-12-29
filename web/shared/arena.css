@@ -1737,29 +1737,10 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .kl-who .k-ava { width: 26px; height: 26px; border-radius: 9px; }
 .kl-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .kl-hint { font-size: 12px; }
-.web5 .klrow { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 10px 14px;
-  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.web5 .klrow:hover { background: var(--panel-alt); }
-.web5 .klrow.on { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
-.web5 .klrow.closed { opacity: .55; }
-.kl-avas { position: relative; display: grid; grid-template-columns: repeat(2, 24px); grid-auto-rows: 24px; gap: 2px; width: 52px; justify-content: center; }
-.kl-avas.n1 { grid-template-columns: 40px; grid-auto-rows: 40px; }
-.kl-avas .k-ava { width: 100%; height: 100%; border-radius: 8px; }
-.kl-avas.n1 .k-ava { border-radius: 13px; }
-.kl-avas.n3 .k-ava:first-child { grid-column: 1 / -1; justify-self: center; width: 24px; }
-.kl-txt { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-.kl-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 14px; font-weight: 700; }
-.kl-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kl-name small { flex: none; font: 500 10.5px var(--mono); color: var(--text-dim); }
-.kl-prev { font-size: 12.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.klrow.has-pend .kl-prev { color: var(--warn); }
-.kl-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 11px; color: var(--text-dim); }
-.kl-meta .kbadge { position: static; }
-@media (prefers-reduced-motion: reduce) { .web5 .klrow { transition: none; } }
 
-/* the round's results as a mini window (arena.js rwFeed / rwPlace): narrow screens at the top, wide screens over the game
-   column (left and width set from it), never over the chat; the pill in the corner brings it back */
-.result-win { position: fixed; z-index: 55; top: 8px; left: 8px; right: 8px; max-height: calc(46vh / var(--z, 1)); display: flex; flex-direction: column;
+/* the round's results as a mini window (arena.js rwFeed) in the middle of the screen; the pill brings it back */
+.result-win { position: fixed; z-index: 55; inset: 0; margin: auto; width: min(780px, calc(100vw / var(--z, 1) - 16px)); height: fit-content;
+  max-height: calc(80vh / var(--z, 1)); display: flex; flex-direction: column;
   background: var(--band, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-2, var(--border))); border-radius: 14px;
   box-shadow: 0 18px 48px -12px rgba(0, 0, 0, .75), 0 0 30px -18px var(--glow-pink, var(--accent)); animation: rw-in .22s ease-out both; }
 .result-win.hidden { display: none; }
@@ -1776,9 +1757,6 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .pb-step[data-rw] { cursor: pointer; }
 .pb-step[data-rw]:hover .pb-txt b { text-decoration: underline; }
 .rw-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-@media (min-width: 1200px) {
-  .result-win { top: calc(var(--pb-h) + 28px); right: auto; width: 640px; max-height: calc(calc(100vh / var(--z, 1)) - var(--pb-h) - 60px); }
-}
 @keyframes rw-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .result-win { animation: none; } }
 @media (max-width: 1199px) { .web5 .rw-pill { left: auto; right: 12px; bottom: 96px; } }

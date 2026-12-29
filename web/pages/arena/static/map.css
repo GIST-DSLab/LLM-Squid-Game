@@ -1,0 +1,256 @@
+/* The puzzle on the court's floor, the agents standing around it (arena.js mapKind, renderCourt, seatExtraHTML; #view-run
+   [data-map] = cards | mines | maze | signals). First what lies beside an agent and the card game's hand, at every width; then
+   the map itself, in a wide window. A narrow window keeps the court above and the puzzle in the panel under it. */
+
+/* a card on the floor: its kind, face down, or as an offer showed it (its own dashed frame: another card may arrive) */
+.fc { flex: none; display: inline-grid; place-items: center; width: 40px; height: 50px; border: 2px solid var(--tc); border-radius: 7px; background: #29221b; box-shadow: 0 2px 0 #3f242d66; }
+#view-run .fc .candy { width: 30px; height: 30px; display: block; }
+.fc.back { --tc: #e8b6c4; background: repeating-linear-gradient(45deg, #7d2743 0 5px, #93314f 5px 10px); }
+.fc.said { border: 2px dashed #ffb3f0; background: #43264a; }
+.fc-row { display: grid; justify-items: start; gap: 2px; }
+.fc-fan { display: flex; flex-wrap: wrap; gap: 4px; }
+.fc-tag { padding: 1px 6px; border-radius: 5px; background: #14302e; color: #8be0c9; font-size: 11px; line-height: 1.45; white-space: nowrap; }
+.fc-tag.eye { color: #ffd18b; } .fc-tag.none { color: #cfdcd5; }
+/* what is open or has just run between an agent and me */
+.fd { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; padding: 4px 8px; border: 2px solid #40635d; border-radius: 9px; background: #14302e; color: #fff; font-size: 12px; line-height: 1.35; text-align: left; }
+.fd b, .fd small { display: block; } .fd small { font-size: 11px; color: #cfdcd5; }
+.fd .fd-c { display: flex; gap: 3px; }
+.fd small .fc { width: 20px; height: 24px; border-width: 1.5px; border-radius: 4px; vertical-align: middle; } #view-run .fd small .candy { width: 15px; height: 15px; }
+.fd.open { border-color: #ffb3f0; background: #43264a; } .fd.mine { border-style: dashed; border-color: #ffe7b0; } .fd.sent { border-color: #8fd4ff; }
+.fd.done { border-color: #49d797; background: #123f30; } .fd.no, .fd.shut { border-color: #ff8ca6; background: #47202c; }
+.sx { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.sx-tag { padding: 3px 8px; border-radius: 6px; background: #14302ee0; color: #cfdcd5; font-size: 12px; line-height: 1.4; } .sx-tag.on { color: #8be0c9; }
+.actor.pickable :is(.figure, .sx) { cursor: pointer; }
+.actor.pickable:hover .nameplate { outline: 2px solid #fff; }
+.actor.picked .nameplate { outline: 3px solid #ff5f92; outline-offset: 2px; }
+#view-run .actor.picked .figure::before { background: #ff5f92; box-shadow: 0 0 0 3px #fff; }
+/* my hand, the offer being made, the recipes */
+.tb { display: grid; gap: 10px; }
+#view-run .tr-cards { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+#view-run .tb .cc { width: 78px; padding: 6px 4px; border: 2px solid var(--tc); border-radius: 10px; background: #29221b; }
+#view-run .tb button.cc:not(:disabled) { cursor: pointer; }
+#view-run .tb .cc.off { opacity: .35; }
+#tx-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; padding: 7px 10px; border: 2px dashed #ffe7b0; border-radius: 10px; background: #14302e; color: #fff; font-size: 13px; line-height: 1.4; }
+#tx-offer.answer { border-color: #6cf0b2; }
+.tx-to { padding: 1px 9px; border-radius: 6px; background: var(--c); color: #10201f; font-size: 15px; } .tx-to + .tx-say { margin-left: -8px; }
+.tx-say { flex: 1; min-width: 0; }
+.tx-pick { display: grid; gap: 3px; justify-items: start; } .tx-pick small { color: #cfdcd5; font-size: 11.5px; }
+#tx-offer .tx-rm { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 2px 9px 2px 3px; border: 1px solid #66887d; border-radius: 8px; background: #0e2929; color: #fff; font-size: 13px; }
+.tx-as { display: flex; gap: 4px; }
+#tx-offer .tx-as button { min-height: 0; padding: 2px; border: 2px solid transparent; border-radius: 9px; background: none; box-shadow: none; opacity: .6; }
+#tx-offer .tx-as button[aria-pressed="true"] { border-color: #fff; opacity: 1; }
+#tx-offer :is(.tx-rm, .tx-as) .fc { width: 32px; height: 38px; } #view-run #tx-offer .fc .candy { width: 25px; height: 25px; }
+@media (prefers-reduced-motion: no-preference) { #tx-offer.nudge { animation: tx-nudge .35s ease-out; } @keyframes tx-nudge { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } } }
+
+@media (max-width: 1050px) {
+  #map-still, .sx:not(.sx-cards) { display: none; }
+  #view-run[data-map="cards"] .court, #view-run[data-map="cards"][data-mode] .court { height: auto; min-height: 164px; }
+  #view-run[data-map="cards"] .cast { height: auto; padding-top: 54px; align-items: start; }
+  .sx-cards { justify-items: center; } .sx-cards .fc-row { justify-items: center; } .sx-cards .fc-fan { justify-content: center; gap: 2px; }
+  .sx-cards .fc { width: 22px; height: 27px; border-width: 1.5px; border-radius: 4px; } #view-run .sx-cards .fc .candy { width: 17px; height: 17px; }
+  .fc-tag { white-space: normal; text-align: center; } .fd { gap: 4px; padding: 2px 5px; font-size: 10.5px; line-height: 1.2; } .fd small, .fd.done { display: none; }
+  #view-run .tb .cc { width: 62px; }
+  /* the cards on the floor take height: the words over an agent give it back */
+  #view-run[data-map="cards"] .speech span { -webkit-line-clamp: 1; } #view-run[data-map="cards"] .figure svg { height: 56px; }
+  /* the map, the puzzle and the chat stand one under the other at their own height, and the page scrolls */
+  body.one-screen main.arena > #view-run[data-map]:not(.hidden) { flex: none; }
+  .one-screen #view-run[data-map] :is(.run-layout, .run-main, .run-stage, #open-screen, #decision, #form-decision, .talk-game, .solve-grid, .solve-left, .solve-right, .hn-grid, .hn-left, .hn-right):not(.hidden) { flex: none !important; height: auto; min-height: 0; max-height: none; overflow: visible !important; }
+  .one-screen #view-run[data-map] #form-decision > :is(.solve-grid, .hn-grid) { grid-template-rows: auto; }
+  .one-screen #view-run[data-map] :is(.meter, .sg-submit) { position: static; }
+}
+
+@media (min-width: 1051px) {
+  /* --gl / --gr: the floor beside the chat; --side: the two columns the agents stand in; --dock: the row under the puzzle */
+  #view-run[data-map] { position: relative; isolation: isolate; --gl: 18px; --gr: 18px; --side: clamp(270px, 21vw, 340px); --dock: 150px; --top: 48px; --sign: #143937ee;
+    --mid: calc(100vw / var(--z, 1) - var(--gl) - var(--gr) - 2 * var(--side) - 28px); --tall: calc(100dvh / var(--z, 1) - 145px - var(--dock)); }  /* the room the puzzle has */
+  #view-run[data-map]:is([data-map="mines"], [data-map="maze"]) { --side: clamp(236px, 17vw, 320px); }
+  #view-run[data-map][data-mode="solve"] { --tall: calc(100dvh / var(--z, 1) - 215px - var(--dock)); }
+  #view-run[data-map]:has(.msgr:not([hidden])):not([data-mode="solve"]) { --gr: calc(clamp(320px, 25vw, 390px) + 32px); }
+  #view-run[data-map][data-mode="solve"] { --gl: max(18px, calc((100vw / var(--z, 1) - 1280px) / 2)); --gr: var(--gl); }
+  #view-run[data-map="maze"] { --dock: 196px; } #view-run[data-map="maze"][data-mode="talk"] { --dock: 228px; }
+  #view-run[data-map="cards"] { --dock: 300px; }
+  #view-run[data-map="signals"] { --dock: 40px; } #view-run[data-map="signals"][data-mode="solve"] { --dock: 150px; }
+  #view-run[data-map="mines"][data-mode="wait"] { --dock: 60px; } #view-run[data-map="mines"][data-mode="talk"] { --dock: 172px; }
+
+  #view-run[data-map][data-mode] .court { position: absolute; inset: 0; height: auto; background: none; isolation: auto; }
+  #view-run[data-map] .stair-hall { top: -64px; bottom: auto; height: 270px; }
+  .one-screen #view-run[data-map] .run-layout { position: absolute; inset: 0; padding: 0; pointer-events: none; }
+  #view-run[data-map] .court-apron { z-index: -1; top: 205px; bottom: auto; height: calc(100% - 205px); }
+  #view-run[data-map] .log-rail { pointer-events: auto; }
+  .one-screen #view-run[data-map] .run-main, .one-screen #view-run[data-map]:not([data-mode="solve"]) .run-main:has(> .msgr:not([hidden])) { position: static; display: block; padding: 0; border: 0; background: none; box-shadow: none; }
+  .one-screen #view-run[data-map] .run-stage { position: absolute; inset: 0 var(--gr) 10px var(--gl); display: block; padding: 0; overflow: visible; container-type: normal; }
+  #view-run[data-map] .msgr { position: absolute; top: 8px; right: 14px; bottom: 14px; width: clamp(320px, 25vw, 390px); padding: 4px 12px; border: 4px solid #945135; border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 2px #bd7641, 0 6px #69352966; pointer-events: auto; }
+  /* a coming charge hangs under my tokens: the chat makes room for it */
+  body:has(#view-run[data-map]:not(.hidden)) #roombar #my-bal .mb-fine { right: -54px; }
+  body:has(#mb-fine:not(.hidden)) #view-run[data-map] .msgr { top: 46px; }
+  /* what a screen just cost, between the clock and the rules */
+  body:has(#view-run[data-map]:not(.hidden)):has(#turn-bar:not(:empty)) #flash { top: 62px; left: 49%; max-width: 316px; font-size: 12px; }
+  /* the clock and the cost of this screen, a sign at the top left of the floor; the rules fold beside it */
+  .one-screen #view-run[data-map] #decision, .one-screen #view-run[data-map] #open-screen { position: static; display: block; }
+  .one-screen #view-run[data-map] :is(#decision, #open-screen).hidden { display: none; }
+  #view-run[data-map] .meter { position: absolute; z-index: 3; top: 6px; left: 0; padding: 5px 12px; border-radius: 9px; background: var(--sign); pointer-events: auto; }
+  #view-run[data-map] .meter-row { gap: 14px; } #view-run[data-map] .tbar-track { margin-top: 3px; }
+  #view-run[data-map] #m-cap-sub { display: none; }
+  #view-run[data-map] :is(.round-info, .solve-head details) { position: absolute; z-index: 6; top: 6px; right: 0; margin: 0; pointer-events: auto; }
+  #view-run[data-map] :is(.round-info, .solve-head details) > summary { width: max-content; margin-left: auto; padding: 7px 12px; border-radius: 9px; background: var(--sign); font-size: 13px; line-height: 1.4; }
+  #view-run[data-map] :is(.round-info, .solve-head details)[open] { width: min(520px, 60%); padding: 0 0 10px; max-height: 70%; overflow: auto; border-radius: 9px; background: #143937; box-shadow: 0 8px 24px #0008; }
+  #view-run[data-map] .solve-head details[open] > .rep-note { display: block; padding: 4px 14px; }
+  #view-run[data-map] .round-info[open] > :not(summary) { margin-inline: 14px; }
+  #view-run[data-map] .court .channels { top: 44px; left: auto; right: var(--gr); max-width: none; } #view-run[data-map] .channels button { min-height: 34px; }
+  #view-run[data-map] .court #rw-pill { inset: 46px var(--gr) auto auto; }
+
+  #view-run[data-map][data-mode="solve"] .court #rw-pill { right: calc(var(--gr) + 110px); }
+
+  body:has(#result-win:not(.hidden)) #view-run[data-map] #settle-panel { display: none; }
+  /* the agents: a slot each, its words over it, the figure and what lies beside it at the bottom of the slot */
+  #view-run[data-map] .cast { position: absolute; left: var(--gl); right: var(--gr); top: var(--top); bottom: calc(var(--dock) + 18px); width: auto; height: auto; margin: 0; padding: 0;
+    display: grid; grid-template-columns: var(--side) minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 0; align-items: stretch; pointer-events: none; }
+  #view-run[data-map] .actor { position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; justify-items: start; min-height: 0; }
+  #view-run[data-map] .actor > * { pointer-events: auto; }
+  #view-run[data-map] .actor[data-slot="0"] { grid-area: 1 / 1; } #view-run[data-map] .actor[data-slot="1"] { grid-area: 1 / 3; }
+  #view-run[data-map] .actor[data-slot="2"] { grid-area: 2 / 3; } #view-run[data-map] .actor[data-slot="me"] { grid-area: 2 / 1; }
+  #view-run[data-map] .actor .figure { grid-area: 2 / 1; } #view-run[data-map] .figure svg { height: 82px; }
+  #view-run[data-map] .actor .sx { grid-area: 2 / 2; align-self: end; padding-bottom: 2px; }
+  #view-run[data-map] .actor.distant:not(.out) .figure svg { filter: drop-shadow(1px 2px 0 #3f242d88) !important; opacity: 1; }
+  #view-run[data-map] .actor .nameplate { max-width: 150px; }
+  #view-run[data-map] .actor .figure { max-width: none; }
+  #view-run[data-map] .figure .kbadge { left: auto; right: 0; }
+  #view-run[data-map] .actor :is(.speech, .thinking) { grid-area: 1 / 1 / auto / span 2; position: relative; inset: auto; align-self: end; width: fit-content; max-width: 100%; min-height: 0; max-height: 100%; overflow: visible; }
+  #view-run[data-map] .actor .speech { display: block; padding: 7px 11px; font-size: 13px; line-height: 1.4; }
+  #view-run[data-map] .speech span { -webkit-line-clamp: var(--say, 7); }
+  #view-run[data-map] .actor :is(.speech, .thinking)::after { left: 28px; bottom: -8px; border-width: 0 2px 2px 0; }
+
+  /* the puzzle in the middle, signs under it */
+  .one-screen #view-run[data-map] #form-decision[data-kind], #view-run[data-map] #between:not(.hidden) { position: absolute; inset: 0; display: grid; overflow: visible; min-height: 0;
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr) auto var(--dock); gap: 0 14px; padding: var(--top) 0 0; pointer-events: none; }
+  .one-screen #view-run[data-map] #form-decision > .talk-game { display: contents; }
+  #view-run[data-map] #form-decision :is(button, input, textarea, select, details, .sign, .mn-slot, .mz-board-slot, .hn-board, #answers, .tb, .tb-side, .notes) { pointer-events: auto; }
+  #view-run[data-map] #form-decision .undelivered { grid-area: 2 / 2; z-index: 2; margin: 4px 0; background: #143937; color: #fff; font-size: 12.5px; pointer-events: auto; max-height: 92px; overflow: auto; }
+  #view-run[data-map] #form-decision > .cond-strip, #view-run[data-map] #form-decision > p { display: none; }
+  .one-screen #view-run[data-map] #between:not(.hidden) { padding: var(--top) 0 0; margin: 0; background: none; border: 0; box-shadow: none; }
+  #view-run[data-map] #between-msg { position: absolute; z-index: 3; top: 6px; left: 0; max-width: calc(100% - 20px); padding: 7px 12px; border-radius: 9px; background: var(--sign); font-size: 13px; pointer-events: auto; }
+  #view-run[data-map] #between :is(.when-next, .rep-wait, .live-who) { display: none; }
+  #view-run[data-map] #between .wait-line { margin: 0; }
+  #view-run[data-map] #last-result { display: none; }
+  #view-run[data-map] #map-still { display: contents; }
+  #view-run[data-map] :is(#dead-card, #settle-panel, .notes) { pointer-events: auto; }
+  #view-run[data-map] :is(#dead-card, #settle-panel):not(.hidden) { position: absolute; z-index: 4; inset: 60px 0 auto; margin: auto; max-width: 640px; max-height: 70%; overflow: auto; }
+  #view-run[data-map] .briefing { grid-area: 1 / 2; align-self: center; padding: 18px 22px; border-radius: 14px; background: var(--sign); }
+
+  /* the minefield */
+  #view-run[data-map="mines"] .talk-game > .mn-panel, #view-run[data-map="mines"] .talk-game > .mn-panel :is(#mn-talk, .mn-wrap),
+  #view-run[data-map="mines"] #form-decision :is(.solve-grid, .solve-left, #mine-board, .mn-wrap) { display: contents; }
+  #view-run[data-map="mines"] :is(#form-decision, #map-still) .mn-slot { grid-area: 1 / 2; place-self: center; margin: 0; }
+  #view-run[data-map="mines"] .run-stage .mn-board, #view-run[data-map="mines"] .run-stage .talk-game #mn-talk .mn-board, .one-screen #view-run[data-map="mines"] .solve-left .mn-board {
+    --cell: clamp(34px, min(calc((var(--tall) - 66px) / 6), calc((var(--mid) - 68px) / 6)), 72px); margin: 0; border: 4px solid #945135; background: #143937; box-shadow: 0 6px #69352966; }
+  #view-run[data-map] #form-decision :is(.mn-status, .mn-key, .solve-head, .mz-info, .mz-share, .mz-drive) { min-width: 0; max-height: var(--dock); overflow: auto; margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--sign); pointer-events: auto; scrollbar-width: thin; }
+  #view-run[data-map="mines"] #form-decision .mn-status { grid-area: 3 / 1; align-self: end; font-size: 13px; line-height: 1.45; }
+  #view-run[data-map] .solve-head { grid-area: 2 / 2; justify-self: center; overflow: visible; margin: 6px 0; padding: 6px 14px; font-size: 13px; line-height: 1.4; text-align: center; }
+  #view-run[data-map] .solve-head > b { font-size: 14.5px; }
+  #view-run[data-map="mines"] .mn-status :is(p, .mn-mycount) { margin: 4px 0; }
+  #view-run[data-map="mines"] #form-decision .mn-tools { grid-area: 3 / 2; align-self: start; justify-content: center; margin: 8px 0 0; gap: 5px; }
+  #view-run[data-map="mines"] #form-decision .mn-tool { min-height: 32px; padding: 3px 9px; font-size: 12.5px; background: #143937; color: #dcebe5; } #view-run[data-map="mines"] #form-decision .mn-tool.on { background: #cc1257; color: #fff; }
+  #view-run[data-map="mines"] #form-decision .mn-tools-k { display: none; }
+  #view-run[data-map="mines"] #form-decision .mn-side { grid-area: 3 / 2; align-self: end; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; width: 100%; max-height: 104px; overflow: auto; margin: 0; padding: 6px 12px; border-radius: 10px; background: var(--sign); pointer-events: auto; font-size: 13px; }
+  #view-run[data-map="mines"] #form-decision[data-kind="solve"] .mn-side { grid-area: 3 / 3; justify-content: start; align-self: end; max-height: 118px; }
+  #view-run[data-map="mines"] .solve-head .mn-mycount { display: inline-block; margin: 0 0 0 8px; padding: 1px 8px; }
+  #view-run[data-map="mines"] .mn-side .mn-picks { padding: 0; border: 0; gap: 1px; }
+  #view-run[data-map="mines"] #form-decision :is(.mn-key, .mn-legend-box) { grid-area: 3 / 3; align-self: end; font-size: 12px; }
+  #view-run[data-map="mines"] .mn-share-box:not(.hidden) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; padding: 0; border: 0; } #view-run[data-map="mines"] .mn-share-box .muted { display: none; }
+  #view-run[data-map="mines"] .mn-key .mn-shared { display: none; }  /* each agent's own tag says it */
+  #view-run[data-map="mines"] #form-decision .mn-legend-box { z-index: 5; align-self: start; justify-self: end; width: max-content; max-width: 100%; padding: 2px 10px; border-radius: 9px; background: #143937; }
+  #view-run[data-map="mines"] #form-decision .mn-legend-box[open] { align-self: end; margin-bottom: calc(var(--dock) - 34px); }
+  #view-run[data-map="mines"] .mine-type { display: none; }
+  #view-run[data-map="mines"] #form-decision[data-kind="solve"] .mn-turns { grid-area: 3 / 1; align-self: end; max-height: var(--dock); overflow: auto; margin: 0; padding: 8px 12px 8px 26px; border-radius: 10px; background: var(--sign); pointer-events: auto; font-size: 12px; }
+  #view-run[data-map] #form-decision .sg-submit { position: static; grid-area: 3 / 2; align-self: end; justify-content: center; margin: 0; padding: 0 0 4px; background: none; }
+  #view-run[data-map] #form-decision .sg-submit button { background-color: #143937; } #view-run[data-map] #form-decision .sg-submit .primary { background-color: #cc1257; color: #fff; }
+  #view-run[data-map] #form-decision .sg-submit .form-err:not(:empty) { padding: 3px 9px; border-radius: 6px; background: #47202c; color: #ffc2ce; }
+
+  /* the maze */
+  #view-run[data-map="maze"] #form-decision :is(.mz-talk, .mz-panel, .mz-solve, .mz-left, .mz-right) { display: contents; }
+  #view-run[data-map="maze"] :is(#form-decision .mz-board-slot, #mz-board, #map-still .mz-board-slot) { grid-area: 1 / 2; place-self: center; pointer-events: auto; }
+  #view-run[data-map="maze"] .run-stage .mz-wrap, .one-screen #view-run[data-map="maze"] .talk-game .mz-panel:has(> .mz-share) .mz-wrap, .one-screen #view-run[data-map="maze"] .mz-solve .mz-wrap {
+    --cell: clamp(22px, min(calc((var(--tall) - 46px) / var(--n)), calc((var(--mid) - 46px) / var(--n))), 46px); padding: 6px 12px 12px 4px; border: 4px solid #945135; border-radius: 12px; background: #143937; box-shadow: 0 6px #69352966; }
+  #view-run[data-map="maze"] .mz-head { display: none; }
+  #view-run[data-map="maze"] #form-decision .mz-info { grid-area: 3 / 3; align-self: end; font-size: 12px; line-height: 1.4; } #view-run[data-map="maze"] #form-decision[data-kind="solve"] .mz-info { padding: 6px 12px; font-size: 11.5px; line-height: 1.3; }
+  #view-run[data-map="maze"] #form-decision .mz-share { grid-area: 3 / 2; align-self: end; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; align-items: center; }
+  #view-run[data-map="maze"] .mz-share :is(.mzs-acts, .mzs-pick, .mzs-queue, .mzs-err:not(:empty)) { grid-column: 1 / -1; }
+  #view-run[data-map="maze"] .mz-share .mzs-acts { grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; align-items: center; } #view-run[data-map="maze"] .mz-share .mzs-act { padding: 5px 10px; min-height: 34px; } #view-run[data-map="maze"] .mz-share .mzs-peer .k-ava { width: 24px; height: 24px; }
+  #view-run[data-map="maze"] .mz-share:has(.mzs-pick:not(.hidden)) .mzs-acts > :not([data-act="pick"]) { display: none; }
+  #view-run[data-map="maze"] .mz-share .mzs-queue { display: flex; flex-wrap: wrap; } #view-run[data-map="maze"] .mz-share .mzs-queue:empty { display: none; }
+  #view-run[data-map="maze"] .mz-info .mz-swap { margin: 0 0 4px; padding: 5px 8px; } #view-run[data-map="maze"] .mz-swap .mzs-head { display: contents; } #view-run[data-map="maze"] .mz-swap .mzs-head .small { order: 2; font-size: 11px; line-height: 1.35; } #view-run[data-map="maze"] .mz-swap .tx-who button { min-height: 28px; padding: 1px 12px; }
+  #view-run[data-map="maze"] :is(.mz-under, .mz-last) { grid-area: 3 / 1; align-self: end; display: block; width: auto; min-width: 0; max-height: var(--dock); overflow: auto; margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--sign); pointer-events: auto; font-size: 12px; line-height: 1.45; }
+  #view-run[data-map="maze"] #form-decision .mz-drive { grid-area: 3 / 2; align-self: end; justify-self: center; display: grid; grid-template-columns: auto auto; gap: 4px 16px; align-items: center; overflow: visible; }
+  #view-run[data-map="maze"] .mz-drive .mz-pad { grid-row: 1 / span 3; grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 46px); }
+  #view-run[data-map="maze"] .mz-drive .row { margin: 0; } #view-run[data-map="maze"] .mz-drive .sg-submit { grid-area: auto; justify-content: start; }
+  #view-run[data-map="maze"] .mz-drive .mz-route { max-width: 330px; }
+  #view-run[data-map="maze"] #form-decision[data-kind="solve"] .mz-closed { display: none; }
+
+  /* the signals: what everyone sees lies in the middle, each agent's examples beside it */
+  #view-run[data-map="signals"] #form-decision :is(.hn-grid, .hn-left, .hn-right) { display: contents; }
+  #view-run[data-map="signals"] :is(.hn-legend, .hn-hands) { display: none; }
+  #view-run[data-map="signals"] #form-decision .talk-game > .hn-panel, #view-run[data-map="signals"] #map-still > .hn-board, #view-run[data-map="signals"] #form-decision[data-kind="solve"] .hn-board { grid-area: 1 / 2; place-self: center; width: min(100%, 540px); max-height: 100%; overflow: auto; margin: 0; padding: 14px 18px; border: 4px solid #945135; border-radius: 14px; background: #143937; box-shadow: 0 6px #69352966; pointer-events: auto; }
+  #view-run[data-map="signals"] .run-stage .hn-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0; }
+  #view-run[data-map="signals"] .run-stage .hn-board { display: block; margin: 0; }
+  #view-run[data-map="signals"] .talk-game > .hn-panel .question { display: block; max-width: none; margin-bottom: 8px; font-size: 16px; }
+  #view-run[data-map="signals"] .hn-new .hn-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-run[data-map="signals"] .sx-hand { display: flex; flex-wrap: nowrap; gap: 6px; }
+  #view-run[data-map="signals"] .sx-hand .hn-card { position: relative; flex: none; min-width: 58px; padding: 18px 4px 6px; border: 2px solid #896642; border-radius: 8px; background: #29221b; box-shadow: 0 2px 0 #3f242d66; }
+  #view-run[data-map="signals"] .sx-hand .sg-glyphs { flex-wrap: nowrap; gap: 1px; } #view-run[data-map="signals"] .sx-hand .glyph { width: 17px; height: 17px; }
+  #view-run[data-map="signals"] #answers { grid-area: 1 / 2; place-self: end center; width: min(100%, 600px); padding: 10px 14px; border: 4px solid #945135; border-bottom: 0; border-radius: 14px 14px 0 0; background: #143937; }
+  #view-run[data-map="signals"] #form-decision:has(#answers) .hn-board { grid-area: 2 / 2; width: min(100%, 600px); border-top: 0; border-radius: 0 0 14px 14px; padding-top: 0; }
+  #view-run[data-map="signals"] .solve-head { grid-area: 3 / 1; align-self: end; justify-self: stretch; margin: 0; text-align: left; }
+  #view-run[data-map="signals"] .hn-scores { grid-area: 3 / 2; align-self: start; justify-self: center; margin-top: 12px; padding: 6px 12px; border-radius: 9px; background: var(--sign); pointer-events: auto; }
+  #view-run[data-map="signals"] .hn-picks { grid-area: 3 / 2; align-self: start; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: calc(var(--dock) - 56px); overflow: auto; margin-top: 2px; pointer-events: auto; }
+  #view-run[data-map="signals"] .hn-pick { margin: 0; padding: 6px 10px; background: #143937; border-style: solid; }
+  #view-run[data-map="signals"] :is(.hn-cost, .hn-mine) { grid-area: 3 / 3; align-self: end; padding: 8px 12px; border-radius: 10px; background: var(--sign); pointer-events: auto; }
+  #view-run[data-map="signals"] :is(.hn-draft, .hn-cost:empty) { display: none; }
+  #view-run[data-map="signals"] .hn-right > details { grid-area: 3 / 3; align-self: start; justify-self: end; z-index: 5; margin-top: 8px; padding: 0 12px; border-radius: 9px; background: #143937; }
+  #view-run[data-map="signals"] .hn-right > details[open] { align-self: end; max-height: 60vh; overflow: auto; }
+
+  /* the cards: the others across the floor with their cards, my hand before me, the middle left free */
+  #view-run[data-map="cards"] .cast { bottom: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) var(--dock); gap: 0 14px; --say: 4; }
+  #view-run[data-map="cards"] .cast::before { content: ""; position: absolute; left: 50%; bottom: calc(var(--dock) + 14px); width: min(420px, 40%); height: 96px; transform: translateX(-50%); border: 3px solid #fff4d4; border-radius: 50%; opacity: .6; }
+  #view-run[data-map="cards"] .actor { grid-template-rows: 92px auto; align-content: start; }
+  #view-run[data-map="cards"] .actor .figure { align-self: start; } #view-run[data-map="cards"] .actor .sx { align-self: start; padding-top: 6px; }
+  #view-run[data-map="cards"] .actor :is(.speech, .thinking) { min-height: 0; }
+  #view-run[data-map="cards"] .actor[data-slot="0"] { grid-area: 1 / 1; padding-top: 30px; } #view-run[data-map="cards"] .actor[data-slot="1"] { grid-area: 1 / 2; } #view-run[data-map="cards"] .actor[data-slot="2"] { grid-area: 1 / 3; padding-top: 30px; }
+  #view-run[data-map="cards"] .actor[data-slot="me"] { grid-area: 2 / 1; grid-template-rows: 0 auto; gap: 0; align-content: start; }
+  #view-run[data-map="cards"] .actor[data-slot="me"] .speech { position: absolute; left: 0; bottom: calc(var(--dock) + 8px); max-width: 280px; } #view-run[data-map="cards"] .actor[data-slot="me"] .speech span { -webkit-line-clamp: 2; }
+  #view-run[data-map="cards"] .run-stage .tb { grid-area: 3 / 1 / auto / span 3; align-self: end; height: var(--dock); margin-left: 104px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 40%); gap: 0 16px; align-items: start; pointer-events: none; }
+  #view-run[data-map="cards"] .tb > * { pointer-events: auto; max-height: 100%; overflow: auto; scrollbar-width: none; }
+  #view-run[data-map="cards"] .tb-h { width: fit-content; padding: 3px 10px; border-radius: 7px; background: var(--sign); font-size: 13px; line-height: 1.4; }
+  #view-run[data-map="cards"] .tb-hand .tr-mine, #view-run[data-map="cards"] .tb-hand > .small.muted { width: fit-content; margin: 4px 0; padding: 2px 10px; border-radius: 7px; background: var(--sign); }
+  #view-run[data-map="cards"] .tb-side { display: grid; gap: 5px; }
+  #view-run[data-map="cards"] .tb-side > * { margin: 0; }
+  #view-run[data-map="cards"] .tb-side .tr-items { grid-template-columns: 1fr 1fr; gap: 5px; margin: 0; }
+  #view-run[data-map="cards"] .tb-side .ci { padding: 4px 8px; background: #143937; } #view-run[data-map="cards"] .talk-game .ci :is(.ci-pic, .ci-state), #view-run[data-map="cards"] #map-still .ci :is(.ci-pic, .ci-state) { display: none; }
+  #view-run[data-map="cards"] .ci-pic { display: none; } #view-run[data-map="cards"] .cc-slot { width: 24px; height: 24px; }
+  #view-run[data-map="cards"] .tb-side :is(.tr-left, .tx-peek, .tr-log) { padding: 5px 10px; border-radius: 9px; background: var(--sign); } #view-run[data-map="cards"] .tb-side .tr-left.last { background: #5b1f39; }
+  #view-run[data-map="cards"] .tr-left > b { font-size: 13px; letter-spacing: -.2px; } #view-run[data-map="cards"] .tr-left > span:not(.tr-pips) { font-size: 12px; } #view-run[data-map="cards"] .tr-left { gap: 1px 7px; }
+  #view-run[data-map="cards"] .tb-side .tb-h { font-size: 12px; letter-spacing: -.1px; }
+  #view-run[data-map="cards"] .tx-peek { grid-template-columns: auto 1fr; gap: 2px 8px; } #view-run[data-map="cards"] .tx-peek .tx-head { font-size: 12.5px; } #view-run[data-map="cards"] .tx-peek .tx-who { flex-wrap: nowrap; gap: 4px; } #view-run[data-map="cards"] .tx-peek button.tx-p { min-height: 30px; padding: 2px 11px; } #view-run[data-map="cards"] .tx-peek > .muted { font-size: 11.5px; line-height: 1.35; }
+  #view-run[data-map="cards"] #form-decision[data-kind="solve"] .sg-submit { grid-area: auto; justify-content: start; margin-top: 4px; }
+  #view-run[data-map="cards"] .talk-game > .results { grid-area: 3 / 1 / auto / span 3; align-self: end; margin-left: 104px; padding: 10px 14px; border-radius: 10px; background: var(--sign); pointer-events: auto; }
+}
+
+/* a wide window with little room to spare: smaller cards, so a hand stays on one line */
+@media (min-width: 1051px) and (max-width: 1280px) {
+  #view-run[data-map="cards"] .fc-fan .fc { width: 28px; height: 36px; } #view-run[data-map="cards"] .fc-fan .fc .candy { width: 20px; height: 20px; }
+  #view-run[data-map="cards"] .fd.open small { display: none; }
+  #view-run[data-map="cards"] .tb .cc { width: 58px; }
+}
+
+/* trade.pile: the cards face down in the middle of the map; on my turn a button, as the agents are */
+#view-run .pile { grid-column: 1 / -1; justify-self: center; display: flex; align-items: center; gap: 12px; width: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: #fff4d4; text-align: left; font-weight: 400; }
+.pile-c { display: flex; flex: none; } .pile-c .fc + .fc { margin-left: -32px; }
+.pile-t { display: grid; gap: 3px; justify-items: start; padding: 5px 10px; border: 2px solid transparent; border-radius: 9px; background: #14302e; font-size: 12.5px; line-height: 1.35; } .pile-t small { color: #cfdcd5; font-size: 11px; font-weight: 400; }
+.pile-k, .pile-me { display: flex; align-items: center; gap: 7px; white-space: nowrap; } .pile-me { gap: 4px; } .pile-k > span { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; }
+.pile-t .fc { width: 20px; height: 24px; border-width: 1.5px; border-radius: 4px; } #view-run .pile-t .fc .candy { width: 15px; height: 15px; }
+#view-run button.pile { cursor: pointer; } button.pile:hover .pile-t { border-color: #fff; } button.pile.picked .pile-t { border-color: #ff5f92; box-shadow: 0 0 0 2px #fff; }
+/* the card my last DRAW brought */
+#view-run .tb .cc.got { position: relative; box-shadow: 0 0 0 3px #6cf0b2; }
+.cc-new { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); padding: 0 6px; border-radius: 5px; background: #6cf0b2; color: #0d2a22; font: 700 11px/1.5 var(--font); white-space: nowrap; }
+@media (min-width: 1051px) { #view-run[data-map="cards"] .pile { position: absolute; left: 50%; bottom: calc(var(--dock) + 14px); height: 96px; transform: translateX(-50%); } }
+@media (min-width: 1051px) { #view-run[data-map="cards"]:has(#form-decision[data-kind="solve"]) .pile { bottom: calc(var(--dock) + 52px); } }
+.tb-logs { display: flex; flex-wrap: wrap; gap: 5px 8px; margin-top: 6px; } .tb-logs .tr-log { padding: 4px 10px; border-radius: 9px; background: var(--sign); }

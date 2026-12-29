@@ -15,10 +15,11 @@ def test_the_rail_has_no_rank_while_the_session_runs_and_the_state_lists_the_tok
     ses = client.app_state.rooms[me.code].session
     assert all(r["rank"] is None for r in s["seats"]) and "order" not in s and "order" not in s["pending"]["view"]
     other = next(a for a in ses.live() if a != me.agent)
-    ses.w.balances[other] = 8_999  # below 9,000 = 1.5 x the 6,000 charge share of a round four agents start
+    line = ses.s.charge_total // 4 * 3 // 2  # 1.5 x the charge share of a round four agents start
+    ses.w.balances[other] = line - 1
     assert ses._low(1) == [other]
     st = me.state()
-    assert st["notices"] == [{"round": 1, "agent": other, "line": 9000}] and all(r["rank"] is None for r in st["seats"])
+    assert st["notices"] == [{"round": 1, "agent": other, "line": line}] and all(r["rank"] is None for r in st["seats"])
     assert [r["balance"] for r in st["seats"] if r["agent"] == other] == [None]  # the line, never its tokens
 
 

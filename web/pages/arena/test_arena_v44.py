@@ -33,7 +33,7 @@ def test_v44_settings_and_the_reveal_reply():
     from squid.core.config import load
     from web.server.game import CONFIGS_BY_VERSION, GAME_LIST, MIX
 
-    rs = RoomSettings(seed=4101, game="signal_hints")
+    rs = RoomSettings(seed=4101, version="v44")
     assert rs.version == "v44" and rs.hints and rs.joint
     assert rs.engine() == dataclasses.replace(load(CONFIGS_BY_VERSION["v44"], EXPERIMENTS).settings, skip_talk_on_success=True)
     assert MIX[0] == "signal_hints" and GAME_LIST["signal_hints"]["ko"] == "시그널" and GAME_LIST["signal_hints"].get("offered", True)
@@ -67,7 +67,7 @@ def test_the_cost_preview_counts_example_agent_pairs():
 @pytest.mark.skipif(not shutil.which("node"), reason="node runs the page's preview")
 def test_the_cost_preview_is_what_the_engine_takes(client, runs_root):
     """A person's REVEAL picks, previewed by the page, sent as the page sends them: the engine takes exactly the preview."""
-    ps = make_room(client, 1, seed=11, rounds=1, game="signal_hints")
+    ps = make_room(client, 1, seed=11, rounds=1, version="v44")
     start(client, ps)
     picked = {}
 
@@ -99,7 +99,7 @@ def held_lines(evs: list[dict], r: int) -> list[str]:
 
 
 def test_two_people_two_bots_v44(client, runs_root):
-    ps = make_room(client, 2, seed=4101, rounds=2, game="signal_hints")
+    ps = make_room(client, 2, seed=4101, rounds=2, version="v44")
     ann, bob = ps
     start(client, ps)
     talk: dict = {}  # (agent, round) -> the TALK before SOLVE's state, as served
@@ -167,14 +167,15 @@ def test_two_people_two_bots_v44(client, runs_root):
         assert row["answer"] == "stay" and row["truth"] and row["right"] == (row["truth"] == "stay")
         assert next(x for x in hr["signals"] if x["agent"] == bob.agent)["answer"] == "PASS"
         assert res["solved"] == (not hr["charged"]) and hr["paid"][ann.agent] == 500
-    assert s["rounds"][0]["hints"]["reveals"] and s["game"]["hints"] == {"public": 6, "hand": 3, "reveal_cost": 500, "clauses": 3}
+    assert s["rounds"][0]["hints"]["reveals"] and s["game"]["hints"] == {
+        "public": 6, "hand": 3, "reveal_cost": 500, "clauses": 3, "points": [], "bar": 0, "answer_cap": 2, "max_turns": 0}
     assert "REVEAL" in s["system_texts"]["en"] and s["system_texts"][s["lang"]] == s["system_text"]
     cfg = yaml.safe_load((Path(s["run_dir"]) / "config.yaml").read_text())
     assert cfg["name"].startswith("squid5_web_arena_v44_") and cfg["web"]["game"] == "signal_hints"
 
 
 def test_one_person_three_bots_v44_the_bots(client, runs_root):
-    ps = make_room(client, 1, seed=7, rounds=2, game="signal_hints")
+    ps = make_room(client, 1, seed=7, rounds=2, version="v44")
     start(client, ps)
     s = play(ps, lambda p, pend: done() if pend["kind"] == "talk" else {"pass": True}, max_s=120)
     assert s["status"] == "finished", s["error"]
@@ -233,7 +234,7 @@ def test_the_rules_window_of_a_room_is_its_seats_rulebook(client):
     assert s["system_texts"]["ko"] == s["system_text"] and "only through SHARE" in s["system_texts"]["en"]
 
 
-def test_a_blind_v44_room_never_names_its_peers(client, peers, runs_root):  # noqa: F811
+def test_a_blind_signal_room_never_names_its_peers(client, peers, runs_root):  # noqa: F811
     """A room made with a difficulty plays the new game too, and its board, reveals and results carry no peer's name."""
     me = room(client, game="signal_hints")
     start(client, [me])
@@ -245,8 +246,8 @@ def test_a_blind_v44_room_never_names_its_peers(client, peers, runs_root):  # no
 
     s = play([me], policy, max_s=120)
     assert s["status"] == "finished", s["error"]
-    assert s["game"]["key"] == "signal_hints" and s["settings"]["difficulty"] == 1
-    assert s["rounds"][0]["hints"]["signals"]  # the results' whole board reached the page
+    assert (s["game"]["key"], s["game"]["version"], s["settings"]["difficulty"]) == ("signal_hints", "v45_signal_hints", 1)
+    assert s["rounds"][0]["hints"]["board"]  # the results' whole board reached the page
     out = "".join(seen) + json.dumps(s) + client.get(f"/api/rooms/{me.code}/events").text
     assert not any(n in out for n in NAMES)
 
@@ -262,7 +263,7 @@ def test_a_retired_signal_room_keeps_its_record_and_label_and_no_room_is_made_wi
     assert client.post("/api/rooms", json={"settings": {"version": "v36", "fill": "bots"}}).status_code == 400
     token = login(client, github, "ann")
     for n in (1, 2):
-        ps = make_room(client, 1, seed=5, rounds=1, game="signal_hints", logins=(token,))
+        ps = make_room(client, 1, seed=5, rounds=1, version="v44", logins=(token,))
         start(client, ps)
         s = play(ps, lambda p, pend: done() if pend["kind"] == "talk" else {"pass": True}, max_s=60)
         assert s["status"] == "finished", s["error"]
@@ -278,7 +279,7 @@ def test_a_retired_signal_room_keeps_its_record_and_label_and_no_room_is_made_wi
     assert next(g for g in board["games"] if g["version"] == "v36")["name"] == RETIRED["v36"]
     with pytest.raises(ValueError):
         RoomSettings.from_stored({**s["settings"], "game": "signal_joint", "version": "v36"})
-    anon = make_room(client, 1, seed=5, rounds=1, game="signal_hints")
+    anon = make_room(client, 1, seed=5, rounds=1, version="v44")
     start(client, anon)
     s = play(anon, lambda p, pend: done() if pend["kind"] == "talk" else {"pass": True}, max_s=60)
     assert s["status"] == "finished" and s["report"]["first_game"] is None  # no account: the page keeps its own flag

@@ -7,7 +7,7 @@ RUN pip install --no-cache-dir httpx certifi pyyaml
 COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:22-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
- && npm install -g @anthropic-ai/claude-code@2.1.303 @openai/codex@0.162.1 && npm cache clean --force
+ && npm install -g @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 && npm cache clean --force
 COPY squid /app/squid
 COPY arena /app/arena
 # this container is the CLI seats' sandbox, as the server's is: the CLIs run in place (squid/core/providers.py

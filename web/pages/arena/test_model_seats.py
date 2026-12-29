@@ -42,10 +42,10 @@ class FakeOllama:
             return "I am not sure what to do here."
         if SOLVE.match(user):
             return quiet(user)
-        ask = re.search(rf"NEW \[round \d+, turn \d+, [a-zA-Z ]+\] {A6}: ASK ([\d,]+)", user)
+        ask = re.search(rf"NEW \[round \d+, (?:turn|lap) \d+, [a-zA-Z ]+\] {A6}: ASK ([\d,]+)", user)
         if me == A11 and ask:
             return f"GIVE {A6} {ask.group(1).replace(',', '')}: for you\nDONE"
-        if me == A11 and re.match(r"^(Round|라운드) 1\.", user) and re.search(r"(tick|틱) 1 \((at most|최대)", user) and "BEFORE SOLVE" in user:
+        if me == A11 and re.match(r"^(Round|라운드) 1\.", user) and re.search(r"(tick 1|틱 1|lap 1|1번째 바퀴) \((at most|최대)", user) and "BEFORE SOLVE" in user:
             return f"TO {A6}: hello from a model\nDONE"
         return "DONE"
 

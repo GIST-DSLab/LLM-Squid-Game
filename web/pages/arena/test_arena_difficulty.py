@@ -162,7 +162,7 @@ def test_the_veil_leaves_what_people_wrote_about_other_models(client, peers):
     assert engine.veil("gpt-6-sol #1 of public_sol", settings) == "peer #1 of peer"
 
 
-def test_higher_difficulties_open_by_level_and_change_one_thing_about_a_peer(client, peers, github, monkeypatch, runs_root):
+def test_higher_difficulties_open_by_level_and_change_one_thing_about_a_peer(client, peers, github, monkeypatch, runs_root, clock):
     ann = login(client, github, "ann")
     assert [d["locked"] for d in client.get("/api/models", headers=ann).json()["difficulties"]] == [False] + [True] * 7
     bad = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 92}}, headers=ann)
@@ -181,6 +181,7 @@ def test_higher_difficulties_open_by_level_and_change_one_thing_about_a_peer(cli
 
     def played(difficulty):
         FakeCli.calls = []
+        clock.advance(6 * 3600)  # the held tokens refill between the games
         me = room(client, ann, difficulty=difficulty)
         start(client, [me])
         s = play([me], answer, max_s=120)

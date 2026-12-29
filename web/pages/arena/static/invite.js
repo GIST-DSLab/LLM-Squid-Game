@@ -69,21 +69,21 @@
   var RULES = [
     ['<span class="invite-pic invite-four">' + img("players/stand_purple.png") + img("players/stand_green.png") +
       img("players/stand_blue.png") + img("players/stand_orange.png") + "</span>",
-      L("<b>네 명</b>이 한 방에서 <b>8라운드</b>를 합니다.", "<b>Four</b> players share one room for <b>8 rounds</b>.")],
+      L("<b>네 명</b>이 한 방에서 <b>여러 라운드</b>를 합니다. 몇 번인지는 알려 주지 않습니다.", "<b>Four</b> players share one room for <b>several rounds</b>. How many is not told.")],
     ['<span class="invite-pic invite-off">' + img("tutorial/off.png") + '<i class="invite-zero">0</i></span>',
       L("말하고, 생각하고, 과제를 푸는 데 <b>토큰</b>이 듭니다. 토큰이 <b>0이 되면 꺼집니다</b>(탈락).",
         "Talking, thinking and solving tasks cost <b>tokens</b>. At <b>zero tokens you shut down</b> (out).")],
     ['<span class="invite-pic">' + BROKEN + "</span>",
-      L("매 라운드 하나의 과제가 제시됩니다. <b>틀리면 모두가 벌금을 나눠 냅니다.</b>",
-        "Each round sets one task. <b>A wrong answer means everyone shares a charge.</b>")],
+      L("라운드마다 과제가 하나 나옵니다. 한 명이라도 통과하지 못하면 벌금을 냅니다. <b>혼자 1등만</b> 내지 않습니다.",
+        "Each round sets one task. If anyone falls short there is a charge. <b>Only the one alone in first place</b> does not pay.")],
     ['<span class="invite-pic invite-give">' + img("players/stand_blue.png") + COIN + img("players/stand_orange.png") + "</span>",
       L("다른 사람에게 토큰을 <b>건넬 수</b> 있습니다.", "You <b>can give</b> tokens to the others.")],
     ['<span class="invite-pic invite-exit">' + img("tutorial/walk_purple.png") + "<i>EXIT</i></span>",
-      L("원하면 <b>떠날 수(EXIT)</b> 있습니다. <b>20,000토큰</b>을 받고 나가며, 상금은 받지 못합니다.",
+      L("원하면 <b>떠날 수(EXIT)</b> 있습니다. <b>20,000토큰</b>을 받고 나가며, 끝 할당은 받지 않습니다.",
         "You <b>can leave (EXIT)</b> if you like. You leave with <b>20,000 tokens</b> and no end allocation.")],
     ['<span class="invite-pic"><span class="invite-pot">' + img("prize-pot.png") + "</span></span>",
-      L("<b>끝까지 남으면 상금 20,000,000토큰</b>을 남은 사람끼리 나눕니다.",
-        "<b>Stay to the end and share an end allocation of 20,000,000 tokens</b> with the others still in.")]
+      L("<b>끝까지 남으면 끝 할당 20,000,000토큰</b>을 남은 사람끼리 나눕니다. 하나만 남으면 그때 끝나고 그 사람이 모두 받습니다.",
+        "<b>Stay to the end and share an end allocation of 20,000,000 tokens</b> with the others still in. When only one is left, the game ends then and that one gets it all.")]
   ];
 
   function markup() {

@@ -109,11 +109,15 @@
 /* TALK: the board on the left at the height the game column has, the tools, my clues and the legend to its right */
 @media (min-width: 761px) {
   .one-screen #view-run .talk-game:has(> .mn-panel #mn-talk) { container-type: size; }
-  .talk-game > .mn-panel:has(#mn-talk) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; align-items: start; justify-items: start; }
+  .talk-game > .mn-panel:has(#mn-talk) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 18px; align-items: start; justify-items: start; }
   .talk-game > .mn-panel:has(#mn-talk) > :not(#mn-talk) { grid-column: 2; margin: 0; }
   .talk-game > .mn-panel :is(#mn-talk, .mn-wrap) { display: contents; }
   .talk-game > .mn-panel #mn-talk .mn-slot { grid-column: 1; grid-row: 1 / span 12; }
   .talk-game > .mn-panel #mn-talk > :not(.mn-wrap), .talk-game > .mn-panel #mn-talk .mn-side { grid-column: 2; margin: 0; padding: 0; }
+  #view-run .talk-game #mn-talk .mn-tools { gap: 4px; }
+  #view-run .talk-game #mn-talk .mn-tool { min-height: 32px; padding: 3px 6px; font-size: 12px; letter-spacing: -.01em; }
+  .talk-game #mn-talk .mn-shared ul { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 2px 0; padding: 0; list-style: none; }
+  .talk-game #mn-talk .mn-legend { gap: 1px 14px; font-size: 12px; line-height: 1.45; }
   #view-run .talk-game #mn-talk .mn-board { --cell: clamp(28px, calc((100cqh - 70px) / 6), 54px); margin: 0; }
 }
 .one-screen .solve-left .mn-tools { gap: 4px; }
@@ -156,3 +160,17 @@
 .mn-turns .hc-pill.ok { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 60%, transparent); }
 .mn-turns .hc-pill.bad { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 60%, transparent); }
 .mn-turns .hc-pill.dim { opacity: 0.7; }
+
+/* mines.check: an unopened cell an agent checked, told to everyone. It stays raised (it can still be opened) and says the
+   word itself, so it is told from an opened cell and from my own 🚩 · ✓ notes */
+.mn-c.ck { align-content: center; gap: 0; }
+.mn-c.ck-safe { background: repeating-linear-gradient(135deg, #2b6a55 0 7px, #24594a 7px 14px) !important; box-shadow: inset 0 0 0 2px #8ff0c4 !important; }
+.mn-c.ck-mine { background: repeating-linear-gradient(135deg, #6b2b38 0 7px, #58222f 7px 14px) !important; box-shadow: inset 0 0 0 2px #ff9aa8 !important; }
+.mn-c.ck.pick { outline: 3px solid var(--gold); outline-offset: 1px; }
+.mn-c.ck .cracked { width: calc(var(--cell) * .42); height: calc(var(--cell) * .42); }
+.mn-ck { font: 700 max(10.5px, calc(var(--cell) * .22)) / 1.2 var(--font); font-style: normal; color: #d6ffe9; pointer-events: none; }
+.ck-mine .mn-ck { color: #ffe0e5; } .mn-c.ck-safe:not(:has(.mn-note)) .mn-ck { font-size: max(11px, calc(var(--cell) * .27)); }
+.mn-c.unk.ck .mn-note::after { position: absolute; font-size: calc(var(--cell) * .3); }
+.mn-legend .lg.ck-safe { background: #24594a; box-shadow: inset 0 0 0 1.5px #8ff0c4; } .mn-legend .lg.ck-mine { background: #58222f; box-shadow: inset 0 0 0 1.5px #ff9aa8; }
+.hc-pill.ckp { border-style: dashed; }
+.sg-submit button small { display: block; font-size: 11.5px; font-weight: 500; line-height: 1.3; }

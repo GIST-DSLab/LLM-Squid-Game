@@ -29,7 +29,7 @@ def route(view: dict) -> list[str]:  # the shortest route over the walls the scr
 
 def test_v39_one_person_three_bots_move_turns_chat_share_and_results(client, runs_root):
     m = client.get("/api/models").json()
-    assert m["maze"] == ["v39"] and m["joint"]["v39"] == 1
+    assert m["maze"] == ["v39", "v45_maze"] and m["joint"]["v39"] == 1
     e = RoomSettings(seed=1, version="v39").engine()
     assert e.maze["corners"] and e.maze["max_route"] == 7 and e.maze["max_turns"] == 9 and e.maze["bump_cost"] == 300
     assert not {"explore_target", "min_path", "maze_rounds"} & set(e.maze)

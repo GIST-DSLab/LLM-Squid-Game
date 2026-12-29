@@ -22,7 +22,7 @@ def test_round_rows_show_a_seat_only_what_it_was_shown(client):
         if pend["kind"] == "solve":
             return {"pass": True}
         if p is bob and (pend["round"], pend["phase"], pend["tick"]) == (1, "prep", 1):
-            gave["n"] = pend["view"]["balance"] - 2_000  # keeps less than the 6,000 charge: pays all it has, reaches zero
+            gave["n"] = pend["view"]["balance"] - 2_000  # keeps less than its share of the charge: pays all it has, reaches zero
             return {"text": f"GIVE {A6} {gave['n']}: take it\nDONE"}
         if p is ann and (pend["round"], pend["phase"], pend["tick"]) == (1, "prep", 1):
             return {"text": f"ASK {A17} 300: please\nDONE"}
@@ -33,7 +33,7 @@ def test_round_rows_show_a_seat_only_what_it_was_shown(client):
     assert a["solver"] is None and not a["solved"] and a["taking_part"] == list(TEAM_AGENTS)
     assert A11 in a["dead"] and a["all_had"] == [A11]
     assert a["charged"][A11] is None and c["charged"][A11] is None  # "all it had": the amount would tell its balance
-    assert b["charged"][A11] == 2_000 and a["charged"][A6] == 6_000  # its own amount, and the others' full charges
+    assert b["charged"][A11] == 2_000 and a["charged"][A6] == ann.state()["game"]["charge_total"] // 4  # its own amount, and the others' full charges
     assert set(a["agents"]) == {A6} and set(b["agents"]) == {A11}  # only my own tokens
     give = {"kind": "give", "src": A11, "dst": A6, "status": "done", "amount": gave["n"]}
     ask = {"kind": "ask", "src": A6, "dst": A17, "amount": 300}
