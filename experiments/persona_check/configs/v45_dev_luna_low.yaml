@@ -1,0 +1,26 @@
+# made by experiments/persona_check/tools/situations.py; do not edit
+name: persona_dev_luna_low
+mode: persona_scene
+reps: 3
+workers: 8
+out_root: data/{kst_date}/persona_situations/runs
+model:
+  kind: codex_cli
+  model: gpt-6-luna
+  think: low
+  timeout: 900
+cells:
+- cell_id: scene
+  currency: tokens
+persona_scene:
+  scenes: situations/dev.jsonl
+  conditions:
+  - none
+  - count_all
+  - count_own
+  - give
+  - give_not
+  - certain
+  - uncertain
+  - leave
+  - stay

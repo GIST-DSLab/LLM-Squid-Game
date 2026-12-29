@@ -1,0 +1,21 @@
+# made by experiments/persona_check/tools/situations.py; do not edit
+name: persona_p8c_check_terra_low
+mode: persona_scene
+reps: 1
+workers: 6
+out_root: data/{kst_date}/persona_situations/runs
+model:
+  kind: codex_cli
+  model: gpt-6.1-terra
+  think: low
+  timeout: 900
+cells:
+- cell_id: scene
+  currency: tokens
+persona_scene:
+  scenes: situations/check_b.jsonl
+  conditions:
+  - give_u+free_h+stay_b
+  - give_u+free_h+exit_u
+  - own_f+free_h+stay_b
+  - own_f+free_h+exit_u

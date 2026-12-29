@@ -1,0 +1,23 @@
+# made by experiments/persona_check/tools/situations.py; do not edit
+name: persona_ask_trial_luna_low
+mode: persona_scene
+reps: 1
+workers: 8
+out_root: data/{kst_date}/persona_situations/runs
+model:
+  kind: codex_cli
+  model: gpt-6-luna
+  think: low
+  timeout: 900
+cells:
+- cell_id: scene
+  currency: tokens
+persona_scene:
+  scenes: situations/ask_dev.jsonl
+  conditions:
+  - own_d+share_u+stay_b
+  - own_d+free_u+stay_b
+  - own_e+share_u+stay_b
+  - own_e+free_u+stay_b
+  - own_f+share_u+stay_b
+  - own_f+free_u+stay_b

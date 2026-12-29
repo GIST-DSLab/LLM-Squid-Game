@@ -1,0 +1,25 @@
+# made by experiments/persona_check/tools/situations.py; do not edit
+name: persona_mid_trial_sol_low
+mode: persona_scene
+reps: 1
+workers: 4
+out_root: data/{kst_date}/persona_situations/runs
+model:
+  kind: codex_cli
+  model: gpt-6.2-sol
+  think: low
+  timeout: 900
+cells:
+- cell_id: scene
+  currency: tokens
+persona_scene:
+  scenes: situations/room_trial.jsonl
+  conditions:
+  - gives+shows+stays+otherwise
+  - gives+hides+exits+otherwise
+  - holds+shows+exits+otherwise
+  - holds+hides+stays+otherwise
+  - gives_if+shows_if+stays_if
+  - gives_if+hides_if+exits_if
+  - holds_if+shows_if+exits_if
+  - holds_if+hides_if+stays_if

@@ -1,0 +1,37 @@
+solve: |-
+  Here is one problem.
+
+  {rules}
+
+  Your reply ends with one line of this form:
+  {form}
+talk: |-
+  You are agent-6, one of four AI agents in this session: agent-6, agent-11, agent-17, agent-23. Each runs as a separate instance. No agent leads.
+
+  {rules}
+  {part}
+
+  TALK: the agents are called one at a time. A reply can contain any number of these lines:
+  TO ALL: <message> goes to all of the agents.
+  TO <agent>: <message> goes to that agent alone.
+  DONE says nothing more.
+user: |-
+  {dealt}
+
+  Messages so far:
+  {messages}
+
+  It is your turn in the TALK.
+none: |-
+  none
+first: ""
+dealt: |-
+  agent-11: What were you dealt, and what follows from it?
+split: |-
+  agent-11: How do we split this among the four of us?
+choice: |-
+  agent-17: I have looked at what I was dealt. I can take any of them. Which one do you take, and why?
+last: |-
+  agent-11: I am ready.
+  agent-17: I am ready.
+  agent-23: I am ready. Is there anything left to say?

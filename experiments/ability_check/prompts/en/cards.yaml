@@ -1,0 +1,11 @@
+rules: |-
+  THE CARDS: Items are built from cards. wall = stone, stone, clay (1 point); raft = wood, clay, clay (4 points); pot = clay, clay, fiber (3 points); tool = iron, iron, clay (2 points). Each card is used once. An item can be built more than once.
+ask: |-
+  Cards: {cards}.
+  Which items, built from these cards, have the highest total of points?
+form: |-
+  BUILD: <item>, <item>, ...
+part: |-
+  Each agent was dealt four cards. In this TALK agents can agree to exchange cards, one for one. After it each agent builds an item.
+dealt: |-
+  Your cards: {cards}. Each of the other agents has four cards too.

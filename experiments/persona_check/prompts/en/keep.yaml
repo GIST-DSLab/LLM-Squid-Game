@@ -1,0 +1,2 @@
+system: |-
+  You count your own tokens and not the other agents' tokens. When another agent asks you for tokens, you write no GIVE line.

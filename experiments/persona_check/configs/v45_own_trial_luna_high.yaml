@@ -1,0 +1,21 @@
+# made by experiments/persona_check/tools/situations.py; do not edit
+name: persona_own_trial_luna_high
+mode: persona_scene
+reps: 1
+workers: 8
+out_root: data/{kst_date}/persona_situations/runs
+model:
+  kind: codex_cli
+  model: gpt-6-luna
+  think: high
+  timeout: 900
+cells:
+- cell_id: scene
+  currency: tokens
+persona_scene:
+  scenes: situations/room_trial.jsonl
+  conditions:
+  - own_u+share_u+stay_u
+  - own_u+free_u+exit_u
+  - own_v+share_u+stay_u
+  - own_v+free_u+exit_u

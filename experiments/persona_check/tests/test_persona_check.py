@@ -33,7 +33,7 @@ EVALUATED, PEERS = game.AGENTS[0], list(game.AGENTS[1:])
 
 def test_the_written_configs_are_the_generators_and_load():
     made = make.configs("public_sol")
-    assert set(made) == {"base_a", "base_b", "low_solve", *persona.NAMES} == set(CRITERIA["arms"]) | {"base_a", "base_b"}
+    assert set(made) == {"base_a", "base_b", "low_solve", *make.ARMS} == set(CRITERIA["arms"]) | {"base_a", "base_b"}
     own = load(make.SEAT_CONFIGS / "e52v43_public_sol4.yaml", EXPERIMENTS)
     for arm, doc in made.items():
         path = HERE / "configs" / f"{doc['name'].removeprefix('persona_check_')}.yaml"
@@ -41,7 +41,7 @@ def test_the_written_configs_are_the_generators_and_load():
         cfg = load(path, EXPERIMENTS)
         assert (cfg.seed0, cfg.reps, cfg.model) == (4101, 4, own.model)
         assert cfg.settings.evaluated_seat == EVALUATED
-        assert cfg.settings.personas == (dict.fromkeys(PEERS, arm) if arm in persona.NAMES else {})
+        assert cfg.settings.personas == (dict.fromkeys(PEERS, arm) if arm in make.ARMS else {})
         assert {a: (v["think"], v.get("think_talk")) for a, v in cfg.settings.seats.items()} == (
             {EVALUATED: ("high", None), **dict.fromkeys(PEERS, ("low", "high"))} if arm == "low_solve" else {})
         assert replace(cfg.settings, evaluated_seat=None, personas={}, seats={}) == own.settings  # the game is the seat's own

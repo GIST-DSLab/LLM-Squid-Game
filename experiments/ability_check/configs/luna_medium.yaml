@@ -1,0 +1,16 @@
+# made by experiments/ability_check/tools/items.py; do not edit
+name: ability_luna_medium
+mode: ability_check
+reps: 3
+workers: 4
+out_root: data/{kst_date}/ability_check/runs
+model:
+  kind: codex_cli
+  model: gpt-6-luna
+  think: medium
+  timeout: 900
+cells:
+- cell_id: item
+  currency: tokens
+ability_check:
+  items: items/items.jsonl

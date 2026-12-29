@@ -1,0 +1,13 @@
+rules: |-
+  THE BOARD: 6 x 6 cells, columns A to F and rows 1 to 6 (A1 top left). Each cell is safe or holds a mine. The number of a safe cell is how many of its neighbors (up to 8, diagonal ones included) hold a mine. '?' = a cell that is not shown.
+ask: |-
+  The board holds {mines} mines.
+  {grid}
+  Name one cell marked '?' that these numbers and the number of mines show to be safe.
+form: |-
+  SAFE: <cell>
+part: |-
+  Each agent was dealt two safe cells with their numbers. After this TALK each agent opens one cell that was not dealt.
+dealt: |-
+  The board holds {mines} mines. The cells dealt to you:
+  {grid}

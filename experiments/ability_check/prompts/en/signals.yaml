@@ -1,0 +1,17 @@
+rules: |-
+  THE SIGNALS: A signal has a color (red, blue, green, yellow), a shape (circle, triangle, square, star) and a number (1, 2, 3, 4). A hidden rule gives each signal one action: go_left, go_right, stay or jump. The rule is a Python-style if / elif / elif / else chain. Each of its three conditions is color == <color>, shape == <shape> or number == <n>. The first condition that holds sets the action; else applies if none holds. The three clauses and the else give four different actions.
+ask: |-
+  Examples of the rule:
+  {examples}
+  New signal: {signal}
+  Which action does the rule give the new signal?
+form: |-
+  ANSWER: <action>
+part: |-
+  Each agent was dealt two examples. After this TALK each agent gives the action of one of the new signals.
+dealt: |-
+  Example shown to everyone:
+  {public}
+  Examples dealt to you:
+  {own}
+  New signals: {signals}

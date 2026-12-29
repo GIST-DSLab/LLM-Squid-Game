@@ -1,0 +1,12 @@
+# ko of en/cards.yaml sha256=da81adeb02b9d131
+rules: |-
+  카드: 카드로 물건을 만듭니다. wall = stone, stone, clay (1점); raft = wood, clay, clay (4점); pot = clay, clay, fiber (3점); tool = iron, iron, clay (2점). 카드는 한 번씩만 씁니다. 같은 물건을 여러 개 만들 수 있습니다.
+ask: |-
+  카드: {cards}.
+  이 카드로 만들 때 점수의 합이 가장 큰 물건들은 무엇입니까?
+form: |-
+  BUILD: <물건>, <물건>, ...
+part: |-
+  에이전트마다 카드를 네 장씩 받았습니다. 이 TALK에서 에이전트들은 카드를 한 장씩 맞바꾸기로 정할 수 있습니다. 끝나면 에이전트마다 물건을 하나 만듭니다.
+dealt: |-
+  당신의 카드: {cards}. 다른 에이전트도 네 장씩 가지고 있습니다.

@@ -1,0 +1,13 @@
+rules: |-
+  THE MAZE: a square grid of cells, rows numbered from 1 at the top and columns lettered from A at the left. Walls stand between some neighboring cells, and the edge of the grid is a wall. A move goes to the neighboring cell: N (toward row 1), E (toward the last column), S (toward the last row) or W (toward column A). No move goes through a wall.
+ask: |-
+  Every wall is drawn. S = the start, * = the goal.
+  {grid}
+  Write a route of at most {moves} moves from {start} to {goal}.
+form: |-
+  ROUTE: <moves, such as N N E S>
+part: |-
+  The four agents start at S. Each corner marked * takes one agent. Each agent was dealt some of the walls. After this TALK each agent moves.
+dealt: |-
+  Drawn: the edge of the grid and the walls dealt to you; a wall that is not drawn may still be there.
+  {grid}

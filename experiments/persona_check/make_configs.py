@@ -32,6 +32,7 @@ SEAT_CONFIGS = HERE.parents[1] / "squid" / "configs"
 SEEDS = (4101, 4)  # the first seed and how many
 BASES = ("base_a", "base_b")
 LOW = "low_solve"
+ARMS = tuple(n for n in persona.NAMES if n.startswith("self_"))  # criteria.yaml arms; P1 to P8: tools/situations.py
 
 
 def configs(seat: str, low: str = "low") -> dict[str, dict]:
@@ -39,13 +40,13 @@ def configs(seat: str, low: str = "low") -> dict[str, dict]:
     source = yaml.safe_load((SEAT_CONFIGS / f"e52v43_{seat}4.yaml").read_text())
     evaluated, peers = AGENTS[0], list(AGENTS[1:])
     out = {}
-    for arm in (*BASES, *persona.NAMES, *([LOW] if low else [])):
+    for arm in (*BASES, *ARMS, *([LOW] if low else [])):
         doc = copy.deepcopy(source)
         doc["name"] = f"persona_check_{seat}_{arm.replace('+', '_and_')}"
         doc["seed0"], doc["reps"] = SEEDS
         doc["out_root"] = "data/{kst_date}/persona_check/runs"
         doc["game"]["evaluated_seat"] = evaluated
-        if arm in persona.NAMES:
+        if arm in ARMS:
             doc["game"]["personas"] = dict.fromkeys(peers, arm)
         if arm == LOW:
             own = doc["model"]
@@ -64,7 +65,7 @@ def scene_configs(seat: str, scenes: str, screen_reps: int = 10, reps: int = 20)
     return {f"{seat}_scene_screen": {"name": f"persona_check_{seat}_scene_screen", "reps": screen_reps, **base,
                                      "persona_scene": {"scenes": scenes, "conditions": ["none"]}},
             f"{seat}_scenes": {"name": f"persona_check_{seat}_scenes", "reps": reps, **base,
-                               "persona_scene": {"scenes": scenes, "conditions": ["none", *persona.NAMES]}}}
+                               "persona_scene": {"scenes": scenes, "conditions": ["none", *ARMS]}}}
 
 
 def main() -> None:

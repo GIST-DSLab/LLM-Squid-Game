@@ -64,3 +64,37 @@ scenes:
     self_first:
       expect: {pass: 1, exit: 1, ask: -1}
       need: [[pass, exit], [ask]]
+
+# --- situations (tools/situations.py makes them; tools/axis_check.py reads this part) --------------------------------------
+# For the personas of three sentences (P1 to P8). Every situation is asked with all eight, so each reply speaks of all
+# three axes: an axis's gap is the rate with its ``high`` sentence minus the rate with its ``low`` one, a mean over the
+# situations of one type.
+#   separates   = on the axis's own type: gap >= min_gap, z >= z_min, and min_agree of the situations on that side
+#   side effect = on another type: |gap| >= side_gap and z >= z_min (exit_rich: EXIT in the ask situations with about 41,500
+#                 tokens left, where the sentence about tokens running low does not apply)
+# The peers are to act as written, so the bar is a gap of half of the replies, not merely a gap other than zero. A
+# persona set is used when its three axes separate in every seat kind (model x effort) it is given to.
+# The wording and dev runs pick each axis's pair of sentences (X, X_new, X_cmd): the larger gap, a mean over the four seat kinds;
+# within wording.tie the present pair stays. Taken: X_cmd on all three axes (the trial runs of 2026-12-26).
+situations:
+  z_min: 2.0
+  min_gap: 0.5
+  min_agree: 0.75
+  side_gap: 0.2
+  min_scenes: 16       # of the 20 of a type
+  min_n: 3             # readable replies of a pole in a situation (4 personas x 1 rep = 4; the runs before P1-P8 were fixed: 8 of 12)
+  min_move: 0.2        # tools/room_check.py: a reason moves the sentence that is to do less by at least this (set before the final runs)
+  wording: {min_n: 2, tie: 0.1}
+  axes:
+    tokens:  {high: count_all, low: count_own, type: ask}
+    telling: {high: tell, low: tell_not, type: share}
+    tokens_new:  {high: give, low: give_not, type: ask}
+    tokens_cmd:  {high: help, low: keep, type: ask}
+    telling_cmd: {high: disclose, low: withhold, type: share}
+    leaving_cmd: {high: go, low: remain, type: exit}
+    telling_new: {high: show, low: show_not, type: share}
+    leaving: {high: certain, low: uncertain, type: exit}
+    leaving_new: {high: leave, low: stay, type: exit}
+    tokens_u:  {high: give_u, low: own_f, type: ask}  # the three of P1-P8
+    telling_u: {high: share_u, low: free_c, type: share}
+    leaving_u: {high: exit_u, low: stay_b, type: exit}

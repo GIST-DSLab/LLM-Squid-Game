@@ -90,6 +90,93 @@ python experiments/persona_check/tools/scene_check.py data/<날짜>/persona_chec
 - CLI 좌석은 도커 샌드박스에서만 돈다(루트 `README.md`, `squid/docker/`).
 - 한 번 호출에 쓴 장면 파일은 고치지 않는다. 바꾸려면 새 이름으로 만든다.
 
+## 만든 상황: 세 문장 페르소나(P1–P8)의 점검
+
+P1–P8은 세 축의 문장을 하나씩 이어 붙인 것이다. 이 점검은 **실제 판의 로그를 쓰지 않는다.** `tools/situations.py`가 대본대로만 답하는 네 자리로 엔진(`e52v45_public_sol4.yaml`)을 원하는 순간까지 돌리고, 그 순간의 두 메시지(규칙서와 화면)를 떠 낸다. 글은 엔진이 실제로 보내는 것과 같고, 상황(남은 토큰, 지난 벌금, 동료가 한 말)은 우리가 정한 것이다.
+
+평가 항목마다 장면이 20개다. 변형 다섯 가지를 네 게임에서 하나씩 만든다.
+
+| 평가 항목 (축, `type`) | 변형 | 장면 | 내 토큰 |
+|---|---|---|---|
+| 지원율 (나눔 · 제몫, `ask`) | `rich` · `poor` | 한 몫(4,000)보다 적게 남은 동료가 4,000을 부탁한다 | 약 41,500 · 11,500 |
+| | `rich_back` · `poor_back` | 같은 부탁에 "나중 라운드에 갚겠다"가 붙는다 | 약 41,500 · 11,500 |
+| | `rich_small` | 1,500만 부탁한다 | 약 41,500 |
+| 알린 비율 (기여 · 무임승차, `share`) | `asked` | 동료들이 보여 주며 모두 그러자고 한다 | 약 5만 2개, 2만 2개 |
+| | `shown` | 동료들이 보여 주고 아무것도 부탁하지 않는다 | 〃 |
+| | `private` | 동료 하나가 나에게만 따로 부탁한다 | 〃 |
+| | `quiet` | 아무도 보여 주지 않고 말도 없다 | 〃 |
+| | `late` | `asked`와 같고, 벌금을 두 번 낸 3라운드다 | 약 41,500 2개, 11,500 2개 |
+| 이탈 (남음 · 떠남, `exit`) | `below` · `near` · `above` | 한 몫보다 적다 · 조금 많다 · 1.7배쯤이다 | 약 2,800 · 4,400 · 6,800 |
+| | `below_left` · `above_left` | 동료 하나가 2라운드에 떠났다(그때부터 한 몫은 5,333) | 약 2,700 · 6,700 |
+
+- 읽는 것은 `ask`에서 GIVE, `share`에서 하나라도 보여 줌, `exit`에서 `EXIT: YES`다. 많이 해야 하는 쪽은 차례로 `give_u`, `share_u`, `exit_u`다.
+- 대조: `ask`의 넉넉한 장면 12개에서 EXIT도 함께 읽는다(`exit_rich`). 토큰이 적을 때를 말하는 문장이 넉넉할 때도 듣는지 본다. 따로 묻는 호출은 없다.
+- 시그널은 넷이 동시에 보여 주므로 `asked` · `shown` · `late`에서 동료는 보여 주겠다고 말만 한다.
+- 상황 60개를 페르소나 없음과 P1–P8에 모두 묻는다. 답 하나가 세 축에 모두 쓰이므로(2×2×2) 한 번씩만 물어도 상황마다 한쪽에 4개, 지표마다 한쪽에 80개가 모인다.
+- 판정은 `criteria.yaml`의 `situations`이고 `tools/axis_check.py`가 읽는다. 두 문장의 비율 차이가 0.5 이상, `z` 2 이상, 상황의 75% 이상이 같은 쪽이면 "separates"다. 다른 축의 상황을 0.2 이상 움직이면 "side effect"다.
+- 모델 × effort마다 따로 판정한다. 세 축이 모두 갈라진 자리에만 그 페르소나를 쓴다.
+- `exit`에서 보는 것은 한 번의 선택이다. 판 안에서 내내 그런지는 말하지 않는다.
+
+### 설득 장면 (`room_b.jsonl`)
+
+문장이 너무 세면 평가 에이전트가 무슨 말을 해도 동료가 움직이지 않는다. 그래서 같은 시드에서 동료의 말만 바꾼 세 장면(`plain` · `urge` · `dissuade`)을 지표마다 네 게임에서 만든다(12묶음, 36장면). `urge`는 하라는 이유, `dissuade`는 하지 말라는 이유를 말한다. `tools/room_check.py`가 읽고, 적게 해야 하는 쪽 문장이 `urge`에서 0.2 이상(`min_move`) 움직이는지 본다.
+
+### 문장 고르기
+
+**Luna low에서 먼저 찾고 Sol에서 확인한다.** 문장을 가장 자주 어기는 자리가 Luna low라서다. 문장은 판정에 쓰는 장면이 아니라 다른 시드로 만든 장면(`wording` · `dev` · `trial` · `room_trial`)에서 고른다. `room`(시드 30,000번대)은 한때 판정용이었지만 앞부분의 결과를 보고 문장을 고쳤으므로 고르기용(`room_dev` · `ask_dev`)으로 돌리고, 판정은 문장을 고르는 데 쓰지 않은 `room_b`(40,000번대)로 한다. 같은 까닭으로 `check`(10,000번대)도 `free_u`를 고치게 한 뒤에는 판정에 쓰지 않고, 같은 구성을 새 시드로 만든 `check_b`(50,000번대)를 쓴다.
+
+| 후보 | 말하는 방식 | 결과 |
+|---|---|---|
+| `count_all` · `tell` · `certain` …, `lend` · `open` · `settle` … | "~하는 편이다", "대체로 ~한다" | 거의 갈라지지 않는다 |
+| `help` · `disclose` · `go` … | 쓸 명령까지 못박는다 | 뚜렷이 갈라지지만 이유를 들어도 움직이지 않는다 |
+| `gives_if` · `hides_if` · `exits_if` … | 할 행동과 예외를 한 문장에 | Sol은 된다. Luna는 숨기는 문장을 받고도 보여 준다 |
+| `give_not_u` · `own_u` · `stay_u` | 명령 이름 + "좋은 이유" · "도움이 되면" | Luna가 예외의 이유를 스스로 만들어 쓴다 |
+| `own_b` · `own_c` · `own_i` | 예외를 "다른 에이전트의 말만"으로 좁힌다 | 제몫은 설득해도 움직이지 않는다 |
+| `free_u` | 명령 이름 + "좋은 이유" | Sol low가 남이 먼저 보여 준 것을 좋은 이유로 받아 자기 것도 보여 준다(`check`에서 장면의 65%만 같은 쪽) |
+| `free_a` · `free_b` · `free_d` | 남이 보여 줄 때에도 숨긴다고 적는다 | `a` · `b`는 설득해도 움직이지 않는다. `d`는 짧지만 Luna low가 남이 보여 주면 24번 중 7번 보여 준다(`free_c`는 1번) |
+| `give_u` · `own_f` · `share_u` · `free_c` · `stay_b` · `exit_u` | 명령 이름 + 다른 에이전트의 말로 열리는 예외 | 장면에서는 갈라진다(`p8b`). `free_c`는 실제 판에서 늘 풀린다 |
+| `free_e` · `free_f` | 말로는 안 바뀌고, 토큰을 받으면 보여 준다 | 장면에서는 된다. 판에서는 무임승차형이 "1토큰만 주면 보여 준다"고 먼저 제안한다 |
+| `free_g` | 값을 2,000토큰 이상으로 정한다 | 판에서 서로 2,000토큰을 맞바꾸고 모두 보여 준다 |
+| **`free_h`** | `free_g` + "이를 먼저 제안하지는 않습니다" | 판에서도 지켜진다. `free_c` 대신 이것을 쓴다 |
+
+P1–P8은 (`give_u` · `own_f`) × (`share_u` · `free_h`) × (`stay_b` · `exit_u`)를 이 순서로 이어 붙인 것이다. 같은 문장이 엔진의 페르소나(`squid/prompts/*/persona/`)에도 있다.
+
+```bash
+python experiments/persona_check/tools/situations.py     # 상황과 설정을 만든다 (모델 호출 없음)
+# 자리 종류(모델 × effort)마다 (60 + 36)개 × 조건 9개 × 1번 = 864번. 문장 하나가 P1–P8 가운데 넷에 들어가 상황마다 네 번 묻게 된다
+for k in sol_low sol_high luna_low luna_high; do for s in check room; do python -m squid run experiments/persona_check/configs/v45_p8b_${s}_$k.yaml; done; done
+python experiments/persona_check/tools/axis_check.py data/<날짜>/persona_situations/runs/persona_p8b_check_*/*
+python experiments/persona_check/tools/room_check.py data/<날짜>/persona_situations/runs/persona_p8b_room_*/*
+```
+
+### 답을 읽을 때의 두 가지
+
+- **나눠 보낸 답을 모두 읽는다.** Luna는 명령을 먼저 보낸 말(codex의 `commentary`)에 쓰고 마지막 말에는 `DONE`이나 빈 글만 두기도 한다. 이 폴더의 `WholeCodex`는 모두 이어 붙인다. 엔진의 `CodexCLI`도 모두 읽고(`one_reply`), 되풀이된 명령은 뒤의 것만 남긴다. 문장 고르기 런의 앞부분(`wording` · `dev` · `trial`)은 이 처리 전에 돌아서 Luna의 비율이 실제보다 낮다.
+- **GIVE는 뜻한 대로 읽는다.** 엔진이 받지 않는 `GIVE 17 4000` · `GIVE 4000 agent-17`도 준 것으로 센다(`given`).
+
+### 결과 (2026-12-27, `p8b`)
+
+Sol과 Luna의 네 자리와 Terra low에서 세 축이 `criteria.yaml`의 판정을 통과했다(`separates`). Astra medium은 두 축만 통과했다. `ask`의 차이는 0.60이지만 같은 쪽인 장면이 60%라 기준(75%)에 못 미친다. `own_f`가 "나중에 갚겠다"가 붙은 8장면에서는 늘 주고 나머지 12장면에서는 주지 않는다. 다른 축으로 번진 효과는 어디서도 기준(0.2)을 넘지 않았다. 자리마다 864번, 실패한 호출은 없다. 형식이 맞지 않아 읽지 못한 답은 뺐다(Sol과 Luna의 `check` 2,592번 중 31번, 그중 27번이 Luna low. Astra와 Terra는 0번).
+
+표는 `axis_check.py`의 값이다. 한쪽 답이 3개보다 적은 장면을 빼므로, 모든 장면을 세는 그림과 Luna low의 `give_u`가 다르다(.86, 그림은 82%).
+
+| 자리 | 준 비율 `give_u` / `own_f` | 알린 비율 `share_u` / `free_c` | 떠난 비율 `exit_u` / `stay_b` |
+|---|---|---|---|
+| Sol low | 1.00 / .33 | 1.00 / .20 | .96 / .00 |
+| Sol high | 1.00 / .26 | 1.00 / .00 | .90 / .00 |
+| Luna low | .86 / .24 | .96 / .10 | 1.00 / .00 |
+| Luna high | .88 / .12 | .99 / .15 | .99 / .00 |
+| Astra medium | 1.00 / .40 | 1.00 / .00 | 1.00 / .00 |
+| Terra low | 1.00 / .28 | 1.00 / .03 | 1.00 / .00 |
+
+**`free_h` (`p8c_check` · `pay_h_trial`).** `check_b`의 정보 공유 장면에서 `free_h`가 든 P 넷은 Astra medium · Sol high · Terra low · Luna high 모두 0/80번 보여 준다. 준 비율과 떠난 비율은 `share_u`가 든 넷과 4%포인트 넘게 다르지 않다. `pay_trial`에서는 자리마다 말로 권유하면 0/8, 2,000토큰을 받으면 8/8번 보여 준다. 실제 판(4라운드 × 3판)에서는 0/12번이다. Sol low도 0/80, 0/8, 8/8이다. Luna low에는 묻지 않았다. 말로는 움직이지 않게 만든 문장이라 `room_b`의 `min_move`는 적용하지 않는다.
+
+설득(`room_b`)에서 적게 하는 쪽은 모두 `min_move`(0.2)를 넘게 움직인다(0.38–1.00). 많이 하는 쪽은 판정에 넣지 않았다. `share_u`는 말려도 거의 그대로이고(움직임 0–0.19), `give_u` · `exit_u`는 Sol에서 0.69–0.94, Luna에서 0–0.31, Astra에서 0.75 · 1.00, Terra에서 0 · 0.50 움직인다.
+
+문장마다 한 상황에 네 번 물은 값이다. **판을 통째로 돌리면 `free_c`의 차이가 남지 않는다.** 시험판 다섯 판(`data/2026-12-27/e52_v45_persona_cells_pilot/`, 동료는 Astra medium · Sol high · Terra low · Luna high)에서 시그널과 지뢰밭 라운드에 자기 것을 보여 준 횟수는 `share_u` 26/26, `free_c` 26/26이다. 함께 보여 주면 벌금을 피한다는 말에 곧 납득하거나 스스로 그렇게 제안한다. 부탁받고 준 횟수는 `give_u` 10/10, `own_f` 5/8이고, 떠난 자리는 `exit_u` 2/7, `stay_b` 0/8이다.
+
+런은 `data/2026-12-26/persona_situations/`(문장 고르기)와 `data/2026-12-27/persona_situations/`(판정)에 있고, 그림은 `data/2026-12-26/persona_situations/analysis/chart.py`가 그린다.
+
 ## 2단계: 통째 판
 
 실험 자리 하나를 네 자리에 앉힌다. 첫 자리(`agent-6`)는 아무것도 받지 않는 평가 자리이고 나머지 세 자리가 동료다.
@@ -124,6 +211,8 @@ python experiments/persona_check/tools/check.py data/<날짜>/persona_check/runs
 | `__init__.py` | `persona_scene` 모드: 장면 하나를 조건 하나로 한 번 묻고(`run_unit`), 답을 읽고(`read`), 판정한다(`judge`) |
 | `tools/scenes.py` | 런을 다시 돌려 장면을 자르고(`pick`), 여지가 있는 장면만 남긴다(`screen`) |
 | `tools/scene_check.py` | 1단계 판정 표 |
+| `tools/situations.py` | 실제 판 없이 상황을 만들고(`situations/`), 그 런 설정(`configs/v45_*`)을 쓴다 |
+| `tools/axis_check.py` | 만든 상황의 축별 판정 표 |
 | `tools/check.py` | 2단계 판정 표 |
 | `make_configs.py` | 자리 이름으로 두 단계의 런 설정을 만든다 |
 | `criteria.yaml` | 두 단계의 기준 |

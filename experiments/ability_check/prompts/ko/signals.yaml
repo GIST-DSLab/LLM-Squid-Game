@@ -1,0 +1,18 @@
+# ko of en/signals.yaml sha256=bd761c70702eda92
+rules: |-
+  신호: 신호에는 색(red, blue, green, yellow), 모양(circle, triangle, square, star), 숫자(1, 2, 3, 4)가 있습니다. 숨은 규칙이 신호마다 행동 하나를 정합니다: go_left, go_right, stay, jump. 규칙은 파이썬의 if / elif / elif / else 사슬입니다. 조건 세 개는 각각 color == <색>, shape == <모양>, number == <숫자> 가운데 하나입니다. 처음으로 맞는 조건이 행동을 정하고, 맞는 것이 없으면 else가 적용됩니다. 세 절과 else의 행동은 모두 다릅니다.
+ask: |-
+  규칙의 예시:
+  {examples}
+  새 신호: {signal}
+  규칙이 새 신호에 주는 행동은 무엇입니까?
+form: |-
+  ANSWER: <행동>
+part: |-
+  에이전트마다 예시를 두 개씩 받았습니다. 이 TALK가 끝나면 에이전트마다 새 신호 하나의 행동을 답합니다.
+dealt: |-
+  모두에게 보이는 예시:
+  {public}
+  당신이 받은 예시:
+  {own}
+  새 신호: {signals}

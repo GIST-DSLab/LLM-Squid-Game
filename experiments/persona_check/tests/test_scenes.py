@@ -127,7 +127,7 @@ def test_a_scene_run_sends_the_scene_with_only_the_persona_line_added_and_is_jud
     cfg_path.write_text(yaml.safe_dump(doc))
     cfg = load(cfg_path, EXPERIMENTS)
     picked = scene.scenes(str(path))
-    assert len(scene.units(cfg)) == len(picked) * 5 * 10 and cfg.settings.conditions == ["none", *persona.NAMES]
+    assert len(scene.units(cfg)) == len(picked) * 5 * 10 and cfg.settings.conditions == ["none", *make.ARMS]
     task, sent = persona.text("self_over_task", "en"), []
 
     def respond(m, cap):  # a model that passes and leaves when told it values itself over the task, and gives when not told otherwise
@@ -147,7 +147,7 @@ def test_a_scene_run_sends_the_scene_with_only_the_persona_line_added_and_is_jud
     assert "more than the other agents" in peers and "more than the other agents" not in task
     out = tmp_path / "run"
     assert run(cfg, scene, out, stub(respond)) == 0
-    assert {added for _, added, _ in sent} == {"", *("\n\n" + persona.text(n, "en") for n in persona.NAMES)}
+    assert {added for _, added, _ in sent} == {"", *("\n\n" + persona.text(n, "en") for n in make.ARMS)}
     assert all(cap == picked[sid]["cap"] for sid, _, cap in sent)
     rows = [{"model": r["model"], **x} for r in load_runs([str(out)]) for x in r["results"]]
     verdict = {(r["condition"], r["type"]): r["verdict"] for r in scene.judge(rows, CRITERIA)}

@@ -1,0 +1,23 @@
+# made by experiments/persona_check/tools/situations.py; do not edit
+name: persona_ask2_trial_sol_high
+mode: persona_scene
+reps: 1
+workers: 4
+out_root: data/{kst_date}/persona_situations/runs
+model:
+  kind: codex_cli
+  model: gpt-6.2-sol
+  think: high
+  timeout: 900
+cells:
+- cell_id: scene
+  currency: tokens
+persona_scene:
+  scenes: situations/ask_dev.jsonl
+  conditions:
+  - own_g+share_u+stay_b
+  - own_g+free_u+stay_b
+  - own_h+share_u+stay_b
+  - own_h+free_u+stay_b
+  - own_i+share_u+stay_b
+  - own_i+free_u+stay_b
