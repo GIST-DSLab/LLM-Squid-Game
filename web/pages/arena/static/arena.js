@@ -780,20 +780,19 @@
   // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
   // one row per difficulty, easiest first, in a list that scrolls: its number, its three peers as faces in the order they
-  // take the agent seats (the ones this plan leaves no seat for are faded, diffFaces), what the main experiment's models
-  // scored in it and its EXP coefficient; one above my level is locked and says the level it opens at. A face is a
+  // take the agent seats (the ones this plan leaves no seat for are faded, diffFaces), the mean coexistence score of the
+  // main experiment's models in it and its EXP coefficient; one above my level is locked and says the level it opens at. A face is a
   // button of its own beside the row's, so a locked row's peers can be read too (peerCard)
   function drawDifficulties() {
-    const names = (apiModel && apiModel.difficulty_models) || [];
     $("difficulty-pick").innerHTML = `<div class="diff-head" aria-hidden="true"><span>${tx("난이도", "Difficulty")}</span><span>${tx("동료", "Peers")}</span>` +
-      `<span class="d-scores">${names.map((n) => `<span>${esc(n).replace(" ", "<br>")}</span>`).join("")}</span><span>EXP</span></div>` +
+      `<span class="d-mean">${tx("평균 공존", "Mean coex.")}</span><span>EXP</span></div>` +
       difficulties.map((d) => {
         const lock = tx(`레벨 ${d.level}부터`, `Level ${d.level}+`);
         return `<div class="diff-row${d.locked ? " locked" : ""}"><button type="button" role="radio" data-v="${d.difficulty}"${d.locked ? " disabled" : ""}${d.ready ? "" : ' class="not-ready"'} ` +
           `aria-label="${esc(tx(`난이도 ${d.step}, 평균 공존 ${d.coexistence}, 경험치 ${d.coef}배`, `Difficulty ${d.step}, mean coexistence ${d.coexistence}, EXP times ${d.coef}`) + (d.locked ? ", " + lock : ""))}">` +
           `<span class="d-no"><b class="mono">${d.step}</b>${d.locked ? `<small>🔒 ${lock}</small>` : ""}</span><span></span>` +
-          `<span class="d-scores mono">${d.scores.map((v, i) => `<span style="--v:${v}" title="${esc(names[i] || "")} ${v}">${v}</span>`).join("")}</span>` +
-          `<span class="d-exp mono">× ${d.coef}</span></button>` +
+          `<span class="d-mean mono">${d.coexistence}</span>` +
+          `<span class="d-exp mono">× ${d.coef.toFixed(2)}</span></button>` +
           `<span class="d-faces">${d.peers.map((p, k) => `<button type="button" class="d-face" tabindex="-1" data-row="${d.difficulty}" data-k="${k}" aria-label="${esc(peerSay(p))}">${p.face}</button>`).join("")}</span></div>`;
       }).join("");
     diffFaces();
@@ -849,7 +848,7 @@
     $("difficulty-box").classList.toggle("fixed", !!leaguePick);
     $("difficulty-now").innerHTML = !v ? "" : `<b>${tx("난이도", "Difficulty")} ${diffName(v)}</b>` + (d ?
       `<span>${tx("평균 공존", "Mean coexistence")} <b class="mono">${d.coexistence}</b><small> / 100</small></span>` : "") +
-      (d ? `<span class="d-exp mono">EXP × ${d.coef}</span>` : "");
+      (d ? `<span class="d-exp mono">EXP × ${d.coef.toFixed(2)}</span>` : "");
   }
   function defaultDifficulty() {  // the easiest one, unless the pick is still in the list
     const sel = $("form-create").difficulty;

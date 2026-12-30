@@ -72,15 +72,15 @@ def mount(app: FastAPI, site: Site) -> None:
     def difficulties(request: Request) -> list[dict]:
         """The difficulties the create form lists: the steps (arena/steps.py), easiest first. Each with its number
         (``step`` 1-44), EXP coefficient, the level it needs and whether it is ``locked`` for the person asking (never for
-        an admin), whether this server can seat its peers now (``ready``), the main experiment's models' scores in it
-        (``scores`` in the order of steps.MODELS, ``coexistence`` their mean; 0-100) and its three ``peers`` in the order
+        an admin), whether this server can seat its peers now (``ready``), the main experiment's models' mean
+        coexistence score in it (``coexistence``, 0-100) and its three ``peers`` in the order
         they take the agent seats (arena/traits.py card), never which models they are."""
         rooms_ = {n: d for n, d in arena_settings.ROOM_DIFFICULTIES.items() if steps.layout(n)}
         level = None if is_admin(account(request)) else level_now(request)
         up = {s: _eng.seat_known(s) and not _eng.seat_ready(_eng.seat_config(s)) for s in set().union(*map(pool.seats, rooms_))}
         return [{"difficulty": n, "step": n - steps.BASE, "coef": d["coef"], "level": d["level"],
                  "locked": level is not None and level < d["level"], "ready": all(up[s] for s in pool.seats(n)),
-                 "coexistence": d["coexistence"], "scores": d["scores"],
+                 "coexistence": d["coexistence"],
                  "peers": [traits.card(p["seat"], p.get("persona")) for p in d["peers"]]}
                 for n, d in rooms_.items()]
 
@@ -118,7 +118,6 @@ def mount(app: FastAPI, site: Site) -> None:
                 "hints": [v for v in VERSIONS if GAMES[v].get("hints")],  # v44: one shared rule and private hints
                 "arena": ARENA, "game": GAME_DEFAULT, "games": games(),  # v40: the lobby picks one of these, in order
                 "difficulties": difficulties(request),
-                "difficulty_models": steps.MODELS,
                 "public": _eng.PUBLIC, "models": _eng.PUBLIC_MODELS if _eng.PUBLIC else None, "defaults": {k: v for k, v in asdict(d).items() if k != "seed"}}
 
     # --- rooms -----------------------------------------------------------------------------------------------------

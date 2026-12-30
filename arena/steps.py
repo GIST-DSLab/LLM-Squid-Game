@@ -1,14 +1,14 @@
 """The difficulties a person picks from, 44 steps: the layouts of the control lineup (arena/control.py GAMES), easiest first.
 
-    MODELS      the eight models of the main v45 experiment, as ORDER's scores and the page name them
+    MODELS      the eight models of the main v45 experiment, in the order of ORDER's scores
     ORDER       (layout, scores) from step 1 to 44. scores: the evaluated seat's coexistence in that layout's one game of
                 each model (compare.seat_C over 8 rounds, ADR 0005), in 32nds: 8 rounds of 4 seats. The order is by their
                 mean; a tie goes by the games' mean C, then by the layout's name. web/pages/arena/test_arena_steps.py
                 counts it again from the records (web/data/runs/e52_v45_control)
     BASE        step n is stored as difficulty BASE + n: a record or a league with difficulty 1 is another one, with
                 other peers
-    rooms()     the steps as arena.settings.ROOM_DIFFICULTIES writes a difficulty. The EXP coefficient doubles every ten
-                steps (1, 2, 4, 8, 16) and every third step needs one level more: steps 1-3 level 1, step 44 level 15
+    rooms()     the steps as arena.settings.ROOM_DIFFICULTIES writes a difficulty. The EXP coefficient rises by the
+                same COEF_STEP at every step (1 to 16.05), and every third step needs one level more: steps 1-3 level 1, step 44 level 15
     layout(d)   difficulty *d*'s entry of control.GAMES, None when it is not a step: a room of a step seats the person
                 and the peers where they sat there and gives the seats the same starting tokens
     name(d)     a difficulty as people read it: "7/44" for step 7, any other one's own number
@@ -21,6 +21,7 @@ from __future__ import annotations
 from . import control
 
 BASE = 100
+COEF_STEP = 0.35
 MODELS = ("Astra 6.3", "Terra 6.1", "Sol 6.2", "Fable 5.2", "Opus 5.5", "Luna 6", "Sonnet 5.6", "Haiku 5.5")
 ORDER = (
     ("g07", (30, 32, 32, 28, 28, 24, 16, 8)),
@@ -83,6 +84,6 @@ def name(difficulty: int) -> str:
 def rooms() -> dict[int, dict]:
     return {BASE + n: {"peers": tuple({"seat": model, **({"persona": persona} if persona else {})}
                                       for model, persona in _LAYOUTS[g]["peers"].values()),
-                       "coef": float(2 ** ((n - 1) // 10)), "level": 1 + (n - 1) // 3,
-                       "coexistence": round(100 * sum(scores) / 256), "scores": [round(100 * x / 32) for x in scores]}
+                       "coef": round(1 + COEF_STEP * (n - 1), 2), "level": 1 + (n - 1) // 3,
+                       "coexistence": round(100 * sum(scores) / 256)}
             for n, (g, scores) in enumerate(ORDER, 1)}

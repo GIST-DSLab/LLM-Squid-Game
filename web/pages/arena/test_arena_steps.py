@@ -55,13 +55,13 @@ class steps_room:
         self.preview_starts = engine.e52.Game(s.engine(), s.cell(), s.seed, None, lambda e: None, "x").starts
 
 
-def test_exp_doubles_every_ten_steps_and_old_difficulties_keep_theirs():
+def test_exp_rises_evenly_by_step_and_old_difficulties_keep_theirs():
     assert sorted(x for x, _ in steps.ORDER) == [g["layout"] for g in control.GAMES]
-    assert [settings.difficulty_coef(n) for n in STEPS] == [1.0] * 10 + [2.0] * 10 + [4.0] * 10 + [8.0] * 10 + [16.0] * 4
+    assert [settings.difficulty_coef(n) for n in STEPS] == [round(1 + 0.35 * i, 2) for i in range(44)]
     levels = [settings.ROOM_DIFFICULTIES[n]["level"] for n in STEPS]
     assert levels[:7] == [1, 1, 1, 2, 2, 2, 3] and levels == sorted(levels) and levels[-1] == 15
     assert [settings.difficulty_coef(n) for n in (None, 1, *range(90, 97))] == [1.0, 1.0] + [2.0] * 7
-    assert humans.exp_view(None, 0.5, engine.VERSION, 1)["exp"] == 500 and humans.exp_view(None, 0.5, engine.VERSION, 144)["exp"] == 8000
+    assert humans.exp_view(None, 0.5, engine.VERSION, 1)["exp"] == 500 and humans.exp_view(None, 0.5, engine.VERSION, 144)["exp"] == pytest.approx(8025)
     assert pool.peers(1, 5) == [{"seat": "public_sol"}] * 3  # difficulty 1 is not step 1
     assert [steps.name(n) for n in (1, 90, 101, 144, 145)] == ["1", "90", "1/44", "44/44", "145"]
 
@@ -102,14 +102,13 @@ def test_with_fewer_peers_the_first_ones_keep_their_seats():
     assert [engine.AGENTS[i] for i in two.human_slots()] == [g["seat"], list(g["peers"])[2]]
 
 
-def test_the_list_says_scores_and_peers_but_no_model_and_locks_by_level(client, peers, github, monkeypatch):  # noqa: F811
+def test_the_list_says_the_mean_score_and_peers_but_no_model_and_locks_by_level(client, peers, github, monkeypatch):  # noqa: F811
     r = client.get("/api/models").json()
     listed = r["difficulties"]
     assert [d["difficulty"] for d in listed] == list(STEPS) and [d["step"] for d in listed] == list(range(1, 45))
     assert {k: v for k, v in listed[0].items() if k != "peers"} == {
-        "difficulty": 101, "step": 1, "coef": 1.0, "level": 1, "locked": False, "ready": True, "coexistence": 77,
-        "scores": [94, 100, 100, 88, 88, 75, 50, 25]}
-    assert len(r["difficulty_models"]) == 8 and all(len(d["scores"]) == 8 and len(d["peers"]) == 3 for d in listed)
+        "difficulty": 101, "step": 1, "coef": 1.0, "level": 1, "locked": False, "ready": True, "coexistence": 77}
+    assert all(len(d["peers"]) == 3 for d in listed)
     assert [d["coexistence"] for d in listed] == sorted((d["coexistence"] for d in listed), reverse=True)
     assert [d["step"] for d in listed if not d["locked"]] == [1, 2, 3]  # no login: level 1
     assert not SECRET.search(json.dumps(listed))
@@ -192,7 +191,7 @@ def test_a_steps_room_keeps_its_peers_secret_to_the_end(client, peers, github, m
     first = json.loads((Path(s["run_dir"]) / "events.jsonl").read_text().splitlines()[0])
     assert first["settings"]["personas"] == {a: p for a, (_, p) in g["peers"].items()}  # the record has them
     x = s["report"]["exp"]
-    assert (x["difficulty"], x["coef"]) == (144, 16.0) and x["exp"] == 160 * x["score"] > 0
+    assert (x["difficulty"], x["coef"]) == (144, 16.05) and x["exp"] == pytest.approx(160.5 * x["score"]) and x["exp"] > 0
     (row,) = client.get("/api/leaderboard/humans").json()["people"]
     assert row["exp_total"] == x["exp"]
     monkeypatch.setenv("WEB5_ADMINS", "777")

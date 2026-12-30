@@ -293,8 +293,8 @@
     $("mine-level-bar").innerHTML = meter((100 * (p.exp - p.level_at)) / (p.next_at - p.level_at));
     $("mine-level-note").textContent = t("Lv " + (p.level + 1) + "까지 " + left + " EXP", left + " EXP to Lv " + (p.level + 1));
     $("mine-level-panel").title = t(
-      "판의 EXP는 공존 점수 × 10 × 난이도 계수(1~16, 난이도 10단계마다 2배)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다.",
-      "A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1 to 16, doubling every ten steps). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more.");
+      "판의 EXP는 공존 점수 × 10 × 난이도 계수(1단계 1, 한 단계마다 0.35씩 늘어 44단계 16.05)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다.",
+      "A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1 at step 1, 0.35 more at each step, 16.05 at step 44). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more.");
     $("mine-level-panel").hidden = false;
   }
 
