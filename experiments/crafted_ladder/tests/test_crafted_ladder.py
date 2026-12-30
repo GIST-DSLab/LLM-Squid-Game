@@ -144,6 +144,7 @@ def test_a_models_44_games_are_one_row_of_the_leaderboard(played, tmp_path):
 
 
 def test_the_conditions_become_the_accounts_agents_and_the_games_their_evaluation(played, tmp_path):
+    pytest.importorskip("cryptography")  # arena/registered.py: a web dependency, not the engine's
     from arena import accounts, control, evaluations, lineups, registered, settings
     from web.server.runs import load_compare
     from web.server.store import Store
