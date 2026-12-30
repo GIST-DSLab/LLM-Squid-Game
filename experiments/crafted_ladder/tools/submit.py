@@ -44,7 +44,7 @@ def pack(folder: Path, out: Path) -> None:
             events = [json.loads(x) for x in (d / "events.jsonl").read_text().splitlines()]
             if events[0]["instructions"]["text"] != text:
                 sys.exit(f"{src}: played with other instructions")
-            (d / "events.jsonl").write_text("".join(json.dumps({k: v for k, v in e.items() if k not in ("instructions", "layers")}, ensure_ascii=False) + "\n" for e in events))
+            (d / "events.jsonl").write_text("".join(json.dumps({k: v for k, v in e.items() if k not in ("instructions", "layers")}, ensure_ascii=False).replace(str(Path.home()), "~") + "\n" for e in events))  # a call that failed holds its command
             meta = json.loads((d / "meta.json").read_text())
             meta["settings"].pop("layers")
             began = timegm(time.strptime(src.name[:13], "%Y%m%d_%H%M"))  # a run dir's name is its start in UTC
