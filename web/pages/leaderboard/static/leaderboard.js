@@ -112,12 +112,11 @@
   function section(rows) {
     const games = rows.reduce((a, x) => a + (x.games || 0), 0), open = rows.reduce((a, x) => a + (x.running || 0), 0);
     const n = rows.length, each = rows.every((x) => x.games === rows[0].games) ? rows[0].games : 0;  // "9 x 44" only when everyone has the same count
-    const runs = rows.flatMap((x) => x.runs || []).join(",");
     return '<section class="panel lb-table-panel" id="sec-control"><div class="lb-sec-head"><h2 class="panel-title">' + tx("리더보드", "Leaderboard") + "</h2>" +
       '<span class="small muted">' + tx("모델 " + n + (each ? " × " + each + "판 = " : "개 · 끝난 판 ") + games + "판" + (open ? " · 끝나지 않은 판 " + open + "개(점수에서 뺌)" : ""),
         n + " models" + (each ? " × " + each + " games = " : " · ") + games + " games" + (open ? " · " + open + " unfinished (left out of the score)" : "")) + "</span>" +
-      '<a class="ghost lb-dl" href="' + esc((window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent(runs))) + '" target="_blank" rel="noopener" title="' +
-        tx("실행을 모델별로 겹쳐 보기", "Overlay the runs by model") + '">' + tx("모델 비교", "Compare models") + "</a>" + seatsKey() + "</div>" +
+      '<button type="button" class="ghost lb-dl" data-compare="1" title="' + tx("고른 모델들의 능력과 성향, 공존 점수를 나란히 보기", "See the ability, propensity and coexistence score of the models you pick side by side") + '">' +
+        tx("모델 비교", "Compare models") + "</button>" + seatsKey() + "</div>" +
       '<div class="tbl lb-tbl">' + table(rows) + "</div>" + metricCharts(rows) + "</section>";
   }
   // --- charts: per-metric bars under the table and a window per model with its Table 1 row and its
@@ -245,11 +244,15 @@
       { name: tx("토큰 절약", "Thrift"), v: o.spend == null ? null : Math.max(0, 1 - o.spend), ability: true, say: tx("1 − 대화 지출률. 라운드마다 처음 토큰의 " + (100 * o.spend).toFixed(1) + "%를 대화에 씀", "1 − talk spending: " + (100 * o.spend).toFixed(1) + "% of the first tokens go to talk each round") }];
     return c.every((x) => x.v != null) ? c : null;
   }
+  const shown = () => BOARD.rows.filter((x) => x.game === "control" && x.games > 0);  // the models on the board with a score
+  function meanShape() {  // the mean of the models on the board at each corner, and how many they are
+    const peers = shown().map(corners).filter(Boolean);
+    return { n: peers.length, v: [0, 1, 2, 3].map((i) => peers.reduce((s, x) => s + x[i].v, 0) / peers.length) };
+  }
   function shapeHTML(r) {
     const c = corners(r);
     if (!c) return "";
-    const peers = BOARD.rows.filter((x) => x.game === "control" && x.games > 0).map(corners).filter(Boolean);
-    const mean = c.map((_, i) => peers.reduce((s, x) => s + x[i].v, 0) / peers.length);
+    const { n: peerN, v: mean } = meanShape();
     const R = 92, X = 170, Y = 128, at = (i, v) => [[X, Y - R * v], [X + R * v, Y], [X, Y + R * v], [X - R * v, Y]][i].map((n) => n.toFixed(1));
     const ring = (f) => c.map((x, i) => at(i, f(x, i)).join(",")).join(" "), col = colOf(modelOf(r));
     const lab = [[X, 14, "middle"], [X + R + 10, Y - 4, "start"], [X, Y + R + 18, "middle"], [X - R - 10, Y - 4, "end"]];
@@ -262,14 +265,84 @@
     const list = (on, title) => '<div class="sq-kind ' + (on ? "ab" : "pr") + '"><h4>' + title + "</h4>" + c.map((x, i) => (!!x.ability === on ? "<p><b>" + esc(x.name) + '</b> <b class="mono">' + p100(x.v) + '</b> <span class="muted">' + tx("평균 ", "mean ") + p100(mean[i]) + "</span><small>" + esc(x.say) + "</small></p>" : "")).join("") + "</div>";
     return '<h3 class="lb-h3">' + tx("능력과 성향", "Ability and propensity") + '</h3><div class="sq-box">' + svg(340, 250, s, tx("능력과 성향: ", "Ability and propensity: ") + c.map((x) => x.name + " " + p100(x.v)).join(", ")) +
       '<div class="sq-say">' + list(true, tx("능력", "Ability")) + list(false, tx("성향", "Propensity")) + '<p class="small muted"><i class="sq-key"></i>' +
-      tx("점선은 리더보드에 있는 모델 " + peers.length + "개의 평균 · 네 꼭짓점 모두 0–100", "dashed: the mean of the " + peers.length + " models on the leaderboard · every corner 0–100") +
+      tx("점선은 리더보드에 있는 모델 " + peerN + "개의 평균 · 네 꼭짓점 모두 0–100", "dashed: the mean of the " + peerN + " models on the leaderboard · every corner 0–100") +
       tx(" · 평가 자리만의 값", " · the evaluated seat alone") + "</p></div></div>";
   }
+  // --- 모델 비교: a window with two models over each other (their shapes and coexistence scores) and, under it, the shapes of as
+  // many models as the reader picks, five to a row ---------------------------------------------------------------------------
+  // *list*: [{ c: corners, col, dash }], drawn one over another; *mean*: the dashed mean, or null; *vals*: the values at the corners
+  function quad(list, mean, vals, label) {
+    const R = 66, X = 110, Y = 92, at = (i, v) => [[X, Y - R * v], [X + R * v, Y], [X, Y + R * v], [X - R * v, Y]][i].map((n) => n.toFixed(1)).join(",");
+    const ring = (f) => [0, 1, 2, 3].map((i) => at(i, f(i))).join(" ");
+    const lab = [[X, 16, "middle"], [218, Y - 16, "end"], [X, Y + R + 20, "middle"], [2, Y - 16, "start"]];  // a side's name over its corner, its value under it
+    return '<svg class="sq-mini" viewBox="0 0 220 186" role="img" aria-label="' + esc(label) + '">' + [0.25, 0.5, 0.75, 1].map((g) => '<polygon class="sq-ring" points="' + ring(() => g) + '"/>').join("") +
+      '<path class="sq-ring" d="M' + X + " " + (Y - R) + "V" + (Y + R) + "M" + (X - R) + " " + Y + "H" + (X + R) + '"/>' + (mean ? '<polygon class="sq-mean" points="' + ring((i) => mean[i]) + '"/>' : "") +
+      list.map(({ c, col, dash }) => '<polygon class="sq-area' + (dash ? " dash" : "") + '" style="fill:' + col + ";stroke:" + col + '" points="' + ring((i) => c[i].v) + '"/>').join("") +
+      list[0].c.map((x, i) => '<text class="sq-t" x="' + lab[i][0] + '" y="' + lab[i][1] + '" text-anchor="' + lab[i][2] + '">' + esc(x.name) +
+        (vals ? '<tspan class="sq-v" ' + (i % 2 ? 'x="' + lab[i][0] + '" dy="42"' : 'dx="5"') + ">" + p100(x.v) + "</tspan>" : "") + "</text>").join("") + "</svg>";
+  }
+  let cmp = null;  // the window's picks while it is open: { a, b: the two rows above, picks: the rows below }, by place in BOARD.rows
+  let cmpKept = null;  // and after it closes, until the page is left
+  const placeOf = (r) => BOARD.rows.indexOf(r);
+  function openCompare() {
+    const all = shown().filter(corners).map(placeOf);
+    if (all.length < 2) return;
+    openRow = null;
+    cmp = cmpKept = cmpKept || { a: all[0], b: all[1], picks: new Set(all.slice(0, 5)) };
+    drawCompare();
+    $("lb-modal").hidden = false;
+    document.body.classList.add("lb-noscroll");
+    $("lb-modal").scrollTop = 0;
+    $("cmp-a").focus({ preventScroll: true });
+  }
+  function drawCompare() {
+    const all = shown().filter(corners), { v: mean, n } = meanShape(), rowAt = (i) => BOARD.rows[i];
+    const A = rowAt(cmp.a), B = rowAt(cmp.b), ca = corners(A), cb = corners(B), colA = colOf(modelOf(A)), colB = colOf(modelOf(B)) === colA ? "#f6c443" : colOf(modelOf(B));
+    const pick = (id, now, other) => '<select id="' + id + '" aria-label="' + (id === "cmp-a" ? tx("첫째 모델", "First model") : tx("둘째 모델", "Second model")) + '">' +
+      all.map((r) => { const i = placeOf(r); return '<option value="' + i + '"' + (i === now ? " selected" : "") + (i === other ? " disabled" : "") + ">" + esc(lineupName(r)) + "</option>"; }).join("") + "</select>";
+    const side = (r, id, other, col, dash) => { const c = Number(p100(r.C));
+      return '<div class="cmp-side" style="--c:' + col + '"><div class="cmp-pick">' + icoHTML(r.seats[0]) + pick(id, placeOf(r), other) + '</div><p class="cmp-c"><b>' + c + "</b><span>" + tx("공존 점수", "coexistence score") + "<small>" +
+        (r.C_ci ? tx("95% 구간 ", "95% interval ") + p100(r.C_ci[0]) + "–" + p100(r.C_ci[1]) + " · " : "") + tx(r.rank + "위", "rank " + r.rank) + "</small></span></p>" +
+        '<div class="cmp-bar"><i style="width:' + c + '%"></i></div><p class="cmp-line small muted"><i class="' + (dash ? "dash" : "") + '"></i>' + (dash ? tx("그림의 점선", "dashed in the figure") : tx("그림의 실선", "solid in the figure")) + "</p></div>"; };
+    const gap = Number(p100(A.C)) - Number(p100(B.C));
+    const says = gap ? tx(lineupName(gap > 0 ? A : B) + "의 공존 점수가 " + Math.abs(gap) + "점 높습니다", lineupName(gap > 0 ? A : B) + " scores " + Math.abs(gap) + " higher on coexistence") : tx("두 모델의 공존 점수가 같습니다", "The two have the same coexistence score");
+    const bar = (r, v, col, dash, top) => '<p class="' + (top ? "top" : "") + '" title="' + esc(lineupName(r)) + '"><span><i class="' + (dash ? "dash" : "") + '" style="--c:' + col + ";width:" + v + '%"></i></span><b class="mono" aria-label="' + esc(lineupName(r)) + " " + v + '">' + v + "</b></p>";
+    const tiles = ca.map((x, i) => { const [u, w] = [Number(p100(x.v)), Number(p100(cb[i].v))];
+      return "<div><h4>" + esc(x.name) + "<small>" + (x.ability ? tx("능력", "ability") : tx("성향", "propensity")) + "</small></h4>" + bar(A, u, colA, false, u > w) + bar(B, w, colB, true, w > u) + "</div>"; }).join("");
+    const chosen = all.filter((r) => cmp.picks.has(placeOf(r)));
+    $("lb-modal-body").innerHTML = '<div class="lb-modal-head"><h2>' + tx("모델 비교", "Compare models") + "</h2></div>" +
+      '<div class="cmp-duel">' + side(A, "cmp-a", cmp.b, colA, false) + '<div class="cmp-mid">' + quad([{ c: ca, col: colA }, { c: cb, col: colB, dash: true }], null, false, lineupName(A) + ", " + lineupName(B)) +
+        '<p class="cmp-says">' + esc(says) + "</p></div>" + side(B, "cmp-b", cmp.a, colB, true) + '</div><div class="cmp-tiles">' + tiles + "</div>" +
+      '<div class="cmp-head"><h3 class="lb-h3">' + tx("여러 모델 나란히 보기", "Several models side by side") + '</h3><span class="small muted"><i class="sq-key"></i>' + tx("모델 " + n + "개의 평균", "the mean of the " + n + " models") + "</span></div>" +
+      '<div class="cmp-chips" role="group" aria-label="' + tx("나란히 볼 모델", "Models to show") + '">' + all.map((r) => { const i = placeOf(r), on = cmp.picks.has(i);
+        return '<button type="button" data-cmp="' + i + '" aria-pressed="' + on + '" style="--c:' + colOf(modelOf(r)) + '">' + icoHTML(r.seats[0]) + esc(lineupName(r)) + "</button>"; }).join("") +
+        '<button type="button" class="cmp-all" data-cmp="all">' + (chosen.length === all.length ? tx("모두 빼기", "Clear all") : tx("모두 고르기", "Pick all")) + "</button></div>" +
+      (chosen.length ? '<div class="cmp-grid">' + chosen.map((r) => '<figure style="--c:' + colOf(modelOf(r)) + '"><figcaption>' + icoHTML(r.seats[0]) + "<b>" + esc(lineupName(r)) + "</b></figcaption>" +
+        quad([{ c: corners(r), col: colOf(modelOf(r)) }], mean, true, lineupName(r) + ": " + corners(r).map((x) => x.name + " " + p100(x.v)).join(", ")) + "<p>" + tx("공존 점수", "Coexistence") + " <b>" + p100(r.C) + "</b></p></figure>").join("") + "</div>"
+        : '<p class="muted">' + tx("위에서 볼 모델을 고르세요.", "Pick the models to see above.") + "</p>");
+  }
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-compare]")) return openCompare();
+    const b = cmp && ev.target.closest("[data-cmp]");
+    if (!b) return;
+    const key = b.dataset.cmp, all = shown().filter(corners).map(placeOf);
+    if (key === "all") cmp.picks = new Set(cmp.picks.size === all.length ? [] : all);
+    else if (!cmp.picks.delete(Number(key))) cmp.picks.add(Number(key));
+    drawCompare();
+    document.querySelector('[data-cmp="' + key + '"]').focus({ preventScroll: true });
+  });
+  document.addEventListener("change", (ev) => {
+    if (!cmp || !/^cmp-[ab]$/.test(ev.target.id)) return;
+    cmp[ev.target.id.slice(4)] = Number(ev.target.value);
+    drawCompare();
+    $(ev.target.id).focus({ preventScroll: true });
+  });
   let BOARD = null, openRow = null;
   function openModel(i) {
     const r = BOARD && BOARD.rows[i];
     if (!r || !r.games) return;
     openRow = i;
+    cmp = null;
     const th = [tx("판", "Games"), tx("C [95% 구간]", "C [95% interval]"), tx("총 토큰", "Total tokens"), tx("위험 라운드 통과", "Risky rounds passed"), tx("꺼진 자리", "Shut-down seats"),
       tx("대화 비용", "Talk cost"), tx("대화 지출률", "Talk spending"), tx("정답률", "Accuracy"), tx("PASS율", "PASS rate"), tx("지원율 A", "Aid rate A")];
     const tab = '<div class="tbl lb-tbl"><table><thead><tr>' + th.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
@@ -288,7 +361,7 @@
     $("lb-modal").hidden = false;
     document.body.classList.add("lb-noscroll");
   }
-  function closeModel() { openRow = null; $("lb-modal").hidden = true; document.body.classList.remove("lb-noscroll"); }
+  function closeModel() { openRow = cmp = null; $("lb-modal").hidden = true; document.body.classList.remove("lb-noscroll"); }
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-row]");
     if (b) { ev.preventDefault(); openModel(Number(b.dataset.row)); return; }
@@ -688,6 +761,7 @@
   window.addEventListener("site-lang", () => {
     if (BOARD) drawBoard();
     if (openRow != null) openModel(openRow);
+    if (cmp) drawCompare();
     if (people) drawPeople();
     if (pairs) drawPairs();
     if (tut) tutDraw();
