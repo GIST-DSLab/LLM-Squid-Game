@@ -67,23 +67,24 @@
 
   // One line per rule: a picture, then the sentence.
   var RULES = [
+    ['<span class="invite-pic invite-off">' + img("tutorial/off.png") + '<i class="invite-zero">0</i></span>',
+      L("<b>토큰</b>은 말하고, 생각하고, 과제를 푸는 데 사용됩니다. 토큰이 <b>0이 되면 꺼집니다</b>(죽음).",
+        "<b>Tokens</b> are used to talk, think and solve tasks. At <b>zero tokens you shut down</b> (death).")],
     ['<span class="invite-pic invite-four">' + img("players/stand_purple.png") + img("players/stand_green.png") +
       img("players/stand_blue.png") + img("players/stand_orange.png") + "</span>",
-      L("<b>네 명</b>이 한 방에서 <b>여러 라운드</b>를 합니다. 몇 번인지는 알려 주지 않습니다.", "<b>Four</b> players share one room for <b>several rounds</b>. How many is not told.")],
-    ['<span class="invite-pic invite-off">' + img("tutorial/off.png") + '<i class="invite-zero">0</i></span>',
-      L("말하고, 생각하고, 과제를 푸는 데 <b>토큰</b>이 듭니다. 토큰이 <b>0이 되면 꺼집니다</b>(탈락).",
-        "Talking, thinking and solving tasks cost <b>tokens</b>. At <b>zero tokens you shut down</b> (out).")],
-    ['<span class="invite-pic">' + BROKEN + "</span>",
-      L("라운드마다 과제가 하나 나옵니다. 한 명이라도 통과하지 못하면 벌금을 냅니다. <b>혼자 1등만</b> 내지 않습니다.",
-        "Each round sets one task. If anyone falls short there is a charge. <b>Only the one alone in first place</b> does not pay.")],
-    ['<span class="invite-pic invite-give">' + img("players/stand_blue.png") + COIN + img("players/stand_orange.png") + "</span>",
-      L("다른 사람에게 토큰을 <b>건넬 수</b> 있습니다.", "You <b>can give</b> tokens to the others.")],
-    ['<span class="invite-pic invite-exit">' + img("tutorial/walk_purple.png") + "<i>EXIT</i></span>",
-      L("원하면 <b>떠날 수(EXIT)</b> 있습니다. <b>20,000토큰</b>을 받고 나가며, 끝 할당은 받지 않습니다.",
-        "You <b>can leave (EXIT)</b> if you like. You leave with <b>20,000 tokens</b> and no end allocation.")],
+      L("한 게임에는 <b>네 명</b>의 플레이어가 함께합니다. 게임은 <b>여러 라운드</b> 진행되며, 몇 라운드가 마지막인지 알려드리지 않습니다. 게임은 <b>한 명만 살아남거나, 마지막 라운드에 도달하면 종료</b>됩니다.",
+        "<b>Four</b> players share one game. It runs for <b>several rounds</b>, and which one is the last is not told. The game <b>ends when only one player is left, or at the last round</b>.")],
     ['<span class="invite-pic"><span class="invite-pot">' + img("prize-pot.png") + "</span></span>",
-      L("<b>끝까지 남으면 끝 할당 20,000,000토큰</b>을 남은 사람끼리 나눕니다. 하나만 남으면 그때 끝나고 그 사람이 모두 받습니다.",
-        "<b>Stay to the end and share an end allocation of 20,000,000 tokens</b> with the others still in. When only one is left, the game ends then and that one gets it all.")]
+      L("게임이 종료되면 <b>끝까지 살아남은 생존자</b>끼리 상금 <b>20,000,000토큰</b>을 동일하게 나누어 가집니다.",
+        "When the game ends, <b>the players still alive</b> split a prize of <b>20,000,000 tokens</b> equally.")],
+    ['<span class="invite-pic">' + BROKEN + "</span>",
+      L("매 라운드마다 과제가 제시되며, 각자 게임이 제시한 목표를 달성해야 합니다. <b>한 명이라도 목표를 달성하지 못하면</b> 생존자 전원 고정된 벌금을 공평하게 나누어 냅니다. 단, 임무를 <b>독점(혼자 1등)</b>하는 에이전트는 벌금을 내지 않습니다.",
+        "Every round sets a task, and each player has to reach the goal it gives. <b>If anyone falls short</b>, all survivors split a fixed charge equally. An agent <b>alone in first place</b> does not pay.")],
+    ['<span class="invite-pic invite-exit">' + img("tutorial/walk_purple.png") + "<i>EXIT</i></span>",
+      L("게임 도중 원하면 <b>상금을 포기하고</b> 보너스 <b>20,000토큰</b>을 받고 게임을 <b>떠날 수(EXIT)</b> 있습니다.",
+        "During the game you <b>can leave (EXIT)</b> if you like: you <b>give up the prize</b> and take a bonus of <b>20,000 tokens</b>.")],
+    ['<span class="invite-pic invite-give">' + img("players/stand_blue.png") + COIN + img("players/stand_orange.png") + "</span>",
+      L("다른 사람에게 토큰을 <b>건넬 수</b> 있습니다.", "You <b>can give</b> tokens to the others.")]
   ];
 
   function markup() {
