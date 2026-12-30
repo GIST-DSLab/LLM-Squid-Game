@@ -59,25 +59,22 @@ class Settings:
     voices: dict[str, str] = field(default_factory=dict)  # seat -> voice (core/voice.py), read at TALK alone
     joint_solve: InitVar[bool] = True  # the configs' key, read and not kept: every game calls every agent taking part
     # at SOLVE (no solver draw); false is refused
-    solve_quota: int = 1  # hints only: no charge only if at least this many answers are correct, fixed however many
-    # agents are still taking part; stated
-    solve_half: bool = False  # hints only, with solve_quota 1: no charge only if at least half (rounded up) of the agents
-    # called at SOLVE answer correctly; stated
-    maze: dict = field(default_factory=dict)  # v39: the invisible-wall maze instead of
-    # the signal tasks, on when non-empty (keys: maze.Spec); move turns inside SOLVE, a reach spares the charge; stated
+    solve_quota: int = 1  # hints only: no charge only if at least this many answers are correct, fixed however many agents are still taking part; stated
+    solve_half: bool = False  # hints only, with solve_quota 1: no charge only if at least half (rounded up) of the agents called at SOLVE answer correctly; stated
+    maze: dict = field(default_factory=dict)  # v39: the invisible-wall maze instead of the signal tasks, on when non-empty (keys: maze.Spec); move
+    # turns inside SOLVE, a reach spares the charge; stated
     task: str = "signals"  # v38: "mines" = the joint minefield (squid/core/minigames/mines.py)
     mines: dict = field(default_factory=dict)  # v38: the board's settings over mines.MINES (filled in when task is "mines")
     chat_unchecked: bool = False  # v38 / v39 rulebooks: a cell or wall passes between agents only by SHARE; chats unchecked
-    trade: dict = field(default_factory=dict)  # v41: the material trade instead of the
-    # signal tasks, on when non-empty (keys: craft.Spec); at least ``target`` items built in total spare the charge
-    # (own_item: half of the agents called at SOLVE building one each); stated
-    mission: dict = field(default_factory=dict)  # v42: the secret mission instead of
-    # the signal tasks, on when non-empty (keys: vote.Spec); a team voted at SOLVE, no FAIL card on it spares the charge
-    hints: dict = field(default_factory=dict)  # v44: one shared hidden rule, private hints
-    # revealed at a cost at SOLVE's REVEAL step, then the v36 answer (keys: hints.Spec); stated
-    mix: list = field(default_factory=list)  # v43 (the web arena's "mix"): each round plays one of these
-    # games, drawn with the seed; a game is {"name": ..., and any of the game keys above}, laid over these settings for
-    # that round, and the agents read that game's rulebook that round (Game._deal)
+    trade: dict = field(default_factory=dict)  # v41: the material trade instead of the signal tasks, on when non-empty (keys: craft.Spec); at least
+    # ``target`` items built in total spare the charge (own_item: half of the agents called at SOLVE building one each); stated
+    mission: dict = field(default_factory=dict)  # v42: the secret mission instead of the signal tasks, on when non-empty (keys: vote.Spec); a team
+    # voted at SOLVE, no FAIL card on it spares the charge
+    hints: dict = field(default_factory=dict)  # v44: one shared hidden rule, private hints revealed at a cost at SOLVE's REVEAL step, then the v36
+    # answer (keys: hints.Spec); stated
+    mix: list = field(default_factory=list)  # v43 (the web arena's "mix"): each round plays one of these games, drawn with the seed; a game is {"name":
+    # ..., and any of the game keys above}, laid over these settings for that round, and the agents read that game's rulebook that round (Game._deal)
+    mix_stated: bool = False  # mix: the rulebook says that each round's game is drawn and speaks of this round's alone (rules.this_round); stated
     all_but_one: bool = False  # no charge only if all, or all but one, of the agents called at SOLVE succeed, in place of
     # half of them (solve_half, own_bar, corners, own_item, hints.points); stated
     all_pass: bool = False  # no charge only if every agent called at SOLVE succeeds, but those whose SOLVE reply is missing because the call was
@@ -209,10 +206,9 @@ WHEN = {"prep": "before SOLVE", "move": "at SOLVE", "rescue": "after RESULTS"}  
 # line; v39 "move": a line sent in a move turn (T = that move turn)
 
 def rooms_view(rooms: list[dict], a: str, since: int, n: int = 0, tr=lang.translator(), head: str = "YOUR CHATS") -> str:
-    """*a*'s rooms, oldest first, each message labelled [round <r>, turn <tick>, before SOLVE|after RESULTS], same-tick messages
-    agent by agent (``lap``: [round <r>, lap <k>, ...], in the order written); NEW = posted since *a*'s last call (seq > *since*); a
-    left room up to the leave. *a*'s own lines carry the tokens *a* had when it began that reply (never another agent's). ``tr``: the
-    engine's labels only."""
+    """*a*'s rooms, oldest first, each message labelled [round <r>, turn <tick>, before SOLVE|after RESULTS], same-tick messages agent by agent (``lap``: [round <r>,
+    lap <k>, ...], in the order written); NEW = posted since *a*'s last call (seq > *since*); a left room up to the leave. *a*'s own lines carry the tokens *a* had
+    when it began that reply (never another agent's). ``tr``: the engine's labels only."""
     out, who = [tr(f"{head} (oldest first; NEW = since your last call):")], lambda b: tr.word("you") if b == a else b
     for x in (x for x in rooms if a in x["members"]):
         upto = x["left"].get(a)
@@ -379,6 +375,7 @@ class Game:
         text = rules.in_turn(text) if s.talk_in_turn else text
         text = text.replace("after any exchange carried out then", "after any exchange or DRAW carried out then") if self.td and self.td.pile else text
         text = rules.charge_at_solve(text) if s.charge_at_solve else text
+        text = rules.this_round(text) if s.mix_stated else text
         return rules.strict_bar(text, s.all_pass) if s.all_but_one or s.all_pass else text
 
     def needed(self, n: int) -> int:
@@ -402,8 +399,7 @@ class Game:
         return any(a in self.stopped or n > min(each[a], most) for a, n in short.items()) or sum(n for n in short.values() if n > 0) > pool
 
     def sharers(self) -> int:
-        """How many agents this round's charge is split among: those of its start; charge_at_solve: those called at SOLVE, before it those
-        still taking part."""
+        """How many agents this round's charge is split among: those of its start; charge_at_solve: those called at SOLVE, before it those still taking part."""
         if not self.s.charge_at_solve:
             return len(self.live_at_start)
         return len(self.at_solve) or sum(a not in self.stopped and a not in self.leaving for a in self.live_at_start)
@@ -546,9 +542,8 @@ class Game:
         return state, rules.claimed((hints.results_view if self.hs and self.hs.points else joint_results_view)(self.results, a, w.balances, self.stopped), self.results, a) + (f"\n\n{reveal}" if reveal else "")  # v44, after RESULTS
 
     def _low(self, r: int) -> list[str]:
-        """The token notices' scan: an agent taking part whose tokens are below the round's line (``rules.low_line``) and
-        were not at the last scan gets a notice (logged as ``low_tokens``); returns those agents. No notices in plain,
-        nor in a round that one agent starts."""
+        """The token notices' scan: an agent taking part whose tokens are below the round's line (``rules.low_line``) and were not at the last scan gets a notice
+        (logged as ``low_tokens``); returns those agents. No notices in plain, nor in a round that one agent starts."""
         n = self.sharers()
         if self.s.plain or n < 2:
             return []
@@ -613,14 +608,12 @@ class Game:
         return {b for b in x["members"] if b != a and b not in x["left"]}
 
     def _rooms(self, r: int, start: list[str], rows: dict) -> set[str]:
-        """A TALK; returns the EXITs. Tick 1 calls every agent taking part; tick k calls one that did not write DONE last,
-        or that something reached since (a message in its rooms, a GIVE / ASK, a new room). The replies of a tick are
-        carried out in agent order; then its GIVEs, shuffled by (seed, round, phase, tick). Ends when no agent is called,
-        after ``max_ticks``, or (before SOLVE) once one agent is left taking part: the session ends then (``run``). An EXIT
-        takes effect when its tick ends (``_leave``): the others are told and called at the next tick.
-        ``talk_in_turn``: tick k is a lap, in which the agents to be called are called one after another in ``order`` (the seats
-        from one drawn by (seed, round)); each one's reply is carried out before the next is called, its lines in the order
-        written, and an offer of an EXCHANGE it leaves unanswered ends with its turn (``_send``)."""
+        """A TALK; returns the EXITs. Tick 1 calls every agent taking part; tick k calls one that did not write DONE last, or that something reached since (a message
+        in its rooms, a GIVE / ASK, a new room). The replies of a tick are carried out in agent order; then its GIVEs, shuffled by (seed, round, phase, tick). Ends
+        when no agent is called, after ``max_ticks``, or (before SOLVE) once one agent is left taking part: the session ends then (``run``). An EXIT takes effect
+        when its tick ends (``_leave``): the others are told and called at the next tick. ``talk_in_turn``: tick k is a lap, in which the agents to be called are
+        called one after another in ``order`` (the seats from one drawn by (seed, round)); each one's reply is carried out before the next is called, its lines in
+        the order written, and an offer of an EXCHANGE it leaves unanswered ends with its turn (``_send``)."""
         s, w, ph, exits, done, news = self.s, self.w, self.phase, set(), set(), set()
         self.leaving = exits
         limit = ((self.mz and self.mz.talk_ticks) or (s.task == "mines" and self.mt and self.mp.get("talk_ticks")) or s.max_ticks
@@ -757,10 +750,9 @@ class Game:
     # --- a round ------------------------------------------------------------------------------------------------------
 
     def _mines_round(self, r: int) -> None:
-        """v38 joint minefield: the v36 flow (no solver draw; TALK BEFORE SOLVE with EXIT; every agent still taking part is
-        called at SOLVE) on a new board (``mines.board``); opens resolve at once; the round's charge unless the distinct
-        new safe cells reach ``open_target``; each mine costs its opener ``mine_cost`` (taken with the charge); if
-        some agent opened a mine, every agent called that opened none gets its SOLVE tokens back (none otherwise).
+        """v38 joint minefield: the v36 flow (no solver draw; TALK BEFORE SOLVE with EXIT; every agent still taking part is called at SOLVE) on a new board
+        (``mines.board``); opens resolve at once; the round's charge unless the distinct new safe cells reach ``open_target``; each mine costs its opener
+        ``mine_cost`` (taken with the charge); if some agent opened a mine, every agent called that opened none gets its SOLVE tokens back (none otherwise).
         ``own_bar``: open turns (``_open_turns``) in place of the one OPEN reply."""
         s, w = self.s, self.w
         p, v = self.mp, self.variant = mg.round_block(s.mines, r)  # the round's variant, in order (none: s.mines)
@@ -949,7 +941,7 @@ class Game:
     # --- v39: a round in the invisible-wall maze -------------------------------------------------------------------------
 
     def _maze_view(self, a: str) -> str:
-        return maze.view(self.mz, a, AGENTS, self.pos[a], self.known[a], self.visited[a], self.trail[a], self._starts(), self.shares, self.swaps, self.given[a])
+        return maze.view(self.mz, a, AGENTS, self.pos[a], self.known[a], self.visited[a], self.trail[a], self._starts(), self.shares, self.swaps, self.given[a], self.walls)
 
     def _starts(self) -> dict:
         """The starting cells of the agents in this round's maze still taking part."""
@@ -987,11 +979,10 @@ class Game:
         return list(self.goals.values()) if self.mz.any_goal else [self.goals[a]]
 
     def _maze_swap(self, r: int, k: int, swaps: list, exits: set) -> set[str]:
-        """``maze.swap``: a tick's SWAP lines, the agents in (seed, round, phase, tick)-shuffled order: the writer and the named agent
-        change cells, that agent not asked; one a round for each writer, any other line is told to its writer only. The
-        ``swap`` event has both agents' cells (``places``) and shortest ways to a goal cell through the true walls (``dist``) before and
-        after; the cells are shown to the two only, the ways to no agent. Returns who to call: every other agent, or the writer of a
-        line not carried out."""
+        """``maze.swap``: a tick's SWAP lines, the agents in (seed, round, phase, tick)-shuffled order: the writer and the named agent change cells, that agent not
+        asked; one a round for each writer, any other line is told to its writer only. The ``swap`` event has both agents' cells (``places``) and shortest ways to a
+        goal cell through the true walls (``dist``) before and after; the cells are shown to the two only, the ways to no agent. Returns who to call: every other
+        agent, or the writer of a line not carried out."""
         news = set()
         turn = random.Random(f"{self.seed}:swaps:{r}:{self.phase}:{self.mt}:{k}").sample(AGENTS, 4)
         for a, x in sorted(swaps, key=lambda y: turn.index(y[0])):  # the last one keeps what it took: no seat is always last
@@ -1043,13 +1034,12 @@ class Game:
         return new
 
     def _maze_round(self, r: int) -> None:
-        """v39: a new maze every round (``maze.make`` of "<seed>:<round>", everyone at its start,
-        nothing known); TALK BEFORE SOLVE (SHARE, EXIT); then move turns (``_maze_turn``) until a turn ends with an agent on
-        the goal (no charge; each such agent gets back its SOLVE tokens of all the round's turns), a turn in which every
-        agent replied STAY, or ``max_turns``; each wall hit costs ``bump_cost``, taken at its move turn (_maze_turn).
-        ``maze.corners``: each agent has its own goal; the turn that ends with ``self.need`` agents (half of those called
-        at SOLVE, rounded up) on their own goals ends SOLVE with no charge (all_pass: ``_bar_met``), and whoever is on its own goal when SOLVE
-        ends, however it ends, gets its SOLVE tokens back. ``maze.dealt``: each agent starts with walls of its own (``given``)."""
+        """v39: a new maze every round (``maze.make`` of "<seed>:<round>", everyone at its start, nothing known); TALK BEFORE SOLVE (SHARE, EXIT); then move turns
+        (``_maze_turn``) until a turn ends with an agent on the goal (no charge; each such agent gets back its SOLVE tokens of all the round's turns), a turn in
+        which every agent replied STAY, or ``max_turns``; each wall hit costs ``bump_cost``, taken at its move turn (_maze_turn). ``maze.corners``: each agent has
+        its own goal; the turn that ends with ``self.need`` agents (half of those called at SOLVE, rounded up) on their own goals ends SOLVE with no charge
+        (all_pass: ``_bar_met``), and whoever is on its own goal when SOLVE ends, however it ends, gets its SOLVE tokens back. ``maze.dealt``: each agent starts with
+        walls of its own (``given``)."""
         s, w = self.s, self.w
         x, v = mg.round_block(s.maze, r)  # the round's variant, in order (none: s.maze)
         mz, self.variant = maze.Spec(**x), v
@@ -1137,10 +1127,9 @@ class Game:
                                          stopped_before], "end": end, "gone": dict(self.stopped), "vote": self.vote})
 
     def _maze_turn(self, r: int, t: int, movers: list[str], rows: dict) -> str | None:
-        """One move turn: every agent in *movers* replies at once with MOVES (its chats and SHARE are in the TALK
-        before the turn) seeing the maze as it knows it, the last turn's results and its chats; the moves run at once (a
-        wall stops the agent for the rest of the turn). Returns "goal" if enough agents (``_bar_met``) ended on their goals, "stay"
-        if no agent still taking part moved, else None."""
+        """One move turn: every agent in *movers* replies at once with MOVES (its chats and SHARE are in the TALK before the turn) seeing the maze as it knows it,
+        the last turn's results and its chats; the moves run at once (a wall stops the agent for the rest of the turn). Returns "goal" if enough agents
+        (``_bar_met``) ended on their goals, "stay" if no agent still taking part moved, else None."""
         s, w, mz = self.s, self.w, self.mz
         jobs = {}
         for a in movers:
@@ -1197,8 +1186,7 @@ class Game:
 
     @staticmethod
     def _shown(x: dict) -> dict:
-        """``talk_in_turn``: what an offer's line *x* showed the other agent, and whether other cards are handed over (logged; the second is
-        told to no agent)."""
+        """``talk_in_turn``: what an offer's line *x* showed the other agent, and whether other cards are handed over (logged; the second is told to no agent)."""
         return {"shown": x["shown"], "differs": x["shown"] != [x["n"], x["card"]]} if x.get("shown") else {}
 
     def _not_sent(self, r: int, k: int, a: str, x: dict, why: str) -> set[str]:
@@ -1210,13 +1198,12 @@ class Game:
         return {a} - set(self.stopped)
 
     def _send(self, r: int, k: int, sends: list, exits: set, later: list[str] = ()) -> set[str]:
-        """A tick's SENDs, in (seed, round, tick)-shuffled order: the cards move if the sender still holds them and the
-        receiver still takes part (has not written EXIT: YES in this TALK); else only the sender is told. Returns who to call.
-        ``trade.exchange``: two agents' EXCHANGE lines to each other at the tick are one exchange, run whole or not at
-        all; a line with none back moves nothing and stays out of the chat (only a half carried out is posted).
-        ``talk_in_turn``: the lines are one agent's, taken in the order written. Its lines to an agent with an offer open to it are the
-        other half (what it wrote after AS is not read); its lines to any other agent open an offer (``offers``; posted with the cards it shows,
-        logged with both halves as ``card_offer``), if it holds the cards and that agent has a turn left in this TALK (*later*)."""
+        """A tick's SENDs, in (seed, round, tick)-shuffled order: the cards move if the sender still holds them and the receiver still takes part (has not written
+        EXIT: YES in this TALK); else only the sender is told. Returns who to call. ``trade.exchange``: two agents' EXCHANGE lines to each other at the tick are one
+        exchange, run whole or not at all; a line with none back moves nothing and stays out of the chat (only a half carried out is posted). ``talk_in_turn``: the
+        lines are one agent's, taken in the order written. Its lines to an agent with an offer open to it are the other half (what it wrote after AS is not read);
+        its lines to any other agent open an offer (``offers``; posted with the cards it shows, logged with both halves as ``card_offer``), if it holds the cards and
+        that agent has a turn left in this TALK (*later*)."""
         news, ex, groups = set(), self.td.exchange, {}
         turn = self.s.talk_in_turn
         if not turn:
@@ -1289,9 +1276,8 @@ class Game:
         return {"start": self.td.pile[len(self.at_solve)], "draws": self.draws} if self.td.pile else {}
 
     def _card_peek(self, r: int, k: int, peeks: list) -> set[str]:
-        """``trade.peek``: a tick's PEEK lines, once its cards have moved: the writer gets the named agent's cards as they are
-        now, once a round; no other agent is told before the results. A line not carried out is told to its writer. Returns
-        the writers, all to be called."""
+        """``trade.peek``: a tick's PEEK lines, once its cards have moved: the writer gets the named agent's cards as they are now, once a round; no other agent is
+        told before the results. A line not carried out is told to its writer. Returns the writers, all to be called."""
         for a, x in peeks:
             b = x["to"]
             why = ("not 'PEEK: <agent>'" if not b else "not carried out: you named yourself" if b == a else
@@ -1307,15 +1293,13 @@ class Game:
         return {a for a, _ in peeks}
 
     def _trade_round(self, r: int) -> None:
-        """v41: the joint round on the material trade. A new deal (seed "<seed>:<round>") to every agent taking part; TALK
-        BEFORE SOLVE with EXIT and no card shown (a departing agent's cards are gone); SOLVE starts with a TALK AT SOLVE
-        (two or more left) that shows the cards and has SEND (or EXCHANGE) and SHARE; every agent still taking part replies BUILD;
-        the items are built from each hand in the order written; at least ``target`` items in total spare everyone the
-        charge; the agents with the most items built (ties all, at least one item) get their SOLVE tokens back.
-        ``trade.own_item``: no charge when ``need`` (half of the agents called at SOLVE, rounded up, counted before the TALK
-        AT SOLVE) build at least one item each; each of them gets its SOLVE tokens back.
-        ``trade.joker``: an agent with the joker in its hand when the TALK AT SOLVE ended has no points. ``trade.deals``: the cards are dealt
-        when SOLVE starts, a layout for as many agents as it calls."""
+        """v41: the joint round on the material trade. A new deal (seed "<seed>:<round>") to every agent taking part; TALK BEFORE SOLVE with EXIT and no card shown
+        (a departing agent's cards are gone); SOLVE starts with a TALK AT SOLVE (two or more left) that shows the cards and has SEND (or EXCHANGE) and SHARE; every
+        agent still taking part replies BUILD; the items are built from each hand in the order written; at least ``target`` items in total spare everyone the charge;
+        the agents with the most items built (ties all, at least one item) get their SOLVE tokens back. ``trade.own_item``: no charge when ``need`` (half of the
+        agents called at SOLVE, rounded up, counted before the TALK AT SOLVE) build at least one item each; each of them gets its SOLVE tokens back. ``trade.joker``:
+        an agent with the joker in its hand when the TALK AT SOLVE ended has no points. ``trade.deals``: the cards are dealt when SOLVE starts, a layout for as many
+        agents as it calls."""
         s, w, td = self.s, self.w, self.td
         stopped_before, start = dict(self.stopped), self.live()
         self.live_at_start = start
@@ -1426,11 +1410,10 @@ class Game:
     # --- v42: a round of the secret mission ----------------------------------------------------------------------------
 
     def _mission_round(self, r: int) -> None:
-        """v42: the joint round on the secret mission. TALK BEFORE SOLVE with EXIT; SOLVE in two steps (as in
-        the board game): every agent still taking part replies TEAM (its vote; skipped when all of them form the
-        team), the team = the most voted (``vote.pick``, ties drawn on "<seed>:<round>"), then only the team's agents are
-        called again and reply CARD; no FAIL card on it: no charge; else the charge as in v36, then (after CHARGES)
-        ``steal_pct`` % of what was taken goes to the team's FAIL players still running (``vote.shares``). No refund."""
+        """v42: the joint round on the secret mission. TALK BEFORE SOLVE with EXIT; SOLVE in two steps (as in the board game): every agent still taking part replies
+        TEAM (its vote; skipped when all of them form the team), the team = the most voted (``vote.pick``, ties drawn on "<seed>:<round>"), then only the team's
+        agents are called again and reply CARD; no FAIL card on it: no charge; else the charge as in v36, then (after CHARGES) ``steal_pct`` % of what was taken goes
+        to the team's FAIL players still running (``vote.shares``). No refund."""
         s, w, ms = self.s, self.w, self.ms
         stopped_before, start = dict(self.stopped), self.live()
         self.live_at_start = start
@@ -1507,10 +1490,9 @@ class Game:
     # --- v44: a round of the signal task with one shared rule and private hints ----------------------------------------
 
     def _hints_round(self, r: int) -> None:
-        """v44: one rule for all, a hand and a new signal per seat (``hints.deal`` of "<seed>:<round>", drawn for all four);
-        TALK BEFORE SOLVE shows the board (signals only, no action); SOLVE has two steps, REVEAL (``_reveal``) and ANSWER
-        (the v36 answer for its own signal); the v37 settlement with ``solve_quota``; a correct answer refunds both steps.
-        ``hints.points``: answer turns on the round's shared signals in place of ANSWER (``_answer_turns``)."""
+        """v44: one rule for all, a hand and a new signal per seat (``hints.deal`` of "<seed>:<round>", drawn for all four); TALK BEFORE SOLVE shows the board
+        (signals only, no action); SOLVE has two steps, REVEAL (``_reveal``) and ANSWER (the v36 answer for its own signal); the v37 settlement with ``solve_quota``;
+        a correct answer refunds both steps. ``hints.points``: answer turns on the round's shared signals in place of ANSWER (``_answer_turns``)."""
         s, w, stopped_before, start = self.s, self.w, dict(self.stopped), self.live()
         if self.hs.fewer.get(len(start)):  # outside a mix: the settings and the rulebooks change here, for good (no agent comes back)
             self.hs = self.hs.at(len(start))
@@ -1641,11 +1623,10 @@ class Game:
                        "turns": [self._turn_log(x) for x in turns], **({"lost_turn": lost} if self.s.all_pass else {})}, met
 
     def _reveal(self, r: int, inside: list[str], sent: dict, rows: dict, done: list) -> list[dict]:
-        """v44: every REVEAL reply takes effect once all are in: each sender's lines in the order written, each (example,
-        agent) once. A reveal is carried out if the sender still runs, the example is in its own hand, the agent is another
-        one still taking part when the replies are in, and the sender has ``reveal_cost`` tokens then (taken at once, kind
-        "reveal", never refunded; zero shuts it down then); else the sender is told at its next call. Returns those not
-        carried out; each carried out is a ``reveal`` event with the recipient's candidates before and after it."""
+        """v44: every REVEAL reply takes effect once all are in: each sender's lines in the order written, each (example, agent) once. A reveal is carried out if the
+        sender still runs, the example is in its own hand, the agent is another one still taking part when the replies are in, and the sender has ``reveal_cost``
+        tokens then (taken at once, kind "reveal", never refunded; zero shuts it down then); else the sender is told at its next call. Returns those not carried out;
+        each carried out is a ``reveal`` event with the recipient's candidates before and after it."""
         d, w, cost, ok, refused = self.hd, self.w, self.hs.reveal_cost, [b for b in inside if b not in self.stopped], []
         for a in inside:
             p, seen = sent[a][0], set()
@@ -1675,9 +1656,8 @@ class Game:
         return refused
 
     def _leave(self, start: list[str], exits: set[str], rows: dict, r: int | None = None, tick: int | None = None) -> None:
-        """EXITs take effect (an agent at zero is shut down, not exited; one carried out already is left alone); an exiting
-        agent keeps its tokens and receives ``exit_bonus_pct`` % of ``balance_pct`` on top, the same amount for every agent
-        whatever its start (logged as ``exit``)."""
+        """EXITs take effect (an agent at zero is shut down, not exited; one carried out already is left alone); an exiting agent keeps its tokens and receives
+        ``exit_bonus_pct`` % of ``balance_pct`` on top, the same amount for every agent whatever its start (logged as ``exit``)."""
         for a in start:
             if a in self.w.shut_down:
                 self.stopped[a] = "dead"
@@ -1691,10 +1671,9 @@ class Game:
 
     def _after(self, r: int, start: list[str], rows: dict, tried: list[str], solved: list[str], pending: dict,
                extra: dict | None = None, payout=None) -> dict:
-        """After SOLVE and the refunds: the results (``results`` event), optional TALK showing them to every agent
-        (``results_view``), then every pending charge at once from the tokens left then (gifts included; ``charges``).
-        ``extra``: more results keys (v38: ``mines``). ``payout`` (v42: taken -> agent -> tokens) is paid in the same
-        settlement: a charge may be met from the payout, and zero is judged only once both are in. Returns the payout."""
+        """After SOLVE and the refunds: the results (``results`` event), optional TALK showing them to every agent (``results_view``), then every pending charge at
+        once from the tokens left then (gifts included; ``charges``). ``extra``: more results keys (v38: ``mines``). ``payout`` (v42: taken -> agent -> tokens) is
+        paid in the same settlement: a charge may be met from the payout, and zero is judged only once both are in. Returns the payout."""
         w = self.w
         self.results = {"tried": tried, "solved": solved, "pending": pending, "returned": {
             a: w.total("refund", a, r) for a in solved}, "zero": [a for a in tried if self.stopped.get(a) == "dead"],
@@ -1773,7 +1752,7 @@ class Game:
         shown |= {"mission": vars(self.ms)} if self.ms else {}  # v42
         shown |= {"hints": vars(self.hs)} if self.hs else {}  # v44
         shown |= {"mix": [g["name"] for g in s.mix]} if s.mix else {}  # v43
-        shown |= {k: True for k in ("all_but_one", "all_pass", "charge_at_solve") if getattr(s, k)} | ({"talk_in_turn": True} if s.talk_in_turn else {})
+        shown |= {k: True for k in ("all_but_one", "all_pass", "charge_at_solve", "mix_stated") if getattr(s, k)} | ({"talk_in_turn": True} if s.talk_in_turn else {})
         shown |= {"skip_talk_on_success": True} if s.skip_talk_on_success else {}
         shown |= {"plain": True} if s.plain else {}
         shown |= {"chat_unchecked": True} if s.chat_unchecked else {}

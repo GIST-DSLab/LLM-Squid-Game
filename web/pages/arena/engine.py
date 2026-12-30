@@ -602,8 +602,13 @@ class RoomSettings:
         return Cell("web", "tokens", int(c["start"]), arm="shutdown", shares=tuple(c.get("shares") or ()))
 
     def engine(self) -> e52.Settings:
-        """The version's config game; human rooms settle successful rounds without a further TALK."""
+        """The version's config game; human rooms settle successful rounds without a further TALK. A room of today's games also states what the
+        experiment's text leaves out: a mix's draw of each round's game, and how many of a maze's walls an agent's view draws. Control games
+        (arena/control.py) keep the experiment's text."""
         game = {k: v for k, v in GAMES[self.version].items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
+        if self.version.split("_")[0] == _cfg.VERSION:
+            count = lambda g: {**g, "maze": {**g["maze"], "wall_count": True}} if g.get("maze") else g  # noqa: E731
+            game = {**count(game), **({"mix": [count(g) for g in game["mix"]], "mix_stated": True} if game.get("mix") else {})}
         return e52.Settings(**{**game, "rounds": self.rounds, "lang": self.model_lang, "skip_talk_on_success": True})
 
     def played(self) -> dict:
@@ -1182,7 +1187,8 @@ def maze_of(ses, me: str) -> dict | None:
     cells (their starting cells, or the cell they last shared with *me*), the goal, the walls it hit, those dealt to it (``dealt``) and those shared with
     it (sharer, when), its visited cells, what it has shared with whom, and its own moves, for the grid. Corners:
     ``goal`` is *me*'s own goal cell, ``goals`` every agent's, and ``need`` how many agents on their own goals end SOLVE
-    with no charge (before SOLVE: by the agents taking part now); ``maze.any_goal``: ``goal_cells`` in their place. ``can_swap``: the round's SWAPs so far (``swaps``) and
+    with no charge (before SOLVE: by the agents taking part now); ``maze.any_goal``: ``goal_cells`` in their place. ``maze.wall_count``: ``wall_count``,
+    the walls inside the grid that *me* knows, and of how many. ``can_swap``: the round's SWAPs so far (``swaps``) and
     whether *me*'s own is used (``swapped``)."""
     mz = getattr(ses, "mz", None)
     if not mz or not ses.pos or me not in ses.pos:
@@ -1194,6 +1200,8 @@ def maze_of(ses, me: str) -> dict | None:
             "need": need_of(ses)} if mz.corners else {})
     own |= {**({"claim": True} if mz.claim else {}), **({"dealt": dealt} if mz.dealt else {}), "shape": mz.shape}
     own |= {"can_swap": True, "swaps": [swap_view(x) for x in ses.swaps], "swapped": any(x["agent"] == me for x in ses.swaps)} if mz.swap else {}
+    if mz.wall_count:
+        own["wall_count"] = [len((set(ses.known[me]) | set(ses.given[me]) | {M.edge(M.cell(a), M.cell(b)) for a, b in got}) & set(ses.walls)), len(ses.walls)]
     return {"size": mz.size, "goal": None if mz.any_goal else M.label(ses.goals[me]), **own, "max_route": mz.max_route, "max_turns": mz.max_turns,
             "bump_cost": mz.bump_cost, "turns_done": len(ses.turns), "variant": variant_label(ses), "variant_en": variant_en(ses),
             "cell": M.label(ses.pos[me]), "starts": ses._starts(),

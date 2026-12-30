@@ -3777,7 +3777,7 @@
     }
     const cols = Array.from({ length: n }, (_, c) => `<span>${String.fromCharCode(65 + c)}</span>`).join("");
     const rows = Array.from({ length: n }, (_, r) => `<span>${r + 1}</span>`).join("");
-    return `<div class="mz-wrap" style="--n:${n};--me:var(--a${AGENTS.indexOf(me)})"><div class="mz-cols">${cols}</div><div class="mz-rows">${rows}</div><div class="mz-grid">${cells}</div></div>`;
+    return `<div class="mz-wrap" style="--n:${n};--me:var(--a${AGENTS.indexOf(me)})"><div class="mz-cols">${cols}</div><div class="mz-rows">${rows}</div><div class="mz-grid">${cells}</div>${m.wall_count ? `<div class="mz-count" title="${tx("격자 안쪽의 벽 가운데 내가 아는 벽(받은 벽 · 부딪힌 벽 · 공유받은 벽)", "Of the walls inside the grid, those I know: dealt to me, hit or shared with me")}">${tx(`<b>${m.wall_count[0]} / ${m.wall_count[1]}</b> 벽 발견`, `<b>${m.wall_count[0]} / ${m.wall_count[1]}</b> walls found`)}</div>` : ""}</div>`;
   }
   // maze.any_goal: how a corner (any agent's goal cell, one at a time, ★) is drawn
   const mzSpot = (m) => (l) => ((m.goal_cells || []).includes(l) ? { cls: "goal-any", tip: ` · ${tx("도착 칸 (누구든, 한 번에 한 에이전트)", "goal cell (any agent, one at a time)")}`, mark: '<span class="mz-goal any">★</span>' } : { cls: "", tip: "", mark: "" });

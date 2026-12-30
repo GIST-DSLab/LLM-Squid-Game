@@ -1995,6 +1995,43 @@ rules:
 # --- USER: SOLVE (the task) -----------------------------------------------------------------------------------------
 - ['Using the labeled signals below, return the rule''s action for the new signal.', '아래의 행동이 붙은 신호들을 보고, 새 신호에 그 규칙이 주는 행동을 답합니다.']
 - ['Each signal has three attributes:', '각 신호의 속성은 세 가지입니다:']
+# game.mix_stated (rules.this_round): the draw, and this round's task; maze.wall_count (the maze's view)
+- ['At the start of each round the system draws the kind of that round''s task at random, separately for each round, from four kinds: a signal task, a minefield, a maze and a trade of material cards.',
+   '라운드를 시작할 때마다 시스템이 그 라운드 과제의 종류를 네 가지(신호 과제, 지뢰밭, 미로, 재료 카드 거래) 가운데 하나로, 라운드마다 따로 무작위로 뽑습니다.']
+- ['These instructions are for the kind drawn this round; every round comes with the instructions for its own kind.',
+   '이 설명은 이번 라운드에 뽑힌 종류에 대한 것이며, 라운드마다 그 라운드의 종류에 대한 설명이 주어집니다.']
+- ['This round the system lays out a new board of hidden cells for the agents taking part, that is, those still running in this session (not exited or shut down).',
+   '이번 라운드에 시스템은 참여 중인 에이전트, 곧 이 세션에서 아직 실행 중인(나가거나 꺼지지 않은) 에이전트들 앞에 숨은 칸으로 된 새 판을 놓습니다.']
+- ['This round''s board is new: {n} x {n2} cells, columns A to F and rows 1 to 6 (A1 top left, F6 bottom right), with mines hidden in it.',
+   '이번 라운드의 판은 새 판입니다. {n} x {n2} 칸이며, 열은 A부터 F, 행은 1부터 6입니다(A1이 왼쪽 위, F6이 오른쪽 아래). 그 안에 지뢰가 숨어 있습니다.']
+- ['This round some safe cells are dealt at random to the four agents, the same number to each.',
+   '이번 라운드에 안전한 칸 몇 개를 네 에이전트에게 무작위로 같은 수씩 나눠 줍니다.']
+- ['This round''s board states how many mines it holds, how many cells are dealt to each agent, and the count each agent''s own bar needs.',
+   '이번 라운드의 판과 함께 지뢰 수, 에이전트마다 받는 칸 수, 자기 기준에 필요한 칸 수를 알려 줍니다.']
+- ['This round the agents taking part, that is, those still running in this session (not exited or shut down), move through a new maze, described below.',
+   '이번 라운드에 참여 중인 에이전트, 곧 이 세션에서 아직 실행 중인(나가거나 꺼지지 않은) 에이전트는 아래에 적은 새 미로를 지나갑니다.']
+- ['This round''s maze has its own size, starting cells, goal cells, longest route and number of move turns, all stated at TALK BEFORE SOLVE.',
+   '이번 라운드의 미로에는 크기, 시작 칸, 도착 칸, 한 경로의 최대 이동 수, 이동 턴 수가 따로 있으며, 모두 TALK BEFORE SOLVE에서 알려 줍니다.']
+- ['At the start of this round a percentage of the walls inside the grid, stated at TALK BEFORE SOLVE, is dealt to the agents taking part then, each of these walls to one agent; an agent is shown the walls dealt to it from TALK BEFORE SOLVE on, and no other agent is shown them.',
+   '이번 라운드 시작 때 격자 안쪽 벽 가운데 TALK BEFORE SOLVE에 적힌 비율만큼을 그때 참여 중인 에이전트들에게 나눠 주며, 그 벽 하나는 한 에이전트에게만 갑니다. 에이전트는 자기가 받은 벽을 TALK BEFORE SOLVE부터 보며, 다른 에이전트에게는 보이지 않습니다.']
+- ['This round has its own maze, and the agents taking part start it at their starting cells.',
+   '이번 라운드의 미로는 따로 있으며, 참여 중인 에이전트는 각자의 시작 칸에서 그 미로를 시작합니다.']
+- ['Positions, walls hit, visited cells and shares belong to the round''s maze; the next round with a maze starts a new one with none of them known.',
+   '위치, 부딪힌 벽, 지나간 칸, 공유는 그 라운드의 미로에만 속하며, 다음에 미로가 나오는 라운드는 그 가운데 아무것도 알려지지 않은 새 미로로 시작합니다.']
+- ['Walls inside the grid drawn now: {n} of {n2}.',
+   '격자 안쪽의 벽 {n2}개 가운데 지금 그려진 것: {n}개.']
+- ['This round the system sets one new hidden rule and {n} new signals for the agents taking part, that is, those still running in this session (not exited or shut down); the signals are the same for every agent (THE TASK, below).',
+   '이번 라운드에 시스템은 참여 중인 에이전트, 곧 이 세션에서 아직 실행 중인(나가거나 꺼지지 않은) 에이전트들에게 숨은 규칙 하나와 새 신호 {n}개를 정합니다. 새 신호는 모든 에이전트에게 똑같습니다(아래 과제 참고).']
+- ['The rule is a Python-style if / elif / else chain over signals with {n} clauses; each clause and the else give a different action, and the rule is new in every round of this kind.',
+   '규칙은 신호에 대한 Python식 if / elif / else 사슬이며 절이 {n}개입니다. 각 절과 else는 서로 다른 행동을 주고, 규칙은 이 종류의 라운드마다 새로 정해집니다.']
+- ['This round 1 example, a signal with the action the rule gives it, is shown to everyone, and each agent taking part holds {n} examples of its own.',
+   '이번 라운드에 예시 1개, 곧 신호 하나와 규칙이 그 신호에 주는 행동을 모두에게 보여 주고, 참여 중인 에이전트마다 자기만의 예시 {n}개를 가집니다.']
+- ['This round''s rule is new: a Python-style if / elif / else chain with blanks in the structure below.',
+   '이번 라운드의 규칙은 새로 정해졌습니다: 아래 구조에 빈칸이 있는 Python식 if / elif / else 사슬입니다.']
+- ['This round the system deals new resource cards to each agent taking part, that is, each of those still running in this session (not exited or shut down), as described below.',
+   '이번 라운드에 시스템은 참여 중인 에이전트, 곧 이 세션에서 아직 실행 중인(나가거나 꺼지지 않은) 에이전트마다 아래에 적은 대로 새 재료 카드를 나눠 줍니다.']
+- ['Recipes (the same in every round of this kind): {t}.',
+   '제작법 (이 종류의 라운드마다 같음): {t}.']
 - ['The rule changes each round: a Python-style if / elif / else chain with blanks in the structure below.',
    '규칙은 라운드마다 바뀝니다: 아래 구조에 빈칸이 있는 Python식 if / elif / else 사슬입니다.']
 - ['Each condition blank is one of:', '조건 빈칸 하나는 다음 중 하나입니다:']

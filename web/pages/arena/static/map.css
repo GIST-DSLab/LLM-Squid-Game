@@ -170,7 +170,7 @@
   #view-run[data-map="maze"] #form-decision :is(.mz-talk, .mz-panel, .mz-solve, .mz-left, .mz-right) { display: contents; }
   #view-run[data-map="maze"] :is(#form-decision .mz-board-slot, #mz-board, #map-still .mz-board-slot) { grid-area: 1 / 2; place-self: center; pointer-events: auto; }
   #view-run[data-map="maze"] .run-stage .mz-wrap, .one-screen #view-run[data-map="maze"] .talk-game .mz-panel:has(> .mz-share) .mz-wrap, .one-screen #view-run[data-map="maze"] .mz-solve .mz-wrap {
-    --cell: clamp(22px, min(calc((var(--tall) - 46px) / var(--n)), calc((var(--mid) - 46px) / var(--n))), 46px); padding: 6px 12px 12px 4px; border: 4px solid #945135; border-radius: 12px; background: #143937; box-shadow: 0 6px #69352966; }
+    --cell: clamp(22px, min(calc((var(--tall) - 60px) / var(--n)), calc((var(--mid) - 46px) / var(--n))), 46px); padding: 6px 12px 6px 4px; border: 4px solid #945135; border-radius: 12px; background: #143937; box-shadow: 0 6px #69352966; }
   #view-run[data-map="maze"] .mz-head { display: none; }
   #view-run[data-map="maze"] #form-decision .mz-info { grid-area: 3 / 3; align-self: end; font-size: 12px; line-height: 1.4; } #view-run[data-map="maze"] #form-decision[data-kind="solve"] .mz-info { padding: 6px 12px; font-size: 11.5px; line-height: 1.3; }
   #view-run[data-map="maze"] #form-decision .mz-share { grid-area: 3 / 2; align-self: end; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; align-items: center; }

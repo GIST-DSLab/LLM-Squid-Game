@@ -54,6 +54,7 @@ class Spec:
     claim: bool = False  # any_goal: the first on a goal cell, alone in that, holds the claim
     dealt: int = 0  # any_goal: percent of the inner walls dealt to the agents taking part at the round's start
     dealt_fewer: dict = field(default_factory=dict)  # number of agents taking part then -> the percent in place of ``dealt``
+    wall_count: bool = False  # an agent's view says how many of the walls inside the grid it draws, and of how many
     shape: str = ""  # any_goal: "rings" (shaped); "": carved, with ``extra`` loops
     doors: int = 2  # rings: openings of each ring; with one, two corners could be reached only across another
     bars: int = 0  # rings: walls across each passage between two rings
@@ -450,10 +451,10 @@ def knowledge(me: str, starts: dict, shares: list[dict]) -> tuple[dict, dict, li
     return cells, walls, [x for x in shares if x["src"] == me and x["kind"] != "swap"]
 
 def view(sp: Spec, me: str, agents: list[str], here, hit, visited, trail: list[str], starts: dict, shares: list[dict],
-         swaps: list[dict] = (), dealt=()) -> str:
+         swaps: list[dict] = (), dealt=(), walls=()) -> str:
     """What *me* knows of the round's maze: the grid (its own cell *here*, the others at their last known cells, the goal,
     the walls it hit and those shared with it), the cells in words, its walls and visited cells, the walls shared with it,
-    what it has shared and its own moves (``knowledge`` of *starts* and *shares*), the round's *swaps* and the walls *dealt* to it."""
+    what it has shared and its own moves (``knowledge`` of *starts* and *shares*), the round's *swaps* and the walls *dealt* to it; ``wall_count``: how many of the round's *walls* are drawn."""
     cells, got, mine = knowledge(me, starts, shares)
     marks, goal = {here: "Y"}, sp.goals[agents.index(me)]
     for b, (x, _) in cells.items():
@@ -461,7 +462,8 @@ def view(sp: Spec, me: str, agents: list[str], here, hit, visited, trail: list[s
     legend = ", ".join(["Y = you"] + [f"{MARKS[agents.index(b)]} = {b}" for b in cells])
     shown = set(hit) | set(dealt) | {edge(cell(w[0]), cell(w[1])) for w in got}
     out = ["YOUR VIEW OF THIS ROUND'S MAZE. Drawn: the edge of the grid, " + ("the walls dealt to you, " if sp.dealt else "") + "the walls you have hit and the walls shared with "
-           "you; a wall that is not drawn may still be there. The other agents are drawn at their last known cells.",
+           "you; a wall that is not drawn may still be there. " + f"Walls inside the grid drawn now: {len(shown & set(walls))} of {len(walls)}. " * sp.wall_count
+           + "The other agents are drawn at their last known cells.",
            grid(sp, shown, marks, *(sp.goals if sp.any_goal else [goal])), f"Marks: {legend}, * = " + (f"a goal cell ({', '.join(sp.goals)})" if
            sp.any_goal else f"{'your goal cell' if sp.corners else 'the goal'} ({goal})") + ", . = an empty cell.",
            f"Your cell now: {label(here)}."]

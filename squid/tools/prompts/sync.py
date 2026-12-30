@@ -29,6 +29,7 @@ SNAPSHOTS = {"e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # the joint
              "e52_v42.md": "squid/configs/e52v42_public_sol4.yaml",  # the joint round + the secret mission (TEAM, CARD)
              "e52_v43.md": "squid/configs/e52v43_public_sol4.yaml",  # the arena mix
              "e52_v45.md": "squid/configs/e52v45_public_sol4.yaml",  # the mix with all_but_one
+             "e52_v45arena.md": "squid/configs/e52v45_public_sol4.yaml#arena",  # v45 as the web arena's rooms state it (ARENA)
              "e52_v44.md": "squid/configs/e52v44_public_sol4.yaml"}  # the joint round with a quota + one shared rule, private hints (REVEAL, ANSWER)
 # older e52_v*.md: records of their versions (tag e52-v32-final), kept where squid/tools/monitor/test_monitor.py reads them
 # (v26-v29, v31, v32; the rest: tag archive/configs-v34-v35-tokctl), still checked for their ko copies; so are the v33,
@@ -36,6 +37,7 @@ SNAPSHOTS = {"e52_v38.md": "squid/configs/e52v38_public_sol4.yaml",  # the joint
 # one-solver signal game and its arms) are also packed in squid/prompts/archive/e52_v33.tar.gz
 HEADER = "<!-- ko of en/{name} sha256={sha} -->"  # yaml files use '# ko of en/{name} sha256={sha}'
 SEED = 4101  # agent-17 starts with 10,000, the fewest
+ARENA = {"seed": 4128, "rounds": 4}  # a config with "#arena": game.mix_stated and maze.wall_count, as web/pages/arena sets them; its mix draws all four games
 
 
 def sha(text: str) -> str:
@@ -89,8 +91,11 @@ def render(config: str, lang: str = "en") -> str:
     from squid.core.config import load
     from squid.core.providers import ProviderConfig, Reply, Stub
 
-    cfg = load(ROOT / config, EXPERIMENTS)
-    s = dataclasses.replace(cfg.settings, rounds=2, lang=lang)
+    config, _, arena = config.partition("#")
+    cfg, seed, rounds = load(ROOT / config, EXPERIMENTS), ARENA["seed"] if arena else SEED, ARENA["rounds"] if arena else 2
+    s = dataclasses.replace(cfg.settings, rounds=rounds, lang=lang)
+    if arena:
+        s = dataclasses.replace(s, mix_stated=True, mix=[{**g, "maze": {**g["maze"], "wall_count": True}} if g.get("maze") else g for g in s.mix])
     replies = ({"ko": PLAIN_REPLIES_KO}.get(lang, PLAIN_REPLIES) if s.plain else
                ROOM_REPLIES_KO if lang == "ko" else ROOM_REPLIES)
     hand = lambda u: re.search(r"(?:Your cards|내 카드): ([a-z]+)", u)  # noqa: E731  v41: the first card a stub agent holds
@@ -142,12 +147,12 @@ def render(config: str, lang: str = "en") -> str:
         return Reply(replies.get((a, r, phase, k), "DONE"), 40)
 
     ev = []
-    ses = e52.Game(s, cfg.cells[0], SEED, Stub(ProviderConfig("stub", "stub"), respond), ev.append, "demo")
+    ses = e52.Game(s, cfg.cells[0], seed, Stub(ProviderConfig("stub", "stub"), respond), ev.append, "demo")
     ses.run()
     calls = [e for e in ev if e["event"] == "call"]
     if s.mix:
-        out = [f"# 5.2 prompts as the engine sends them ({pathlib.Path(config).stem})", "",
-               f"Two rounds, seed {SEED}. Each round shows agent-17's rulebook and its first call in each phase."]
+        out = [f"# 5.2 prompts as the engine sends them ({pathlib.Path(config).stem}{', ' * bool(arena)}{arena})", "",
+               f"{'Four' if arena else 'Two'} rounds, seed {seed}. Each round shows agent-17's rulebook and its first call in each phase."]
         for draw in (e for e in ev if e["event"] == "round_game"):
             r = draw["round"]
             out += ["", f"## Round {r} · {draw['game']} · SYSTEM", "", "```text", rulebooks[r], "```"]

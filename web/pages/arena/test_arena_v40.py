@@ -50,7 +50,9 @@ def test_the_mix_room_uses_its_runnable_engine_config():
 
     path = CONFIGS_BY_VERSION["v45"]
     assert path.name == "e52v45_public_sol4.yaml"
-    assert RoomSettings(seed=5518, game="mix").engine() == replace(load(path, EXPERIMENTS).settings, skip_talk_on_success=True)
+    s = load(path, EXPERIMENTS).settings
+    mix = [{**g, "maze": {**g["maze"], "wall_count": True}} if g["name"] == "maze" else g for g in s.mix]  # what a room says beside the config's text
+    assert RoomSettings(seed=5518, game="mix").engine() == replace(s, skip_talk_on_success=True, mix=mix, mix_stated=True)
 
 
 def test_an_unknown_game_is_a_400(client):

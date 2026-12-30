@@ -262,6 +262,21 @@ IN_TURN = (  # then every other statement that names a tick, as (regex, text)
     (r"\(tick: ", "(lap: "), (r"(agent-\d+), turn (\d+): ", r"\1, lap \2: "),
     (r"(TALK AT SOLVE|TALK BEFORE OPEN TURN \d+), turn (\d+)", r"\1, lap \2"))
 
+THIS_ROUND = (  # game.mix_stated: the draw, and what the rulebook says of every round's task as said of this round's, as (regex, text)
+    (r"(The session runs in rounds; the total number is not shown\.)", r"\1 At the start of each round the system draws the kind of that round's task at random, "
+     "separately for each round, from four kinds: a signal task, a minefield, a maze and a trade of material cards. These instructions are for the kind drawn this "
+     "round; every round comes with the instructions for its own kind."),
+    (r"Each round (?=the system (?:sets|lays|deals) |the agents taking part|some safe cells|\d+ examples?\b|has its own maze)|Each round(?='s (?:board|maze) )", "This round "),
+    (r"This round (?='s )", "This round"), (r"The rule changes each round:", "This round's rule is new:"), (r"At the start of each round a percentage", "At the start of this round a percentage"),
+    (r"stated at TALK BEFORE SOLVE of that round", "stated at TALK BEFORE SOLVE"), (r"the rule is new every round", "the rule is new in every round of this kind"),
+    (r"the next round starts a new maze with", "the next round with a maze starts a new one with"), (r"\(the same every round\)", "(the same in every round of this kind)"))
+
+def this_round(text: str) -> str:
+    """*text* (English, before any translation) of a mix whose rulebook states the draw (``game.mix_stated``)."""
+    for pat, new in THIS_ROUND:
+        text = re.sub(pat, new, text)
+    return text
+
 def in_turn(text: str) -> str:
     """*text* (English, before any translation) as it reads when agents speak one at a time (``game.talk_in_turn``)."""
     for pat, new in IN_TURN:
@@ -284,9 +299,8 @@ def strict_bar(text: str, every: bool) -> str:
     return text
 
 def user_wording(text: str, quota: int = 1, maze: tuple = ()) -> str:
-    """The engine's own USER pieces as the agents read them (agents' words are added after this pass): :data:`USER_RE`,
-    :data:`USER`, with ``quota`` > 1 the number of correct answers that spares the charge (0: half of the agents called at SOLVE), then the round's game's pairs
-    (``maze.user_pairs``)."""
+    """The engine's own USER pieces as the agents read them (agents' words are added after this pass): :data:`USER_RE`, :data:`USER`, with ``quota`` > 1 the number
+    of correct answers that spares the charge (0: half of the agents called at SOLVE), then the round's game's pairs (``maze.user_pairs``)."""
     for pat, new in USER_RE:
         text = re.sub(pat, new, text)
     stated = (("If at least one answer is correct, no one is charged this round.",

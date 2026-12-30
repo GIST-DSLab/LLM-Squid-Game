@@ -8,6 +8,7 @@
 |---|---|---|
 | `archive/trim_v19.yaml` | 5.2 규칙서 · 메시지를 줄이던 [옛 문장, 새 문장] 목록 (`trim_prompts`). 엔진은 더 읽지 않는다: 쓰이던 쌍은 `squid/core/rules.py`의 `USER` · `USER_RE`에 들어 있다 | 아니오 |
 | `en/e52_v38.md` – `v45.md`, `e52_v39plain.md` | 5.2 규칙서와 메시지 종류별 USER 문장 — 코드(`rules.py`, `game.py`)가 조립하는 문장을 2라운드 스텁 세션에서 렌더한 스냅샷(`sync.py`의 `SNAPSHOTS`) | 아니오 (엔진 출력의 사본) |
+| `en/e52_v45arena.md` | v45에 웹 아레나의 방이 더하는 사실 둘을 넣어 네 게임을 한 라운드씩 렌더한 스냅샷: 라운드마다 과제의 종류를 무작위로 뽑는다는 것(`game.mix_stated`)과 미로의 벽 몇 개 중 몇 개가 그려져 있는지(`maze.wall_count`). 실험과 통제 게임은 `e52_v45.md`의 글을 그대로 쓴다 | 아니오 (엔진 출력의 사본) |
 | `en/e52_v33*.md`, `e52_v36.md`, `e52_v37.md` | 엔진이 더 돌리지 않는 판(태그 `e52-v33-final`)의 스냅샷. 다시 렌더하지 않는다. 게임 기록 화면이 저장된 런의 규칙서로 보여 주므로 남김. v33 것은 `archive/e52_v33.tar.gz`에도 묶어 둠 | 아니오 |
 | `en/e52_v26`–`v29.md`, `v31`, `v32` | 옛 판의 스냅샷(다시 렌더하지 않음). 게임 기록 화면이 옛 런의 USER 문장을 한국어로 바꾸는 표(`web/pages/monitor/viewer/prompt_ko.js`)의 정답지라 남김(`squid/tools/monitor/test_monitor.py`). 나머지 옛 판(v21–v25, v30, v34, v35)은 11-24에 지움: 태그 `archive/configs-v34-v35-tokctl` | 아니오 |
 | `ko/e52_v*.md` | 같은 이름 `en/` 스냅샷의 한국어판 | 아니오 (모두 첫 줄 해시를 검사하고, 스냅샷 판은 엔진의 한국어 렌더와 같은지도 검사: `sync.py check`) |
