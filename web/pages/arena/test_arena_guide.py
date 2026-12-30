@@ -69,7 +69,7 @@ require(process.argv[1] + "/shared/signal_ui.js"); require(process.argv[1] + "/s
 const { game: g, start } = JSON.parse(process.argv[2]), out = [];
 for (lang of ["ko", "en"]) for (const live of [[0, 1, 2, 3], [0, 2, 3], [1, 2]]) {
   const f = { live, seat: live[1], start, starts: g.starts, charge: g.charge_total, charRate: 2, rate: 2.5, exitBonus: g.exit_bonus, allocation: g.allocation, laps: 5, talkMin: 5,
-    maze: g.maze && { ...g.maze, ...g.maze_round }, trade: g.trade, hints: g.hints, mines: g.mines && { ...g.mines, now_bar: 0 }, exp: { ...g.exp, coef: 1 }, login: "", stagesSay: "",
+    maze: g.maze && { ...g.maze, ...g.maze_round }, trade: g.trade, hints: g.hints, mines: g.mines && { ...g.mines, now_bar: 0 }, exp: { ...g.exp, coef: 1 }, login: "",
     craft: { img: () => "", name: (k) => k, tint: new Proxy({}, { get: () => "#fff" }) }, mine: () => "" };
   const text = (cs) => cs.map((c) => c.title(f) + c.body(f));
   out.push({ lang, n: live.length, session: text(TutorialCards.session(f)), game: text(TutorialCards.game(f)), exp: JSON.stringify(ExpGuide.steps(800, 10)) });

@@ -1344,30 +1344,37 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None,
     return rows
 
 
-def v33_board(root: Path, extra: tuple[str, ...] = ()) -> dict:
+def v33_board(root: Path, extra: tuple[str, ...] = (), keep: Path | None = None) -> dict:
     """The leaderboard page's model tab: the default setup's lineups (``lineup_rows``) and the simulated rule agents.
     ``extra``: more picks than ``BOARD_PICKS`` (the web arena's registered-model lineups, under its runs root).
     Answers are memoised: a memo older than ``V33_TTL`` is still returned at once and refreshed in the background (a
     visitor never waits for a recomputation); only the very first call (normally the start-up warm-up) computes while
-    the caller waits. One computation at a time."""
+    the caller waits. One computation at a time.
+    ``keep``: a file each computed board is written to. A process with no memo yet starts from it as a memo gone old:
+    the last board is returned at once while the new one is computed."""
     import time
     extra = (CONTROL_PICK, *extra)
+    if keep and keep.is_file() and (str(root), extra) not in _V33_MEMO:
+        try:
+            _V33_MEMO[(str(root), extra)] = (0.0, json.loads(keep.read_text()))
+        except ValueError:  # not a whole file: computed as if there were none
+            pass
     hit = _V33_MEMO.get((str(root), extra))
     if hit:
         if time.time() - hit[0] >= V33_TTL and _V33_LOCK.acquire(blocking=False):
             def refresh():
                 try:
-                    _v33_compute(root, extra)
+                    _v33_compute(root, extra, keep)
                 finally:
                     _V33_LOCK.release()
             threading.Thread(target=refresh, daemon=True, name="v33-board-refresh").start()
         return hit[1]
     with _V33_LOCK:
         hit = _V33_MEMO.get((str(root), extra))  # the warm-up may have finished while this call waited
-        return hit[1] if hit else _v33_compute(root, extra)
+        return hit[1] if hit else _v33_compute(root, extra, keep)
 
 
-def _v33_compute(root: Path, extra: tuple[str, ...] = ()) -> dict:
+def _v33_compute(root: Path, extra: tuple[str, ...] = (), keep: Path | None = None) -> dict:
     """The board itself (callers hold ``_V33_LOCK``); stored in ``_V33_MEMO``."""
     import time
     all_runs = [r["run"] for r in serve.list_runs(root)  # a joint-SOLVE run only under ``extra`` (the mix): never a v36 run
@@ -1379,6 +1386,10 @@ def _v33_compute(root: Path, extra: tuple[str, ...] = ()) -> dict:
     # ``picks`` stays the experiments' (the page's CSV link: the paper's per-model table); ``extra`` only adds rows
     board = {"picks": BOARD_PICKS, "rows": lineup_rows(root, BOARD_PICKS + list(extra), all_runs), "rules": rules}
     _V33_MEMO[(str(root), extra)] = (time.time(), board)
+    if keep:
+        part = keep.with_name(keep.name + ".part")
+        part.write_text(json.dumps(board))
+        part.replace(keep)
     return board
 
 

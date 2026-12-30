@@ -90,6 +90,7 @@ def test_a_league_room_takes_the_league_s_game_and_agent_and_its_standings_count
     s0 = me.state()
     assert (s0["settings"]["game"], s0["settings"]["difficulty"], s0["settings"]["league"]) == ("mix", 1, cup["id"])
     assert [x for x in s0["settings"]["plan"] if x["who"] == "agent"] == [{"who": "agent", "agent": mid}]
+    assert client.app_state.rooms[me.code].settings.peers() == [{"seat": "public_sol"}] * 3  # difficulty 1, not step 1 (arena/steps.py)
     start(client, [me])
     s = play([me], answer, max_s=120)
     assert s["status"] == "finished", s.get("error")

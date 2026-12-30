@@ -286,6 +286,9 @@
   const PICK_URL = new URLSearchParams(location.search).get("pick") === "models";
   let PICK_MODELS = PICK_URL;  // in my own waiting room: whether that room was made so (takeRoomPicks)
   let difficulties = [];
+  // a difficulty as people read it (arena/steps.py name): number 100 + n is step n of the 44, any other one its own number
+  const DIFF_STEPS = 44, isStep = (n) => n > 100 && n <= 100 + DIFF_STEPS;
+  const diffName = (n) => (isStep(Number(n)) ? `${n - 100}/${DIFF_STEPS}` : String(n));
   const difficultyPick = () => difficulties.find((d) => String(d.difficulty) === $("form-create").difficulty.value);
   const modelSeat = () => (PICK_MODELS ? modelPickDefault() : { who: "model" });
   const HARNESS = { claude_cli: "Claude Code", codex_cli: "Codex", ollama: "Ollama API", openai: "OpenAI API", anthropic: "Anthropic API" };
@@ -353,7 +356,7 @@
       `<span class="sw-h">${tx("사람", "Person")}</span><span class="sw-a">${tx("에이전트", "Agent")}</span></button>`;
     const state = (ok, ko, en) => `<span class="sr-state ${ok ? "ready" : "wait"}"><i aria-hidden="true"></i>${tx(ko, en)}</span>`;
     const joined = inRoom() && st.seats[i] && st.seats[i].kind === "human" && !st.seats[i].is_you ? st.seats[i] : null;
-    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${mode === "human_ai" ? tx("내 자리 · 시작 위치는 무작위로 정해졌습니다.", "My seat · the seat was drawn at random.") : tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
+    const detail = x.who === "me" ? `<span class="sr-me-name">${esc(playerName || "player")}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${!PICK_MODELS && isStep($("form-create").difficulty.value) ? tx("시작 위치는 난이도마다 정해져 있습니다.", "Each difficulty has its own starting seat.") + (inRoom() ? "" : tx(" 방이 열리면 그 자리로 옮깁니다.", " You move to it when the room opens.")) : mode === "human_ai" ? tx("내 자리 · 시작 위치는 무작위로 정해졌습니다.", "My seat · the seat was drawn at random.") : tx("내 에이전트 · 시작 위치는 무작위로 정해졌습니다.", "My agent · the seat was drawn at random.")}</span>`
       : joined ? state(true, "준비됨", "Ready") + `<span class="sr-me-name">${esc(joined.name)}</span>` +
         `<button type="button" class="ghost tiny danger w-kick" data-kick="${esc(joined.agent)}">${tx("내보내기", "Remove")}</button>`
       : x.who === "agent" ? `<span class="sr-me-name">${esc(x.name || tx("내 에이전트", "my agent"))}</span>${state(true, "준비됨", "Ready")}<span class="small muted">${tx("내 에이전트 · 내가 등록하거나 만든 모델", "My agent · a model I registered or made")}</span>`
@@ -372,13 +375,19 @@
     peers.forEach((p) => { const k = p.face + " " + tx(p.ko, p.en); n.set(k, (n.get(k) || 0) + 1); });
     return [...n].map(([k, c]) => k + " ×" + c).join(" · ");
   }
-  // the difficulty rows' faces: a peer with an agent seat in this plan is lit, the rest faded
+  // an admin's difficulty rows' faces: a peer with an agent seat in this plan is lit, the rest faded
   function diffFaces() {
     const n = (inRoom() ? st.settings.plan || [] : plan).filter((x) => x.who === "model").length;
-    document.querySelectorAll("#difficulty-pick .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
+    document.querySelectorAll("#difficulty-old .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
+  }
+  // a step seats everyone itself (engine RoomSettings._seat_step): my cards take the order of the room's seats
+  function takeSeats() {
+    const left = [...plan], next = (st.settings.plan || []).map((x) => { const i = left.findIndex((y) => y.who === x.who); return i < 0 ? null : left.splice(i, 1)[0]; });
+    if (next.length === plan.length && next.every(Boolean)) plan = next;
   }
   function renderSeatRows() {
     if (inRoom() && !st.is_host) return renderRoomSeats();
+    if (inRoom() && isStep(st.settings.difficulty)) takeSeats();
     $("seat-rows").innerHTML = plan.map(seatRowHTML).join("");
     diffFaces();
     const people = plan.filter((x) => x.who === "me" || x.who === "human").length;
@@ -421,9 +430,10 @@
     if (!PICK_MODELS) {  // the peers are the difficulty's: only whether this server can seat them now
       if (!plan.some((x) => x.who === "model")) return "";
       const d = difficultyPick();
-      if (!d && difficulties.some((x) => !x.locked)) return tx("난이도를 고르세요.", "Pick a difficulty.");
+      if (!d && (leaguePick || inRoom())) return "";  // one the list leaves out: the server says whether it can be played
+      if (!d && difficulties.length) return tx("난이도를 고르세요.", "Pick a difficulty.");
       if (!d) return tx("이 서버에는 지금 고를 수 있는 난이도가 없습니다.", "This server offers no difficulty right now.");
-      if (!d.ready) return tx(`난이도 ${d.difficulty}의 동료를 지금 부를 수 없습니다.`, `The peers of difficulty ${d.difficulty} cannot be called right now.`);
+      if (!d.ready) return tx(`난이도 ${diffName(d.difficulty)}의 동료를 지금 부를 수 없습니다.`, `The peers of difficulty ${diffName(d.difficulty)} cannot be called right now.`);
       return "";
     }
     for (const [i, x] of plan.entries()) {
@@ -609,6 +619,7 @@
     mode = m;
     leaguePick = league || null;
     agentPick = null;
+    if (!league) defaultDifficulty();
     if (m === "human") {
       if (plan.length) preset();
       if (league) { leagueFields(); lobbyStep("create"); } else lobbyStep("choice");
@@ -700,7 +711,7 @@
       const play = l.joined && l.state === "open" && l.mode !== "ai" ? `<button type="button" class="primary tiny lg-play">${tx("리그로 플레이", "Play in it")}</button>` : "";
       return `<div class="room-row league-row" data-id="${l.id}"><span class="rr-lock" aria-hidden="true">&#9733;</span>` +
         `<span class="rr-main"><span class="rr-title"><b>${esc(l.name)}</b> <span class="tag">${MODE_NAME[l.mode] || l.mode}</span> <span class="tag lg-state lg-${l.state}">${LEAGUE_STATE[l.state] || l.state}</span>${l.joined ? ` <span class="tag ok">${tx("참가함", "joined")}</span>` : ""}</span>` +
-        `<span class="rr-sub small muted">${esc(gname(l.game))} · ${l.mode === "ai" ? tx("조합", "lineup") + " " + esc(l.lineup) : tx("난이도", "difficulty") + " " + l.difficulty} · ${when(l.starts_at)} – ${when(l.ends_at)} · ${tx(`${l.members}명`, `${l.members} in`)}</span></span>` +
+        `<span class="rr-sub small muted">${esc(gname(l.game))} · ${l.mode === "ai" ? tx("조합", "lineup") + " " + esc(l.lineup) : tx("난이도", "difficulty") + " " + diffName(l.difficulty)} · ${when(l.starts_at)} – ${when(l.ends_at)} · ${tx(`${l.members}명`, `${l.members} in`)}</span></span>` +
         join + play + `<button type="button" class="ghost tiny lg-rank" aria-expanded="false">${tx("순위", "Standings")}</button>` +
         (d.admin ? `<button type="button" class="danger tiny lg-del">${tx("삭제", "Delete")}</button>` : "") +
         `<div class="lg-standings hidden"></div></div>`;
@@ -751,7 +762,7 @@
   function leagueForm() {  // an admin's form: the games and difficulties as /api/models lists them
     const f = $("league-make"), sel = (n) => f.querySelector(`[name="${n}"]`), was = (n, v) => (sel(n).value === String(v) ? " selected" : "");
     sel("lg-game").innerHTML = gameList().map((g) => `<option value="${esc(g.key)}"${was("lg-game", g.key)}>${esc(gko(g))}</option>`).join("");
-    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${d.difficulty}</option>`).join("");
+    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${d.step ? tx(` · 평균 공존 ${d.coexistence}`, ` · mean coexistence ${d.coexistence}`) : d.check ? " · " + esc(d.check) : ""}</option>`).join("");
     const pad = (n) => String(n).padStart(2, "0"), local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if (!sel("lg-start").value) sel("lg-start").value = local(new Date());
     if (!sel("lg-end").value) sel("lg-end").value = local(new Date(Date.now() + 7 * 864e5));
@@ -773,18 +784,33 @@
   // the deployed server lists its experiment seats (Claude Code / Codex logins on the VM) only with the researcher code,
   // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
-  // one row per difficulty: its number, the agents it seats as faces in the order they take the agent seats (the
-  // ones this plan leaves no seat for are faded, diffFaces), a check preset's name (an admin's list only) and its
-  // EXP coefficient; one above my level is locked and says the level it opens at
+  // the steps as a grid of numbers, easiest first (what the picked one is: drawPicked), and under it, in an admin's list
+  // only, one row for each other difficulty: its number, the agents it seats as faces in the order they take the agent
+  // seats (the ones this plan leaves no seat for are faded, diffFaces), a check preset's name and its EXP coefficient
   function drawDifficulties() {
-    $("difficulty-pick").innerHTML = difficulties.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"` +
-      `${d.locked ? ` disabled class="locked" title="${esc(tx(`레벨 ${d.level} 이상 가능`, `Opens at level ${d.level}`))}"` : d.ready ? "" : ' class="not-ready"'}>` +
+    $("difficulty-pick").innerHTML = difficulties.filter((d) => d.step).map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'} ` +
+      `aria-label="${tx(`난이도 ${d.step}, 평균 공존 ${d.coexistence}`, `Difficulty ${d.step}, mean coexistence ${d.coexistence}`)}">${d.step}</button>`).join("");
+    const rest = difficulties.filter((d) => !d.step);
+    show("difficulty-steps", difficulties.length > rest.length);
+    show("difficulty-old", rest.length > 0);
+    $("difficulty-old").innerHTML = rest.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'}>` +
       `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
       `<span class="d-faces">${(d.peers || []).map((p) => `<i title="${esc(tx(p.ko, p.en))}">${p.face}</i>`).join("")}</span>` +
       `<small class="d-note">${d.check ? `<span class="d-check">${tx("점검", "check")}</span> ` : ""}${esc(peerNote(d.peers || []))}</small>` +
-      (d.locked ? `<span class="d-lock">🔒 ${tx(`레벨 ${d.level} 이상 가능`, `Level ${d.level}+`)}</span>`
-        : `<span class="d-exp mono">EXP × ${(d.coef || 1).toFixed(1)}</span>`) + `</button>`).join("");
+      `<span class="d-exp mono">EXP × ${d.coef.toFixed(2)}</span></button>`).join("");
     diffFaces();
+  }
+  function drawPicked() {  // the picked difficulty in one line; a league's is the league's, not mine to change
+    const v = $("form-create").difficulty.value, d = difficultyPick();
+    $("difficulty-box").classList.toggle("fixed", !!leaguePick);
+    $("difficulty-now").innerHTML = !v ? "" : `<b>${tx("난이도", "Difficulty")} ${diffName(v)}</b>` + (d && d.step ?
+      `<span>${tx("평균 공존", "Mean coexistence")} <b class="mono">${d.coexistence}</b><small> / 100</small></span>` : "") +
+      (d ? `<span class="d-exp mono">EXP × ${d.coef.toFixed(2)}</span>` : "");
+  }
+  function defaultDifficulty() {  // the easiest one, unless the pick is still in the list
+    const sel = $("form-create").difficulty;
+    if (!difficultyPick()) sel.value = difficulties.length ? String(difficulties[0].difficulty) : "";
+    segSync($("form-create"));
   }
   async function loadModels() {
     try {
@@ -793,11 +819,9 @@
       seats = m.seats || [];
       apiModel = m;
       difficulties = m.difficulties || [];
-      const dsel = $("form-create").difficulty;
       drawDifficulties();
-      const open = difficulties.filter((d) => !d.locked);
-      if (!open.some((d) => String(d.difficulty) === dsel.value)) dsel.value = open.length ? String(open[0].difficulty) : "";
-      segSync($("form-create"));
+      if (leaguePick || inRoom()) segSync($("form-create"));  // its difficulty is set, in the list or not
+      else defaultDifficulty();
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);
       const want = new URLSearchParams(location.search).get("game");  // arena.html?pick=models&game=mines preselects a game
       if (!PICK_MODELS) $("form-create").game.value = "mix";  // people play the mix only: each round's game explains itself
@@ -838,8 +862,24 @@
     form.querySelectorAll(".seg-pick").forEach((g) => {
       const v = form.elements[g.dataset.for].value;
       g.querySelectorAll("button[data-v]").forEach((b) => { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+      if (g.id === "difficulty-pick") {  // 44 buttons are one tab stop: the picked one, or the first
+        const on = g.querySelector(".on") || g.firstElementChild;
+        g.querySelectorAll("button").forEach((b) => { b.tabIndex = b === on ? 0 : -1; });
+      }
     });
+    if (form.id === "form-create") drawPicked();
   }
+  $("difficulty-pick").addEventListener("keydown", (ev) => {  // arrows walk the grid and pick, as in a radio group
+    const all = [...ev.currentTarget.children], at = all.indexOf(ev.target);
+    if (at < 0) return;
+    const row = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + row, ArrowUp: at - row, Home: 0, End: all.length - 1 }[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    if (!all[to]) return;
+    all[to].click();
+    all[to].focus();
+  });
   $("form-create").addEventListener("click", (ev) => {
     const b = ev.target.closest(".seg-pick button[data-v]");
     if (!b) return;
@@ -1231,7 +1271,7 @@
     if (row.kind === "model") return `${esc(plainName(row))} <span class="tag model">${kindWord(row)}</span>`;
     if (row.kind === "empty") return `<span class="muted">${tx("빈 칸(꺼짐)", "empty (shut down)")}</span>`;
     const lang = tx(`${LANG_KO[s.model_lang] || s.model_lang} 프롬프트`, `${LANG_KO[s.model_lang] || s.model_lang} prompts`);
-    const peer = blindRoom() ? tx(`동료 · 난이도 ${s.difficulty}`, `peer · difficulty ${s.difficulty}`) : "";  // a blind room: no model
+    const peer = blindRoom() ? tx(`동료 · 난이도 ${diffName(s.difficulty)}`, `peer · difficulty ${diffName(s.difficulty)}`) : "";  // a blind room: no model
     if (x) {  // the seat plan (engine.RoomSettings.plan)
       if (x.who === "me" || x.who === "human") return `<span class="muted">${tx("사람 — 아직 아무도 없음 (시작할 때 비어 있으면 봇)", "human — nobody yet (a bot if still empty at the start)")}</span>`;
       if (x.who === "model") return `<span class="muted">${esc(peer || planPick(x, s))} ${tx(`모델 (${lang}, 시작할 때 채움)`, `model (${lang}, filled at the start)`)}</span>`;
@@ -1460,14 +1500,14 @@
   // the solver) waits until it is done; it opens with my first TALK screen, which the game waits for
   const tutFacts = () => {
     const g = st.game || {}, s = st.settings || {};
-    if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }  // a tab opened straight into the room: the guide's EXP part names the stages
+    if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }  // a tab opened straight into the room
     const lv = st.live || {}, view = (st.pending && st.pending.view) || {}, is = (r) => (r.status || "in") === "in";
     return { me: numOf(st.you.agent), seat: Math.max(0, AGENTS.indexOf(st.you.agent)), live: AGENTS.map((a, i) => i).filter((i) => is(seatOf(AGENTS[i]) || {})),
       laps: (lv.stage === "talk" && lv.phase === "prep" && lv.max_ticks) || g.max_ticks, talkMin: Math.round((s.talk_timeout_s || 300) / 6) / 10,
       craft: { img: craftImg, name: (k) => tx(CARD_KO[k] || ITEM_KO[k] || k, k), tint: CRAFT_TINT }, mine: brokenCandy,
       start: st.you.start, charge: g.charge_total, ticks: g.max_ticks || 8, inTurn: !!g.in_turn, exitBonus: g.exit_bonus,
       allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, half: !!g.solve_half, starts: g.starts || [], bar: () => barAll(g), allPass: !!g.all_pass, maze: g.maze ? { ...currentMaze(), talk_ticks: g.maze.talk_ticks } : null, mines: g.mines ? { ...g.mines, now_bar: (view.mines || {}).own_bar || (g.mines.variants ? 0 : g.mines.own_bar) } : null, trade: g.trade || null, mission: g.mission || null, hints: g.hints || null, name: g.now_name ? gameEn(g.now, g.now_name) : gameEn(g.key, g.name || ""), mix: g.key === "mix",
-      exp: g.exp ? { ...g.exp, stages: () => difficulties.map((d) => ({ level: d.level, locked: !!d.locked })) } : null };
+      exp: g.exp ? { ...g.exp, difficulty: diffName(g.exp.difficulty) } : null };
   };
   // arena/held.py: as the game opens, my held tokens counting down by the seat start this game took (once per room in
   // this tab, and only in round 1: a tab opened later in the game does not replay it)
@@ -3995,7 +4035,7 @@
       (rp.stopped ? `<span>· ${tx("멈춘 뒤의 라운드는 두지 않아 비어 있습니다", "the rounds after the stop were not played")}</span>` : "") + `</p>`;
     $("ex-calc").innerHTML = `<span class="ex-chip"><i class="ex-dot"></i><b class="mono"><span class="ex-lit">0</span> / ${all}</b></span><span class="ex-op">=</span>` +
       `<span class="ex-chip">${tx("공존 점수", "Coexistence")} <b class="mono ex-score">0.0</b></span>` +
-      (x.counted ? `<span class="ex-op mono">× ${x.per_score}</span><span class="ex-chip"><span class="ex-op mono">× ${x.coef.toFixed(1)}</span><span class="small muted">${tx(`난이도 ${x.difficulty}`, `difficulty ${x.difficulty}`)}</span></span>` +
+      (x.counted ? `<span class="ex-op mono">× ${x.per_score}</span><span class="ex-chip"><span class="ex-op mono">× ${x.coef.toFixed(2)}</span><span class="small muted">${tx(`난이도 ${diffName(x.difficulty)}`, `difficulty ${diffName(x.difficulty)}`)}</span></span>` +
         `<span class="ex-chip"><span class="ex-op">=</span><b class="ex-gain mono">+0</b><span class="small muted">EXP</span></span>` : `<span class="small muted">${tx("이 판은 셈에 들어가지 않습니다", "this game does not count")}</span>`);
     const top = 100 * x.per_score * x.coef;  // the most one game at this difficulty gives
     $("ex-level").innerHTML = `<div class="ex-lv">` + (x.logged_in ? `<b class="ex-lvn">${tx("레벨", "Level")} ${x.level_before}</b>` +

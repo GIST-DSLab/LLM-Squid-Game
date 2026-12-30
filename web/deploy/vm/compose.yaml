@@ -10,6 +10,7 @@ services:
       WEB5_DB_PATH: /data/arena.db
       WEB5_RUNS_ROOT: /app/monitor/web   # = /data/runs (the mount below): the game-log viewer lists them as web/...
       WEB5_EXPORT_ROOT: /data/export
+      WEB5_BOARD_FILE: /data/board.json  # the last leaderboard, shown after a restart until the new one is computed
       WEB5_GCS_BUCKET: ${BUCKET}
       WEB5_CORS_ORIGINS: ${CORS}
       WEB5_PUBLIC: "1"

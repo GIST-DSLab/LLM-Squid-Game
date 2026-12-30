@@ -44,6 +44,9 @@ def mount(app: FastAPI, site: Site) -> None:
                             headers={"Content-Disposition": 'attachment; filename="leaderboard.csv"'})
         return data
 
+    # the last computed board, on the deployed server's disk: a restarted one shows it while it computes the new one
+    board_file = Path(os.environ["WEB5_BOARD_FILE"]) if os.environ.get("WEB5_BOARD_FILE") else None
+
     @app.get("/api/leaderboard/v33")
     def leaderboard_v33() -> dict:
         """The model tab: the v33 default setup's lineups, one row each (four seats with a model name and an icon kind,
@@ -51,7 +54,7 @@ def mount(app: FastAPI, site: Site) -> None:
         agents as lineups of four bots (squid/tools/monitor/compare.py ``v33_board``, ADR 0003). The registered models'
         lineups (the runs root's ``arena.settings.EXPERIMENT``) join once they have all their games."""
         try:
-            return owned(load_compare().v33_board(mon_root, registered))
+            return owned(load_compare().v33_board(mon_root, registered, board_file))
         except Exception as err:  # noqa: BLE001
             raise HTTPException(500, f"leaderboard: {err!r}") from err
 
@@ -162,6 +165,6 @@ def mount(app: FastAPI, site: Site) -> None:
                             site.accounts.names, site.accounts.photos, agent_exp(), site.accounts.merged(), me)
 
     if os.environ.get("WEB5_WARM"):  # the deployed image: compute the v33 board once at start, so no visitor waits for it
-        threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered), daemon=True, name="v33-board-warm").start()
+        threading.Thread(target=lambda: load_compare().v33_board(mon_root, registered, board_file), daemon=True, name="v33-board-warm").start()
 
     serve_static(app, Path(__file__).parent / "static")

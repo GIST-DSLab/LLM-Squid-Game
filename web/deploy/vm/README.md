@@ -42,6 +42,9 @@ curl "$(PROJECT=<ID> bash web/deploy/vm/deploy.sh url)/api/health"
 `WEB5_DAILY_TOKENS`)과 비로그인 체험 제한 안에서만 돌고, Codex 구독의 사용량 한도를 연구자의 판과 함께 쓴다. `WEB5_SEATS`에서
 `public_sol`을 빼거나 `WEB5_SEAT_CODE`를 비우면 난이도 1은 만들 수 없는 것으로 나온다.
 
+2026-12-30 연구자: 사람이 고르는 난이도 44단계(`arena/steps.py`)의 동료는 통제 에이전트의 모델(`arena/control.py` `MODELS`)이라
+`WEB5_SEATS`와 상관없이 Codex 로그인만 있으면 열린다. 제한은 위와 같다.
+
 같은 날: 로비 첫 화면의 두 카드 위에 서버에서 진행 중인 판(아레나 방 · 등록 모델 평가 판)이 늘 뜨고, 누구나 게임 기록 뷰어로
 실시간 관전한다. 사람이 있는 방도 진행 중에 1:1 대화까지 보인다(같은 방 사람이 엿볼 수 있음을 받아들임). `WEB5_ADMINS`
 (GitHub 숫자 id, 쉼표로 구분)에 든 계정으로 로그인하면 아레나 방을 안에 사람이 있어도 강제로 끝낼 수 있다.

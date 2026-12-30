@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
-from arena import pool, settings as arena_settings, workers
+from arena import pool, settings as arena_settings, steps, workers
 from web.server.auth import account, is_admin, require_admin
 from web.server import humans
 from web.server.runs import load_compare, registered_pick, run_rel
@@ -75,18 +75,19 @@ def mount(app: FastAPI, site: Site) -> None:
         return humans.level_of(exp)
 
     def difficulties(request: Request) -> list[dict]:
-        """The difficulties a room may be made with (arena.settings.ROOM_DIFFICULTIES), every one to everyone: number,
-        EXP coefficient, the level it needs and whether it is ``locked`` for the person asking (their level is below
-        it; an admin's never is), and whether this server can seat its peers now (``ready``). Never which models they
-        are. ``peers``: each peer as a face and a note (arena.settings.peer_face), in the order they take the agent
-        seats. An admin also reads a check preset's name (``check``)."""
-        admin = is_admin(account(request))
-        level = level_now(request) if not admin else None
-        return [{"difficulty": n, "coef": d["coef"], "level": d.get("level", 1), "locked": level is not None and level < d.get("level", 1),
-                 "ready": all(s in _eng.SEATS and not _eng.seat_ready(_eng.seat_config(s)) for s in pool.seats(n)),
-                 "peers": [arena_settings.peer_face(p) for p in pool.faces(n)],
-                 **({"check": d["check"]} if admin and d.get("check") else {})}
-                for n, d in arena_settings.ROOM_DIFFICULTIES.items()]
+        """The difficulties the create form lists (arena.settings.ROOM_DIFFICULTIES): number, EXP coefficient and whether
+        this server can seat its peers now (``ready``), never which models they are. To everyone the steps
+        (arena/steps.py), easiest first: ``step`` (1-44) and ``coexistence`` (0-100), and nothing else about the peers.
+        To an admin the others too: ``peers``, each as a face and a note (arena.settings.peer_face) in the order they
+        take the agent seats, and a check preset's name (``check``)."""
+        rooms_ = {n: d for n, d in arena_settings.ROOM_DIFFICULTIES.items() if steps.layout(n)}
+        if is_admin(account(request)):
+            rooms_ |= arena_settings.ROOM_DIFFICULTIES
+        up = {s: _eng.seat_known(s) and not _eng.seat_ready(_eng.seat_config(s)) for s in set().union(*map(pool.seats, rooms_))}
+        return [{"difficulty": n, "coef": d["coef"], "ready": all(up[s] for s in pool.seats(n)),
+                 **({"step": n - steps.BASE, "coexistence": d["coexistence"]} if steps.layout(n) else
+                    {"peers": [arena_settings.peer_face(p) for p in pool.faces(n)], **({"check": d["check"]} if d.get("check") else {})})}
+                for n, d in rooms_.items()]
 
     rules = {k: _eng.lobby_rules(k) for k in GAME_LIST}
 
@@ -218,8 +219,9 @@ def mount(app: FastAPI, site: Site) -> None:
             settings.check_models()
         except ValueError as err:
             if settings.difficulty is not None and not is_admin(account(request)):  # the reason names the models
-                raise HTTPException(400, f"난이도 {settings.difficulty}의 동료를 지금 부를 수 없습니다.\n"
-                                         f"The peers of difficulty {settings.difficulty} cannot be called right now.") from err
+                name = steps.name(settings.difficulty)
+                raise HTTPException(400, f"난이도 {name}의 동료를 지금 부를 수 없습니다.\n"
+                                         f"The peers of difficulty {name} cannot be called right now.") from err
             raise HTTPException(400, str(err)) from err
         return settings
 
@@ -273,8 +275,9 @@ def mount(app: FastAPI, site: Site) -> None:
         except ValueError as err:
             why = str(err)
             if room.blind and not is_admin(account(request)) and room.settings.models_ready():  # the reason names the models
-                why = (f"난이도 {room.settings.difficulty}의 동료를 지금 부를 수 없습니다.\n"
-                       f"The peers of difficulty {room.settings.difficulty} cannot be called right now.")
+                name = steps.name(room.settings.difficulty)
+                why = (f"난이도 {name}의 동료를 지금 부를 수 없습니다.\n"
+                       f"The peers of difficulty {name} cannot be called right now.")
             raise HTTPException(409, why) from err
         if site.public:  # each anonymous person's game counts against their address's trial games
             site.trials.record(h.ip for h in room.humans() if h.account is None and h.ip)
@@ -298,7 +301,7 @@ def mount(app: FastAPI, site: Site) -> None:
             raise HTTPException(409, str(err)) from err
         if "password" in body:
             room.set_password(str(body.get("password") or ""))
-        st.update_room(room.code, settings=room.state(None)["settings"] | {"rounds": settings.rounds})
+        st.update_room(room.code, settings=room.state(None)["settings"] | {"rounds": settings.rounds}, seats=snapshot_seats(room))
         return {"ok": True}
 
     @app.post("/api/rooms/{code}/chat")

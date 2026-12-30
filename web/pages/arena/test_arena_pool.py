@@ -60,8 +60,6 @@ def test_a_pooled_room_seats_the_drawn_peers_and_says_neither_model_nor_persona(
     me = room(client, difficulty=90, seed=seed)
     live = client.app_state.rooms[me.code]
     assert [m["seat"] for m in live.settings.models] == [p["seat"] for p in drawn]
-    listed = next(d for d in client.get("/api/models").json()["difficulties"] if d["difficulty"] == 90)
-    assert listed["ready"] and {p["face"] for p in listed["peers"]} == {"🎲"}
     start(client, [me])
     others = [a for a in live.seats if a != me.agent]
     assert live.session.s.personas == {a: p["persona"] for a, p in zip(others, drawn) if p.get("persona")}

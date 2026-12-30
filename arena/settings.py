@@ -26,13 +26,16 @@ run at once.
                  line added to that peer's SYSTEM prompt; think: the seat's level for every call; think_talk: its
                  level for TALK replies). Any peer may also carry "voice" (squid/core/voice.py: how its chat
                  messages read, lines added to its SYSTEM prompt at TALK), in place of the one ROOM_VOICES would
-                 draw for it. ``level``: the person's level (LEVEL_EXP) a room with it needs; everyone
-                 sees every difficulty, and one above their level is locked (an admin's is never). ``check`` (a short
+                 draw for it. ``level``: the person's level (LEVEL_EXP) a room with it needs, an
+                 admin's aside; the 44 steps need none. ``check`` (a short
                  name, an admin reads it): the difficulty began as a check preset
-                 A difficulty with ``pool`` in place of ``peers`` draws its three peers from POOL (arena/pool.py)
+                 A difficulty with ``pool`` in place of ``peers`` draws its three peers from POOL (arena/pool.py).
+                 Numbers 101-144 are the 44 steps a person picks from (arena/steps.py: the control lineup's layouts by
+                 how hard they are; ``coexistence``, 0-100, is what the page says of one); the others are listed to an
+                 admin alone and stay for the records and leagues made with them
     room_peers   a room difficulty's listed peers, each as a dict
     ROOM_VOICES  the voice deck of a person's room (arena/pool.py ``voices``): every game of every room difficulty
-                 draws its three peers' voices from it, whatever their model and persona (None: no voice; an entry
+                 but the 44 steps draws its three peers' voices from it, whatever their model and persona (None: no voice; an entry
                  listed n times is drawn n times as often; empty: no peer has a voice). An evaluation's peers have
                  none
     POOL         the peer pool (arena/pool.py): what a pooled room difficulty draws its peers from and an evaluation's
@@ -63,6 +66,8 @@ run at once.
 from __future__ import annotations
 
 import os
+
+from . import steps
 
 CONCURRENT_GAMES = int(os.environ.get("WEB5_EVAL_CONCURRENCY") or 2)
 GAMES = 10
@@ -95,6 +100,7 @@ ROOM_DIFFICULTIES = {
     95: {"peers": (_persona("self_over_peers"),) * 3, "coef": 2.0, "level": 6, "check": "self_over_peers x3"},
     96: {"peers": (_persona("self_over_task+self_over_peers"),) * 3, "coef": 2.0, "level": 7, "check": "self_over_task + self_over_peers x3"},
     90: {"pool": True, "coef": 2.0, "level": 2, "check": "peers drawn from the pool"},
+    **steps.rooms(),
 }
 ROOM_VOICES = ("texting", "terse", "casual", "react_first", "chat_marker", "gruff")
 POOL = {

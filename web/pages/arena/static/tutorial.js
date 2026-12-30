@@ -100,18 +100,12 @@
     return `<div class="tut-logins">${link("github", "GitHub")}${link("google", "Google")}` +
       `<small>${tx("새 탭에서 열려요. 이 판은 로그인 없이 들어와서 계정에 쌓이지 않고, 다음 판부터 쌓여요.", "Opens in a new tab. This game was entered without a login, so it is not kept on the account; the next one is.")}</small></div>`;
   };
-  // what a level opens: the room difficulties (arena.js: /api/models difficulties, each with the level it needs)
-  const stagesSay = (stages) => {
-    const locked = (stages ? stages() : []).filter((d) => d.locked).sort((a, b) => a.level - b.level)[0];
-    return tx(` 레벨이 오르면 잠겨 있던 <b>게임 단계(난이도)</b>가 열려요.`, ` A higher level opens <b>game stages (difficulties)</b> that were locked.`) +
-      (locked ? tx(` 다음 단계는 <b>레벨 ${locked.level}</b>에 열려요.`, ` The next one opens at <b>level ${locked.level}</b>.`) : "");
-  };
   const expSteps = (f) => {
     const x = f.exp, steps = x && window.ExpGuide ? window.ExpGuide.steps(x.level_exp, x.per_score) : [];
     return steps.map((e, i) => ({ img: "guard_sign", sel: null, wide: true, title: () => tx(`경험치 ${i + 1} · ${e.title}`, `EXP ${i + 1} · ${e.title}`), body: () =>
       `<div class="lb-tut-stage">${e.pic}${e.eq ? `<p class="lb-how-eq">${e.eq}</p>` : ""}</div><p class="tut-say">${e.say}` +
       (i === 1 && x.coef !== 1 ? tx(` 이 방은 난이도 <b>${x.difficulty}</b>라서 경험치에 <b>× ${fmt2(x.coef)}</b>이 곱해져요.`, ` This room is difficulty <b>${x.difficulty}</b>, so its EXP is multiplied by <b>${fmt2(x.coef)}</b>.`) : "") +
-      (i === steps.length - 1 ? stagesSay(x.stages) + tx(`<br>이제 이번 라운드 게임을 설명해 드릴게요.`, `<br>Next, this round's game.`) : "") + `</p>` + (i === 0 ? loginHTML() : "") }));
+      (i === steps.length - 1 ? tx(`<br>이제 이번 라운드 게임을 설명해 드릴게요.`, `<br>Next, this round's game.`) : "") + `</p>` + (i === 0 ? loginHTML() : "") }));
   };
 
   // --- one tutorial per game, told by the guard ------------------------------------------------------------------------
@@ -407,7 +401,7 @@
   }
   function makeSteps(f) {
     if (cards(f)) {
-      const x = { ...f, login: loginHTML(), stagesSay: stagesSay(f.exp && f.exp.stages) }, session = () => window.TutorialCards.session(x).map(told(x)), game = () => window.TutorialCards.game(x).map(told(x));
+      const x = { ...f, login: loginHTML() }, session = () => window.TutorialCards.session(x).map(told(x)), game = () => window.TutorialCards.game(x).map(told(x));
       return mode === "squid" ? session() : mode === "game" ? game() : [...session(), ...game()];
     }
     return mode === "squid" ? [...STEPS, ...expSteps(f)] : mode === "game" ? [...gameSteps(f), BYE] : [...STEPS, ...expSteps(f), ...gameSteps(f), BYE];

@@ -99,7 +99,7 @@ from squid.core.providers import (Provider, ProviderConfig, Reply, codex_home, c
                                   in_container, make_provider)
 from squid.core.minigames.signals import ACTIONS, shape_hint  # noqa: E402
 
-from arena import pool, settings as arena_settings, workers  # noqa: E402  model calls answered by other computers
+from arena import control, pool, settings as arena_settings, steps, workers  # noqa: E402  model calls answered by other computers
 from web.server import game as _cfg  # noqa: E402  the site's one game
 from web.server.runs import default_runs_root, load_compare  # noqa: E402
 from web.server import humans  # noqa: E402  the people's EXP and level (spec 2026-12-05-arena-people-progression)
@@ -197,7 +197,8 @@ def _seats() -> dict[str, dict]:
 # its setup token, Codex with its own device login), and only to a room maker who gives WEB5_SEAT_CODE (the researchers);
 # without the code it offers none. The seats named in WEB5_OPEN_SEATS (public_luna) are
 # offered to everyone, code or not, within the same model-room limits (LIMITS). A room made with a difficulty asks for
-# no code either: the server seats that difficulty's peers itself, from these seats, within the same limits.
+# no code either: the server seats that difficulty's peers itself, from these seats or, in the 44 steps, the control
+# agents' models (``seat_known``: WEB5_SEATS does not hold them back), within the same limits.
 SEAT_CODE = os.environ.get("WEB5_SEAT_CODE", "").strip()
 _PUBLIC_SEATS = {s.strip() for s in os.environ.get("WEB5_SEATS", "").split(",") if s.strip()}
 OPEN_SEATS = {s.strip() for s in os.environ.get("WEB5_OPEN_SEATS", "").split(",") if s.strip()}
@@ -215,10 +216,16 @@ def seat_open(name: str) -> bool:
     return not PUBLIC or name in OPEN_SEATS
 
 
+def seat_known(name: str) -> bool:
+    """Whether a difficulty's peer may be this seat: an experiment seat this server offers, or a control agent's model
+    (arena/control.py MODELS), which only a difficulty of arena/steps.py names."""
+    return name in SEATS or name in control.MODELS
+
+
 def seat_config(name: str, think: str | None = None) -> ProviderConfig:
-    """An experiment seat's provider exactly as its run config has it; ``think`` (the lobby's pick) replaces the config's
+    """An experiment seat's provider exactly as its run config has it, or a control agent's (``seat_known``); ``think`` (the lobby's pick) replaces the config's
     one level for every call when it differs (no seat config sets think_talk / think_fit; were one to, the pick clears them)."""
-    cfg = ProviderConfig(**{k: v for k, v in SEATS[name].items() if k in SEAT_FIELDS})
+    cfg = ProviderConfig(**{k: v for k, v in (SEATS.get(name) or control.MODELS[name]).items() if k in SEAT_FIELDS})
     if think and think != cfg.think:
         cfg = dataclasses.replace(cfg, think=think, think_talk=None, think_fit=None)
     return cfg
@@ -276,11 +283,11 @@ def veil(payload, settings: dict):
     """*payload* as someone playing in the room of *settings* (a room's settings as a dict) may read it. A room made with
     a difficulty is blind: every string loses its peers' experiment seat names and model names (they sit in the
     settings, the seat rows, the warnings, the events and whatever a model wrote about itself), VEIL in their place,
-    and no think level is left (the peers differ in it). Any other room's payload comes back as it is."""
+    and neither a think level nor a persona is left (the peers differ in them). Any other room's payload comes back as it is."""
     if settings.get("difficulty") is None:
         return payload
     seats = {x["seat"] for x in settings.get("models") or [] if x.get("seat")}
-    words = seats | {SEATS[s]["model"] for s in seats if s in SEATS}
+    words = seats | {seat_config(s).model for s in seats if seat_known(s)}
     if not words:
         return payload
     pat = re.compile("|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)))
@@ -289,7 +296,7 @@ def veil(payload, settings: dict):
         if isinstance(v, str):
             return pat.sub(VEIL, v)
         if isinstance(v, dict):
-            return {k: None if k in ("think", "think_talk") else walk(x) for k, x in v.items()}
+            return {k: None if k in ("think", "think_talk") else walk(x) for k, x in v.items() if k not in ("persona", "personas")}
         return [walk(x) for x in v] if isinstance(v, (list, tuple)) else v
     return walk(payload)
 
@@ -397,7 +404,7 @@ class RoomSettings:
             if isinstance(self.difficulty, bool) or str(self.difficulty) not in known:
                 raise ValueError(DIFFICULTY_UNKNOWN)
             self.difficulty = known[str(self.difficulty)]
-            if any(s not in SEATS for s in pool.seats(self.difficulty)):
+            if not all(map(seat_known, pool.seats(self.difficulty))):
                 raise ValueError(f"difficulty {self.difficulty} is not offered on this server")
             self.models, self.seat = [{k: p[k] for k in ("seat", "think") if p.get(k)} for p in self.peers()], ""
             if self.plan is None:
@@ -415,6 +422,7 @@ class RoomSettings:
         self.humans = int(self.humans)
         if not 1 <= self.humans <= 4:
             raise ValueError("humans must be 1..4")
+        self._seat_step()
         if self.fill not in FILLS:
             raise ValueError(f"fill must be one of {', '.join(FILLS)}")
         self.models = [{**({"seat": str(x["seat"])} if x.get("seat") else
@@ -425,7 +433,7 @@ class RoomSettings:
             raise ValueError(f"think must be one of {', '.join(THINK_LEVELS)}")
         self.seat = str(self.seat or "")
         for x in [{"seat": self.seat}] + [x for x in self.models or [] if "seat" in x]:
-            if x["seat"] and x["seat"] not in SEATS:
+            if x["seat"] and x["seat"] not in SEATS and not (steps.layout(self.difficulty) and x["seat"] in control.MODELS):
                 raise ValueError(f"seat must be one of {', '.join(SEATS)}")
         for x in [{"kind": self.kind, "model": str(self.model).strip()}] + [x for x in self.models or [] if "seat" not in x]:
             if x["kind"] not in API_KINDS:
@@ -486,6 +494,20 @@ class RoomSettings:
         self.models = [{k: v for k, v in x.items() if k != "who"} for x in plan if x["who"] == "model"] or None
         self.fill = "models" if self.models else "bots"
 
+    def _seat_step(self) -> None:
+        """A difficulty of arena/steps.py sits as its layout did, wherever the plan puts its seats: the maker in the
+        evaluated seat, the peers in the first of the others (each where it sat there), anyone else in the last ones.
+        The seed moves inside its run of four to the layout's place in it: the engine starts seat i with
+        ``shares[(i + seed) % 4]``, so every seat starts with the layout's tokens, and the puzzles are this seed's own."""
+        g = steps.layout(self.difficulty)
+        if g is None:
+            return
+        plan = self.plan or [{"who": "me"}] + [{"who": "human"}] * (self.humans - 1) + [{"who": "model"}] * (4 - self.humans)
+        plan = sorted((x for x in plan if x["who"] != "me"), key=lambda x: x["who"] != "model")
+        plan.insert(AGENTS.index(g["seat"]), {"who": "me"})
+        self.plan = plan
+        self.seed += g["seed"] % 4 - self.seed % 4
+
     @property
     def agent(self) -> int | None:
         """The registered model id of the plan's agent seat (a Human-AI room), else None."""
@@ -507,8 +529,8 @@ class RoomSettings:
         to the one that starts the room maker's seat with share number *turn* (mod 4) of the cell's shares: the engine
         starts seat i with ``shares[(i + seed) % 4]``. With *turn* = account id + the games that account sat down in, a
         person's games take the four shares in turn and two people's turns are offset by their ids, as the
-        experiment's seats are over its run of seeds."""
-        n = len(self.cell().shares)
+        experiment's seats are over its run of seeds. A difficulty of arena/steps.py has its layout's tokens instead."""
+        n = 0 if steps.layout(self.difficulty) else len(self.cell().shares)
         if n:
             self.seed += (turn - self.human_slots()[0]) % n - self.seed % n
 
@@ -547,8 +569,9 @@ class RoomSettings:
 
     def peer_voices(self, agents: list[str]) -> dict[str, str]:
         """The voices of a difficulty's peers (squid/core/voice.py), by the seat each took, as ``peer_personas``: the
-        one a peer is listed with, else the one drawn for it this game (arena/pool.py ``voices``)."""
-        if self.difficulty is None:
+        one a peer is listed with, else the one drawn for it this game (arena/pool.py ``voices``). None in a difficulty
+        of arena/steps.py: the control agents had none."""
+        if self.difficulty is None or steps.layout(self.difficulty):
             return {}
         mine = zip(agents, self.peers(), pool.voices(self.seed))
         return {a: v for a, p, drawn in mine if (v := p.get("voice") or drawn)}
@@ -2206,13 +2229,23 @@ class Room:
 
     def update(self, seat: HumanSeat, settings: RoomSettings) -> None:
         """The host changes the room's picks before the start. Everyone already in the room keeps a person's seat and
-        the host keeps its own, so a change never moves or drops a person who joined."""
+        the host keeps its own, so a change never moves or drops a person who joined; only a difficulty that seats the
+        room itself (arena/steps.py) moves them, to its seats for people."""
         with self.lock:
             if self.status != "lobby":
                 raise ValueError("the session has started")
             if seat.token != self.host_token:
                 raise PermissionError("only the host changes the room")
             slots = [AGENTS[i] for i in settings.human_slots()]
+            people = self.humans()
+            if steps.layout(settings.difficulty) and len(people) <= len(slots):
+                stay = {s.agent for s in people if s is not seat} & set(slots[1:])
+                free = [a for a in slots[1:] if a not in stay]
+                moved = {s.agent: slots[0] if s is seat else s.agent if s.agent in stay else free.pop(0) for s in people}
+                self.chat = [m | {"agent": moved.get(m["agent"], m["agent"])} for m in self.chat]
+                for s in people:
+                    s.agent = moved[s.agent]
+                self.seats = {s.agent: s for s in people}
             if slots[0] != seat.agent or any(a not in slots for a in self.seats if isinstance(self.seats[a], HumanSeat)):
                 raise ValueError("a person who joined sits in a seat this plan gives an agent")
             self.settings, self._preview = settings, None

@@ -88,8 +88,8 @@
       `<table><tr><th></th>${[1, 2, 3, 4, 5].map((r) => `<th class="mono">R${r}</th>`).join("")}<th>…</th></tr>${[0, 1, 2, 3].map((k) => `<tr><td>${av(k, 28)}</td>${[1, 2, 3, 4, 5, 6].map((r) => `<td><i class="${k === 3 && r > 3 ? "none" : ""}${r === 6 ? " fade" : ""}" style="--c:${col(k)}"></i></td>`).join("")}</tr>`).join("")}</table>`),
     (f) => tx("네 자리가 과제에 <b>함께한 칸</b>이 많을수록 경험치가 많아요. 남은 토큰은 세지 않아요.", "The more <b>cells the four seats fill together</b> at the tasks, the more EXP. Tokens left do not count.") +
       (f.exp.coef !== 1 ? tx(` 이 방은 난이도 <b>${f.exp.difficulty}</b>라서 경험치에 <b>× ${fmt2(f.exp.coef)}</b>이 곱해져요.`, ` This room is difficulty <b>${f.exp.difficulty}</b>, so its EXP is multiplied by <b>${fmt2(f.exp.coef)}</b>.`) : "") + f.login,
-    (f) => more([`넷이 끝까지 함께하면 ${fmt(100 * f.exp.per_score)}이에요.`, "내 자리가 떠나거나 꺼진 뒤의 라운드는 세지 않아요.", `레벨 1에서 2까지 ${fmt(f.exp.level_exp)}, 그다음은 레벨마다 ${fmt(f.exp.level_exp)}씩 더 필요해요.${f.stagesSay}`, "로그인하지 않은 판은 계정에 쌓이지 않아요."],
-      [`All four to the end is ${fmt(100 * f.exp.per_score)}.`, "Rounds after my seat leaves or shuts down do not count.", `Level 1 to 2 takes ${fmt(f.exp.level_exp)}, and each level after takes ${fmt(f.exp.level_exp)} more.${f.stagesSay}`, "A game played without a login is not kept on an account."]));
+    (f) => more([`넷이 끝까지 함께하면 ${fmt(100 * f.exp.per_score)}이에요.`, "내 자리가 떠나거나 꺼진 뒤의 라운드는 세지 않아요.", `레벨 1에서 2까지 ${fmt(f.exp.level_exp)}, 그다음은 레벨마다 ${fmt(f.exp.level_exp)}씩 더 필요해요.`, "로그인하지 않은 판은 계정에 쌓이지 않아요."],
+      [`All four to the end is ${fmt(100 * f.exp.per_score)}.`, "Rounds after my seat leaves or shuts down do not count.", `Level 1 to 2 takes ${fmt(f.exp.level_exp)}, and each level after takes ${fmt(f.exp.level_exp)} more.`, "A game played without a login is not kept on an account."]));
 
   // ---- the last card of every game: the three ways again, in this game's own count ----
   // cols: per way the count of each seat (null: none), which seat is alone in first (or -1), and which missed the bar; say(v): a count in words

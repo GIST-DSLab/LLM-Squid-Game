@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -2277,3 +2278,23 @@ def test_paper_reads_a_lap_by_its_turns_not_as_one_simultaneous_tick():
     assert len(p["responses"]) == 4 and sorted(p["responses"])[0] == (1, False, True)  # B gave at a margin of 1.5
     (why,) = serve.give_sources(ev).values()
     assert why["asked"] and not why["same_tick"]
+
+
+def test_a_restarted_server_shows_the_kept_board_at_once_and_computes_the_new_one_behind_it(tmp_path, monkeypatch):
+    keep, made = tmp_path / "board.json", []
+    monkeypatch.setattr(compare, "_V33_MEMO", {})
+    monkeypatch.setattr(compare.serve, "list_runs", lambda root: [])
+    monkeypatch.setattr(compare, "lineup_rows", lambda *a: made.append(1) or [{"rank": len(made)}])
+    assert compare.v33_board(tmp_path, (), keep)["rows"] == [{"rank": 1}] and json.loads(keep.read_text())["rows"] == [{"rank": 1}]
+    compare._V33_MEMO.clear()  # a restart
+    assert compare.v33_board(tmp_path, (), keep)["rows"] == [{"rank": 1}]
+    with compare._V33_LOCK:  # the refresh behind it is over
+        pass
+    for _ in range(100):
+        if json.loads(keep.read_text())["rows"] == [{"rank": 2}]:
+            break
+        time.sleep(0.02)
+    assert compare.v33_board(tmp_path, (), keep)["rows"] == [{"rank": 2}]
+    keep.write_text("{")  # cut short: computed, not an error
+    compare._V33_MEMO.clear()
+    assert compare.v33_board(tmp_path, (), keep)["rows"] == [{"rank": 3}]
