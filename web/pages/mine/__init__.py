@@ -17,8 +17,15 @@ arena/endpoint.py, the requests and their queue arena/evaluations.py.
     POST /api/crafted-agents             {name, seat, instructions, consent: true} -> the Owner's view + crafted{seat,
                                          instructions}: a crafted agent (arena/crafted.py), a registered model made from
                                          a base model of the arena's and the Owner's instructions; 401 if not logged in,
-                                         403 an account without GitHub, 422 with the reason if refused
-    GET  /api/crafted-agents/seats       {seats: [{seat, model}]}: the base models an agent may be made from
+                                         403 an account without GitHub or below the base model's level, 422 with the
+                                         reason if refused
+    GET  /api/crafted-agents/seats       {seats: [{seat, model, level, locked}]}: the base models an agent may be made
+                                         from, the level each needs (arena/settings.py CRAFT_LEVELS) and whether it is
+                                         locked for the person asking (never for an admin)
+    DELETE /api/registered-models/{id}   deletes one of the Owner's models -> {deleted: true}; 404 if it is not theirs. Its
+                                         queued and running evaluations are cancelled and its address, key and
+                                         instructions go; it leaves this page and can sit in no game. The games it
+                                         played and its leaderboard rows stay, under its name
     GET  /api/registered-models/{id}     the public view: {id, name, model, reasoning_effort, owner, registered_at, crafted}
     GET  /api/difficulties               {low | medium | high: [the three opponents' seat views {model, name, icon}]}
                                          (arena/settings.py DIFFICULTIES; no login needed)
@@ -65,21 +72,27 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from arena import crafted, lineups, settings
 from arena.accounts import DELETED, shown
 from arena.endpoint import EndpointError
+from arena.evaluations import MODEL_DELETED
 from arena.registered import Refused
 from web.server import humans
-from web.server.auth import require_account
+from web.server.auth import account, is_admin, require_account
 from web.server.game import RECORD_ROUNDS, RECORDED
 from web.server.runs import load_compare, registered_pick
 from web.server.site import Site, serve_static
 
 
 def mount(app: FastAPI, site: Site) -> None:
+    def craft_locks(acct: dict | None) -> list[dict]:
+        """The base models, each with whether the person asking is below its level."""
+        level = None if is_admin(acct) else humans.level_now(site, acct, load_compare(), RECORDED, RECORD_ROUNDS)
+        return [{**s, "locked": level is not None and level < s["level"]} for s in crafted.seats()]
+
     def linked(view: dict) -> dict:
         """A request's view with each of its games in play and finished linked to the game-log viewer, which follows a
         game in play live (``monitor/?run=<run>``; None if the runs root lies outside the monitor root)."""
@@ -89,8 +102,10 @@ def mount(app: FastAPI, site: Site) -> None:
 
     @app.get("/api/mine")
     def mine(acct: dict = Depends(require_account)):
-        return {"account": {"id": acct["id"], "login": acct["login"], "name": acct["name"]}, "models": site.registered.owned(acct["id"]),
-                "evaluations": [linked(v) for v in site.evaluations.owned(acct["id"])],
+        models = site.registered.owned(acct["id"])
+        kept = {m["id"] for m in models}  # a deleted model's requests go from the page with it
+        return {"account": {"id": acct["id"], "login": acct["login"], "name": acct["name"]}, "models": models,
+                "evaluations": [linked(v) for v in site.evaluations.owned(acct["id"]) if v["model_id"] in kept],
                 "limits": site.evaluations.limits(acct["id"], acct["github_created_at"])}
 
     @app.get("/api/mine/lineups")
@@ -126,14 +141,25 @@ def mount(app: FastAPI, site: Site) -> None:
     def craft(body: dict = Body(...), acct: dict = Depends(require_account)):
         if acct["github_id"] is None:  # as a registered model's: an account made with Google login registers none
             raise HTTPException(403, "GitHub로 로그인한 계정만 에이전트를 만들 수 있습니다")
+        seat = next((s for s in craft_locks(acct) if s["seat"] == body.get("seat")), None)
+        if seat and seat["locked"]:
+            raise HTTPException(403, f"{seat['model']}은(는) 레벨 {seat['level']}부터 바탕 모델로 고를 수 있습니다")
         try:
             return site.registered.craft(acct["id"], body)
         except Refused as err:
             raise HTTPException(err.status, str(err)) from err
 
     @app.get("/api/crafted-agents/seats")
-    def craft_seats():
-        return {"seats": crafted.seats()}
+    def craft_seats(request: Request):
+        return {"seats": craft_locks(account(request))}
+
+    @app.delete("/api/registered-models/{model_id}")
+    def delete_model(model_id: int, acct: dict = Depends(require_account)):
+        if site.registered.owner_of(model_id) != acct["id"]:
+            raise HTTPException(404, "내 등록 모델이 아님")
+        site.evaluations.cancel_owned(acct["id"], MODEL_DELETED, model_id)  # before its key goes: nothing calls with no key
+        site.registered.delete(acct["id"], model_id)
+        return {"deleted": True}
 
     @app.get("/api/registered-models/{model_id}")
     def public(model_id: int):

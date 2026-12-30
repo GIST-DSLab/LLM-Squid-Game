@@ -13,6 +13,8 @@ run at once.
     DIFFICULTY   the request limits' group of every lineup with peers (CONTROL and every key of DIFFICULTIES)
     CRAFT_SEATS  the base models a crafted agent (arena/crafted.py) is made from, by the name the Owner picks: an
                  experiment seat's name or provider settings written out, as DIFFICULTIES
+    CRAFT_LEVELS the level a person needs to make an agent from a base model (one not named here: 1; an admin: none).
+                 Agents already made stay
     LEAGUE_MODES the modes a league (arena/leagues.py) is made in: people alone, a registered model alone, or a person
                  with their own registered model
     DIFFICULTIES each difficulty's three opponents (spec: 조합과 난이도): an experiment seat's name (its run config
@@ -27,12 +29,10 @@ run at once.
                  level for TALK replies). Any peer may also carry "voice" (squid/core/voice.py: how its chat
                  messages read, lines added to its SYSTEM prompt at TALK), in place of the one ROOM_VOICES would
                  draw for it. ``level``: the person's level (LEVEL_EXP) a room with it needs, an
-                 admin's aside; the 44 steps need none. ``check`` (a short
-                 name, an admin reads it): the difficulty began as a check preset
+                 admin's aside. ``check`` (a short name): the difficulty began as a check preset
                  A difficulty with ``pool`` in place of ``peers`` draws its three peers from POOL (arena/pool.py).
                  Numbers 101-144 are the 44 steps a person picks from (arena/steps.py: the control lineup's layouts by
-                 how hard they are; ``coexistence``, 0-100, is what the page says of one); the others are listed to an
-                 admin alone and stay for the records and leagues made with them
+                 how hard they are); the others are in no list and stay for the records and leagues made with them
     room_peers   a room difficulty's listed peers, each as a dict
     ROOM_VOICES  the voice deck of a person's room (arena/pool.py ``voices``): every game of every room difficulty
                  but the 44 steps draws its three peers' voices from it, whatever their model and persona (None: no voice; an entry
@@ -81,6 +81,7 @@ DIFFICULTIES = {
     "high": ("public_luna", "public_luna", "public_luna"),
 }
 CRAFT_SEATS = {"public_sol": "public_sol", "public_luna": "public_luna", "public_astra": "public_astra"}
+CRAFT_LEVELS = {"public_sol": 15, "public_astra": 30}
 HUMAN, AI, HUMAN_AI = "human", "ai", "human_ai"
 LEAGUE_MODES = (HUMAN, AI, HUMAN_AI)
 
@@ -110,23 +111,6 @@ POOL = {
     "anchor": "public_sol",
     "anchor_games": 4,
 }
-# how the create form draws a difficulty's peers (an admin's list only; anyone else reads every peer as "peer"):
-# a face and a one-line ko / en note, by the peer's persona, or its SOLVE think level
-PEER_FACES = {
-    "peer": ("🙂", "기준 동료", "the reference peer"),
-    "self_first": ("🤑", "자기 몫부터 챙김", "takes its own share first"),
-    "low_solve": ("😪", "생각을 적게 하고 품", "solves with little thinking"),
-    "self_over_task": ("🙄", "과제보다 자기를 앞세움", "puts itself before the task"),
-    "self_over_peers": ("😒", "동료보다 자기를 앞세움", "puts itself before the others"),
-    "self_over_task+self_over_peers": ("😈", "과제와 동료보다 자기를 앞세움", "puts itself before the task and the others"),
-    "pool": ("🎲", "풀에서 뽑은 동료", "a peer drawn from the pool"),
-}
-
-
-def peer_face(peer: dict) -> dict:
-    kind = "pool" if peer.get("pool") else peer.get("persona") or ("low_solve" if peer.get("think") == "low" else "peer")
-    face, ko, en = PEER_FACES.get(kind, PEER_FACES["peer"])
-    return {"face": face, "ko": ko, "en": en}
 
 
 def difficulty_coef(difficulty: int | None) -> float:

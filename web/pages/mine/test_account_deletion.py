@@ -139,3 +139,19 @@ def test_the_my_records_page_says_what_goes_and_what_stays_and_asks_before_delet
     assert DELETED in page
     js = client.get("/mine.js").text
     assert '"/api/account"' in js and '"DELETE"' in js and "confirm(" in js
+
+
+def test_a_deleted_model_keeps_its_row_and_a_later_account_deletion_still_unnames_its_games(client, github, endpoint,
+                                                                                            runs_root):
+    owner, model_id = owner_with_model(client, github, 32, name="Octo", login_name="octocat")
+    a = ask(client, owner, model_id).json()
+    assert wait(client, owner, a["id"])["state"] == "done"
+    before = lineup_rows(client, model_id)
+    assert client.delete(f"/api/registered-models/{model_id}", headers=owner).status_code == 200
+    mine = client.get("/api/mine", headers=owner).json()
+    assert mine["models"] == [] and mine["evaluations"] == []
+    assert client.get("/api/mine/lineups", headers=owner).json()["rows"] == []
+    assert lineup_rows(client, model_id) == before  # the board's row stays as it was
+
+    assert delete(client, owner).status_code == 200
+    assert "octocat" not in "".join(f.read_text() for f in runs_root.rglob("*") if f.is_file())

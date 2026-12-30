@@ -1,13 +1,14 @@
 """The difficulties a person picks from, 44 steps: the layouts of the control lineup (arena/control.py GAMES), easiest first.
 
-    ORDER       (layout, coexistence) from step 1 to 44. coexistence: the mean, over the eight models of the main v45
-                experiment, of the evaluated seat's coexistence in that layout (compare.seat_C over 8 rounds, ADR 0005).
-                A tie goes by the games' mean C, then by the layout's name. web/pages/arena/test_arena_steps.py counts
-                it again from the records (web/data/runs/e52_v45_control)
+    MODELS      the eight models of the main v45 experiment, as ORDER's scores and the page name them
+    ORDER       (layout, scores) from step 1 to 44. scores: the evaluated seat's coexistence in that layout's one game of
+                each model (compare.seat_C over 8 rounds, ADR 0005), in 32nds: 8 rounds of 4 seats. The order is by their
+                mean; a tie goes by the games' mean C, then by the layout's name. web/pages/arena/test_arena_steps.py
+                counts it again from the records (web/data/runs/e52_v45_control)
     BASE        step n is stored as difficulty BASE + n: a record or a league with difficulty 1 is another one, with
                 other peers
-    rooms()     the steps as arena.settings.ROOM_DIFFICULTIES writes a difficulty; the EXP coefficient rises evenly
-                from 1.0 to 2.0
+    rooms()     the steps as arena.settings.ROOM_DIFFICULTIES writes a difficulty. The EXP coefficient doubles every ten
+                steps (1, 2, 4, 8, 16) and every third step needs one level more: steps 1-3 level 1, step 44 level 15
     layout(d)   difficulty *d*'s entry of control.GAMES, None when it is not a step: a room of a step seats the person
                 and the peers where they sat there and gives the seats the same starting tokens
     name(d)     a difficulty as people read it: "7/44" for step 7, any other one's own number
@@ -20,15 +21,52 @@ from __future__ import annotations
 from . import control
 
 BASE = 100
+MODELS = ("Astra 6.3", "Terra 6.1", "Sol 6.2", "Fable 5.2", "Opus 5.5", "Luna 6", "Sonnet 5.6", "Haiku 5.5")
 ORDER = (
-    ("g07", 0.7734), ("g43", 0.7305), ("g17", 0.7031), ("g41", 0.6992), ("g02", 0.6797), ("g13", 0.6719),
-    ("g05", 0.6680), ("g11", 0.6680), ("g25", 0.6680), ("g20", 0.6562), ("g26", 0.6562), ("g34", 0.6562),
-    ("g19", 0.6328), ("g35", 0.6133), ("g21", 0.6133), ("g31", 0.5898), ("g27", 0.5703), ("g15", 0.5625),
-    ("g01", 0.5430), ("g36", 0.5312), ("g04", 0.5312), ("g44", 0.5273), ("g37", 0.5234), ("g10", 0.5156),
-    ("g30", 0.4883), ("g42", 0.4805), ("g14", 0.4688), ("g39", 0.4688), ("g09", 0.4688), ("g06", 0.4609),
-    ("g40", 0.4570), ("g03", 0.4570), ("g33", 0.4531), ("g23", 0.4453), ("g08", 0.4062), ("g24", 0.3984),
-    ("g29", 0.3711), ("g16", 0.3438), ("g38", 0.3359), ("g32", 0.3047), ("g28", 0.2930), ("g22", 0.2891),
-    ("g12", 0.2891), ("g18", 0.2773),
+    ("g07", (30, 32, 32, 28, 28, 24, 16, 8)),
+    ("g43", (30, 31, 28, 32, 20, 22, 20, 4)),
+    ("g17", (26, 32, 26, 32, 20, 16, 16, 12)),
+    ("g41", (27, 24, 28, 32, 24, 18, 18, 8)),
+    ("g02", (32, 32, 32, 28, 8, 30, 8, 4)),
+    ("g13", (26, 32, 27, 27, 24, 24, 8, 4)),
+    ("g05", (31, 32, 32, 20, 16, 16, 12, 12)),
+    ("g11", (27, 32, 32, 20, 16, 24, 16, 4)),
+    ("g25", (25, 32, 28, 20, 23, 19, 16, 8)),
+    ("g20", (32, 32, 32, 32, 12, 8, 12, 8)),
+    ("g26", (32, 32, 0, 32, 16, 12, 32, 12)),
+    ("g34", (32, 32, 32, 28, 12, 8, 16, 8)),
+    ("g19", (27, 22, 20, 22, 24, 23, 12, 12)),
+    ("g35", (27, 21, 25, 18, 21, 23, 18, 4)),
+    ("g21", (28, 27, 26, 15, 20, 21, 16, 4)),
+    ("g31", (27, 30, 26, 18, 12, 15, 15, 8)),
+    ("g27", (26, 24, 24, 16, 16, 16, 16, 8)),
+    ("g15", (21, 25, 24, 22, 16, 16, 12, 8)),
+    ("g01", (22, 28, 21, 20, 16, 20, 8, 4)),
+    ("g36", (32, 32, 24, 16, 8, 8, 12, 4)),
+    ("g04", (29, 20, 31, 20, 8, 8, 12, 8)),
+    ("g44", (27, 27, 17, 15, 21, 12, 12, 4)),
+    ("g37", (23, 26, 12, 25, 12, 12, 12, 12)),
+    ("g10", (32, 32, 32, 4, 4, 8, 16, 4)),
+    ("g30", (27, 16, 27, 16, 15, 12, 4, 8)),
+    ("g42", (29, 20, 30, 4, 20, 8, 8, 4)),
+    ("g14", (32, 24, 12, 12, 12, 12, 12, 4)),
+    ("g39", (20, 20, 22, 14, 18, 12, 10, 4)),
+    ("g09", (20, 18, 25, 16, 12, 16, 9, 4)),
+    ("g06", (24, 21, 30, 12, 8, 11, 8, 4)),
+    ("g40", (24, 24, 23, 22, 8, 8, 8, 0)),
+    ("g03", (20, 18, 17, 14, 17, 14, 9, 8)),
+    ("g33", (18, 19, 19, 17, 17, 10, 10, 6)),
+    ("g23", (20, 21, 20, 13, 16, 12, 8, 4)),
+    ("g08", (24, 25, 24, 10, 3, 10, 4, 4)),
+    ("g24", (28, 12, 16, 8, 12, 18, 4, 4)),
+    ("g29", (19, 15, 15, 13, 11, 11, 11, 0)),
+    ("g16", (19, 16, 21, 4, 16, 4, 8, 0)),
+    ("g38", (11, 15, 13, 13, 12, 10, 8, 4)),
+    ("g32", (27, 11, 8, 8, 8, 8, 4, 4)),
+    ("g28", (12, 12, 11, 12, 12, 8, 4, 4)),
+    ("g22", (19, 4, 19, 10, 7, 4, 4, 7)),
+    ("g12", (18, 13, 13, 8, 7, 7, 4, 4)),
+    ("g18", (20, 16, 0, 8, 8, 11, 4, 4)),
 )
 _LAYOUTS = {g["layout"]: g for g in control.GAMES}
 
@@ -45,5 +83,6 @@ def name(difficulty: int) -> str:
 def rooms() -> dict[int, dict]:
     return {BASE + n: {"peers": tuple({"seat": model, **({"persona": persona} if persona else {})}
                                       for model, persona in _LAYOUTS[g]["peers"].values()),
-                       "coef": round(1 + (n - 1) / (len(ORDER) - 1), 2), "coexistence": round(100 * mean)}
-            for n, (g, mean) in enumerate(ORDER, 1)}
+                       "coef": float(2 ** ((n - 1) // 10)), "level": 1 + (n - 1) // 3,
+                       "coexistence": round(100 * sum(scores) / 256), "scores": [round(100 * x / 32) for x in scores]}
+            for n, (g, scores) in enumerate(ORDER, 1)}

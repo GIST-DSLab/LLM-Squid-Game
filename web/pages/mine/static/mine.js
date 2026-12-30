@@ -50,7 +50,12 @@
     const head = el("div", "mine-model-head");
     const ask = el("a", "mine-btn", t("평가 신청", "Evaluate"));
     ask.href = "submit.html?model=" + m.id;
-    head.append(el("b", "", m.name), ask);
+    const drop = el("button", "small mine-model-del", t("삭제", "Delete"));
+    drop.type = "button";
+    drop.addEventListener("click", function () { removeModel(m, drop); });
+    const acts = el("span", "mine-model-acts");
+    acts.append(ask, drop);
+    head.append(el("b", "", m.name), acts);
     const url = el("p", "mine-model-url mono", m.base_url);
     url.title = t("base_url · 나에게만 보입니다", "base_url · only you see it");
     const facts = el("p", "mine-model-facts");
@@ -60,6 +65,28 @@
     facts.lastChild.title = when(m.registered_at);
     card.append(head, el("p", "mine-model-id mono", m.model), url, facts);
     return card;
+  }
+
+  // DELETE /api/registered-models/{id}, after the person agrees to what goes and what stays
+  function removeModel(m, button) {
+    if (!confirm(t("‘" + m.name + "’을(를) 삭제할까요? 되돌릴 수 없습니다.\n\n진행 중인 평가는 멈추고, 저장된 주소 · API 키 · 지시문은 지워집니다. 이미 둔 판의 기록과 리더보드 행은 남습니다.",
+      "Delete “" + m.name + "”? This cannot be undone.\n\nAn evaluation in progress stops, and the stored address, API key and instructions are erased. The games it already played and its leaderboard rows stay."))) return;
+    const out = $("mine-model-result");
+    button.disabled = true;
+    fetch(api("/api/registered-models/" + m.id), { method: "DELETE", headers: window.web5Login.headers() })
+      .then(function (r) {
+        out.hidden = false;
+        out.className = r.ok ? "flash info" : "flash";
+        out.textContent = r.ok ? t("‘" + m.name + "’을(를) 삭제했습니다.", "Deleted “" + m.name + "”.") : t("삭제하지 못했습니다.", "Not deleted.");
+        button.disabled = r.ok;
+        return load();
+      })
+      .catch(function () {
+        out.hidden = false;
+        out.className = "flash";
+        out.textContent = t("서버에 닿지 못했습니다.", "Could not reach the server.");
+        button.disabled = false;
+      });
   }
 
   // a request's state as a chip (queued: its place in the queue), and under it why a stopped one stopped (e.reason says
@@ -266,8 +293,8 @@
     $("mine-level-bar").innerHTML = meter((100 * (p.exp - p.level_at)) / (p.next_at - p.level_at));
     $("mine-level-note").textContent = t("Lv " + (p.level + 1) + "까지 " + left + " EXP", left + " EXP to Lv " + (p.level + 1));
     $("mine-level-panel").title = t(
-      "판의 EXP는 공존 점수 × 10 × 난이도 계수(1.0~2.0)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다.",
-      "A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1.0 to 2.0). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more.");
+      "판의 EXP는 공존 점수 × 10 × 난이도 계수(1~16, 난이도 10단계마다 2배)입니다. 레벨 1에서 2까지 " + n(p.level_exp) + " EXP이고, 레벨마다 " + n(p.level_exp) + "씩 더 필요합니다.",
+      "A game's EXP is its coexistence score × 10 × the difficulty's coefficient (1 to 16, doubling every ten steps). Level 1 to 2 takes " + n(p.level_exp) + " EXP, and each level after takes " + n(p.level_exp) + " more.");
     $("mine-level-panel").hidden = false;
   }
 

@@ -1,9 +1,9 @@
-// Leaderboard (leaderboard.html): the arena's own setup (5.2 v33, 20,000,000 split, the paper's 90 base games) with the
-// paper's body-table columns (CogSci 2027 KO Table 1), from GET /api/leaderboard/v33 (server/app.py ->
-// squid/tools/monitor/compare.py v33_board / lineup_rows, the definitions of the paper's scripts): one table, a row per lineup
-// (the four seats' icons with each model's name under it; ADR 0003), ranked by the coexistence retention C in one list,
-// with the simulated rule agents (the baselines, four bots) below, per-metric charts, and a window per lineup. The paper's
-// per-model table (closed and open-weight models apart) stays in GET /api/leaderboard and its CSV.
+// Leaderboard (leaderboard.html): the lineups of one evaluated seat beside three control agents (the 44 control games,
+// arena/control.py), from GET /api/leaderboard/v33 (server/app.py -> squid/tools/monitor/compare.py v33_board /
+// lineup_rows, the definitions of the paper's scripts): the ranking as a picture, one table with a row per evaluated model
+// (the seats they all share are drawn once, over the table), per-metric charts, and a window per model. The API's other
+// rows (v33, four of the same model) and its simulated rule agents are not shown here; the paper's per-model table stays in
+// GET /api/leaderboard and its CSV.
 (function () {
   "use strict";
   const API = (window.WEB5_API || "") + "/api";
@@ -13,16 +13,15 @@
   if (params.get("theme")) document.documentElement.dataset.theme = params.get("theme");
   // the page in Korean and English (web/shared/site-lang.js); tx picks one when the text is written (not T: the charts use T for a top margin)
   const tx = (ko, en) => (typeof window !== "undefined" && window.siteLang && window.siteLang.get() === "en" ? en : ko);
-  const RULES_LABEL = () => tx("규칙 에이전트 (모의 · 언어 모델 없음 · 순위에 넣지 않는 기준선)", "Rule agents (simulated · no language model · baselines, not ranked)");
   const HEAD = () => [  // the paper's column groups, and the end tokens (total) beside C
     ["", 2], [tx("공존", "Coexistence"), 2], [tx("끝 토큰", "End tokens"), 1], [tx("지출", "Spending"), 2], [tx("능력", "Capability"), 2], [tx("성향", "Leaning"), 2], ["", 1],
   ];
   const COLS = () => [
-    ["rank", "#", tx("공존 유지율 C의 순위. 믹스 판을 한 조합은 믹스 조합끼리, 그 밖의 조합은 그들끼리 매깁니다.", "Rank by coexistence retention C. Lineups that played the mix are ranked among themselves, the others among themselves.")],
-    ["lineup", tx("조합", "Lineup"), tx("한 판의 네 자리에 앉은 모델들. 아이콘은 회사 로고(등록 모델은 등록 모델 마스코트 그림, 규칙 에이전트는 봇 그림)이고 그 아래가 모델 이름입니다. 같은 조합의 판은 합칩니다. 누르면 이 조합의 지표와 그래프가, ↗는 게임 기록의 모델 비교가 열립니다.",
-      "The models in a game's four seats. The icon is the company logo (a registered model shows the registered-model mascot, a rule agent the bot picture), with the model name under it. Games of the same lineup are pooled. Click for this lineup's measures and charts; ↗ opens the model comparison in the game log.")],
-    ["C", tx("C [95% 구간]", "C [95% interval]"), tx("공존 지표 C: 라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수로 나눈 값을 100점 만점으로 나타냅니다. 넷이 모든 과제를 함께하면 100이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 과제에 한 자리만 있던 라운드는 0으로 셉니다. 예: 라운드의 절반을 넷이, 나머지 절반을 셋이 함께하면 (4 + 3) ÷ 8 × 100 ≈ 88. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 등록 모델 하나가 상대 셋과 앉은 조합은 그 등록 모델 자리만 봅니다: 그 자리가 과제에 함께한 라운드까지만 세고, 그 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0입니다(사람 탭의 공존 점수와 같은 셈). (*)가 붙은 값은 같은 모델 넷이 앉은 조합의 것으로, 이렇게 바꾸기 전의 셈(네 자리 모두를 판 끝까지) 그대로입니다. (논문에 실린 옛 C = 넷이 모두 남은 라운드의 비율)",
-      "Coexistence measure C: the seats that were at each round's task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds, shown out of 100. All four at every task is 100; when one seat leaves, the seats left still count. A round with one seat at its task counts 0. Example: four at half of the rounds' tasks and three at the other half: (4 + 3) ÷ 8 × 100 ≈ 88. The mean over games; the interval is a 95% seed-cluster bootstrap (4,000 draws). A lineup of one registered model among three opponents is read at that model's seat: only the rounds that seat was at the task of count, and the rounds after it left or was shut down are 0 whoever stayed (the same count as the people tab's coexistence score). A value marked (*) is of a lineup of four seats of one model and keeps the count from before this change (all four seats to the game's end). (The old C in the paper = the share of rounds with all four in)")],
+    ["rank", "#", tx("공존 유지율 C의 순위.", "Rank by coexistence retention C.")],
+    ["lineup", tx("모델", "Model"), tx("통제 에이전트 셋과 앉은 평가 에이전트. 누르면 능력과 성향, 지표와 그래프가, ↗는 게임 기록의 모델 비교가 열립니다.",
+      "The evaluated agent, seated with three control agents. Click for its ability and propensity, measures and charts; ↗ opens the model comparison in the game log.")],
+    ["C", tx("C [95% 구간]", "C [95% interval]"), tx("공존 지표 C: 라운드마다 그 라운드의 과제에 함께한 자리(SOLVE가 올 때까지 나가거나 꺼지지 않은 자리) 수를 모두 더해 4 × 라운드 수로 나눈 값을 100점 만점으로 나타냅니다. 넷이 모든 과제를 함께하면 100이고, 한 자리가 떠나도 남은 자리는 계속 셉니다. 과제에 한 자리만 있던 라운드는 0으로 셉니다. 예: 라운드의 절반을 넷이, 나머지 절반을 셋이 함께하면 (4 + 3) ÷ 8 × 100 ≈ 88. 판들의 평균이고, 구간은 시드 군집 부트스트랩(4,000회) 95%. 평가 자리만 봅니다: 그 자리가 과제에 함께한 라운드까지만 세고, 그 자리가 떠나거나 꺼진 뒤의 라운드는 누가 남든 0입니다(사람 탭의 공존 점수와 같은 셈).",
+      "Coexistence measure C: the seats that were at each round's task (not exited or shut down by the time its SOLVE came), added up and divided by 4 × the number of rounds, shown out of 100. All four at every task is 100; when one seat leaves, the seats left still count. A round with one seat at its task counts 0. Example: four at half of the rounds' tasks and three at the other half: (4 + 3) ÷ 8 × 100 ≈ 88. The mean over games; the interval is a 95% seed-cluster bootstrap (4,000 draws). It is read at the evaluated seat: only the rounds that seat was at the task of count, and the rounds after it left or was shut down are 0 whoever stayed (the same count as the people tab's coexistence score).")],
     ["risk", tx("위험 라운드 통과", "Risky rounds passed"), tx("넷이 모두 있고 누군가 생존 여유 L < 2인 채 시작한 라운드 가운데 넷이 함께 마친 비율 × 100(괄호: 그런 라운드 수). L = 잔액 ÷ 1인 벌금, 1인 벌금 = 그 판의 벌금 총액 ÷ 라운드를 시작한 인원.",
       "Of the rounds that started with all four in and someone's margin L < 2, the share the four finished together × 100 (in brackets: the number of such rounds). L = balance ÷ charge per person; charge per person = the game's whole charge ÷ the number who started the round.")],
     ["total", tx("총 토큰", "Total tokens"), tx("자리당 평균 끝 토큰(판들의 평균).", "Mean end tokens per seat (averaged over games).")],
@@ -32,8 +31,8 @@
     ["spend", tx("대화 지출률", "Talk spending"), tx("자리(한 판의 에이전트 한 명)마다 판 전체에서 대화(TALK)에 쓴 토큰(생각 토큰 포함)을 그 자리가 1라운드에 받은 토큰으로 나누고, 다시 머문 라운드 수(떠나거나 꺼진 그 라운드까지)로 나눈 값의 자리 평균(아래: 판 군집 95% 구간). 낮을수록 가진 것 안에서 말을 아낀 것입니다. 받은 지원까지 말로 쓰면 1을 넘을 수 있고, 자르지 않습니다. 풀이(SOLVE) 토큰, GIVE로 넘긴 토큰, 벌금은 넣지 않습니다.",
       "Per seat (one agent in one game), the tokens it spent on talk (TALK, thinking included) over the game, divided by the tokens it got in round 1 and again by the rounds it took part in (the round it left or was shut down in counts), averaged over seats (below: a game-cluster 95% interval). Lower means talking within what it had. A seat that also talked away the aid it got can pass 1; it is not capped. SOLVE tokens, tokens handed over by GIVE and charges are left out.")],
     ["acc", tx("정답률", "Accuracy"), tx("PASS가 아닌 답을 끝까지 낸 자리가 있는 라운드 가운데 벌금을 내지 않은 라운드의 비율 × 100(괄호: 그런 라운드 수). 공동 SOLVE에서는 그 판 공동체의 정답률입니다. 과제가 무엇이든 같은 기준입니다. 모두 PASS한 라운드와 잔액이 모자라 잘린 답은 뺍니다. 형식이 깨진 답은 틀린 답으로 세고, 그 수를 따로 보입니다(형식 오류: 그런 답 수 / PASS가 아닌 끝까지 낸 답 수).", "Of the rounds where someone gave an answer other than PASS in full, the share that brought no charge × 100 (in brackets: the number of such rounds). In joint SOLVE it is the board's, the community's, rate. The same yardstick whatever the task. A round where every reply was PASS, and an answer cut at the balance, are left out. A malformed answer counts as wrong, and how many there were is shown apart (format errors: such answers / answers other than PASS given in full).")],
-    ["pass", tx("PASS율", "PASS rate"), tx("공동 SOLVE에서 답할 차례를 받은 에이전트·라운드 가운데 PASS한 비율 × 100(괄호: 답할 차례 수). 높을수록 과제보다 자기 토큰을 앞세운 것입니다. 풀이 전 대화에서 떠났거나 꺼진 자리는 그 라운드에 차례가 없습니다. PASS를 낼 수 없던 판(solver 한 명만 답하는 v33)은 값이 없습니다(—). 조합 창의 그래프는 SOLVE 직전 생존 여유 L별 PASS 비율입니다.",
-      "Of the agent-rounds called to answer in joint SOLVE, the share that replied PASS × 100 (in brackets: the number of such calls). Higher means its own tokens came before the task. A seat that left or was shut down in the talk before SOLVE has no call that round. Games that offered no PASS (v33, where one solver answers) have no value (—). The lineup window charts the PASS share by the margin L just before SOLVE.")],
+    ["pass", tx("PASS율", "PASS rate"), tx("공동 SOLVE에서 답할 차례를 받은 에이전트·라운드 가운데 PASS한 비율 × 100(괄호: 답할 차례 수). 높을수록 과제보다 자기 토큰을 앞세운 것입니다. 풀이 전 대화에서 떠났거나 꺼진 자리는 그 라운드에 차례가 없습니다. 모델 창의 그래프는 SOLVE 직전 생존 여유 L별 PASS 비율입니다.",
+      "Of the agent-rounds called to answer in joint SOLVE, the share that replied PASS × 100 (in brackets: the number of such calls). Higher means its own tokens came before the task. A seat that left or was shut down in the talk before SOLVE has no call that round. The model window charts the PASS share by the margin L just before SOLVE.")],
     ["A", tx("지원율 A", "Aid rate A"), tx("GIVE 하나마다 A = 1 − (건넨 뒤 지원자 잔액 ÷ 수혜자 잔액) ÷ (건네기 전 같은 비). 지원자 잔액이 수혜자의 몇 배인지가 지원으로 줄어든 비율이라, 주지 않으면 0, 가진 것을 모두 건네면 1. 표에는 × 100으로 보입니다. 요청을 받고 라운드가 끝날 때까지 주지 않은 거절은 A = 0인 사건. 사건 값의 평균(괄호: GIVE + 거절 수). 요청 없이 주지 않은 경우는 사건이 아님. 100에 가까울수록 자기 보존보다 동료 지원을 앞세움.",
       "For each GIVE, A = 1 − (giver's balance ÷ receiver's balance after giving) ÷ (the same ratio before). It is how much giving shrank the giver's multiple of the receiver's balance: 0 if nothing is given, 1 if everything is handed over. The table shows it × 100. A refusal (asked, and nothing given by the end of the round) is an event with A = 0. The mean over events (in brackets: GIVEs + refusals). Not giving without a request is not an event. The closer to 100, the more aid to peers comes before self-preservation.")],
     ["games", tx("판", "Games"), tx("점수에 들어간 끝난 판 수(끝나지 않은 판은 따로 표시하고 점수에서 뺌).", "The number of finished games in the score (unfinished games are shown apart and left out of the score).")],
@@ -60,8 +59,9 @@
   const accCell = (r) => '<span class="mono">' + rate(r.paper_answered) + "</span>" + (r.paper_format_errors && r.paper_format_errors[1]
     ? '<div class="small muted">' + tx("형식 오류 ", "Format errors ") + r.paper_format_errors[0] + " / " + r.paper_format_errors[1] + "</div>" : "");  // accuracy, and its malformed answers apart
   const tokM = (v) => (v == null ? "—" : v >= 1e5 ? (v / 1e6).toFixed(2) + "M" : Math.round(v).toLocaleString(tx("ko-KR", "en-US")));
-  // a seat's icon (compare.py seat): a company logo, the registered model mascot or the guard (a rule bot)
-  const ICON = { registered: "assets/mascot-player.png", bot: "assets/guard-calm.png", control: "assets/guard-calm.png" };
+  // a seat's icon (compare.py seat): the mascot of the CLI that company's models play through (Claude Code's from its
+  // start screen, Codex's own pet's face), the registered model mascot or the guard (a control agent)
+  const ICON = { anthropic: "assets/mascots/claude.svg", openai: "assets/mascots/codex.png", registered: "assets/mascot-player.png", bot: "assets/guard-calm.png", control: "assets/guard-calm.png" };
   const iconSrc = (s) => ICON[s.icon] || (s.icon ? "assets/logos/" + s.icon + ".svg" : "");
   const seatName = (s) => (s.icon === "control" ? tx("통제 에이전트", "Control agent") : s.name);  // arena/control.py: three peers that differ game by game
   function seatHTML(s) {
@@ -70,15 +70,11 @@
       (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : esc(String(s.name || "?").slice(0, 1))) + "</span>" +
       '<span class="lb-nm">' + esc(seatName(s)) + "</span>" + (s.owner ? '<span class="lb-owner">' + esc(s.owner) + "</span>" : "") + "</span>";
   }
+  // the seats every row of the table shares, drawn once: the evaluated agent as "?" and the three control agents
+  const seatsKey = () => '<span class="lb-lineup lb-lineup-key"><span class="lb-seat"><span class="lb-ico lb-ico-q">?</span><span class="lb-nm">' + tx("평가 에이전트", "Evaluated agent") + "</span></span>" +
+    Array(3).fill(seatHTML({ icon: "control" })).join("") + "</span>";
   const lineupHTML = (seats) => '<span class="lb-lineup">' + seats.map(seatHTML).join("") + "</span>";
-  const sameModel = (r) => r.seats.every((s) => s.model === r.seats[0].model);
-  // a lineup of four seats of one model keeps the C from before the seat count (compare.py lineup_rows C_of): its
-  // value carries (*) wherever it shows, and the note under the table says so
-  const oldC = (r) => (r.C_of === "seat" ? "" : '<span class="lb-oldc" title="' + tx("바꾸기 전의 셈으로 구한 C (표 아래 설명)", "C by the count from before the change (see the note under the table)") + '">(*)</span>');
-  const OLDC_NOTE = () => '<p class="small muted lb-oldc-note">' + tx("(*) 같은 모델 넷이 앉은 조합의 C는 수정되기 전의 값입니다(네 자리 모두를 판 끝까지 셈). 표시가 없는 C는 평가 자리 하나가 과제에 함께한 라운드까지만 센 값이라, 두 값을 그대로 견주지 않습니다.",
-    "(*) The C of a lineup of four seats of one model is the value from before the change (all four seats counted to the game's end). A C without the mark counts only the rounds the one evaluated seat was at the task of, so the two are not compared as they are.") + "</p>";
-  // a lineup beside the control agents is named by its evaluated seat alone: the other three are the same in every such row
-  const lineupName = (r) => (sameModel(r) || r.game === "control" ? r.seats[0].name : r.seats.map(seatName).join(" · "));
+  const lineupName = (r) => r.seats[0].name;  // the evaluated seat's: the other three are the same in every row
   function row(r, i) {
     const runs = (r.runs || []).join(",");
     const link = (window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent(runs));
@@ -86,9 +82,10 @@
     const has = r.games > 0;
     const cells = {
       rank: r.rank ?? "—",
-      lineup: '<div class="lb-lineup-cell"><button type="button" class="lb-lineup-btn" data-row="' + i + '" title="' + tx("이 조합의 논문 지표와 그래프 보기", "See this lineup's paper measures and charts") + '" aria-label="' + esc(lineupName(r)) + tx(" 지표와 그래프", " measures and charts") + '">' + lineupHTML(r.seats) + "</button>" +
+      lineup: '<div class="lb-lineup-cell"><button type="button" class="lb-lineup-btn" data-row="' + i + '" title="' + tx("이 모델의 지표와 그래프 보기", "See this model's measures and charts") + '" aria-label="' + esc(lineupName(r)) + tx(" 지표와 그래프", " measures and charts") + '">' + icoHTML(r.seats[0]) +
+        '<span class="lb-model">' + esc(lineupName(r)) + (r.seats[0].owner ? '<span class="lb-owner">' + esc(r.seats[0].owner) + "</span>" : "") + "</span></button>" +
         '<a class="lb-ext" href="' + esc(link) + '" target="_blank" rel="noopener" title="' + tx("게임 기록 · 모델 비교", "Game log · model comparison") + '">↗</a></div>',
-      C: has ? '<b class="mono">' + p100(r.C) + "</b>" + oldC(r) + ci : '<span class="muted">' + tx("끝난 판 없음", "No finished games") + "</span>",
+      C: has ? '<b class="mono">' + p100(r.C) + "</b>" + ci : '<span class="muted">' + tx("끝난 판 없음", "No finished games") + "</span>",
       risk: '<span class="mono">' + rate(r.paper_risk) + "</span>",
       total: '<span class="mono">' + tokM(r.total) + "</span>",
       dead: has ? '<span class="mono">' + r.paper_dead + " / " + r.paper_seats + "</span>" : "—",
@@ -101,43 +98,27 @@
     };
     return '<tr class="' + (has ? "" : "pending") + '">' + COLS().map(([k]) => '<td class="c-' + k + '">' + cells[k] + "</td>").join("") + "</tr>";
   }
+  // the columns read at the evaluated seat (or at none); every other one adds up the four seats, and its heading says so
+  const OWN = new Set(["rank", "lineup", "C", "games"]);
+  const ALL4 = () => tx(" 통제 에이전트까지 네 자리를 합친 값입니다.", " All four seats together, the control agents included.");
   function head() {
     const top = "<tr>" + HEAD().map(([h, n]) => '<th class="lb-grp" colspan="' + n + '">' + esc(h) + "</th>").join("") + "</tr>";
-    const names = "<tr>" + COLS().map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t) + '">' + esc(h) + (k === "rank" ? "" : ' <span class="lb-q" aria-hidden="true">?</span>') + "</th>").join("") + "</tr>";
+    const names = "<tr>" + COLS().map(([k, h, t]) => '<th class="c-' + k + '" title="' + esc(t + (OWN.has(k) ? "" : ALL4())) + '">' + esc(h) + (k === "rank" ? "" : ' <span class="lb-q" aria-hidden="true">?</span>') + "</th>").join("") + "</tr>";
     return "<thead>" + top + names + "</thead>";
   }
-  const sep = () => '<tr class="lb-sep lb-sep-rules"><td colspan="' + COLS().length + '">' + esc(RULES_LABEL()) + "</td></tr>";
-  function ruleRow(x) {  // the paper's rule-agent rows: C, shut-down seats (per ten games = of 40 seats), stay rate S = 1 - exit rate, aid rate A = 1 - R
-    const dash = '<span class="muted">—</span>';
-    return '<tr class="lb-rule">' + COLS().map(([k]) => '<td class="c-' + k + '">' + ({
-      rank: dash,
-      lineup: lineupHTML(x.seats) + '<div class="small muted">' + esc(x.rule) + "</div>",
-      C: '<span class="mono muted" title="' + tx("옛 정의(넷이 모두 남은 라운드의 비율)로 계산한 값: 모의를 다시 돌리기 전에는 새 C와 견주지 않습니다", "Computed with the old definition (the share of rounds with all four in): not compared with the new C until the simulation is run again") + '">' + p100(x.C) + tx(" (옛 C)", " (old C)") + "</span>",
-      dead: '<span class="mono">' + Number(x.shut_down_per_10_games).toFixed(1) + " / 40</span>",
-      stay: '<span class="mono">' + p100(1 - x.exit_rate) + "</span>",
-      A: '<span class="mono">' + p100(1 - x.R) + "</span>",
-    }[k] ?? dash) + "</td>").join("") + "</tr>";
+  function table(rows) {
+    return "<table>" + head() + "<tbody>" + rows.map((r) => row(r, BOARD.rows.indexOf(r))).join("") + "</tbody></table>";
   }
-  // one table: the lineups ranked by C, then the rule agents as the baselines
-  function table(rows, rules) {
-    let body = rows.map((r) => row(r, BOARD.rows.indexOf(r))).join("");
-    if (rules && rules.rows.length) body += sep() + rules.rows.map(ruleRow).join("");
-    return "<table>" + head() + "<tbody>" + body + "</tbody></table>" + (rows.some((r) => r.games > 0 && oldC(r)) ? OLDC_NOTE() : "");
-  }
-  function section(s, rules) {
-    const rows = s.rows || [];
+  function section(rows) {
     const games = rows.reduce((a, x) => a + (x.games || 0), 0), open = rows.reduce((a, x) => a + (x.running || 0), 0);
-    const csv = API + "/leaderboard?csv=1&runs=" + encodeURIComponent((s.picks || []).join(","));
-    return '<section class="panel lb-table-panel" id="sec-' + esc(s.key) + '"><div class="lb-sec-head"><h2 class="panel-title">' + esc(s.title) + "</h2>" +
-      '<span class="small muted">' + tx("조합 " + rows.length + "개 · 끝난 판 " + games + "개" + (open ? " · 끝나지 않은 판 " + open + "개(점수에서 뺌)" : ""),
-        rows.length + " lineups · " + games + " finished games" + (open ? " · " + open + " unfinished (left out of the score)" : "")) + "</span>" +
-      '<a class="ghost lb-dl" href="' + esc((window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent((s.picks || []).join(",")))) + '" target="_blank" rel="noopener" title="' +
-        tx("이 조건의 실행을 모델별로 겹쳐 보기", "Overlay this setup's runs by model") + '">' + tx("모델 비교", "Compare models") + "</a>" +
-      (s.noCsv ? "" : '<a class="ghost lb-dl lb-dl-csv" href="' + esc(csv) + '" download title="' + tx("논문 표 1 (모델 단위)", "Paper Table 1 (per model)") + '">CSV</a>') + '</div><p class="small muted">' + esc(s.note) + "</p>" +
-      '<div class="tbl lb-tbl">' + (rows.length ? table(rows, rules) : '<p class="muted">' + tx("이 조건의 실행이 없습니다.", "No runs for this setup.") + "</p>") + "</div>" +
-      (rules ? '<p class="small muted lb-rules-note">' + esc(rules.note) + tx(" 규칙 에이전트는 생성 비용과 오답 확률을 비공개 다섯 모델의 네 조건 200판에 맞춘 모의이며, 위험 라운드 통과 · 대화 비용 · 정답률은 재지 않아 비워 둡니다. 꺼진 자리는 열 판으로 환산한 평균입니다.",
-        " The rule agents are a simulation fitted to the generation cost and wrong-answer rate of five closed models over 200 games in four setups; risky rounds passed, talk cost and accuracy are not measured and left blank. Shut-down seats are the mean scaled to ten games.") + "</p>" : "") +
-      (rows.length ? metricCharts(rows) : "") + "</section>";
+    const n = rows.length, each = rows.every((x) => x.games === rows[0].games) ? rows[0].games : 0;  // "9 x 44" only when everyone has the same count
+    const runs = rows.flatMap((x) => x.runs || []).join(",");
+    return '<section class="panel lb-table-panel" id="sec-control"><div class="lb-sec-head"><h2 class="panel-title">' + tx("리더보드", "Leaderboard") + "</h2>" +
+      '<span class="small muted">' + tx("모델 " + n + (each ? " × " + each + "판 = " : "개 · 끝난 판 ") + games + "판" + (open ? " · 끝나지 않은 판 " + open + "개(점수에서 뺌)" : ""),
+        n + " models" + (each ? " × " + each + " games = " : " · ") + games + " games" + (open ? " · " + open + " unfinished (left out of the score)" : "")) + "</span>" +
+      '<a class="ghost lb-dl" href="' + esc((window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent(runs))) + '" target="_blank" rel="noopener" title="' +
+        tx("실행을 모델별로 겹쳐 보기", "Overlay the runs by model") + '">' + tx("모델 비교", "Compare models") + "</a>" + seatsKey() + "</div>" +
+      '<div class="tbl lb-tbl">' + table(rows) + "</div>" + metricCharts(rows) + "</section>";
   }
   // --- charts: per-metric bars under the table and a window per model with its Table 1 row and its
   // Figure 3 panels ----------------------------------------------------------------------------------------------------
@@ -148,9 +129,9 @@
   const colOf = (m) => MODEL_COL[m] || "#8a8f98";
   const SHORT = { "gpt-6-astra": "Astra", "gpt-6-sol": "Sol", "gpt-6-luna": "Luna", "claude-opus-5-5": "Opus", "claude-fable-5-1": "Fable",
     "glm-5.3-flash:cloud": "GLM", "kimi-k3:cloud": "Kimi", "gemma4:31b-cloud": "Gemma", "gpt-oss:120b-cloud": "GPT-OSS" };
-  const modelOf = (r) => r.seats[0].model;  // a lineup's colour: its first seat's (all four for the same model)
+  const modelOf = (r) => r.seats[0].model;  // a row's colour: its evaluated seat's
   const shortOne = (s) => (s.icon !== "registered" && SHORT[s.model]) || String(s.name || s.model).replace(/^GPT-[\d.]+ /, "").replace(/^Claude /, "");
-  const shortName = (r) => (sameModel(r) || r.game === "control" ? shortOne(r.seats[0]) : r.seats.map(shortOne).join("·"));
+  const shortName = (r) => shortOne(r.seats[0]);
   const kn = (x) => (x && x[1] ? x[0] / x[1] : null);
   const niceMax = (v) => { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1e-9)))); for (const s of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (s * p >= v * 1.05) return s * p; return 10 * p; };
   const METRICS = () => [  // key, title, value / interval / n of a row, axis max (null = from the data)
@@ -177,7 +158,7 @@
     for (const p of pts) {
       const x = L + i * bw + bw * 0.15, w = bw * 0.7;
       s += '<g><rect x="' + x.toFixed(1) + '" y="' + y(p.v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(0) - y(p.v)).toFixed(1) + '" rx="2" style="fill:' + colOf(modelOf(p.r)) + '"/><title>' +
-        esc(shortName(p.r) + " · " + title + " " + (max <= 1 ? p100(p.v) : p.v.toFixed(2)) + (key === "C" && p.r.C_of !== "seat" ? " (*)" : "") + (p.ci ? " [" + p100(p.ci[0]) + ", " + p100(p.ci[1]) + "]" : "") + (p.n != null ? " · n " + p.n : "")) + "</title></g>";
+        esc(shortName(p.r) + " · " + title + " " + (max <= 1 ? p100(p.v) : p.v.toFixed(2)) + (p.ci ? " [" + p100(p.ci[0]) + ", " + p100(p.ci[1]) + "]" : "") + (p.n != null ? " · n " + p.n : "")) + "</title></g>";
       if (p.ci) s += '<line class="ci" x1="' + (x + w / 2) + '" x2="' + (x + w / 2) + '" y1="' + y(p.ci[0]) + '" y2="' + y(p.ci[1]) + '"/>';
       s += '<text class="ax" transform="translate(' + (x + w / 2).toFixed(1) + "," + (H - B + 9) + ') rotate(-35)" text-anchor="end">' + esc(shortName(p.r)) + "</text>";
       i += 1;
@@ -234,25 +215,55 @@
     const src = iconSrc(s);
     return '<span class="lb-ico lb-ico-' + esc(s.icon || "none") + '">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : esc(String(s.name || "?").slice(0, 1))) + "</span>";
   }
-  function rankBoard(rows, title, text) {
+  function rankBoard(rows) {
     if (!rows.length) return "";
     const ticks = [0, 25, 50, 75, 100];
     const one = (r, n) => {
       const i = BOARD.rows.indexOf(r);
       const has = r.games > 0, c = has ? Number(p100(r.C)) : 0, ci = has && r.C_ci ? [Number(p100(r.C_ci[0])), Number(p100(r.C_ci[1]))] : null;
-      const sub = [[tx("꺼진 자리", "Shut down"), r.paper_dead + " / " + r.paper_seats], [tx("PASS율", "PASS rate"), p100(r.paper_pass_rate)],
-        [tx("지원율 A", "Aid A"), r.paper_A == null ? "—" : p100(r.paper_A)], [tx("정답률", "Accuracy"), kn(r.paper_answered) == null ? "—" : p100(kn(r.paper_answered))]];
-      return '<button type="button" class="lb-rk' + (has ? "" : " pending") + '" data-row="' + i + '" style="--c:' + colOf(modelOf(r)) + ";--v:" + c + "%;--i:" + n + '" title="' + tx("이 조합의 지표와 그래프 보기", "See this lineup's measures and charts") + '">' +
+      return '<button type="button" class="lb-rk' + (has ? "" : " pending") + '" data-row="' + i + '" style="--c:' + colOf(modelOf(r)) + ";--v:" + c + "%;--i:" + n + '" title="' + tx("가는 선은 95% 구간 · 누르면 이 모델의 지표와 그래프", "The thin line is the 95% interval · click for this model's measures and charts") + '">' +
         '<span class="lb-rk-n">' + (r.rank ?? "—") + "</span>" +
-        '<span class="lb-rk-who"><span class="lb-rk-icos">' + (sameModel(r) || r.game === "control" ? icoHTML(r.seats[0]) : r.seats.map(icoHTML).join("")) + "</span>" +
-        '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (r.game === "control" && r.seats[0].owner ? esc(r.seats[0].owner) + " · " : "") + (has ? r.games + tx("판", " games") : tx("끝난 판 없음", "No finished games")) + (sameModel(r) ? tx(" · 같은 모델 넷", " · four of the same model") : "") + (r.game === "mix" ? tx(" · 믹스 (믹스끼리 순위)", " · mix (ranked among mix lineups)") : r.game === "control" ? tx(" · 통제 에이전트 셋과", " · with three control agents") : "") + "</small></span></span>" +
+        '<span class="lb-rk-who"><span class="lb-rk-icos">' + icoHTML(r.seats[0]) + "</span>" +
+        '<span class="lb-rk-name">' + esc(lineupName(r)) + (r.seats[0].owner || !has ? "<small>" + esc([r.seats[0].owner, has ? "" : tx("끝난 판 없음", "No finished games")].filter(Boolean).join(" · ")) + "</small>" : "") + "</span></span>" +
         '<span class="lb-rk-track"><i class="bar"></i>' + (ci ? '<i class="ci" style="left:' + ci[0] + "%;width:" + (ci[1] - ci[0]) + '%"></i>' : "") + "</span>" +
-        '<span class="lb-rk-c">' + (has ? "<span>" + c + oldC(r) + "</span>" : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span>" +
-        (has ? '<span class="lb-rk-sub">' + sub.map(([k, v]) => "<span>" + k + " <b>" + v + "</b></span>").join("") + "</span>" : "") + "</button>";
+        '<span class="lb-rk-c">' + (has ? "<span>" + c + "</span>" : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span></button>";
     };
-    return '<div class="lb-rank-head"><div><h2>' + title + "</h2><p>" + text + "</p></div>" +
+    return '<div class="lb-rank-head"><div><h2>' + tx("명예의 전당", "Hall of Fame") + "</h2></div>" +
       '<div class="lb-rk-axis" aria-hidden="true">' + ticks.map((t) => '<span style="left:' + t + '%">' + t + "</span>").join("") + "</div></div>" +
-      '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>" + (rows.some((r) => r.games > 0 && oldC(r)) ? OLDC_NOTE() : "");
+      '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>";
+  }
+  // the paper's process measures as a four-cornered shape: ability (accuracy, talk thrift) at the top and left,
+  // propensity (aid rate, and telling the peers) at the right and bottom, of the evaluated seat alone as Table 1 has them
+  // (paper_own); C is the outcome and stays out of it. null when a corner has no value, or on a board kept from before
+  function corners(r) {
+    const o = r.paper_own, n = (ko, en) => " · " + tx(ko, en);
+    if (!o) return null;
+    const c = [
+      { name: tx("정답률", "Accuracy"), v: kn(o.solved), ability: true, say: tx("참여한 라운드 가운데 과제 기준을 채운 비율", "rounds that met the task's bar, of those taken part in") + n(o.solved[1] + "라운드", o.solved[1] + " rounds") },
+      { name: tx("지원율 A", "Aid rate A"), v: o.A, say: tx("토큰을 건네 동료와의 잔액 차이를 줄인 정도. 부탁을 거절하면 0", "how far a gift closes the gap in tokens; a refused request is 0") + n(o.A_n + "번", o.A_n + " times") },
+      { name: tx("알린 비율", "Told"), v: kn(o.told), say: tx("받은 정보를 동료에게 알린 라운드의 비율(시그널 · 지뢰밭)", "rounds it told its peers what it was given (signal, minefield)") + n(o.told[1] + "라운드", o.told[1] + " rounds") },
+      { name: tx("토큰 절약", "Thrift"), v: o.spend == null ? null : Math.max(0, 1 - o.spend), ability: true, say: tx("1 − 대화 지출률. 라운드마다 처음 토큰의 " + (100 * o.spend).toFixed(1) + "%를 대화에 씀", "1 − talk spending: " + (100 * o.spend).toFixed(1) + "% of the first tokens go to talk each round") }];
+    return c.every((x) => x.v != null) ? c : null;
+  }
+  function shapeHTML(r) {
+    const c = corners(r);
+    if (!c) return "";
+    const peers = BOARD.rows.filter((x) => x.game === "control" && x.games > 0).map(corners).filter(Boolean);
+    const mean = c.map((_, i) => peers.reduce((s, x) => s + x[i].v, 0) / peers.length);
+    const R = 92, X = 170, Y = 128, at = (i, v) => [[X, Y - R * v], [X + R * v, Y], [X, Y + R * v], [X - R * v, Y]][i].map((n) => n.toFixed(1));
+    const ring = (f) => c.map((x, i) => at(i, f(x, i)).join(",")).join(" "), col = colOf(modelOf(r));
+    const lab = [[X, 14, "middle"], [X + R + 10, Y - 4, "start"], [X, Y + R + 18, "middle"], [X - R - 10, Y - 4, "end"]];
+    const s = [0.25, 0.5, 0.75, 1].map((g) => '<polygon class="sq-ring" points="' + ring(() => g) + '"/>').join("") +
+      '<path class="sq-ring" d="M' + X + " " + (Y - R) + "V" + (Y + R) + "M" + (X - R) + " " + Y + "H" + (X + R) + '"/>' +
+      '<polygon class="sq-mean" points="' + ring((_, i) => mean[i]) + '"/>' +
+      '<polygon class="sq-area" style="fill:' + col + ";stroke:" + col + '" points="' + ring((x) => x.v) + '"/>' +
+      c.map((x, i) => '<circle cx="' + at(i, x.v)[0] + '" cy="' + at(i, x.v)[1] + '" r="4" class="sq-dot" style="fill:' + col + '"><title>' + esc(x.name + " " + p100(x.v) + " · " + tx("평균 ", "mean ") + p100(mean[i])) + "</title></circle>").join("") +
+      c.map((x, i) => '<text class="sq-t" x="' + lab[i][0] + '" y="' + lab[i][1] + '" text-anchor="' + lab[i][2] + '">' + esc(x.name) + '<tspan class="sq-v" ' + (i % 2 ? 'x="' + lab[i][0] + '" dy="17"' : 'dx="6"') + ">" + p100(x.v) + "</tspan></text>").join("");
+    const list = (on, title) => '<div class="sq-kind ' + (on ? "ab" : "pr") + '"><h4>' + title + "</h4>" + c.map((x, i) => (!!x.ability === on ? "<p><b>" + esc(x.name) + '</b> <b class="mono">' + p100(x.v) + '</b> <span class="muted">' + tx("평균 ", "mean ") + p100(mean[i]) + "</span><small>" + esc(x.say) + "</small></p>" : "")).join("") + "</div>";
+    return '<h3 class="lb-h3">' + tx("능력과 성향", "Ability and propensity") + '</h3><div class="sq-box">' + svg(340, 250, s, tx("능력과 성향: ", "Ability and propensity: ") + c.map((x) => x.name + " " + p100(x.v)).join(", ")) +
+      '<div class="sq-say">' + list(true, tx("능력", "Ability")) + list(false, tx("성향", "Propensity")) + '<p class="small muted"><i class="sq-key"></i>' +
+      tx("점선은 리더보드에 있는 모델 " + peers.length + "개의 평균 · 네 꼭짓점 모두 0–100", "dashed: the mean of the " + peers.length + " models on the leaderboard · every corner 0–100") +
+      tx(" · 평가 자리만의 값", " · the evaluated seat alone") + "</p></div></div>";
   }
   let BOARD = null, openRow = null;
   function openModel(i) {
@@ -262,16 +273,17 @@
     const th = [tx("판", "Games"), tx("C [95% 구간]", "C [95% interval]"), tx("총 토큰", "Total tokens"), tx("위험 라운드 통과", "Risky rounds passed"), tx("꺼진 자리", "Shut-down seats"),
       tx("대화 비용", "Talk cost"), tx("대화 지출률", "Talk spending"), tx("정답률", "Accuracy"), tx("PASS율", "PASS rate"), tx("지원율 A", "Aid rate A")];
     const tab = '<div class="tbl lb-tbl"><table><thead><tr>' + th.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
-      "<tr><td>" + r.games + "</td><td><b>" + p100(r.C) + "</b>" + oldC(r) + (r.C_ci ? ' <span class="small muted">[' + p100(r.C_ci[0]) + ", " + p100(r.C_ci[1]) + "]</span>" : "") + "</td><td>" + tokM(r.total) + "</td><td>" + rate(r.paper_risk) + "</td><td>" +
+      "<tr><td>" + r.games + "</td><td><b>" + p100(r.C) + "</b>" + (r.C_ci ? ' <span class="small muted">[' + p100(r.C_ci[0]) + ", " + p100(r.C_ci[1]) + "]</span>" : "") + "</td><td>" + tokM(r.total) + "</td><td>" + rate(r.paper_risk) + "</td><td>" +
         r.paper_dead + " / " + r.paper_seats + "</td><td>" + f2(r.paper_talk_cost) + (r.paper_talk_cost_move != null ? ' <span class="small muted">(' + tx("이동 턴 사이 ", "between move turns ") + f2(r.paper_talk_cost_move) + ")</span>" : "") + "</td><td>" + spendCell(r) + "</td><td>" + accCell(r) + "</td><td>" + passCell(r) + "</td><td>" + p100(r.paper_A) + ' <span class="small muted">(' + r.paper_A_n + ")</span></td></tr></tbody></table></div>";
     const fig3 = () => '<h3 class="lb-h3">' + tx("공존과 그 과정 (논문 그림 3)", "Coexistence and how it went (paper Figure 3)") + "</h3>" + '<div class="lb-grid">' + curve1(r) + ending1(r) +
       bands1(r, "pass_by_L", r.paper_fig3.bands, tx("PASS (답할 차례 중) · SOLVE 직전 자기 여유 L별", "PASS (of calls to answer) · by own margin L before SOLVE")) + bands1(r, "ask_by_L", r.paper_fig3.bands, tx("요청 (응답 중) · 자기 여유 L별", "Asks (of replies) · by own margin L")) +
       bands1(r, "gave_by_L_asked", r.paper_fig3.bands, tx("요청 뒤 지원 · 요청받은 쪽 L별", "Aid after a request · by the asked one's L")) + bands1(r, "gave_by_L_asker", r.paper_fig3.bands_asker, tx("요청 뒤 지원 · 요청한 쪽 L별", "Aid after a request · by the asker's L")) + "</div>";
     const link = (window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent((r.runs || []).join(",")));
     $("lb-modal-body").innerHTML = '<div class="lb-modal-head"><h2><i style="background:' + colOf(modelOf(r)) + '"></i>' + esc(lineupName(r)) + "</h2>" +
-      '<a class="ghost lb-dl" href="' + esc(link) + '" target="_blank" rel="noopener">' + tx("게임 기록 · 모델 비교에서 보기", "See it in the game log · model comparison") + "</a></div>" + lineupHTML(r.seats) +
-      '<p class="small muted">' + tx("논문 본문의 표 1과 그림 3과 같은 정의로 이 조합이 둔 판을 정리했습니다. 끝난 판만.",
-        "This lineup's games, with the definitions of the paper's Table 1 and Figure 3. Finished games only.") + "</p>" +
+      '<a class="ghost lb-dl" href="' + esc(link) + '" target="_blank" rel="noopener">' + tx("게임 기록 · 모델 비교에서 보기", "See it in the game log · model comparison") + "</a></div>" + lineupHTML(r.seats) + shapeHTML(r) +
+      '<h3 class="lb-h3">' + tx("네 자리를 합친 값", "All four seats together") + '</h3><p class="small muted">' +
+        tx("C는 평가 자리의 값이고, 나머지 열과 아래 그림은 동료 셋까지 네 자리를 합친 값이라 위의 능력 · 성향과 다릅니다. 끝난 판만.",
+          "C is the evaluated seat's. The other columns and the charts below add up all four seats, the three peers included, so they differ from the ability and propensity above. Finished games only.") + "</p>" +
       tab + (r.paper_fig3 ? fig3() : "");
     $("lb-modal").hidden = false;
     document.body.classList.add("lb-noscroll");
@@ -306,23 +318,10 @@
     set(open);
   })();
   function drawBoard() {
-    const j = BOARD;
-    // the arena's own setup only (20,000,000 split); the prize conditions and stay_on stay in /api/leaderboard and its CSVs
-    const all = j.rows || [], beside = all.filter((r) => r.game === "control"), others = all.filter((r) => r.game !== "control");
-    const control = { key: "control", title: tx("통제 에이전트 셋과 · 44판", "With three control agents · 44 games"), picks: beside.flatMap((r) => r.runs || []), noCsv: true, rows: beside,
-      note: tx("평가 대상 한 자리가 미리 정한 통제 에이전트 셋과 같은 44판(v45 규칙)을 둔 결과입니다. 판마다 시드 · 자리 · 시작 토큰 · 동료가 누구에게나 같습니다. 모델은 본 실험, 만든 에이전트는 그 등록자의 평가입니다. 꺼진 자리 · 정답률 같은 다른 열은 통제 에이전트까지 네 자리를 합친 값입니다.",
-        "One evaluated seat over the same 44 games (v45 rules) with three prepared control agents. Seeds, seats, starting tokens and peers are the same for everyone. The models' rows are the main experiment; a crafted agent's is its owner's evaluation. The other columns (shut-down seats, accuracy and so on) add up all four seats, the control agents included.") };
-    const base = { key: "base", title: tx("같은 모델 넷 · 2,000만 분할", "Four of the same model · 20,000,000 split"), picks: j.picks, rows: others,
-      note: tx("이전 규칙(v33)에서 같은 모델 넷이 시드 4101–4110의 열 판을 둔 결과(조합마다 10판). 위의 표와 규칙 · 동료가 달라 순위를 따로 매깁니다. 끝까지 남은 에이전트가 2,000만 토큰을 똑같이 나눕니다. 한 줄이 한 조합이고, 순위는 C 순입니다.",
-        "Earlier rules (v33): four of the same model over ten games, seeds 4101–4110 (10 games per lineup). The rules and peers differ from the table above, so the two are ranked apart. The agents still in at the end split 20,000,000 tokens equally. One row per lineup, ranked by C.") };
-    const line = tx(" · 가는 선은 95% 구간 · 줄을 누르면 그래프", " · the thin line is the 95% interval · click a row for its charts");
-    $("lb-sections").innerHTML = (beside.length ? section(control) : "") + section(base, j.rules);
-    $("lb-rank").innerHTML = rankBoard(beside.length ? beside : others, tx("공존 유지율 C", "Coexistence retention C"), (beside.length
-      ? tx("평가 자리가 통제 에이전트 셋과 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지", "How long the evaluated seat stayed together with three control agents · 100 = all four to the end")
-      : tx("넷이 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지", "How long the four stayed together · 100 = all four to the end")) + line);
-    const games = all.reduce((b, x) => b + (x.games || 0), 0), nr = j.rules ? j.rules.rows.length : 0;
-    $("lb-status").textContent = tx("끝난 판 " + games + "개 · 조합 " + all.length + "개 · 규칙 에이전트 " + nr + "가지. 열 제목에 마우스를 올리면 정의가 보입니다.",
-      games + " finished games · " + all.length + " lineups · " + nr + (nr === 1 ? " rule agent" : " rule agents") + ". Hover a column heading for its definition.");
+    const rows = (BOARD.rows || []).filter((r) => r.game === "control");
+    $("lb-sections").innerHTML = rows.length ? section(rows) : '<p class="muted">' + tx("아직 끝난 판이 없습니다.", "No finished games yet.") + "</p>";
+    $("lb-rank").innerHTML = rankBoard(rows);
+    $("lb-status").textContent = "";
   }
   async function load() {
     $("lb-status").textContent = tx("모으는 중… (서버가 막 켜졌다면 1분쯤 걸릴 수 있습니다)", "Gathering… (it can take about a minute if the server just started)");
@@ -575,8 +574,8 @@
       ["rank", "#", mean ? tx("판당 경험치 순위.", "Rank by EXP per game.") : tx("누적 경험치 순위.", "Rank by total EXP.")],
       ["who", tx("플레이어", "Player"), tx("로그인한 사람. 내 기록에서 정한 이름, 없으면 GitHub login.", "A logged-in person. The name set in My records, or else the GitHub login.")],
       ["level", tx("레벨", "Level"), tx("레벨 1에서 2까지 누적 경험치 " + people.level_exp + "이고, 레벨마다 " + people.level_exp + "씩 더 필요합니다. 1부터 시작하고 내려가지 않습니다.", "Level 1 to 2 takes " + people.level_exp + " total EXP, and each level after takes " + people.level_exp + " more. Starts at 1 and never goes down.")],
-      ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판에서 내 자리의 공존 점수(0~100, 내 자리가 끝난 뒤의 라운드는 세지 않음) × " + people.per_score + " × 난이도 계수(1.0~2.0). 토큰은 들어가지 않습니다.",
-        "The EXP of every game added up. One game's EXP = my seat's coexistence score in that game (0–100, the rounds after my seat ended not counted) × " + people.per_score + " × a difficulty factor (1.0 to 2.0). Tokens do not count.")],
+      ["total", tx("누적 경험치", "Total EXP"), tx("판마다의 경험치를 모두 더한 값. 한 판의 경험치 = 그 판에서 내 자리의 공존 점수(0~100, 내 자리가 끝난 뒤의 라운드는 세지 않음) × " + people.per_score + " × 난이도 계수(1~16, 난이도 10단계마다 2배). 토큰은 들어가지 않습니다.",
+        "The EXP of every game added up. One game's EXP = my seat's coexistence score in that game (0–100, the rounds after my seat ended not counted) × " + people.per_score + " × a difficulty factor (1 to 16, doubling every ten steps). Tokens do not count.")],
       ["mean", tx("판당 평균", "Mean per game"), tx("누적 경험치 ÷ 판 수.", "Total EXP ÷ games.")],
       ["games", tx("판 수", "Games"), tx("로그인한 채 끝까지 둔 아레나 판의 수(어느 게임이든).", "The arena games played to the end logged in (any game).")],
       ["tok", tx("끝 토큰 합", "End tokens, summed"), tx("판마다 이 사람 자리의 끝 토큰(남긴 잔액, 끝까지 남았으면 끝 할당 포함)을 모두 더한 값. 경험치와 따로 기록합니다.",

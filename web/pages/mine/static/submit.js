@@ -169,8 +169,13 @@
     $("sub-form").addEventListener("submit", register);
     $("craft-form").addEventListener("submit", craft);
     $("craft-form").elements.instructions.addEventListener("input", function (ev) { $("craft-count").textContent = ev.target.value.length + " / 2000"; });
-    fetch(api("/api/crafted-agents/seats")).then(function (r) { return r.json(); }).then(function (d) {
-      $("craft-seat").innerHTML = (d.seats || []).map(function (x) { return '<option value="' + x.seat + '">' + x.model + "</option>"; }).join("");
+    fetch(api("/api/crafted-agents/seats"), { headers: window.web5Login.headers() }).then(function (r) { return r.json(); }).then(function (d) {
+      $("craft-seat").innerHTML = (d.seats || []).map(function (x) {  // a locked one shows the level it opens at
+        return '<option value="' + x.seat + '"' + (x.locked ? " disabled" : "") + ">" + x.model +
+          (x.locked ? (ko() ? " · 🔒 레벨 " + x.level + "부터" : " · 🔒 from level " + x.level) : "") + "</option>";
+      }).join("");
+      const open = (d.seats || []).find(function (x) { return !x.locked; });
+      if (open) $("craft-seat").value = open.seat;
     }).catch(function () { /* the form says the seat is missing on submit */ });
     $("sub-model").addEventListener("change", paintLineups);
     $("sub-go").addEventListener("click", ask);

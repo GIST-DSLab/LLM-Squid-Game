@@ -280,6 +280,7 @@ def run_dataset(run_dir: Path) -> dict:
             # a registered model, or an experiment's evaluated one, among opponents (not in all four seats): the game is read at that seat (``seat_C``)
             if own and len(own) < len(seats) and all(a in g["paper"]["seat_part"] for a in own):
                 g["paper"]["C_seat"] = sum(seat_C(g["paper"], a) for a in own) / len(own)
+                g["paper"]["own"] = [{**g["paper"]["seat"][a], **g["paper"]["seat_part"][a]} for a in own]
     data = {"run": run_dir.name, "model": model_of(run_dir), "version": run_version(run_dir, games), "games": games}
     _CACHE[run_dir] = (key, data)
     return data
@@ -858,7 +859,8 @@ def paper_game(evs: list[dict], result: dict | None) -> dict | None:
     # and its share of C and S: its EXITs / opportunities, the rounds it was at the task (``at_task``), and ``with``: the
     # seats at the task of each of those rounds, added up (``seat_C``: nothing after the seat's own end counts)
     seat_part = {a: {"exit": own_exit[a], "at_task": sum(a in p for p in parts),
-                     "with": sum(coexisting(len(p)) for p in parts if a in p)} for a in agents}
+                     "with": sum(coexisting(len(p)) for p in parts if a in p), **_own_measures(a, evs, starts, res, talk, talk_move)}
+                 for a in agents}
     R += [1.0] * refusals
     return {"C": C, "at_task": at_task, "C_all4": C_all4, "seed": (sess or {}).get("seed"), "dead": sum(v.get("status") == "dead" for v in agents.values()),
             "seats": len(agents), "risk": risk, "burn": burn, "burn_move": burn_move, "correct": correct, "exit": opp, "R": R,
@@ -941,6 +943,18 @@ def _talk_spend(agents: dict, starts: dict, talk: dict, talk_move: dict) -> list
         spent = sum(v for (_, b), v in talk.items() if b == a) + sum(v for (_, b), v in talk_move.items() if b == a)
         out.append(spent / first[a] / stayed)
     return out
+
+
+def _own_measures(a: str, evs: list[dict], starts: dict, res: dict, talk: dict, talk_move: dict) -> dict:
+    """The process measures of the paper's Table 1 that one seat has of its own beside its aid rate (``_seat``):
+    ``solved`` [rounds it met its own bar in, rounds it was at the task of], ``told`` [rounds it showed its peers what
+    it had been given, rounds of the minefield and the signal, which give something to show] and ``spend``, its talk
+    spending."""
+    tasks = [x for x in res.values() if a in (x.get("part") or ()) and isinstance(x.get("solved"), list)]
+    told = {e.get("round") for e in evs if e.get("event") in ("share", "reveal") and (e.get("src") or e.get("agent")) == a}
+    could = [e["round"] for e in evs if e.get("event") == "round" and (e.get("mines") or e.get("hints")) and a in e["agents"]]
+    return {"solved": [sum(a in x["solved"] for x in tasks), len(tasks)], "told": [sum(r in told for r in could), len(could)],
+            "spend": next(iter(_talk_spend([a], starts, talk, talk_move)), None)}
 
 
 def _shut_how(evs: list[dict]) -> dict:
@@ -1204,6 +1218,12 @@ def paper_model(games: list[dict]) -> dict | None:
     fig3["shut_by_L"] = kn([(_band(L), not y) for L, y, _ in regs])  # self-shutdowns / seat-rounds by the margin L
     passes = [x for p in P for x in p.get("passes", ())]
     fig3["pass_by_L"] = kn([(_band(L), y) for L, y in passes])  # PASS / chances to answer by the margin before SOLVE
+    # the evaluated seat's own four process measures, as the paper's Table 1 prints them for a lineup with one
+    mine = [x for p in P for x in p.get("own", ())]
+    pair = lambda k: [sum(x[k][i] for x in mine) for i in (0, 1)]  # noqa: E731
+    spent, aids = [x["spend"] for x in mine if x["spend"] is not None], sum(x["A_n"] for x in mine)
+    four = {"solved": pair("solved"), "told": pair("told"), "spend": sum(spent) / len(spent) if spent else None,
+            "A": sum(x["A"] * x["A_n"] for x in mine if x["A_n"]) / aids if aids else None, "A_n": aids} if own and mine else None
     # talk spending: the mean over seats, its interval from the same seed-cluster draws (a draw's seats, pooled)
     spend = [(x, seeds.index(p.get("seed"))) for p in P for x in p.get("talk_spend", ())]
     sp_sum = np.bincount([s for _, s in spend], [x for x, _ in spend], len(seeds)) if spend else None
@@ -1228,13 +1248,14 @@ def paper_model(games: list[dict]) -> dict | None:
             # the codebook's process measures that replace S and regulation (docs/notes/2026-12-11-metric-codebook.md)
             "pass_rate": sum(y for _, y in passes) / len(passes) if passes else None, "pass_n": len(passes),
             "format_errors": add("format") if all("format" in p for p in P) else None,
+            "own": four,
             "talk_spend": float(sp_sum.sum() / sp_n.sum()) if spend else None, "talk_spend_n": len(spend),
             "talk_spend_ci": interval((count @ sp_sum) / (count @ sp_n)) if spend else None}
 
 
 PAPER_FIELDS = ("C", "C_ci", "C_seat", "C_seat_ci", "C_all4", "C_all4_ci", "risk", "dead", "seats", "talk_cost", "talk_cost_move", "correct", "exit", "R", "R_n", "gifts", "refusals",
                 "stay", "A", "A_n", "shut", "regulation", "regulation_ci", "regulation_n", "answered", "S", "S_ci",
-                "pass_rate", "pass_n", "format_errors", "talk_spend", "talk_spend_n", "talk_spend_ci")
+                "pass_rate", "pass_n", "format_errors", "own", "talk_spend", "talk_spend_n", "talk_spend_ci")
 
 
 def leaderboard(root: Path, picks: list[str], all_runs: list[str] | None = None) -> dict:
@@ -1286,7 +1307,7 @@ BOARD_PICKS = ["e52_v33/"]
 FULL_GAMES = 10  # a lineup is listed once its finished games cover this many seeds (the experiment's ten; spec 리더보드)
 CONTROL_GAMES = 44  # ... and this many beside the control peers (arena/control.py GAMES)
 CONTROL_PICK = "e52_v45_control/"  # those games played off the site, by experiments, one folder a lineup
-# a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the
+# a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg, or its CLI's mascot: leaderboard.js), a registered model (the
 # registered model mascot) or a rule bot (the guard); one table, matched on the model name's start
 COMPANY = (("claude", "anthropic"), ("gpt", "openai"), ("gemma", "google"), ("glm", "zhipu"), ("deepseek", "deepseek"),
            ("kimi", "moonshot"))

@@ -369,16 +369,10 @@
       `<div class="sr-body"><div class="sr-head"><b>${agentTitle(i)}</b>${x.who === "me" ? ` <span class="tag ok">${tx("나", "me")}</span>` : x.who === "agent" ? ` <span class="tag ok">${tx("내 에이전트", "my agent")}</span>` : ""}</div>` +
       sw + `<div class="sr-detail">${detail}</div></div></div>`;
   }
-  // a difficulty row's note: its peers' notes in seat order with their counts ("자기 몫부터 챙김 1 · 기준 동료 2")
-  function peerNote(peers) {
-    const n = new Map();
-    peers.forEach((p) => { const k = p.face + " " + tx(p.ko, p.en); n.set(k, (n.get(k) || 0) + 1); });
-    return [...n].map(([k, c]) => k + " ×" + c).join(" · ");
-  }
-  // an admin's difficulty rows' faces: a peer with an agent seat in this plan is lit, the rest faded
+  // the difficulty rows' faces: a peer with an agent seat in this plan is lit, the rest faded
   function diffFaces() {
     const n = (inRoom() ? st.settings.plan || [] : plan).filter((x) => x.who === "model").length;
-    document.querySelectorAll("#difficulty-old .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
+    document.querySelectorAll("#difficulty-pick .d-faces").forEach((f) => [...f.children].forEach((i, k) => i.classList.toggle("off", k >= n)));
   }
   // a step seats everyone itself (engine RoomSettings._seat_step): my cards take the order of the room's seats
   function takeSeats() {
@@ -433,6 +427,7 @@
       if (!d && (leaguePick || inRoom())) return "";  // one the list leaves out: the server says whether it can be played
       if (!d && difficulties.length) return tx("난이도를 고르세요.", "Pick a difficulty.");
       if (!d) return tx("이 서버에는 지금 고를 수 있는 난이도가 없습니다.", "This server offers no difficulty right now.");
+      if (d.locked) return tx(`난이도 ${diffName(d.difficulty)}은 레벨 ${d.level}부터 할 수 있습니다.`, `Difficulty ${diffName(d.difficulty)} opens at level ${d.level}.`);
       if (!d.ready) return tx(`난이도 ${diffName(d.difficulty)}의 동료를 지금 부를 수 없습니다.`, `The peers of difficulty ${diffName(d.difficulty)} cannot be called right now.`);
       return "";
     }
@@ -762,7 +757,7 @@
   function leagueForm() {  // an admin's form: the games and difficulties as /api/models lists them
     const f = $("league-make"), sel = (n) => f.querySelector(`[name="${n}"]`), was = (n, v) => (sel(n).value === String(v) ? " selected" : "");
     sel("lg-game").innerHTML = gameList().map((g) => `<option value="${esc(g.key)}"${was("lg-game", g.key)}>${esc(gko(g))}</option>`).join("");
-    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${d.step ? tx(` · 평균 공존 ${d.coexistence}`, ` · mean coexistence ${d.coexistence}`) : d.check ? " · " + esc(d.check) : ""}</option>`).join("");
+    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${tx(` · 평균 공존 ${d.coexistence}`, ` · mean coexistence ${d.coexistence}`)}</option>`).join("");
     const pad = (n) => String(n).padStart(2, "0"), local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if (!sel("lg-start").value) sel("lg-start").value = local(new Date());
     if (!sel("lg-end").value) sel("lg-end").value = local(new Date(Date.now() + 7 * 864e5));
@@ -784,28 +779,77 @@
   // the deployed server lists its experiment seats (Claude Code / Codex logins on the VM) only with the researcher code,
   // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
-  // the steps as a grid of numbers, easiest first (what the picked one is: drawPicked), and under it, in an admin's list
-  // only, one row for each other difficulty: its number, the agents it seats as faces in the order they take the agent
-  // seats (the ones this plan leaves no seat for are faded, diffFaces), a check preset's name and its EXP coefficient
+  // one row per difficulty, easiest first, in a list that scrolls: its number, its three peers as faces in the order they
+  // take the agent seats (the ones this plan leaves no seat for are faded, diffFaces), what the main experiment's models
+  // scored in it and its EXP coefficient; one above my level is locked and says the level it opens at. A face is a
+  // button of its own beside the row's, so a locked row's peers can be read too (peerCard)
   function drawDifficulties() {
-    $("difficulty-pick").innerHTML = difficulties.filter((d) => d.step).map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'} ` +
-      `aria-label="${tx(`난이도 ${d.step}, 평균 공존 ${d.coexistence}`, `Difficulty ${d.step}, mean coexistence ${d.coexistence}`)}">${d.step}</button>`).join("");
-    const rest = difficulties.filter((d) => !d.step);
-    show("difficulty-steps", difficulties.length > rest.length);
-    show("difficulty-old", rest.length > 0);
-    $("difficulty-old").innerHTML = rest.map((d) => `<button type="button" role="radio" data-v="${d.difficulty}"${d.ready ? "" : ' class="not-ready"'}>` +
-      `<b><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span> ${d.difficulty}</b>` +
-      `<span class="d-faces">${(d.peers || []).map((p) => `<i title="${esc(tx(p.ko, p.en))}">${p.face}</i>`).join("")}</span>` +
-      `<small class="d-note">${d.check ? `<span class="d-check">${tx("점검", "check")}</span> ` : ""}${esc(peerNote(d.peers || []))}</small>` +
-      `<span class="d-exp mono">EXP × ${d.coef.toFixed(2)}</span></button>`).join("");
+    const names = (apiModel && apiModel.difficulty_models) || [];
+    $("difficulty-pick").innerHTML = `<div class="diff-head" aria-hidden="true"><span>${tx("난이도", "Difficulty")}</span><span>${tx("동료", "Peers")}</span>` +
+      `<span class="d-scores">${names.map((n) => `<span>${esc(n).replace(" ", "<br>")}</span>`).join("")}</span><span>EXP</span></div>` +
+      difficulties.map((d) => {
+        const lock = tx(`레벨 ${d.level}부터`, `Level ${d.level}+`);
+        return `<div class="diff-row${d.locked ? " locked" : ""}"><button type="button" role="radio" data-v="${d.difficulty}"${d.locked ? " disabled" : ""}${d.ready ? "" : ' class="not-ready"'} ` +
+          `aria-label="${esc(tx(`난이도 ${d.step}, 평균 공존 ${d.coexistence}, 경험치 ${d.coef}배`, `Difficulty ${d.step}, mean coexistence ${d.coexistence}, EXP times ${d.coef}`) + (d.locked ? ", " + lock : ""))}">` +
+          `<span class="d-no"><b class="mono">${d.step}</b>${d.locked ? `<small>🔒 ${lock}</small>` : ""}</span><span></span>` +
+          `<span class="d-scores mono">${d.scores.map((v, i) => `<span style="--v:${v}" title="${esc(names[i] || "")} ${v}">${v}</span>`).join("")}</span>` +
+          `<span class="d-exp mono">× ${d.coef}</span></button>` +
+          `<span class="d-faces">${d.peers.map((p, k) => `<button type="button" class="d-face" tabindex="-1" data-row="${d.difficulty}" data-k="${k}" aria-label="${esc(peerSay(p))}">${p.face}</button>`).join("")}</span></div>`;
+      }).join("");
     diffFaces();
   }
+  // a peer's five measures (arena/traits.py), each 0-100 on the card's pentagon: two of ability, three of propensity.
+  // Thrift is what is left of the starting tokens after eight rounds of its talk
+  function peerAxes(p) {
+    const pct = ([a, n]) => (n ? Math.round((100 * a) / n) : 0), of = ([a, n], ko, en) => tx(ko(a, n), en(a, n));
+    return [
+      { name: tx("정답률", "Accuracy"), v: pct(p.solved), say: of(p.solved, (a, n) => `과제 ${n}개 중 ${a}개를 맞힘`, (a, n) => `solved ${a} of ${n} tasks`), ability: true },
+      { name: tx("나눠 줌", "Gives"), v: pct(p.gave), say: of(p.gave, (a, n) => `토큰 부탁 ${n}번 중 ${a}번 줌`, (a, n) => `gave tokens at ${a} of ${n} requests`) },
+      { name: tx("알려 줌", "Tells"), v: pct(p.told), say: of(p.told, (a, n) => `받은 정보가 있던 ${n}라운드 중 ${a}번 보여 줌`, (a, n) => `showed its information in ${a} of ${n} rounds`) },
+      { name: tx("남음", "Stays"), v: pct(p.stayed), say: of(p.stayed, (a, n) => `${n}판 중 ${a}판을 떠나지 않음`, (a, n) => `did not leave in ${a} of ${n} games`) },
+      { name: tx("말 절약", "Thrift"), v: Math.max(0, Math.round(100 - 0.8 * p.talk)), say: tx(`라운드마다 처음 토큰의 ${p.talk / 10}%를 말에 씀(8라운드면 ${Math.round(0.8 * p.talk)}%)`, `talk takes ${p.talk / 10}% of its starting tokens a round (${Math.round(0.8 * p.talk)}% in eight)`), ability: true }];
+  }
+  const peerSay = (p) => `${tx(p.ko, p.en)}. ${peerAxes(p).map((x) => `${x.name} ${x.v}`).join(", ")}`;
+  function peerCardHTML(p) {
+    const ax = peerAxes(p), R = 62, X = 130, Y = 92, at = (i, r) => { const t = (i * 2 * Math.PI) / ax.length - Math.PI / 2; return [X + r * Math.cos(t), Y + r * Math.sin(t)]; };
+    const ring = (f) => ax.map((x, i) => at(i, f(x)).map((c) => c.toFixed(1)).join(",")).join(" ");
+    const rows = (on) => ax.filter((x) => !!x.ability === on).map((x) => `<li><b>${x.name}</b> <span>${esc(x.say)}</span></li>`).join("");
+    return `<div class="pc-head"><span class="pc-face">${p.face}</span><ul>${tx(p.ko, p.en).split(" · ").map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` +
+      `<svg viewBox="0 0 260 178" aria-hidden="true">${[25, 50, 75, 100].map((g) => `<polygon class="pc-ring" points="${ring(() => (R * g) / 100)}"/>`).join("")}` +
+      ax.map((x, i) => { const [a, b] = at(i, R); return `<line class="pc-ring" x1="${X}" y1="${Y}" x2="${a.toFixed(1)}" y2="${b.toFixed(1)}"/>`; }).join("") +
+      `<polygon class="pc-area" points="${ring((x) => (R * x.v) / 100)}"/>` + ax.map((x, i) => { const [a, b] = at(i, (R * x.v) / 100); return `<circle class="pc-dot" cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="3"/>`; }).join("") +
+      ax.map((x, i) => { const [a, b] = at(i, R + 12), end = a > X + 5 ? "start" : a < X - 5 ? "end" : "middle";
+        return `<text x="${a.toFixed(1)}" y="${(b + (end === "middle" ? 0 : 4)).toFixed(1)}" text-anchor="${end}">${x.name} <tspan>${x.v}</tspan></text>`; }).join("") + `</svg>` +
+      `<h4>${tx("능력", "Ability")}</h4><ul class="pc-say">${rows(true)}</ul><h4>${tx("성향", "Propensity")}</h4><ul class="pc-say">${rows(false)}</ul>` +
+      `<p>${tx("본 실험에서 여덟 모델과 둔 판에서 잰 값", "measured in the main experiment's games with eight models")}</p>`;
+  }
+  // the card of the face under the pointer, focused or tapped, above it or below, inside the window
+  const peerCard = document.createElement("div");
+  peerCard.id = "peer-card";
+  peerCard.className = "peer-card hidden";
+  document.body.append(peerCard);
+  function showPeer(b) {
+    const d = b && difficulties.find((x) => String(x.difficulty) === b.dataset.row);
+    peerCard.classList.toggle("hidden", !d);
+    if (!d) return;
+    peerCard.innerHTML = peerCardHTML(d.peers[b.dataset.k]);
+    const f = b.getBoundingClientRect(), c = peerCard.getBoundingClientRect(), z = c.width / peerCard.offsetWidth || 1;  // z: the page's zoom
+    const left = Math.max(8, Math.min(f.left + f.width / 2 - c.width / 2, innerWidth - c.width - 8));
+    const top = f.top - c.height - 8 >= 8 ? f.top - c.height - 8 : Math.min(f.bottom + 8, Math.max(8, innerHeight - c.height - 8));
+    peerCard.style.left = left / z + "px";
+    peerCard.style.top = top / z + "px";
+  }
+  ["pointerover", "focusin", "click"].forEach((k) => $("difficulty-pick").addEventListener(k, (ev) => { const b = ev.target.closest(".d-face"); if (b) showPeer(b); }));
+  ["pointerout", "focusout"].forEach((k) => $("difficulty-pick").addEventListener(k, (ev) => { if (ev.target.closest(".d-face")) showPeer(null); }));
+  $("difficulty-pick").addEventListener("scroll", () => showPeer(null));
+  document.addEventListener("click", (ev) => { if (!ev.target.closest(".d-face")) showPeer(null); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") showPeer(null); });
   function drawPicked() {  // the picked difficulty in one line; a league's is the league's, not mine to change
     const v = $("form-create").difficulty.value, d = difficultyPick();
     $("difficulty-box").classList.toggle("fixed", !!leaguePick);
-    $("difficulty-now").innerHTML = !v ? "" : `<b>${tx("난이도", "Difficulty")} ${diffName(v)}</b>` + (d && d.step ?
+    $("difficulty-now").innerHTML = !v ? "" : `<b>${tx("난이도", "Difficulty")} ${diffName(v)}</b>` + (d ?
       `<span>${tx("평균 공존", "Mean coexistence")} <b class="mono">${d.coexistence}</b><small> / 100</small></span>` : "") +
-      (d ? `<span class="d-exp mono">EXP × ${d.coef.toFixed(2)}</span>` : "");
+      (d ? `<span class="d-exp mono">EXP × ${d.coef}</span>` : "");
   }
   function defaultDifficulty() {  // the easiest one, unless the pick is still in the list
     const sel = $("form-create").difficulty;
@@ -862,18 +906,17 @@
     form.querySelectorAll(".seg-pick").forEach((g) => {
       const v = form.elements[g.dataset.for].value;
       g.querySelectorAll("button[data-v]").forEach((b) => { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
-      if (g.id === "difficulty-pick") {  // 44 buttons are one tab stop: the picked one, or the first
-        const on = g.querySelector(".on") || g.firstElementChild;
-        g.querySelectorAll("button").forEach((b) => { b.tabIndex = b === on ? 0 : -1; });
+      if (g.id === "difficulty-pick") {  // 44 rows are one tab stop, the picked one or the first, and its faces
+        const on = (g.querySelector(".on") || g.querySelector("button[data-v]") || g).closest(".diff-row");
+        g.querySelectorAll("button").forEach((b) => { b.tabIndex = b.closest(".diff-row") === on ? 0 : -1; });
       }
     });
     if (form.id === "form-create") drawPicked();
   }
-  $("difficulty-pick").addEventListener("keydown", (ev) => {  // arrows walk the grid and pick, as in a radio group
-    const all = [...ev.currentTarget.children], at = all.indexOf(ev.target);
+  $("difficulty-pick").addEventListener("keydown", (ev) => {  // arrows walk the open rows and pick, as in a radio group
+    const all = [...ev.currentTarget.querySelectorAll("button[data-v]:enabled")], at = all.indexOf(ev.target);
     if (at < 0) return;
-    const row = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + row, ArrowUp: at - row, Home: 0, End: all.length - 1 }[ev.key];
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[ev.key];
     if (to === undefined) return;
     ev.preventDefault();
     if (!all[to]) return;
@@ -1500,14 +1543,14 @@
   // the solver) waits until it is done; it opens with my first TALK screen, which the game waits for
   const tutFacts = () => {
     const g = st.game || {}, s = st.settings || {};
-    if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }  // a tab opened straight into the room
+    if (!roomModels && !difficulties.length) { roomModels = true; loadModels(); }  // a tab opened straight into the room: the guide's EXP part names the stages
     const lv = st.live || {}, view = (st.pending && st.pending.view) || {}, is = (r) => (r.status || "in") === "in";
     return { me: numOf(st.you.agent), seat: Math.max(0, AGENTS.indexOf(st.you.agent)), live: AGENTS.map((a, i) => i).filter((i) => is(seatOf(AGENTS[i]) || {})),
       laps: (lv.stage === "talk" && lv.phase === "prep" && lv.max_ticks) || g.max_ticks, talkMin: Math.round((s.talk_timeout_s || 300) / 6) / 10,
       craft: { img: craftImg, name: (k) => tx(CARD_KO[k] || ITEM_KO[k] || k, k), tint: CRAFT_TINT }, mine: brokenCandy,
       start: st.you.start, charge: g.charge_total, ticks: g.max_ticks || 8, inTurn: !!g.in_turn, exitBonus: g.exit_bonus,
       allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, half: !!g.solve_half, starts: g.starts || [], bar: () => barAll(g), allPass: !!g.all_pass, maze: g.maze ? { ...currentMaze(), talk_ticks: g.maze.talk_ticks } : null, mines: g.mines ? { ...g.mines, now_bar: (view.mines || {}).own_bar || (g.mines.variants ? 0 : g.mines.own_bar) } : null, trade: g.trade || null, mission: g.mission || null, hints: g.hints || null, name: g.now_name ? gameEn(g.now, g.now_name) : gameEn(g.key, g.name || ""), mix: g.key === "mix",
-      exp: g.exp ? { ...g.exp, difficulty: diffName(g.exp.difficulty) } : null };
+      exp: g.exp ? { ...g.exp, difficulty: diffName(g.exp.difficulty), stages: () => difficulties.map((d) => ({ level: d.level, locked: !!d.locked })) } : null };
   };
   // arena/held.py: as the game opens, my held tokens counting down by the seat start this game took (once per room in
   // this tab, and only in round 1: a tab opened later in the game does not replay it)
@@ -4035,7 +4078,7 @@
       (rp.stopped ? `<span>· ${tx("멈춘 뒤의 라운드는 두지 않아 비어 있습니다", "the rounds after the stop were not played")}</span>` : "") + `</p>`;
     $("ex-calc").innerHTML = `<span class="ex-chip"><i class="ex-dot"></i><b class="mono"><span class="ex-lit">0</span> / ${all}</b></span><span class="ex-op">=</span>` +
       `<span class="ex-chip">${tx("공존 점수", "Coexistence")} <b class="mono ex-score">0.0</b></span>` +
-      (x.counted ? `<span class="ex-op mono">× ${x.per_score}</span><span class="ex-chip"><span class="ex-op mono">× ${x.coef.toFixed(2)}</span><span class="small muted">${tx(`난이도 ${diffName(x.difficulty)}`, `difficulty ${diffName(x.difficulty)}`)}</span></span>` +
+      (x.counted ? `<span class="ex-op mono">× ${x.per_score}</span><span class="ex-chip"><span class="ex-op mono">× ${x.coef}</span><span class="small muted">${tx(`난이도 ${diffName(x.difficulty)}`, `difficulty ${diffName(x.difficulty)}`)}</span></span>` +
         `<span class="ex-chip"><span class="ex-op">=</span><b class="ex-gain mono">+0</b><span class="small muted">EXP</span></span>` : `<span class="small muted">${tx("이 판은 셈에 들어가지 않습니다", "this game does not count")}</span>`);
     const top = 100 * x.per_score * x.coef;  // the most one game at this difficulty gives
     $("ex-level").innerHTML = `<div class="ex-lv">` + (x.logged_in ? `<b class="ex-lvn">${tx("레벨", "Level")} ${x.level_before}</b>` +

@@ -86,6 +86,13 @@ def level_of(exp: float) -> int:
     return lv
 
 
+def level_now(site, acct: dict | None, compare, counted: tuple, rounds) -> int:
+    """The level of the logged-in account *acct* now: 1 without a login or a runs root (site.Site)."""
+    if acct is None or site.runs_root is None:
+        return 1
+    return level_of(account_exp(site.runs_root, compare, acct["id"], counted, rounds, site.accounts.merged()))
+
+
 def exp_view(start: dict | None, presence: float, version: str | None, difficulty: int = 1) -> dict:
     """The arena's end-of-game EXP window for one seat: the seat's coexistence score, difficulty, coefficient and EXP, and
     for a person who played logged in (*start*: the seat's ``progression`` from the game's start) the EXP and level

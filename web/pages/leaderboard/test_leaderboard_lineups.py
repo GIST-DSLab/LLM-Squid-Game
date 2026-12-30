@@ -84,13 +84,16 @@ def test_the_papers_per_model_table_and_its_csv_are_unchanged(board_client):
     csv = board_client.get("/api/leaderboard", params={"runs": "e52_v33/", "csv": 1}).text.lstrip("\ufeff").splitlines()
     assert csv[0].startswith("rank,model") and len(csv) == 10
 
-def test_a_company_model_seat_shows_its_company_logo(board_client):
+def test_a_company_model_seat_shows_its_mascot_or_logo(board_client):
     rows = board_client.get("/api/leaderboard/v33").json()["rows"]
     assert {r["seats"][0]["model"]: r["seats"][0]["icon"] for r in rows} == {
         "gpt-6-astra": "openai", "gpt-6-sol": "openai", "gpt-6-luna": "openai", "gpt-oss:120b-cloud": "openai",
         "claude-fable-5-1": "anthropic", "claude-opus-5-5": "anthropic", "gemma4:31b-cloud": "google",
         "glm-5.3-flash:cloud": "zhipu", "kimi-k3:cloud": "moonshot"}
-    logos = {s["icon"] for r in rows for s in r["seats"]} | {"deepseek"}
+    logos = {s["icon"] for r in rows for s in r["seats"]} - {"openai", "anthropic"} | {"deepseek"}
+    for mascot in ("claude.svg", "codex.png"):  # those two companies' (leaderboard.js ICON)
+        assert mascot in board_client.get("/leaderboard.js").text
+        assert board_client.get(f"/assets/mascots/{mascot}").status_code == 200
     for logo in logos:  # every company icon is a file the site serves
         res = board_client.get(f"/assets/logos/{logo}.svg")
         assert res.status_code == 200 and "<svg" in res.text, logo
@@ -156,3 +159,14 @@ def test_a_lineup_with_one_registered_seat_is_read_at_that_seat(tmp_path):
     assert row["C_of"] == "seat" and abs(row["C"] - expect) < 1e-12 and row["C_ci"][0] <= row["C"] <= row["C_ci"][1]
     assert row["C"] < same["C"]  # the seat left or was shut down before the game's end in some games
     assert "paper_C_seat" not in row and row["games"] == len(done) == 10
+
+
+def test_a_control_lineup_has_the_four_measures_of_the_papers_table(tmp_path):
+    """The model window's shape: the evaluated seat's own accuracy, talk spending, aid rate and told rate, as Table 1
+    prints them (0.44 of 64, 0.520, 0.32 of 4, 0.91 of 43)."""
+    with app_over(unpacked(tmp_path, "e52_v45_control/haiku"), tmp_path) as c:
+        (row,) = (r for r in c.get("/api/leaderboard/v33").json()["rows"] if r["game"] == "control")
+    own = row["paper_own"]
+    assert (own["solved"], own["told"], own["A_n"]) == ([28, 64], [39, 43], 4)
+    assert (round(own["spend"], 3), round(own["A"], 2)) == (0.52, 0.32)
+    assert row["C_of"] == "seat"

@@ -1,6 +1,6 @@
 """The 44 steps a person picks from (arena/steps.py): their order is counted again from the main experiment's records,
 a step's room seats the person and the peers where they sat there with the same starting tokens and a puzzle of its
-own, nobody but an admin reads who the peers are, and the difficulties of older records keep what they were."""
+own, the list says each peer's face and what it did but nobody except an admin reads which model it is, and the difficulties of older records keep what they were."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from statistics import mean
 
 import pytest
 
-from arena import control, steps, pool, settings
+from arena import control, steps, pool, settings, traits
+from squid.tools.monitor import compare
 from web.pages.arena import engine
 from web.pages.arena.test_arena_difficulty import peers, room  # noqa: F401 (fixture)
 from web.pages.arena.test_arena_v40 import answer
@@ -41,9 +42,9 @@ def test_the_order_is_what_the_records_give():
     rows = []
     for g in control.GAMES:
         seat, game, starts = zip(*(record(m, g) for m in MODELS))
-        rows.append((-mean(seat), -mean(game), g["layout"]))
+        rows.append((-mean(seat), -mean(game), g["layout"], tuple(round(32 * x, 6) for x in seat)))
         assert steps_room(g["layout"]).preview_starts == starts[0]  # and a step's seats start with the layout's tokens
-    assert [(name, round(-m, 4)) for m, _, name in sorted(rows)] == list(steps.ORDER)
+    assert [(name, scores) for _, _, name, scores in sorted(rows)] == list(steps.ORDER)
 
 
 class steps_room:
@@ -54,12 +55,13 @@ class steps_room:
         self.preview_starts = engine.e52.Game(s.engine(), s.cell(), s.seed, None, lambda e: None, "x").starts
 
 
-def test_a_step_is_worth_more_exp_the_harder_it_is_and_old_difficulties_keep_theirs():
+def test_exp_doubles_every_ten_steps_and_old_difficulties_keep_theirs():
     assert sorted(x for x, _ in steps.ORDER) == [g["layout"] for g in control.GAMES]
-    coefs = [settings.difficulty_coef(n) for n in STEPS]
-    assert (coefs[0], coefs[1], coefs[-1]) == (1.0, 1.02, 2.0) and coefs == sorted(coefs)
+    assert [settings.difficulty_coef(n) for n in STEPS] == [1.0] * 10 + [2.0] * 10 + [4.0] * 10 + [8.0] * 10 + [16.0] * 4
+    levels = [settings.ROOM_DIFFICULTIES[n]["level"] for n in STEPS]
+    assert levels[:7] == [1, 1, 1, 2, 2, 2, 3] and levels == sorted(levels) and levels[-1] == 15
     assert [settings.difficulty_coef(n) for n in (None, 1, *range(90, 97))] == [1.0, 1.0] + [2.0] * 7
-    assert humans.exp_view(None, 0.5, engine.VERSION, 1)["exp"] == 500 and humans.exp_view(None, 0.5, engine.VERSION, 144)["exp"] == 1000
+    assert humans.exp_view(None, 0.5, engine.VERSION, 1)["exp"] == 500 and humans.exp_view(None, 0.5, engine.VERSION, 144)["exp"] == 8000
     assert pool.peers(1, 5) == [{"seat": "public_sol"}] * 3  # difficulty 1 is not step 1
     assert [steps.name(n) for n in (1, 90, 101, 144, 145)] == ["1", "90", "1/44", "44/44", "145"]
 
@@ -100,17 +102,63 @@ def test_with_fewer_peers_the_first_ones_keep_their_seats():
     assert [engine.AGENTS[i] for i in two.human_slots()] == [g["seat"], list(g["peers"])[2]]
 
 
-def test_the_list_says_a_steps_number_and_its_coexistence_only(client, peers, github, monkeypatch):  # noqa: F811
+def test_the_list_says_scores_and_peers_but_no_model_and_locks_by_level(client, peers, github, monkeypatch):  # noqa: F811
     r = client.get("/api/models").json()
     listed = r["difficulties"]
-    assert [d["difficulty"] for d in listed] == list(STEPS)
-    assert listed[0] == {"difficulty": 101, "coef": 1.0, "ready": True, "step": 1, "coexistence": 77}
-    assert listed[-1] == {"difficulty": 144, "coef": 2.0, "ready": True, "step": 44, "coexistence": 28}
+    assert [d["difficulty"] for d in listed] == list(STEPS) and [d["step"] for d in listed] == list(range(1, 45))
+    assert {k: v for k, v in listed[0].items() if k != "peers"} == {
+        "difficulty": 101, "step": 1, "coef": 1.0, "level": 1, "locked": False, "ready": True, "coexistence": 77,
+        "scores": [94, 100, 100, 88, 88, 75, 50, 25]}
+    assert len(r["difficulty_models"]) == 8 and all(len(d["scores"]) == 8 and len(d["peers"]) == 3 for d in listed)
     assert [d["coexistence"] for d in listed] == sorted((d["coexistence"] for d in listed), reverse=True)
+    assert [d["step"] for d in listed if not d["locked"]] == [1, 2, 3]  # no login: level 1
     assert not SECRET.search(json.dumps(listed))
+    ann = login(client, github, "ann")
+    asked = {"host_name": "ann", "settings": {"difficulty": 104}}
+    locked = client.post("/api/rooms", json=asked, headers=ann)
+    assert locked.status_code == 403 and "Difficulty 4/44 opens at level 2." in locked.text
+    with monkeypatch.context() as m:
+        m.setattr("web.server.humans.account_exp", lambda *a, **k: 800)  # level 2
+        assert [d["step"] for d in client.get("/api/models", headers=ann).json()["difficulties"] if not d["locked"]] == [1, 2, 3, 4, 5, 6]
+        assert client.post("/api/rooms", json=asked, headers=ann).status_code == 200
     monkeypatch.setenv("WEB5_ADMINS", "777")
     full = client.get("/api/models", headers=login(client, github, "boss", id=777)).json()["difficulties"]
-    assert full[:44] == listed and [d["difficulty"] for d in full[44:]] == [1, 91, 92, 93, 94, 95, 96, 90]
+    assert full == [d | {"locked": False} for d in listed]  # an admin's: every step open, and no other difficulty
+
+
+def test_a_room_with_no_peer_counts_exp_as_its_record_does():
+    people = [{"who": "me"}, {"who": "human"}, {"who": "human"}]
+    assert engine.RoomSettings(difficulty=144, plan=people + [{"who": "human"}]).exp_difficulty == 1
+    assert engine.RoomSettings(difficulty=144, plan=people + [{"who": "model"}]).exp_difficulty == 144
+
+
+def did(evs: list[dict], a: str) -> list[float]:
+    """What peer *a* did in one game, as arena/traits.py MEASURED adds it up."""
+    of = lambda *k: [e for e in evs if e["event"] in k]  # noqa: E731
+    starts, res = {e["round"]: e for e in of("round_start")}, {e["round"]: e for e in of("results")}
+    asks = [x for x in compare._ask_decisions(evs, [e for e in of("gift") if e["status"] == "done"], starts, res, 16_000) if x["asked"] == a]
+    tasks = [e for e in res.values() if a in e["part"]]
+    told = {e["round"] for e in of("share", "reveal") if (e.get("src") or e["agent"]) == a}
+    could = [e["round"] for e in of("round") if (e.get("mines") or e.get("hints")) and a in e["agents"]]
+    talk = sum(e["used"] or 0 for e in of("call") if e["agent"] == a and e["kind"] == "talk")
+    return [sum(a in e["solved"] for e in tasks), len(tasks),
+            talk / of("session_start")[0]["starts"][a] / sum(a in e["taking_part"] for e in starts.values()),
+            sum(x["outcome"] != "refuse" for x in asks), len(asks), sum(r in told for r in could), len(could),
+            not any(e["agent"] == a for e in of("exit")), 1]
+
+
+@pytest.mark.skipif(not RECORDS.is_dir(), reason="the main experiment's packed records are not here")
+def test_what_a_face_says_is_what_the_records_give():
+    got: dict = {}
+    for g in control.GAMES:
+        for m in MODELS:
+            (path,) = (RECORDS / m / g["layout"]).glob("*/events.jsonl.xz")
+            with lzma.open(path, "rt", encoding="utf-8") as f:
+                evs = [json.loads(x) for x in f]
+            for a, who in g["peers"].items():
+                got[who] = [x + y for x, y in zip(got.get(who, [0] * 9), did(evs, a))]
+    assert traits.MEASURED == {w: ((v[0], v[1]), round(1000 * v[2] / v[8]), (v[3], v[4]), (v[5], v[6]), (v[7], v[8])) for w, v in got.items()}
+    assert len(set(traits.FACES.values())) == len(traits.FACES) == 9
 
 
 def test_only_a_step_may_name_a_control_agents_model():
@@ -119,6 +167,7 @@ def test_only_a_step_may_name_a_control_agents_model():
 
 
 def test_a_steps_room_keeps_its_peers_secret_to_the_end(client, peers, github, monkeypatch, runs_root):  # noqa: F811
+    monkeypatch.setitem(settings.ROOM_DIFFICULTIES[144], "level", 1)
     ann = login(client, github, "ann")
     me = room(client, ann, difficulty=144)
     g = steps.layout(144)
@@ -143,7 +192,7 @@ def test_a_steps_room_keeps_its_peers_secret_to_the_end(client, peers, github, m
     first = json.loads((Path(s["run_dir"]) / "events.jsonl").read_text().splitlines()[0])
     assert first["settings"]["personas"] == {a: p for a, (_, p) in g["peers"].items()}  # the record has them
     x = s["report"]["exp"]
-    assert (x["difficulty"], x["coef"]) == (144, 2.0) and x["exp"] == 20 * x["score"] > 0
+    assert (x["difficulty"], x["coef"]) == (144, 16.0) and x["exp"] == 160 * x["score"] > 0
     (row,) = client.get("/api/leaderboard/humans").json()["people"]
     assert row["exp_total"] == x["exp"]
     monkeypatch.setenv("WEB5_ADMINS", "777")
@@ -152,6 +201,7 @@ def test_a_steps_room_keeps_its_peers_secret_to_the_end(client, peers, github, m
 
 
 def test_errors_name_the_step_and_not_its_peers(client, peers, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(settings.ROOM_DIFFICULTIES[144], "level", 1)
     monkeypatch.setattr(engine.shutil, "which", lambda name: None)
     r = client.post("/api/rooms", json={"host_name": "ann", "settings": {"difficulty": 144}})
     assert r.status_code == 400 and "The peers of difficulty 44/44 cannot be called right now." in r.text
@@ -159,7 +209,9 @@ def test_errors_name_the_step_and_not_its_peers(client, peers, monkeypatch):  # 
     assert not client.get("/api/models").json()["difficulties"][0]["ready"]
 
 
-def test_a_new_pick_in_the_waiting_room_moves_everyone_to_the_steps_seats(client, peers):  # noqa: F811
+def test_a_new_pick_in_the_waiting_room_moves_everyone_to_the_steps_seats(client, peers, monkeypatch):  # noqa: F811
+    for d in (144, 110):
+        monkeypatch.setitem(settings.ROOM_DIFFICULTIES[d], "level", 1)
     plan = [{"who": "me"}, {"who": "human"}, {"who": "model"}, {"who": "model"}]
     me = room(client, difficulty=101, plan=plan)
     assert me.agent == steps.layout(101)["seat"]

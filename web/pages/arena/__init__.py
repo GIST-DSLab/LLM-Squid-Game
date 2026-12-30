@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 
-from arena import pool, settings as arena_settings, steps, workers
+from arena import pool, settings as arena_settings, steps, traits, workers
 from web.server.auth import account, is_admin, require_admin
 from web.server import humans
 from web.server.runs import load_compare, registered_pick, run_rel
@@ -67,26 +67,21 @@ def mount(app: FastAPI, site: Site) -> None:
 
     def level_now(request: Request) -> int:
         """The level of the person asking (web/server/humans.py): 1 without a login or a runs root."""
-        acct = account(request)
-        if acct is None or runs is None:
-            return 1
-        exp = humans.account_exp(runs, load_compare(), acct["id"], _eng._cfg.RECORDED, _eng._cfg.RECORD_ROUNDS,
-                                 site.accounts.merged())
-        return humans.level_of(exp)
+        return humans.level_now(site, account(request), load_compare(), _eng._cfg.RECORDED, _eng._cfg.RECORD_ROUNDS)
 
     def difficulties(request: Request) -> list[dict]:
-        """The difficulties the create form lists (arena.settings.ROOM_DIFFICULTIES): number, EXP coefficient and whether
-        this server can seat its peers now (``ready``), never which models they are. To everyone the steps
-        (arena/steps.py), easiest first: ``step`` (1-44) and ``coexistence`` (0-100), and nothing else about the peers.
-        To an admin the others too: ``peers``, each as a face and a note (arena.settings.peer_face) in the order they
-        take the agent seats, and a check preset's name (``check``)."""
+        """The difficulties the create form lists: the steps (arena/steps.py), easiest first. Each with its number
+        (``step`` 1-44), EXP coefficient, the level it needs and whether it is ``locked`` for the person asking (never for
+        an admin), whether this server can seat its peers now (``ready``), the main experiment's models' scores in it
+        (``scores`` in the order of steps.MODELS, ``coexistence`` their mean; 0-100) and its three ``peers`` in the order
+        they take the agent seats (arena/traits.py card), never which models they are."""
         rooms_ = {n: d for n, d in arena_settings.ROOM_DIFFICULTIES.items() if steps.layout(n)}
-        if is_admin(account(request)):
-            rooms_ |= arena_settings.ROOM_DIFFICULTIES
+        level = None if is_admin(account(request)) else level_now(request)
         up = {s: _eng.seat_known(s) and not _eng.seat_ready(_eng.seat_config(s)) for s in set().union(*map(pool.seats, rooms_))}
-        return [{"difficulty": n, "coef": d["coef"], "ready": all(up[s] for s in pool.seats(n)),
-                 **({"step": n - steps.BASE, "coexistence": d["coexistence"]} if steps.layout(n) else
-                    {"peers": [arena_settings.peer_face(p) for p in pool.faces(n)], **({"check": d["check"]} if d.get("check") else {})})}
+        return [{"difficulty": n, "step": n - steps.BASE, "coef": d["coef"], "level": d["level"],
+                 "locked": level is not None and level < d["level"], "ready": all(up[s] for s in pool.seats(n)),
+                 "coexistence": d["coexistence"], "scores": d["scores"],
+                 "peers": [traits.card(p["seat"], p.get("persona")) for p in d["peers"]]}
                 for n, d in rooms_.items()]
 
     rules = {k: _eng.lobby_rules(k) for k in GAME_LIST}
@@ -123,6 +118,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 "hints": [v for v in VERSIONS if GAMES[v].get("hints")],  # v44: one shared rule and private hints
                 "arena": ARENA, "game": GAME_DEFAULT, "games": games(),  # v40: the lobby picks one of these, in order
                 "difficulties": difficulties(request),
+                "difficulty_models": steps.MODELS,
                 "public": _eng.PUBLIC, "models": _eng.PUBLIC_MODELS if _eng.PUBLIC else None, "defaults": {k: v for k, v in asdict(d).items() if k != "seed"}}
 
     # --- rooms -----------------------------------------------------------------------------------------------------
@@ -206,8 +202,8 @@ def mount(app: FastAPI, site: Site) -> None:
                                          "Only an agent of your own (a model you registered or made) sits with you.")
         need = arena_settings.ROOM_DIFFICULTIES[settings.difficulty].get("level", 1) if settings.difficulty is not None else 1
         if need > 1 and not is_admin(account(request)) and level_now(request) < need:
-            raise HTTPException(403, f"난이도 {settings.difficulty}은 레벨 {need} 이상부터 할 수 있습니다.\n"
-                                     f"Difficulty {settings.difficulty} opens at level {need}.")
+            raise HTTPException(403, f"난이도 {steps.name(settings.difficulty)}은 레벨 {need} 이상부터 할 수 있습니다.\n"
+                                     f"Difficulty {steps.name(settings.difficulty)} opens at level {need}.")
         used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
         uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
         picked = uses_seat and settings.difficulty is None  # a difficulty's peers are the server's pick: no code asked

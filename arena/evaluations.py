@@ -43,7 +43,7 @@ lineup's four seat views, the registered model first), ``seats`` (agent -> seat 
       .owned(owner_id)                                 -> [view], oldest first
       .playing()                                       the games in play now: [{request, model_id, lineup, game
                                                           (1-based), run (its run dir under the runs dir), started_at}]
-      .cancel_owned(owner_id, reason=ACCOUNT_DELETED)  the Owner's queued and running requests -> cancelled (their games
+      .cancel_owned(owner_id, reason=ACCOUNT_DELETED, model_id=None)  the Owner's queued and running requests -> cancelled (their games
                                                           in play end at their next call)
       .rename_owner(owner_id, name)                    the Owner's game records (meta.json ``owner``) name them ``name``
       .start() / .stop()                               the worker's threads (the app's startup and shutdown)
@@ -100,6 +100,7 @@ OPPONENT_FAILED = "상대 모델 오류"  # a request stopped by an opponent sea
 SERVER = "서버 오류"
 STATE_WORDS = {"queued": "대기 중", "running": "진행 중", "done": "판을 다 끝냄"}  # a refusal names the lineup's state
 ACCOUNT_DELETED = "등록자가 계정을 삭제함"  # a request cancelled because its Owner deleted the account
+MODEL_DELETED = "등록자가 모델을 삭제함"  # or the model
 SERVER_STOPPED = "서버가 멈춤"  # a game cut off by the worker's stop (the app shuts down)
 SIBLING_FAILED = "같은 신청의 다른 판이 멈춤"  # a game cut off because another game of its request failed
 
@@ -229,21 +230,22 @@ class Queue:
                  "reason": r[5] or None, "fault": r[10] or None, "requested_at": r[7], "started_at": r[8],
                  "finished_at": r[9], "runs": runs.get(r[0], [])} for r in rows]
 
-    def cancel_owned(self, owner_id: int, reason: str = ACCOUNT_DELETED) -> None:
-        """The Owner's queued and running requests are cancelled: no further game starts, and a game in play ends at its
+    def cancel_owned(self, owner_id: int, reason: str = ACCOUNT_DELETED, model_id: int | None = None) -> None:
+        """The Owner's queued and running requests (*model_id*: that model's alone) are cancelled: no further game starts, and a game in play ends at its
         next call (its record so far stays, ended by ``reason``)."""
         with self.store.lock:
-            ids = [r for (r,) in self._exec("SELECT id FROM evaluations WHERE owner_id = ? AND state IN (?, ?)",
-                                            (owner_id, *OPEN)).fetchall()]
-            self._exec("UPDATE evaluations SET state = 'cancelled', reason = ?, finished_at = ? "
-                       "WHERE owner_id = ? AND state IN (?, ?)", (reason, self.clock(), owner_id, *OPEN))
+            ids = [r for r, m in self._exec("SELECT id, model_id FROM evaluations WHERE owner_id = ? AND state IN (?, ?)",
+                                            (owner_id, *OPEN)).fetchall() if model_id in (None, m)]
+            for rid in ids:
+                self._exec("UPDATE evaluations SET state = 'cancelled', reason = ?, finished_at = ? WHERE id = ?",
+                           (reason, self.clock(), rid))
         for rid in ids:
             self.stopped.setdefault(rid, reason)
 
     def rename_owner(self, owner_id: int, name: str) -> None:
         """Every game record of the Owner's registered models names the Owner ``name`` (meta.json ``lineup`` and
         ``seats``: their ``owner``), e.g. accounts.DELETED once the account is deleted."""
-        mine = {m["id"] for m in self.registered.owned(owner_id)}
+        mine = {m for m, owner in self.registered.owners().items() if owner == owner_id}  # a deleted model's games too
         with self.writing:
             for mid in mine:
                 for kind in lineups.KINDS:

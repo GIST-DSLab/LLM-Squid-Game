@@ -1849,30 +1849,56 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .sr-mine::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top-color: var(--c); }
 @media (prefers-reduced-motion: reduce) { .web5 .sr-switch::before, .sr-state.wait i { transition: none; animation: none; } }
 
-/* difficulty: full width above language and password. The picked one in a line, then the steps as a grid of numbers from
-   easy to hard; an admin's list has a row under it for each other difficulty (its number, the agents it seats as faces,
-   faded where this plan leaves no agent seat, a check preset's name, its EXP coefficient). A league's difficulty and the
-   one of a room I joined show as the line alone */
+/* difficulty: full width above language and password. The picked one in a line, then a list that scrolls: a row per
+   difficulty (its number and the level a locked one opens at, its peers as faces, faded where this plan leaves no agent
+   seat, the models' scores, its EXP coefficient). The faces are buttons laid over the row's own button. A league's
+   difficulty and the one of a room I joined show as the line alone */
 .web5 .diff-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin: 0; font-size: 13px; color: var(--text); }
 .diff-now > b { font-size: 16px; }
-.diff-ends { display: flex; justify-content: space-between; margin-bottom: 4px; }
-.seg-pick.diff-grid { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 3px; }
-.seg-pick.diff-grid button { min-height: 30px; padding: 2px 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .seg-pick.diff-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } .seg-pick.diff-grid button { min-height: 36px; } }
-#difficulty-box.fixed .diff-steps, #difficulty-box.fixed .diff-list, .create-panel.in-room .diff-steps, .create-panel.in-room .diff-list { display: none; }
+#difficulty-box.fixed .diff-list, .create-panel.in-room .diff-list { display: none; }
 .web5 .create-common > #difficulty-box { grid-column: 1 / -1; order: -1; }
 @media (min-width: 901px) { .web5 .create-common:has(#seat-code-box.hidden):has(#difficulty-box:not(.hidden)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.seg-pick.diff-list { display: grid; gap: 4px; }
-.seg-pick.diff-list button { display: grid; grid-template-columns: 92px auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 4px 16px;
-  padding: 8px 14px; text-align: left; }
-.seg-pick.diff-list button b { white-space: nowrap; }
-.d-faces { display: inline-flex; gap: 4px; font-size: 22px; line-height: 1; }
-.d-faces i { font-style: normal; transition: opacity .2s, filter .2s; cursor: help; }
-.d-faces i.off { opacity: .28; filter: grayscale(1); }
-.seg-pick.diff-list .d-note { font-size: 12px; opacity: .85; }
-.d-exp { font-size: 12px; font-weight: 700; color: var(--gold, #e3b23c); }
-@media (max-width: 600px) { .seg-pick.diff-list button { grid-template-columns: auto minmax(0, 1fr) auto; } .seg-pick.diff-list .d-note { grid-column: 1 / -1; } }
-.d-check { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 4px; background: rgba(242, 184, 75, .15); color: #f2b84b; font-weight: 700; font-size: 11px; }
+.web5 .create-common > div.f > .seg-pick.diff-list { flex: none; }
+.seg-pick.diff-list { --cols: 76px 92px minmax(0, 1fr) 44px; display: block; position: relative; max-height: min(420px, 42vh); padding-top: 0; overflow-y: auto; overscroll-behavior: contain; }
+.diff-head, .seg-pick.diff-list button[data-v] { display: grid; grid-template-columns: var(--cols); align-items: center; justify-items: start; gap: 0 8px; padding: 4px 8px; text-align: left; }
+.diff-head { position: sticky; top: 0; z-index: 2; padding: 6px 9px; background: var(--panel-alt); border-bottom: 1px solid var(--border); font-size: 11px; line-height: 1.25; color: var(--text-dim); }
+.diff-row { display: grid; }
+.diff-row > *, .seg-pick.diff-list .diff-row > button[data-v] { grid-area: 1 / 1; }
+.seg-pick.diff-list button[data-v] { width: 100%; min-height: 42px; }
+.seg-pick.diff-list button[data-v] .d-no b { display: block; font-size: 15px; line-height: 1.2; }
+.seg-pick.diff-list .d-no small { white-space: nowrap; font-weight: 700; opacity: 1; }
+.seg-pick.diff-list .diff-row.locked button[data-v] { cursor: not-allowed; opacity: 1; }
+.diff-row.locked button[data-v]:hover { background: none; color: var(--text-dim); }
+.diff-row.locked .d-scores, .diff-row.locked .d-exp { opacity: .6; }
+.d-scores { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; width: 100%; text-align: center; }
+.diff-row .d-scores span { padding: 5px 0; border-radius: 4px; font-size: 12px; color: var(--text); background: color-mix(in srgb, var(--teal-bright) calc(var(--v) * .42%), transparent); }
+.d-exp { justify-self: end; font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--gold, #e3b23c); }
+.diff-head > :last-child { justify-self: end; }
+.d-faces { display: flex; gap: 2px; align-self: center; justify-self: start; margin-left: 91px; }
+.seg-pick.diff-list .d-face { display: block; flex: none; width: 30px; padding: 4px 0; border-radius: 8px; font-size: 21px; line-height: 1.05; color: var(--text); cursor: help; transition: opacity .2s, filter .2s; }
+.seg-pick.diff-list .d-face:hover { background: rgba(255, 255, 255, .12); }
+.d-face.off { opacity: .28; filter: grayscale(1); }
+@media (max-width: 600px) {
+  .seg-pick.diff-list { --cols: 76px minmax(0, 1fr) auto; }
+  .diff-head .d-scores, .seg-pick.diff-list button[data-v] .d-scores { grid-column: 1 / -1; grid-row: 2; margin-top: 4px; }
+  .diff-head { font-size: 10px; }
+  .d-faces { align-self: start; margin-top: 5px; }
+}
+/* a peer's card at its face: what it is told, a pentagon of what it did, and the counts behind it */
+.peer-card { position: fixed; z-index: 400; box-sizing: border-box; width: 284px; max-width: calc(100vw - 16px); padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--panel); color: var(--text); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font-size: 12px; line-height: 1.45; pointer-events: none; }
+.peer-card ul { list-style: none; margin: 0; padding: 0; }
+.pc-head { display: flex; align-items: center; gap: 10px; }
+.pc-face { font-size: 34px; line-height: 1; }
+.peer-card svg { display: block; width: 100%; margin: 6px 0 2px; }
+.pc-ring { fill: none; stroke: var(--border); stroke-width: 1; }
+.pc-area { fill: color-mix(in srgb, var(--teal-bright) 28%, transparent); stroke: var(--teal-bright); stroke-width: 2; stroke-linejoin: round; }
+.pc-dot { fill: var(--teal-bright); stroke: var(--panel); stroke-width: 1.5; }
+.peer-card text { fill: var(--text-dim); font-size: 11.5px; }
+.peer-card text tspan { fill: var(--text); font-weight: 700; }
+.peer-card h4 { margin: 6px 0 1px; font-size: 11px; font-weight: 700; color: var(--text-dim); }
+.pc-say span { color: var(--text-dim); }
+.peer-card p { margin: 8px 0 0; font-size: 11px; color: var(--text-dim); }
 
 /* the create page as the room's waiting room: the code on top, the picks shown but fixed */
 .room-code-box { text-align: center; padding: 14px 12px 6px; margin: 0 0 12px; border: 1px dashed var(--border); border-radius: 10px; }
@@ -2016,7 +2042,6 @@ body.one-screen:has(#view-run:not(.hidden)) > .topbar { display: none; }
   .one-screen.web5 #form-create .create-common { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
   .one-screen.web5 #form-create .create-common > #difficulty-box { grid-column: 1; grid-row: 1 / span 3; }
 }
-.one-screen #form-create .seg-pick.diff-list button { padding-top: 5px; padding-bottom: 5px; }
 .one-screen #view-lobby > form:not(.hidden) { position: relative; padding-top: 14px; }
 .one-screen #view-lobby > form > .lc-back { position: absolute; top: 14px; right: 16px; margin: 0; }
 /* a phone: the title's note runs under that corner, so the button takes its own line above the title */

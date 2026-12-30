@@ -494,6 +494,13 @@ class RoomSettings:
         self.models = [{k: v for k, v in x.items() if k != "who"} for x in plan if x["who"] == "model"] or None
         self.fill = "models" if self.models else "bots"
 
+    @property
+    def exp_difficulty(self) -> int:
+        """The difficulty the room's games count EXP at: 1 when no peer of its difficulty sits in it, as its record
+        reads (web/server/humans.py)."""
+        peers = 4 - self.humans - (self.agent is not None) if self.fill == "models" else 0
+        return self.difficulty or 1 if peers else 1
+
     def _seat_step(self) -> None:
         """A difficulty of arena/steps.py sits as its layout did, wherever the plan puts its seats: the maker in the
         evaluated seat, the peers in the first of the others (each where it sat there), anyone else in the last ones.
@@ -2359,7 +2366,7 @@ class Room:
                 exp = humans.account_exp(self.runs_root, load_compare(), seat.account, _cfg.RECORDED, rounds, merged)
                 seat.badges = humans.account_badges(self.runs_root, load_compare(), seat.account, _cfg.RECORDED,
                                                     rounds, merged)
-                seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": self.settings.difficulty or 1,
+                seat.progression = {"exp": exp, "level": humans.level_of(exp), "difficulty": self.settings.exp_difficulty,
                                     "level_exp": humans.settings.LEVEL_EXP,
                                     **({"held": held[seat.account]} if seat.account in held else {})}
 
@@ -2799,7 +2806,7 @@ class Room:
                            "starts": sorted(pre.starts.values(), reverse=True),  # the four starting amounts, without their seats
                            # how a finished game's EXP is counted (the guide's EXP steps): score x per_score x coef
                            "exp": {"per_score": arena_settings.EXP_PER_SCORE, "level_exp": arena_settings.LEVEL_EXP,
-                                   "difficulty": s.difficulty or 1, "coef": arena_settings.difficulty_coef(s.difficulty)}}
+                                   "difficulty": s.exp_difficulty, "coef": arena_settings.difficulty_coef(s.exp_difficulty)}}
             if self.status == "lobby" and seat is not None:
                 out["chat"] = list(self.chat)
             if seat is not None:
@@ -2952,7 +2959,7 @@ def play_report(room: "Room", me: str) -> dict:
     presence = humans.seat_score(room.events, me, len(AGENTS), full)
     seat = room.seats.get(me)
     prog = getattr(seat, "progression", None)
-    exp = humans.exp_view(prog, presence, room.settings.version, room.settings.difficulty or 1)
+    exp = humans.exp_view(prog, presence, room.settings.version, room.settings.exp_difficulty)
     # the window's dots: the seats at the task of each of the *full* rounds (none in a round the game did not reach)
     parts = {e["round"]: e["part"] for e in room.events if e.get("event") == "results"}
     exp |= {"full": full, "parts": [parts.get(r, []) for r in range(1, full + 1)]}
@@ -2985,7 +2992,7 @@ def stopped_report(room: "Room", me: str) -> dict | None:
         return None
     prog = getattr(room.seats[me], "progression", None)
     parts = {e["round"]: e["part"] for e in room.events if e.get("event") == "results"}
-    exp = humans.exp_view(prog, mine["score"], room.settings.version, room.settings.difficulty or 1)
+    exp = humans.exp_view(prog, mine["score"], room.settings.version, room.settings.exp_difficulty)
     exp |= {"full": game["rounds"], "parts": [parts.get(r, []) for r in range(1, game["rounds"] + 1)]}
     if prog and "held" in prog:
         exp |= {"held_before": prog["held"], "held_spent": room.session.starts[me]}

@@ -12,7 +12,7 @@
 .lb-tbl th { white-space: normal; vertical-align: bottom; cursor: help; }
 .lb-tbl td { vertical-align: top; }
 .lb-tbl th.c-rank, .lb-tbl td.c-rank { width: 32px; text-align: center; font-family: var(--font-display); font-size: 18px; }
-.lb-tbl td.c-lineup, .lb-tbl th.c-lineup { min-width: 290px; }
+.lb-tbl td.c-lineup, .lb-tbl th.c-lineup { min-width: 190px; }
 @media (min-width: 760px) { .lb-tbl td.c-lineup, .lb-tbl th.c-lineup { position: sticky; left: 0; background: var(--band, var(--panel)); z-index: 1; }  /* the panel's own colour */ }
 .lb-tbl td.c-score b { font-family: var(--font-display); font-size: 17px; color: var(--accent); }
 .lb-tbl tr.pending td { opacity: .75; }
@@ -29,13 +29,12 @@
 html[data-theme="light"] body.lb { --bg: #f7f6f2; --panel: #ffffff; --panel-alt: #ecebe6; --border: #d9d6cf; --text: #1d1b20; --text-dim: #5f5b66; --teal-bright: #1f8f73; }
 /* the paper's Table 1 layout: column-group header row and a separator row per model group */
 .lb-tbl th.lb-grp { cursor: default; text-align: center; font-size: 11px; color: var(--text-dim); border-bottom: 1px solid var(--border); }
-.lb-tbl tr.lb-sep td { font-style: italic; color: var(--text-dim); background: var(--panel-alt); padding: 4px 7px; }
 .lb-tbl td.c-C b, .lb-tbl td.c-presence b { font-family: var(--font-display); font-size: 17px; color: var(--accent); }
 /* one panel per v33 condition */
 #lb-sections > .lb-table-panel { margin-top: 18px; }
 .lb-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
 .lb-sec-head .panel-title { margin: 0; }
-.lb-sec-head .lb-dl { margin-left: auto; padding: 4px 10px; font-size: 12px; }
+.lb-sec-head .lb-dl { padding: 4px 10px; font-size: 12px; }
 /* per-metric charts, the prize panel and the model window */
 .lb-ext { font-size: 12px; text-decoration: none; opacity: .7; }
 .lb-charts { margin-top: 12px; }
@@ -55,6 +54,23 @@ html[data-theme="light"] body.lb { --bg: #f7f6f2; --panel: #ffffff; --panel-alt:
 .lb-modal-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding-right: 80px; }
 .lb-modal-head h2 { margin: 0; font-size: 22px; }
 .lb-h3 { margin: 18px 0 8px; font-size: 15px; }
+/* the model window's four-cornered shape: ability at the top and left, propensity at the right and bottom */
+.sq-box { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }
+.sq-box .lb-svg { flex: 0 1 400px; max-width: 400px; }
+.sq-ring { fill: none; stroke: rgba(255,255,255,.13); }
+.sq-mean { fill: none; stroke: var(--text-dim, #a0a3ad); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.sq-area { fill-opacity: .28; stroke-width: 2.4; stroke-linejoin: round; }
+.sq-dot { stroke: #16161b; stroke-width: 2; }
+.sq-t { fill: var(--text-dim, #a0a3ad); font: 600 12.5px var(--font-body, sans-serif); }
+.sq-v { fill: var(--text, #eee); font: 700 15px var(--mono, monospace); }
+.sq-say { flex: 1 1 340px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; }
+.sq-kind { padding-left: 12px; border-left: 3px solid var(--teal-bright, #2fb8a0); }
+.sq-kind.pr { border-color: var(--accent, #ed1b76); }
+.sq-kind h4 { margin: 0 0 6px; font-size: 13px; }
+.sq-kind p { margin: 0 0 8px; font-size: 13.5px; }
+.sq-kind small { display: block; color: var(--text-dim, #a0a3ad); font-size: 12px; line-height: 1.45; }
+.sq-say > p { grid-column: 1 / -1; margin: 0; }
+.sq-key { display: inline-block; width: 22px; margin-right: 6px; border-top: 2px dashed var(--text-dim, #a0a3ad); vertical-align: 3px; }
 body.lb-noscroll { overflow: hidden; }
 @media (max-width: 560px) { .lb-grid { grid-template-columns: 1fr; } .lb-modal { padding: 8px; } .lb-modal-card { padding: 14px 12px 20px; } }
 /* the evaluation video in a disclosure (the player itself: vplayer.css) */
@@ -81,8 +97,6 @@ body.lb-noscroll { overflow: hidden; }
 .lb-hero-row { margin: 2px 0 6px; max-width: 640px; }
 .lb-hero-row .lb-explainer { margin: 0; }
 /* the rule agents in the same table: a quieter group under the models */
-.lb-tbl tr.lb-sep-rules td { border-top: 2px solid var(--border); }
-.lb-rules-note { margin-top: 8px; }
 /* models / people tabs; the people table opens a row to the seats of that game */
 .lb-tabs { display: inline-flex; gap: 4px; margin: 6px 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
 .lb-tabs button { padding: 6px 18px; border: 0; border-radius: 7px; background: transparent; color: var(--text-dim); font: 600 14px var(--font-body, sans-serif); cursor: pointer; }
@@ -167,7 +181,7 @@ body.lb-noscroll { overflow: hidden; }
 /* a row is a lineup (ADR 0003): four seats, each an icon on a light disc (company logos are dark or coloured, so
    the disc keeps them visible on the dark and the light theme) with the model's name under it */
 .lb-lineup-cell { display: flex; align-items: flex-start; gap: 4px; }
-.web5 .lb-lineup-btn { display: block; padding: 4px 4px 2px; margin: -4px 0 0 -4px; border: 1px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 400; white-space: normal; cursor: pointer; text-align: left; }
+.web5 .lb-lineup-btn { display: flex; align-items: center; gap: 9px; padding: 4px 4px 2px; margin: -4px 0 0 -4px; border: 1px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 400; white-space: normal; cursor: pointer; text-align: left; }
 .web5 .lb-lineup-btn:hover:not(:disabled) { border-color: var(--border); background: var(--panel-alt); filter: none; }
 .lb-lineup-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lb-lineup { display: inline-flex; gap: 4px; }
@@ -175,8 +189,16 @@ body.lb-noscroll { overflow: hidden; }
 .lb-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 1px solid var(--border); overflow: hidden; color: #1d1b20; font-weight: 700; }
 .lb-ico img { width: 22px; height: 22px; object-fit: contain; }
 .lb-ico-registered img, .lb-ico-bot img { width: 32px; height: 32px; }
+.lb-ico-anthropic, .lb-ico-openai { border-color: transparent; border-radius: 0; background: none; }  /* the mascots stand without a disc */
+.lb-ico-anthropic img, .lb-ico-openai img { width: 100%; height: 100%; }
 .lb-nm { font-size: 10.5px; line-height: 1.2; text-align: center; color: var(--text); overflow-wrap: anywhere; }
 .lb-owner { font: 9.5px var(--mono, monospace); color: var(--text-dim); text-align: center; overflow-wrap: anywhere; }
+.lb-model { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.lb-model .lb-owner { display: block; text-align: left; font-size: 10.5px; }
+/* the seats every row shares, at the right of the table's heading */
+.lb-lineup-key { margin-left: auto; align-self: center; }
+.lb-lineup-key .lb-seat:first-child { margin-right: 6px; }
+.lb-ico-q { background: none; border: 2px dashed var(--accent); color: var(--accent); font-size: 18px; }
 #lb-modal-body > .lb-lineup { margin: 10px 0 4px; }
 
 /* ==== the ranking as a picture, above the video, the curve and the table (leaderboard.js rankBoard).
@@ -188,7 +210,6 @@ body.lb-noscroll { overflow: hidden; }
 .lb-rank-head { display: grid; grid-template-columns: var(--rk-cols); column-gap: var(--rk-gap); align-items: end; padding: 22px var(--rk-pad) 10px; border-bottom: 1px solid var(--border); }
 .lb-rank-head > div:first-child { grid-column: 1 / 3; }
 .lb-rank-head h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 22px; }
-.lb-rank-head p { margin: 0; font-size: 12.5px; color: var(--text-dim); max-width: 46ch; }
 .lb-rk-axis { grid-column: 3; position: relative; height: 16px; font: 10.5px var(--mono); color: var(--text-dim); }
 .lb-rk-axis span { position: absolute; transform: translateX(-50%); }
 .lb-rk-axis span:first-child { transform: none; }
@@ -220,12 +241,6 @@ body.lb-noscroll { overflow: hidden; }
 .lb-rk-c { font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 1; text-align: right; display: grid; gap: 4px; justify-items: end; }
 .lb-rk:first-child .lb-rk-c { font-size: 52px; color: var(--accent); }
 .lb-rk-c small { font: 400 10.5px var(--mono); color: var(--text-dim); }
-/* (*) on a C from before the seat count, and the note under the table that says so */
-.lb-oldc { margin-left: 2px; font: 400 11px var(--mono); color: var(--text-dim); vertical-align: super; }
-.lb-rk-c .lb-oldc { font-size: 12px; }
-.lb-oldc-note { margin: 10px 0 0; }
-.lb-rk-sub { grid-column: 3; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 11.5px; color: var(--text-dim); }
-.lb-rk-sub b { font-family: var(--mono); font-weight: 500; color: var(--text); }
 @keyframes lb-rk-grow { from { transform: scaleX(0); } }
 @media (max-width: 860px) {
   .lb-rank { --rk-cols: 36px minmax(0, 1fr) 84px; --rk-gap: 10px; }
@@ -234,7 +249,7 @@ body.lb-noscroll { overflow: hidden; }
   .lb-rk-who { grid-column: 2; }
   .lb-rk-c { grid-column: 3; grid-row: 1; font-size: 24px; }
   .lb-rk:first-child .lb-rk-c { font-size: 36px; }
-  .lb-rk-track, .lb-rk-sub { grid-column: 1 / -1; }
+  .lb-rk-track { grid-column: 1 / -1; }
   .lb-rk:first-child .lb-rk-n { font-size: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .lb-rk-track .bar { animation: none; } }
@@ -314,4 +329,3 @@ html[data-theme="light"] body.lb .lb-rk-track .bar, html[data-theme="light"] bod
   .lb-pod-1 .lb-pod-step { height: 118px; } .lb-pod-2 .lb-pod-step { height: 88px; } .lb-pod-3 .lb-pod-step { height: 68px; }
   .lb-pr-row { grid-template-columns: 26px 26px minmax(0, 1fr) 64px; } .lb-pr-track { display: none; }
 }
-.lb-sec-head .lb-dl-csv { margin-left: 0; }

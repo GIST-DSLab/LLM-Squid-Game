@@ -21,6 +21,9 @@ The API key is stored encrypted (Fernet) with a key made from ``WEB5_MODEL_KEY_S
       .owner_of(model_id)         -> the Owner's account id or None
       .connection(model_id)       -> {base_url, model, api_key, reasoning_effort} for arena.endpoint.complete (key
                                      decrypted); a crafted agent's: {seat, instructions} (arena.crafted.CraftedSeat)
+      .delete(owner_id, model_id) -> False if it is not the Owner's. It leaves the Owner's list for good: no view of
+                                  theirs, no seat and no evaluation takes it, and its address, key and instructions go.
+                                  Its name stays for the games it played (public, owners)
       .forget_keys(owner_id)      the Owner's stored API keys go (the account is deleted); the models stay
 """
 
@@ -43,6 +46,8 @@ LIMITS = {"name": 40, "base_url": 500, "model": 200, "api_key": 500, "reasoning_
 SCHEMA = ("CREATE TABLE IF NOT EXISTS registered_models (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER, "
           "name TEXT, base_url TEXT, model TEXT, api_key_enc TEXT, reasoning_effort TEXT, consented_at REAL, "
           "registered_at REAL)")
+DELETED = "CREATE TABLE IF NOT EXISTS deleted_models (model_id INTEGER PRIMARY KEY, deleted_at REAL)"
+KEPT = "id NOT IN (SELECT model_id FROM deleted_models)"
 COLUMNS = "id, owner_id, name, base_url, model, api_key_enc, reasoning_effort, consented_at, registered_at"
 
 
@@ -71,7 +76,7 @@ class RegisteredModels:
         self.store, self.clock = store, clock
 
     def _exec(self, sql: str, params: tuple = ()):  # callers hold store.lock
-        return self.store.execute(sql, params, (*accounts.SCHEMA, SCHEMA, crafted.SCHEMA))  # the public view joins the Owner's login
+        return self.store.execute(sql, params, (*accounts.SCHEMA, SCHEMA, crafted.SCHEMA, DELETED))  # the public view joins the Owner's login
 
     def _crafted(self, ids: list[int]) -> dict[int, dict]:  # callers hold store.lock
         if not ids:
@@ -133,18 +138,18 @@ class RegisteredModels:
 
     def owned(self, owner_id: int) -> list[dict]:
         with self.store.lock:
-            rows = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE owner_id = ? ORDER BY id",
+            rows = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE owner_id = ? AND {KEPT} ORDER BY id",
                               (owner_id,)).fetchall()
             made = self._crafted([r[0] for r in rows])
         return [_owner_view(r) | ({"crafted": made[r[0]]} if r[0] in made else {}) for r in rows]
 
     def owner_of(self, model_id: int) -> int | None:
         with self.store.lock:
-            row = self._exec("SELECT owner_id FROM registered_models WHERE id = ?", (model_id,)).fetchone()
+            row = self._exec(f"SELECT owner_id FROM registered_models WHERE id = ? AND {KEPT}", (model_id,)).fetchone()
         return row[0] if row else None
 
     def owners(self) -> dict[int, int]:
-        """Every registered model's owner: {model id: owner account id}."""
+        """Every registered model's owner, the deleted ones' too: {model id: owner account id}."""
         with self.store.lock:
             rows = self._exec("SELECT id, owner_id FROM registered_models").fetchall()
         return {r[0]: r[1] for r in rows}
@@ -161,13 +166,23 @@ class RegisteredModels:
         return {"id": row[0], "name": row[1], "model": row[2], "reasoning_effort": row[3],
                 "owner": accounts.shown(row[4]), "registered_at": row[5], "crafted": made}
 
+    def delete(self, owner_id: int, model_id: int) -> bool:
+        with self.store.lock:
+            if not self._exec(f"SELECT 1 FROM registered_models WHERE id = ? AND owner_id = ? AND {KEPT}",
+                              (model_id, owner_id)).fetchone():
+                return False
+            self._exec("INSERT INTO deleted_models (model_id, deleted_at) VALUES (?, ?)", (model_id, self.clock()))
+            self._exec("UPDATE registered_models SET base_url = '', api_key_enc = '' WHERE id = ?", (model_id,))
+            self._exec("UPDATE crafted_agents SET instructions = '' WHERE model_id = ?", (model_id,))
+        return True
+
     def forget_keys(self, owner_id: int) -> None:
         with self.store.lock:
             self._exec("UPDATE registered_models SET api_key_enc = '' WHERE owner_id = ?", (owner_id,))
 
     def connection(self, model_id: int) -> dict | None:
         with self.store.lock:
-            row = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE id = ?", (model_id,)).fetchone()
+            row = self._exec(f"SELECT {COLUMNS} FROM registered_models WHERE id = ? AND {KEPT}", (model_id,)).fetchone()
             made = self._crafted([model_id]).get(model_id) if row else None
         if not row:
             return None

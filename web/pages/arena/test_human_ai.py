@@ -62,12 +62,43 @@ def test_a_crafted_agent_is_a_registered_model_with_its_base_model_and_instructi
     assert m["crafted"]["instructions"] == INSTRUCTIONS and m["base_url"] == "" and not m["has_key"]
     public = client.get(f"/api/registered-models/{made['id']}").json()
     assert public["crafted"] is True and INSTRUCTIONS not in json.dumps(public)  # the instructions are the Owner's
-    assert client.get("/api/crafted-agents/seats").json() == {"seats": [{"seat": "sol", "model": "gpt-6-sol"}]}
+    assert client.get("/api/crafted-agents/seats").json() == {"seats": [{"seat": "sol", "model": "gpt-6-sol", "level": 1, "locked": False}]}
     for bad, why in [({"seat": "nope"}, "바탕 모델"), ({"instructions": ""}, "지시문"), ({"instructions": "x" * 2001}, "2000"),
                      ({"consent": False}, "동의")]:
         r = craft(client, owner, **bad)
         assert r.status_code == 422 and why in r.json()["detail"], r.text
     assert endpoint.requests == []  # no check call: the base model is the server's
+
+
+def test_a_base_model_is_locked_below_its_level(client, github, crafting, monkeypatch):
+    assert settings.CRAFT_LEVELS == {"public_sol": 15, "public_astra": 30}  # Luna: from the start
+    monkeypatch.setattr(settings, "CRAFT_LEVELS", {"sol": 15})
+    owner = login(client, github, "ann", id=11)
+    seat = lambda **kw: client.get("/api/crafted-agents/seats", **kw).json()["seats"][0]  # noqa: E731
+    assert seat()["locked"] and seat(headers=owner) == {"seat": "sol", "model": "gpt-6-sol", "level": 15, "locked": True}
+    r = craft(client, owner)
+    assert r.status_code == 403 and "레벨 15부터" in r.json()["detail"]
+    assert client.get("/api/mine", headers=owner).json()["models"] == []
+    with monkeypatch.context() as m:
+        m.setattr("web.server.humans.account_exp", lambda *a, **k: 84_000)  # level 15
+        assert not seat(headers=owner)["locked"] and craft(client, owner).status_code == 200
+    monkeypatch.setenv("WEB5_ADMINS", "11")
+    assert not seat(headers=owner)["locked"] and craft(client, owner, name="Mine").status_code == 200
+
+
+def test_a_deleted_agent_leaves_its_owner_s_page_and_every_seat(client, github, endpoint, crafting, peers, store):
+    ann, bob = login(client, github, "ann", id=11), login(client, github, "bob", id=12)
+    mid, kept = craft(client, ann).json()["id"], craft(client, ann, name="Kept").json()["id"]
+    path = f"/api/registered-models/{mid}"
+    assert client.delete(path).status_code == 401 and client.delete(path, headers=bob).status_code == 404
+    assert client.delete(path, headers=ann).json() == {"deleted": True}
+    assert client.delete(path, headers=ann).status_code == 404
+    assert [m["id"] for m in client.get("/api/mine", headers=ann).json()["models"]] == [kept]
+    assert human_ai_room(client, ann, mid).status_code == 403
+    assert client.post("/api/evaluations", json={"model_id": mid, "lineup": "self"}, headers=ann).status_code == 404
+    assert client.get(path).json()["name"] == "Terse"  # its games keep its name
+    with store.lock:
+        assert "\n".join(store.conn.iterdump()).count(INSTRUCTIONS) == 1  # the kept agent's
 
 
 def test_only_the_maker_s_own_agent_sits_with_them(client, github, endpoint, crafting, peers):

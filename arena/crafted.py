@@ -7,7 +7,7 @@ tab and the my-records page take it as any registered model. Its calls go throug
 base seat (the server's key and daily model budget), with the instructions added to the end of the SYSTEM prompt after
 a blank line, where a peer's persona goes (squid/game.py ``_ask``). The engine's rulebook and messages are unchanged.
 
-    seats()                      [{seat, model}]: what an agent may be made from
+    seats()                      [{seat, model, level}]: what an agent may be made from, and the level it needs
     with_instructions(messages, text) -> messages whose system message ends with *text*
     CraftedSeat(conn)            a seat answered by the base seat's provider with the instructions; conn = {seat, instructions}
 """
@@ -28,7 +28,7 @@ def config(seat: str):
 
 
 def seats() -> list[dict]:
-    return [{"seat": s, "model": config(s).model} for s in settings.CRAFT_SEATS]
+    return [{"seat": s, "model": config(s).model, "level": settings.CRAFT_LEVELS.get(s, 1)} for s in settings.CRAFT_SEATS]
 
 
 def with_instructions(messages: list[dict], text: str) -> list[dict]:

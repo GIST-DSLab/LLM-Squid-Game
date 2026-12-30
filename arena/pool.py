@@ -3,7 +3,6 @@
     pooled(difficulty)       whether a room difficulty draws its peers (``"pool": True``)
     seats(difficulty)        the experiment seats a room of that difficulty may call: its listed peers', or every seat
                              of the pool
-    faces(difficulty)        its three peers as the create form lists them (arena.settings.peer_face)
     peers(difficulty, seed)  a room's three peers: the listed ones, or three drawn with the room's seed
     voices(seed)             a room's three peers' voices, drawn with the room's seed (arena.settings.ROOM_VOICES)
     table(key, games)        the peers of every game of an evaluation, the same for whoever is evaluated with *key*
@@ -36,10 +35,6 @@ def seats(difficulty: int) -> set[str]:
     if pooled(difficulty):
         return set(settings.POOL["models"]) | {settings.POOL["anchor"]}
     return {p["seat"] for p in settings.room_peers(difficulty)}
-
-
-def faces(difficulty: int) -> list[dict]:
-    return [{"pool": True}] * PEERS if pooled(difficulty) else settings.room_peers(difficulty)
 
 
 def _peer(model: str, way: dict, persona: str | None) -> dict:
