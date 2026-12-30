@@ -73,8 +73,8 @@ def test_the_other_lineups_keep_their_own_rules(client, github, endpoint, runs_r
     assert row["game"] == "mix"
 
 
-def test_the_submit_page_and_the_lobby_offer_the_control_agents_first(client):
-    page = client.get("/submit.html").text
-    assert page.index('<option value="control">') < page.index('<option value="self">')
-    assert 'name="lineup" value="control"' in client.get("/arena.html").text
-    assert "control:" in client.get("/submit.js").text and "control:" in client.get("/mine.js").text
+def test_the_arena_asks_for_the_control_lineup_alone(client):
+    page, js = client.get("/arena.html").text, client.get("/arena.js").text
+    assert 'name="lineup"' not in page and 'name="lg-lineup"' not in page  # nothing to pick, in a league neither
+    assert js.count('lineup: "control"') == 2 and "44판" in page
+    assert "control:" in client.get("/mine.js").text

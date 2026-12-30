@@ -1,26 +1,10 @@
-/* mine.css — my page (mine.html, main.mine-me) and the submit page (submit.html). Builds on styles.css / web5.css /
+/* mine.css — my page (mine.html, main.mine-me). Builds on styles.css / web5.css /
    arena.css (lobby hero, panel, fields, flash). */
 html[data-site-lang="ko"] .lang-en, html[data-site-lang="en"] .lang-ko { display: none; }
 .mine-page { word-break: keep-all; }
 .mine-page .panel { margin-bottom: 18px; }
-.web5 label.mine-consent { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 8px; font-size: 14px; line-height: 1.5; }
-.mine-consent input { margin-top: 3px; flex: none; }
 .web5 button.danger { color: var(--danger-color); border-color: rgba(224, 87, 91, 0.5); }
 .web5 button.danger:hover:not(:disabled) { background: rgba(224, 87, 91, 0.12); }
-.mine-difficulty { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-end; margin: 6px 0 12px; }
-.mine-difficulty .f { margin: 0; }
-.mine-opponents { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; }
-.mine-opponent { display: inline-flex; align-items: center; gap: 6px; }
-.mine-opponent img { width: 18px; height: 18px; }
-.mine-limits { list-style: none; margin: 4px 0 12px; padding: 0; font-size: 14px; line-height: 1.6; }
-.mine-limits .why { color: var(--text-dim); }
-/* submit.html */
-.submit-steps, .submit-reqs { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
-.submit-steps li + li, .submit-reqs li + li { margin-top: 4px; }
-.submit-example { margin: 12px 0 6px; font-size: 14px; }
-.submit-example summary { cursor: pointer; color: var(--text-dim); }
-.submit-example pre { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; overflow-x: auto; white-space: pre; }
-.submit-page #sub-pick button { align-self: flex-end; }
 
 /* ---- mine.html ---------------------------------------------------------------------------------------------- */
 .mine-me [hidden] { display: none !important; }

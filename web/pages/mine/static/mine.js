@@ -3,7 +3,7 @@
 // (GET /api/me/invite) — the play-type badges (GET /api/me/badges) — the admin tile (GET /api/me "admin"), the games sat in logged in (GET /api/me/human-games,
 // web/pages/leaderboard), the Owner's models and evaluation requests (GET /api/mine; POST /api/evaluations asks again for a
 // stopped request's lineup, a refusal says why and from when: next_at; registering a model and asking for a new lineup
-// are on submit.html, submit.js), each lineup's results (GET /api/mine/lineups: C, games, its game logs) and
+// are on the arena's AI screens, arena.js), each lineup's results (GET /api/mine/lineups: C, games, its game logs) and
 // DELETE /api/account (web/pages/mine). An account made with Google login (GET /api/me "provider") sees one line in
 // place of the model sections. The login token comes from web/shared/login.js (window.web5Login.headers()).
 (function () {
@@ -44,12 +44,12 @@
   let allGames = false;
 
   // one registered model: its name, the model and base_url it calls (base_url only its Owner sees), its settings, and
-  // the link to ask for an evaluation on the submit page with this model picked
+  // the link to ask for an evaluation on the arena page with this model picked
   function modelCard(m) {
     const card = el("article", "mine-model");
     const head = el("div", "mine-model-head");
     const ask = el("a", "mine-btn", t("평가 신청", "Evaluate"));
-    ask.href = "submit.html?model=" + m.id;
+    ask.href = "arena.html?agent=" + m.id + "#challenge";
     const drop = el("button", "small mine-model-del", t("삭제", "Delete"));
     drop.type = "button";
     drop.addEventListener("click", function () { removeModel(m, drop); });

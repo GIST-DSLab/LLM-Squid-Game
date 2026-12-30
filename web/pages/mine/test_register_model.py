@@ -140,10 +140,13 @@ def test_a_registered_model_cannot_be_changed_only_registered_anew(client, githu
 
 
 def test_the_page_registers_and_lists_and_the_top_bar_links_it(client):
-    page = client.get("/submit.html")  # registering is on the submit page, my records link it
-    assert page.status_code == 200 and 'src="submit.js' in page.text and 'name="consent"' in page.text
-    js = client.get("/submit.js").text
-    assert "/api/registered-models" in js and "/api/mine" in js and "web5Login.headers()" in js
+    page = client.get("/arena.html").text  # registering is on the arena's AI screens, my records link them
+    assert all(f'id="{x}"' in page for x in ("lobby-ai", "form-register", "form-craft", "form-agent"))
+    assert all(f'name="{x}"' in page for x in ("base_url", "api_key", "reasoning_effort", "instructions", "consent"))
+    js = client.get("/arena.js").text
+    assert '"/registered-models"' in js and '"/crafted-agents"' in js and '"/mine"' in js
+    old = client.get("/submit.html").text  # the former page's links go on to those screens
+    assert "arena.html?agent=" in old and "#challenge" in old and "#craft" in old and "#ai" in old
     mine = client.get("/mine.html").text
-    assert 'src="mine.js' in mine and 'href="submit.html"' in mine and "submit.html?model=" in client.get("/mine.js").text
+    assert 'src="mine.js' in mine and 'href="arena.html#ai"' in mine and "arena.html?agent=" in client.get("/mine.js").text
     assert 'href="mine.html"' in client.get("/login.js").text

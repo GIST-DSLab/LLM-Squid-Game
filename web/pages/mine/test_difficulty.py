@@ -84,7 +84,4 @@ def test_the_difficulties_api_names_each_ones_opponents_and_the_request_screen_o
         "medium": [sol, sol, {"model": "claude-opus-5-5", "name": "Claude Opus 5.5", "icon": "anthropic"}],
         "high": [luna, luna, luna],
     }
-    page = client.get("/submit.html").text  # new requests are asked for on the submit page: a level, never its models
-    assert 'id="sub-opponents"' not in page and "레벨 1" in page
-    js = client.get("/submit.js").text
-    assert "/api/difficulties" not in js
+    assert "/difficulties" not in client.get("/arena.js").text  # no page shows a level's opponents

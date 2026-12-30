@@ -212,6 +212,7 @@
       if (/[\uAC00-\uD7A3][^\n]*\n[^\n]+$/.test(msg)) msg = msg.split("\n")[tx(0, 1)];  // "Korean\nEnglish" (web/pages/arena)
       const e = new Error(msg);
       e.status = r.status;
+      e.next = data && data.next_at;  // a refused evaluation request: from when it can be asked for
       throw e;
     }
     return data;
@@ -456,6 +457,9 @@
   let roomsTimer = null;
   function lobbyStep(step) {
     $("lobby-mode").classList.toggle("hidden", step !== "mode");
+    $("lobby-ai").classList.toggle("hidden", step !== "ai");
+    $("form-register").classList.toggle("hidden", step !== "register");
+    $("form-craft").classList.toggle("hidden", step !== "craft");
     $("form-agent").classList.toggle("hidden", step !== "agent");
     $("lobby-choice").classList.toggle("hidden", step !== "choice");
     $("form-create").classList.toggle("hidden", step !== "create");
@@ -466,6 +470,7 @@
     if (step === "choice") { loadLive(); liveTimer = setInterval(loadLive, 5000); }
     if (step === "mode") loadLeagues();
     if (step === "agent") loadAgents();
+    if (step === "register" || step === "craft") openMaker(step);
   }
 
   // the games in play on this server (GET /api/live) over the two cards: arena rooms and registered models'
@@ -541,7 +546,7 @@
   });
   $("view-lobby").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-step]");
-    if (b && (["choice", "mode", "agent"].includes(b.dataset.step) || !blockedByUnfinished())) lobbyStep(b.dataset.step);
+    if (b && (["choice", "mode", "ai", "register", "craft", "agent"].includes(b.dataset.step) || !blockedByUnfinished())) lobbyStep(b.dataset.step);
   });
   function useName(name) {  // the name given on the invitation; no field changes it afterwards
     if (!name) return;
@@ -569,7 +574,9 @@
     picksOf = taking = null;
     if (plan.length) preset();
     if (prefill) { $("form-join").code.value = prefill.toUpperCase(); $("form-join").querySelector(".join-by-code").open = true; }
-    const next = prefill ? "join" : "mode";  // a room link goes straight to joining
+    const linked = !prefill && AI_LINKS[location.hash];  // arena.html#craft and the like, from other pages
+    if (linked) { mode = "ai"; history.replaceState(null, "", location.pathname + location.search); }
+    const next = prefill ? "join" : linked || "mode";  // a room link goes straight to joining
     if (invitedHere || !window.arenaInvite) lobbyStep(next);
     else invite(next);
     loadModels();
@@ -596,11 +603,14 @@
   const loggedIn = () => !!(window.web5Login && window.web5Login.token());
   const MODE_NAME = { human: "Human", ai: "AI", human_ai: "Human-AI" };
   const LEAGUE_STATE = bi({ upcoming: ["시작 전", "not started"], open: ["진행 중", "open"], ended: ["끝남", "ended"] });
+  const AI_LINKS = { "#ai": "ai", "#register": "register", "#craft": "craft", "#challenge": "agent" };
   let myAgents = [];  // my registered models (GET /api/mine): an endpoint of mine, or one made on the site (crafted)
+  let myMine = {};  // the rest of GET /api/mine: my evaluation requests and the request limits now
+  let wantAgent = new URLSearchParams(location.search).get("agent");  // the agent to have picked when the list opens
   async function loadMyAgents() {
-    if (!loggedIn()) { myAgents = []; return; }
-    try { myAgents = (await api("GET", "/mine", undefined, loginHeaders())).models || []; }
-    catch { myAgents = []; }
+    if (!loggedIn()) { myAgents = []; myMine = {}; return; }
+    try { myMine = await api("GET", "/mine", undefined, loginHeaders()); myAgents = myMine.models || []; }
+    catch { myAgents = []; myMine = {}; }
   }
   const agentKind = (m) => (m.crafted ? tx(`만든 에이전트 · 바탕 ${m.model}`, `made here · on ${m.model}`) : tx(`등록 모델 · ${m.model}`, `registered · ${m.model}`));
   // a league's room (human, human_ai): the league's game and difficulty shown as the server will set them
@@ -627,7 +637,7 @@
       leagueFields();
       return lobbyStep("create");
     }
-    lobbyStep("agent");
+    lobbyStep(m === "ai" ? "ai" : "agent");
   }
   $("lobby-mode").addEventListener("click", (ev) => {
     const b = ev.target.closest(".mode-card[data-mode]");
@@ -637,7 +647,8 @@
   async function loadAgents(keep) {  // keep: the same list in the other language, its pick kept
     const ai = mode === "ai";
     show("ai-extra", ai);
-    segSync($("form-agent"));
+    $("agent-back").dataset.step = ai ? "ai" : "mode";
+    $("ai-limit").textContent = "";
     $("agent-err").textContent = "";
     $("btn-agent").innerHTML = ai ? tx("평가 신청", "Ask for an evaluation") : tx("다음 — 방 만들기", "Next — make the room");
     $("agent-note").textContent = ai ? tx("— 내 에이전트만 판을 둡니다", "— your agent plays alone") : tx("— 나와 같은 방에 앉을 에이전트", "— the agent that sits with you");
@@ -647,20 +658,64 @@
       return;
     }
     await loadMyAgents();
-    $("btn-agent").disabled = !myAgents.length;
-    const was = keep && $("form-agent").querySelector('input[name="agent"]:checked');
-    const on = (was && myAgents.find((m) => String(m.id) === was.value)) || myAgents[myAgents.length - 1];
+    // its 44 games are asked for once: queued, in play or done, they cannot be asked for again (a stopped request can)
+    const asked = (m) => ai && (myMine.evaluations || []).some((e) => e.model_id === m.id && e.lineup === "control" && !["failed", "cancelled"].includes(e.state));
+    const free = myAgents.filter((m) => !asked(m));
+    $("btn-agent").disabled = !free.length;
+    const lim = ai && (myMine.limits || {}).difficulty;
+    if (lim) $("ai-limit").textContent = tx(`남은 신청 ${lim.left} / ${lim.limit}`, `Requests left ${lim.left} / ${lim.limit}`) + (lim.why ? ` · ${lim.why}` : "") +
+      (lim.next_at ? tx(` · 다음 신청 가능: ${when(lim.next_at)}`, ` · next: ${when(lim.next_at)}`) : "");
+    const was = keep ? ($("form-agent").querySelector('input[name="agent"]:checked') || {}).value : wantAgent;
+    const on = free.find((m) => String(m.id) === String(was)) || free[free.length - 1];
     $("agent-list").innerHTML = myAgents.length ? myAgents.map((m) =>
-      `<label class="room-row agent-row"><input type="radio" name="agent" value="${m.id}"${m === on ? " checked" : ""}>` +
-      `<span class="rr-main"><span class="rr-title"><b>${esc(m.name)}</b></span><span class="rr-sub small muted">${esc(agentKind(m))}</span></span></label>`).join("")
-      : `<p class="small muted">${tx("아직 내 에이전트가 없습니다. 아래에서 새로 만들거나 내 모델 주소를 등록하세요.", "No agent of yours yet. Make one or register a model address below.")}</p>`;
+      `<label class="room-row agent-row"><input type="radio" name="agent" value="${m.id}"${m === on ? " checked" : ""}${asked(m) ? " disabled" : ""}>` +
+      `<span class="rr-main"><span class="rr-title"><b>${esc(m.name)}</b>${asked(m) ? ` <span class="tag">${tx("신청함", "asked")}</span>` : ""}</span><span class="rr-sub small muted">${esc(agentKind(m))}</span></span></label>`).join("")
+      : `<p class="small muted">${tx("아직 내 에이전트가 없습니다. 아래에서 프롬프트로 만들거나 모델을 등록하세요.", "No agent of yours yet. Make one or register a model address below.")}</p>`;
   }
-  $("form-agent").addEventListener("click", (ev) => {
-    const b = ev.target.closest(".seg-pick button[data-v]");
-    if (!b) return;
-    $("form-agent").elements.lineup.value = b.dataset.v;
-    segSync($("form-agent"));
+  // the two ways to a new agent: my model's address (#form-register), or a base model with my instructions (#form-craft).
+  // Either ends at the list of my agents with the new one picked
+  async function openMaker(step) {
+    const f = $("form-" + step);
+    f.querySelector(".lc-back").dataset.step = mode === "ai" ? "ai" : "agent";
+    show(f.querySelector(".ai-login"), !loggedIn());
+    $("btn-" + step).disabled = !loggedIn();
+    $(step + "-err").textContent = "";
+    if (step !== "craft") return;
+    let seats = [];
+    try { seats = (await api("GET", "/crafted-agents/seats", undefined, loginHeaders())).seats || []; }
+    catch (e) { $("craft-err").textContent = tx(`바탕 모델을 읽지 못했습니다: ${e.message}`, `Could not read the base models: ${e.message}`); }
+    const sel = $("craft-seat"), was = sel.value;
+    sel.innerHTML = seats.map((x) => `<option value="${esc(x.seat)}"${x.locked ? " disabled" : ""}>${esc(x.model)}${x.locked ? tx(` · 🔒 레벨 ${x.level}부터`, ` · 🔒 from level ${x.level}`) : ""}</option>`).join("");
+    const open = seats.find((x) => !x.locked && x.seat === was) || seats.find((x) => !x.locked);
+    if (open) sel.value = open.seat;
+  }
+  async function makeAgent(step, path, body, said) {
+    $("btn-" + step).disabled = true;
+    $(step + "-err").textContent = step === "register" ? tx("확인 호출을 보내는 중…", "Sending the check call…") : "";
+    try {
+      const made = await api("POST", path, body, loginHeaders());
+      $("form-" + step).reset();
+      $("craft-count").textContent = "0 / 2000";
+      wantAgent = made.id;
+      lobbyStep("agent");
+      flash(said(made), "info");
+    } catch (e) { $(step + "-err").textContent = e.message; }
+    finally { $("btn-" + step).disabled = false; }
+  }
+  $("form-register").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const el = ev.target.elements;  // not the form's own .name
+    makeAgent("register", "/registered-models", { name: el.name.value, model: el.model.value, base_url: el.base_url.value, api_key: el.api_key.value,
+      reasoning_effort: el.reasoning_effort.value, consent: el.consent.checked },
+      (d) => tx(`등록했습니다. 확인 호출의 completion_tokens = ${d.check.completion_tokens}`, `Registered. The check call's completion_tokens = ${d.check.completion_tokens}`));
   });
+  $("form-craft").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const el = ev.target.elements;
+    makeAgent("craft", "/crafted-agents", { name: el.name.value, seat: el.seat.value, instructions: el.instructions.value, consent: el.consent.checked },
+      () => tx("에이전트를 만들었습니다.", "The agent is made."));
+  });
+  $("form-craft").elements.instructions.addEventListener("input", (ev) => { $("craft-count").textContent = `${ev.target.value.length} / 2000`; });
   $("form-agent").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const picked = $("form-agent").querySelector('input[name="agent"]:checked');
@@ -671,13 +726,12 @@
       if (plan.length) preset();
       return lobbyStep("create");
     }
-    const lineup = $("form-agent").elements.lineup.value;
     $("btn-agent").disabled = true;
     try {
-      await api("POST", "/evaluations", { model_id: agentPick.id, lineup }, loginHeaders());
+      await api("POST", "/evaluations", { model_id: agentPick.id, lineup: "control" }, loginHeaders());
+      await loadAgents();
       $("agent-err").innerHTML = `<span class="ok-note">${tx("평가 신청을 넣었습니다. 진행은 <a href=\"mine.html\">내 기록</a>에서 봅니다.", "Asked. Follow it on <a href=\"mine.html\">my records</a>.")}</span>`;
-    } catch (e) { $("agent-err").textContent = tx(`신청하지 못했습니다: ${e.message}`, `Could not ask: ${e.message}`); }
-    finally { $("btn-agent").disabled = false; }
+    } catch (e) { $("agent-err").textContent = tx(`신청하지 못했습니다: ${e.message}`, `Could not ask: ${e.message}`) + (e.next ? tx(` · 다음 신청 가능: ${when(e.next)}`, ` · next: ${when(e.next)}`) : ""); $("btn-agent").disabled = false; }
   });
 
   // the leagues (GET /api/leagues): join one (with an agent of mine in an AI or Human-AI league), read its standings,
@@ -698,7 +752,7 @@
     const opened = rows.filter((r) => r.querySelector('.lg-rank[aria-expanded="true"]')).map((r) => r.dataset.id);
     const agentSelect = (l) => (myAgents.length ? `<select class="lg-agent" aria-label="${tx("함께 들어갈 내 에이전트", "My agent for the league")}">` +
       myAgents.map((m) => `<option value="${m.id}"${String(m.id) === picked[l.id] ? " selected" : ""}>${esc(m.name)}</option>`).join("") + "</select>"
-      : `<a class="small" href="submit.html#craft">${tx("에이전트 만들기", "Make an agent")}</a>`);
+      : `<a class="small" href="arena.html#ai" data-step="craft">${tx("에이전트 만들기", "Make an agent")}</a>`);
     $("league-list").innerHTML = leagues.map((l) => {
       const needsAgent = l.mode !== "human", open = l.state !== "ended";
       const join = !l.joined && open ? (loggedIn() ? (needsAgent ? agentSelect(l) : "") + `<button type="button" class="primary tiny lg-join"${needsAgent && !myAgents.length ? " disabled" : ""}>${tx("참가", "Join")}</button>`
@@ -765,12 +819,11 @@
   $("league-make").addEventListener("change", (ev) => {
     if (ev.target.name !== "lg-mode") return;
     show($("league-make").querySelector(".lg-diff"), ev.target.value !== "ai");
-    show($("league-make").querySelector(".lg-lineup"), ev.target.value === "ai");
   });
   $("btn-league-make").addEventListener("click", async () => {
     const f = $("league-make"), v = (n) => f.querySelector(`[name="${n}"]`).value, m = v("lg-mode");
     const body = { name: v("lg-name").trim(), mode: m, game: v("lg-game"), starts_at: Date.parse(v("lg-start")) / 1000,
-      ends_at: Date.parse(v("lg-end")) / 1000, ...(m === "ai" ? { lineup: v("lg-lineup") } : { difficulty: Number(v("lg-difficulty")) }) };
+      ends_at: Date.parse(v("lg-end")) / 1000, ...(m === "ai" ? { lineup: "control" } : { difficulty: Number(v("lg-difficulty")) }) };
     $("league-err").textContent = "";
     try { await api("POST", "/leagues", body, loginHeaders()); f.open = false; loadLeagues(); }
     catch (e) { $("league-err").textContent = e.message; }
@@ -1299,6 +1352,7 @@
       if (plan.length) renderSeatRows();
       if (!$("lobby-mode").classList.contains("hidden")) loadLeagues();
       if (!$("form-agent").classList.contains("hidden")) loadAgents(true);
+      if (!$("form-craft").classList.contains("hidden")) openMaker("craft");
       loadLive();
       loadRooms();
       if (unfinished) checkUnfinished();

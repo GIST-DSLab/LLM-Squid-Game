@@ -1,5 +1,5 @@
 /* the lobby's first step (arena.html #lobby-mode): Human, AI and Human-AI as three cards, the leagues under them, and
-   the panel that picks my agent (#form-agent) */
+   AI's own three cards (#lobby-ai), and the panels that register, make and pick my agent (.agent-panel) */
 .lobby-mode { display: flex; flex-direction: column; gap: 18px; }
 .mode-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 820px) { .mode-cards { grid-template-columns: 1fr; } }
@@ -8,7 +8,7 @@
 .one-screen #view-lobby .lobby-mode { flex: none; }  /* the cards keep their height; the host's picture gives way */
 .one-screen.web5 #view-lobby .mode-card { min-height: 132px; padding: 18px 22px; }
 .one-screen.web5 #view-lobby .mode-card .lc-sub { position: relative; z-index: 1; max-width: 30em; }
-.one-screen #view-lobby:has(#form-agent:not(.hidden)) .lobby-hero { display: none; }
+.one-screen #view-lobby:has(.agent-panel:not(.hidden)) .lobby-hero { display: none; }
 .one-screen #view-lobby .leagues .room-list { max-height: 260px; overflow-y: auto; }
 .league-row { flex-wrap: wrap; align-items: center; gap: 8px; }
 .league-row .lg-agent { max-width: 180px; }
@@ -28,3 +28,19 @@
 /* the way back to the three cards, under the make / join cards (the wide one-screen layout places it under the band) */
 .lc-back-mode { justify-self: start; }
 @media (min-width: 960px) { .one-screen #view-lobby .lobby-choice:not(.hidden) .lc-back-mode { grid-row: 5; grid-column: 1; } }
+.agent-row:has(input:disabled) { cursor: default; opacity: .6; }
+.web5 label.mine-consent { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 8px; font-size: 14px; line-height: 1.5; }
+.mine-consent input { margin-top: 3px; flex: none; }
+/* registering a model: what its address must do beside the form */
+.agent-panel { word-break: keep-all; }
+.ai-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px 32px; }
+.ai-split > div { min-width: 0; }
+.ai-split h3 { margin: 0 0 8px; font-size: 15px; }
+@media (max-width: 900px) { .ai-split { grid-template-columns: minmax(0, 1fr); } }
+.web5 .linklike { all: unset; cursor: pointer; color: var(--teal-bright); text-decoration: underline; text-underline-offset: 3px; }
+.web5 .linklike:focus-visible { outline: 2px solid var(--teal-bright); outline-offset: 2px; }
+.submit-steps, .submit-reqs { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
+.submit-steps li + li, .submit-reqs li + li { margin-top: 4px; }
+.submit-example { margin: 12px 0 6px; font-size: 14px; }
+.submit-example summary { cursor: pointer; color: var(--text-dim); }
+.submit-example pre { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; overflow-x: auto; white-space: pre; }

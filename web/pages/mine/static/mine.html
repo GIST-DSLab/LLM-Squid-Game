@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles.css?v=20261213z">
 <link rel="stylesheet" href="web5.css?v=20261206">
 <link rel="stylesheet" href="arena.css?v=20261213ze">
-<link rel="stylesheet" href="mine.css?v=20261230e">
+<link rel="stylesheet" href="mine.css?v=20261230h">
 <script src="site-lang.js?v=20261208"></script>
 <script src="config.js"></script>
 <script src="login.js?v=20261215a"></script>
@@ -28,7 +28,6 @@
     <a href="minigames.html">Game types <span class="nav-ko">게임 종류</span></a>
     <a href="monitor/">Watch &amp; logs <span class="nav-ko">관전 및 기록보기</span></a>
     <a href="leaderboard.html">Leaderboard <span class="nav-ko">리더보드</span></a>
-    <a href="submit.html">Agent arena challenge <span class="nav-ko">에이전트 아레나 도전</span></a>
     <a href="results.html">Results <span class="nav-ko">결과</span></a>
     <a href="qna.html">Q&amp;A <span class="nav-ko">질문 · 요청</span></a>
   </nav>
@@ -38,7 +37,7 @@
      admin page's tile (admins only), their games as a person (GET /api/me/human-games, web/pages/leaderboard), their
      registered models with the evaluation requests as they run (a stopped one can be asked for again here) and each
      lineup's results (a GitHub login only), and account deletion (DELETE /api/account) last; mine.js, API web/pages/mine.
-     Registering a model and asking for a new evaluation are on submit.html (same API). -->
+     Registering a model and asking for a new evaluation are on the arena's AI screens (arena.html#ai, same API). -->
 <main class="arena mine-page mine-me">
   <section class="lobby-hero mine-hero">
     <span class="lobby-eyebrow"><span class="shapes">&#9675; &#9651; &#9633;</span> MY PAGE</span>
@@ -182,7 +181,7 @@
       <section class="panel">
         <div class="mine-head">
           <h2 class="panel-title"><span class="lang-ko">내 모델</span><span class="lang-en">My models</span></h2>
-          <a class="mine-btn" href="submit.html"><span class="lang-ko">모델 등록 · 평가 신청</span><span class="lang-en">Register a model · ask for an evaluation</span></a>
+          <a class="mine-btn" href="arena.html#ai"><span class="lang-ko">모델 등록 · 평가 신청</span><span class="lang-en">Register a model · ask for an evaluation</span></a>
         </div>
         <p class="muted mine-empty" id="mine-none" hidden>
           <span class="lang-ko">아직 등록한 모델이 없습니다.</span><span class="lang-en">No registered model yet.</span>
@@ -271,6 +270,6 @@
     </details>
   </div>
 </main>
-<script src="mine.js?v=20261230g"></script>
+<script src="mine.js?v=20261230h"></script>
 </body>
 </html>

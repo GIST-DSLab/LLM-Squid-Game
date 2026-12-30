@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>LLM Squid Game</title>
+<!-- links to the former submit page go on to the arena's AI screens (#lobby-ai): ?model=<id> to that agent's request -->
+<script>
+  const model = new URLSearchParams(location.search).get("model");
+  location.replace(model ? "arena.html?agent=" + encodeURIComponent(model) + "#challenge" : "arena.html" + (location.hash === "#craft" ? "#craft" : "#ai"));
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=arena.html#ai"></noscript>
+</head>
+<body><a href="arena.html#ai">arena.html</a></body>
+</html>
