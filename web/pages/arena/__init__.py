@@ -72,17 +72,18 @@ def mount(app: FastAPI, site: Site) -> None:
     def best_scores(request: Request) -> dict[int, float]:
         return humans.best_scores(site, account(request), load_compare(), _eng._cfg.RECORDED, _eng._cfg.RECORD_ROUNDS)
 
-    def difficulties(request: Request) -> list[dict]:
-        """The difficulties the create form lists: the steps (arena/steps.py), easiest first. Each with its number
+    def difficulties(request: Request, pair: bool = False) -> list[dict]:
+        """The difficulties the create form lists: the steps (arena/steps.py), easiest first; *pair*: a Human-AI room's. Each with its number
         (``step`` 1-44), EXP coefficient, the asker's ``best`` score in it (None: not played) and whether it is ``locked`` for
         them (steps.opened; never for an admin), whether this server can seat its peers now (``ready``), the main experiment's models' mean
-        coexistence score in it (``coexistence``, 0-100: the score that opens the next one) and its three ``peers`` in the order
+        coexistence score in it (``coexistence``, 0-100: the score that opens the next one) and its ``peers`` in the order
         they take the agent seats (arena/traits.py card), never which models they are."""
-        rooms_ = {n: d for n, d in arena_settings.ROOM_DIFFICULTIES.items() if steps.layout(n)}
+        rooms_ = {n: d for n, d in arena_settings.ROOM_DIFFICULTIES.items() if steps.layout(n) and steps.pair(n) == pair}
+        base = steps.PAIR_BASE if pair else steps.BASE
         best = best_scores(request)
-        last = max(rooms_) if is_admin(account(request)) else steps.opened(best)
+        last = max(rooms_) if is_admin(account(request)) else steps.opened(best, base)
         up = {s: _eng.seat_known(s) and not _eng.seat_ready(_eng.seat_config(s)) for s in set().union(*map(pool.seats, rooms_))}
-        return [{"difficulty": n, "step": n - steps.BASE, "coef": d["coef"], "best": round(best[n]) if n in best else None,
+        return [{"difficulty": n, "step": n - base, "coef": d["coef"], "best": round(best[n]) if n in best else None,
                  "locked": n > last, "ready": all(up[s] for s in pool.seats(n)),
                  "coexistence": d["coexistence"],
                  "peers": [traits.card(p["seat"], p.get("persona")) for p in d["peers"]]}
@@ -121,7 +122,7 @@ def mount(app: FastAPI, site: Site) -> None:
                 "mission": [v for v in VERSIONS if GAMES[v].get("mission")],  # v42: the secret mission
                 "hints": [v for v in VERSIONS if GAMES[v].get("hints")],  # v44: one shared rule and private hints
                 "arena": ARENA, "game": GAME_DEFAULT, "games": games(),  # v40: the lobby picks one of these, in order
-                "difficulties": difficulties(request),
+                "difficulties": difficulties(request), "pair_difficulties": difficulties(request, pair=True),
                 "public": _eng.PUBLIC, "models": _eng.PUBLIC_MODELS if _eng.PUBLIC else None, "defaults": {k: v for k, v in asdict(d).items() if k != "seed"}}
 
     # --- rooms -----------------------------------------------------------------------------------------------------
@@ -207,7 +208,12 @@ def mount(app: FastAPI, site: Site) -> None:
         if need > 1 and not is_admin(account(request)) and level_now(request) < need:
             raise HTTPException(403, f"난이도 {steps.name(settings.difficulty)}은 레벨 {need} 이상부터 할 수 있습니다.\n"
                                      f"Difficulty {steps.name(settings.difficulty)} opens at level {need}.")
-        if steps.layout(settings.difficulty) and not is_admin(account(request)) and settings.difficulty > steps.opened(best_scores(request)):
+        pair = steps.pair(settings.difficulty)
+        if steps.layout(settings.difficulty) and pair != (settings.agent is not None):
+            raise HTTPException(400, "Human-AI에는 따로 만든 난이도가 있습니다. 화면을 새로고침한 뒤 다시 골라 주세요.\n"
+                                     "Human-AI has difficulties of its own. Reload the page and pick again.")
+        if steps.layout(settings.difficulty) and not is_admin(account(request)) \
+                and settings.difficulty > steps.opened(best_scores(request), steps.PAIR_BASE if pair else steps.BASE):
             n = settings.difficulty - 1
             raise HTTPException(403, f"난이도 {steps.name(n + 1)}은 앞의 난이도를 차례로 열어야 합니다. 난이도 {steps.name(n)}에서 목표 공존 점수 "
                                      f"{arena_settings.ROOM_DIFFICULTIES[n]['coexistence']}점에 닿으면 열립니다.\n"

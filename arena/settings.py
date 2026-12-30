@@ -32,10 +32,10 @@ run at once.
                  admin's aside (a step has none: arena/steps.py ``opened``). ``check`` (a short name): the difficulty began as a check preset
                  A difficulty with ``pool`` in place of ``peers`` draws its three peers from POOL (arena/pool.py).
                  Numbers 101-144 are the 44 steps a person picks from (arena/steps.py: the control lineup's layouts by
-                 how hard they are); the others are in no list and stay for the records and leagues made with them
+                 how hard they are), 201-244 those of a Human-AI room (arena/pairs.py: two peers); the others are in no list and stay for the records and leagues made with them
     room_peers   a room difficulty's listed peers, each as a dict
     ROOM_VOICES  the voice deck of a person's room (arena/pool.py ``voices``): every game of every room difficulty
-                 but the 44 steps draws its three peers' voices from it, whatever their model and persona (None: no voice; an entry
+                 but the steps draws its three peers' voices from it, whatever their model and persona (None: no voice; an entry
                  listed n times is drawn n times as often; empty: no peer has a voice). An evaluation's peers have
                  none
     POOL         the peer pool (arena/pool.py): what a pooled room difficulty draws its peers from and an evaluation's

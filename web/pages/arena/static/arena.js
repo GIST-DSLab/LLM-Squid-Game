@@ -286,10 +286,13 @@
   // which models they are. arena.html?pick=models keeps the per-seat model picker; a room made with it is not blind.
   const PICK_URL = new URLSearchParams(location.search).get("pick") === "models";
   let PICK_MODELS = PICK_URL;  // in my own waiting room: whether that room was made so (takeRoomPicks)
-  let difficulties = [];
-  // a difficulty as people read it (arena/steps.py name): number 100 + n is step n of the 44, any other one its own number
-  const DIFF_STEPS = 44, isStep = (n) => n > 100 && n <= 100 + DIFF_STEPS;
-  const diffName = (n) => (isStep(Number(n)) ? `${n - 100}/${DIFF_STEPS}` : String(n));
+  // the difficulties the form lists: a Human-AI room has its own (two peers beside my agent and me)
+  let diffLists = { human: [], human_ai: [] }, difficulties = [];
+  const diffsOf = (m) => diffLists[m === "human_ai" ? "human_ai" : "human"];
+  // a difficulty as people read it (arena/steps.py name): number 100 + n is step n of the 44, 200 + n that of a Human-AI
+  // room, any other one its own number
+  const DIFF_STEPS = 44, isStep = (n) => (n > 100 && n <= 100 + DIFF_STEPS) || (n > 200 && n <= 200 + DIFF_STEPS);
+  const diffName = (n) => (isStep(Number(n)) ? `${n % 100}/${DIFF_STEPS}` : String(n));
   const difficultyPick = () => difficulties.find((d) => String(d.difficulty) === $("form-create").difficulty.value);
   const modelSeat = () => (PICK_MODELS ? modelPickDefault() : { who: "model" });
   const HARNESS = { claude_cli: "Claude Code", codex_cli: "Codex", ollama: "Ollama API", openai: "OpenAI API", anthropic: "Anthropic API" };
@@ -570,6 +573,7 @@
     useName(kept(() => localStorage.getItem(NAME_KEY)) || "");
     meAt = drawSeat();  // a new draw each time the lobby opens
     mode = "human"; agentPick = null; leaguePick = null;
+    takeDifficulties();
     PICK_MODELS = PICK_URL;
     picksOf = taking = null;
     if (plan.length) preset();
@@ -624,6 +628,7 @@
     mode = m;
     leaguePick = league || null;
     agentPick = null;
+    takeDifficulties();
     if (!league) defaultDifficulty();
     if (m === "human") {
       if (plan.length) preset();
@@ -811,13 +816,14 @@
   function leagueForm() {  // an admin's form: the games and difficulties as /api/models lists them
     const f = $("league-make"), sel = (n) => f.querySelector(`[name="${n}"]`), was = (n, v) => (sel(n).value === String(v) ? " selected" : "");
     sel("lg-game").innerHTML = gameList().map((g) => `<option value="${esc(g.key)}"${was("lg-game", g.key)}>${esc(gko(g))}</option>`).join("");
-    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${tx(` · 목표 공존 점수 ${d.coexistence}`, ` · target ${d.coexistence}`)}</option>`).join("");
+    sel("lg-difficulty").innerHTML = diffsOf(sel("lg-mode").value).map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${tx(` · 목표 공존 점수 ${d.coexistence}`, ` · target ${d.coexistence}`)}</option>`).join("");
     const pad = (n) => String(n).padStart(2, "0"), local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if (!sel("lg-start").value) sel("lg-start").value = local(new Date());
     if (!sel("lg-end").value) sel("lg-end").value = local(new Date(Date.now() + 7 * 864e5));
   }
   $("league-make").addEventListener("change", (ev) => {
     if (ev.target.name !== "lg-mode") return;
+    leagueForm();
     show($("league-make").querySelector(".lg-diff"), ev.target.value !== "ai");
   });
   $("btn-league-make").addEventListener("click", async () => {
@@ -832,13 +838,14 @@
   // the deployed server lists its experiment seats (Claude Code / Codex logins on the VM) only with the researcher code,
   // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
-  // one row per difficulty, easiest first, in a list that scrolls: its number, its three peers as faces in the order they
+  // one row per difficulty, easiest first, in a list that scrolls: its number, its peers as faces in the order they
   // take the agent seats (the ones this plan leaves no seat for are faded, diffFaces), its target (the main
   // experiment's models' mean coexistence score), my best score in it and its EXP coefficient. The next one opens once
   // my best reaches the target. A face is a button of its own over the row's, so a locked row's peers can be read too
   // (peerCard)
   const lockSay = (d) => { const p = difficulties.find((x) => x.step === d.step - 1);
     return tx(`난이도 ${p.step}에서 목표 공존 점수 ${p.coexistence}점에 닿으면 열립니다.`, `Opens once difficulty ${p.step}'s target coexistence score, ${p.coexistence}, is reached.`); };
+  function takeDifficulties() { difficulties = diffsOf(mode); drawDifficulties(); }
   function drawDifficulties() {
     $("difficulty-pick").innerHTML = `<div class="diff-head" aria-hidden="true"><span>${tx("난이도", "Difficulty")}</span><span>${tx("동료", "Peers")}</span>` +
       `<span class="d-goal">${tx("목표 공존 점수", "Target coexistence score")}</span><span class="d-best">${tx("내 최고 점수", "My best score")}</span><span>EXP</span></div>` +
@@ -917,8 +924,8 @@
       const m = await api("GET", "/models", undefined, { ...loginHeaders(), ...(code ? { "X-Seat-Code": code } : {}) });  // an admin's login opens every seat
       seats = m.seats || [];
       apiModel = m;
-      difficulties = m.difficulties || [];
-      drawDifficulties();
+      diffLists = { human: m.difficulties || [], human_ai: m.pair_difficulties || [] };
+      takeDifficulties();
       if (leaguePick || inRoom()) segSync($("form-create"));  // its difficulty is set, in the list or not
       else defaultDifficulty();
       $("difficulty-box").classList.toggle("hidden", PICK_MODELS || !difficulties.length);

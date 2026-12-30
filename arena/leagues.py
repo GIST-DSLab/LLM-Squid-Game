@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from . import lineups, settings
+from . import lineups, settings, steps
 from .registered import Refused
 
 SCHEMA = (
@@ -68,6 +68,8 @@ class Leagues:
             if isinstance(d, bool) or str(d) not in {str(n) for n in settings.ROOM_DIFFICULTIES}:
                 raise Refused("난이도는 " + ", ".join(str(n) for n in settings.ROOM_DIFFICULTIES) + " 가운데 하나")
             difficulty = int(d)
+            if steps.layout(difficulty) and steps.pair(difficulty) != (mode == settings.HUMAN_AI):
+                raise Refused("Human-AI 리그와 Human 리그는 난이도가 서로 다름")
         try:
             starts, ends = float(form.get("starts_at")), float(form.get("ends_at"))
         except (TypeError, ValueError) as err:

@@ -505,14 +505,17 @@ class RoomSettings:
         """A difficulty of arena/steps.py sits as its layout did, wherever the plan puts its seats: the maker in the
         evaluated seat, the peers in the first of the others (each where it sat there), anyone else in the last ones.
         The seed moves inside its run of four to the layout's place in it: the engine starts seat i with
-        ``shares[(i + seed) % 4]``, so every seat starts with the layout's tokens, and the puzzles are this seed's own."""
+        ``shares[(i + seed) % 4]``, so every seat starts with the layout's tokens, and the puzzles are this seed's own.
+        A Human-AI room's step (arena/pairs.py) names the seat of the maker's agent too."""
         g = steps.layout(self.difficulty)
         if g is None:
             return
+        if "agent" in g and self.agent is None:
+            raise ValueError("a Human-AI difficulty needs the maker's agent in the plan (who: agent)")
         plan = self.plan or [{"who": "me"}] + [{"who": "human"}] * (self.humans - 1) + [{"who": "model"}] * (4 - self.humans)
-        plan = sorted((x for x in plan if x["who"] != "me"), key=lambda x: x["who"] != "model")
-        plan.insert(AGENTS.index(g["seat"]), {"who": "me"})
-        self.plan = plan
+        at = {g["seat"]: {"who": "me"}, **({g["agent"]: next(x for x in plan if x["who"] == "agent")} if "agent" in g else {})}
+        rest = iter(sorted((x for x in plan if x not in at.values()), key=lambda x: x["who"] != "model"))
+        self.plan = [at[a] if a in at else next(rest) for a in AGENTS]
         self.seed += g["seed"] % 4 - self.seed % 4
 
     @property

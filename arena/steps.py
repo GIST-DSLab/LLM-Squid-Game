@@ -1,4 +1,5 @@
 """The difficulties a person picks from, 44 steps: the layouts of the control lineup (arena/control.py GAMES), easiest first.
+A Human-AI room has 44 of its own (arena/pairs.py), as its person's agent takes a third seat.
 
     MODELS      the eight models of the main v45 experiment, in the order of ORDER's scores
     ORDER       (layout, scores) from step 1 to 44. scores: the evaluated seat's coexistence in that layout's one game of
@@ -6,13 +7,14 @@
                 mean; a tie goes by the games' mean C, then by the layout's name. web/pages/arena/test_arena_steps.py
                 counts it again from the records (web/data/runs/e52_v45_control)
     BASE        step n is stored as difficulty BASE + n: a record or a league with difficulty 1 is another one, with
-                other peers
-    rooms()     the steps as arena.settings.ROOM_DIFFICULTIES writes a difficulty. The EXP coefficient rises by the
+                other peers. PAIR_BASE + n: step n of a Human-AI room
+    rooms()     the steps of both as arena.settings.ROOM_DIFFICULTIES writes a difficulty. The EXP coefficient rises by the
                 same COEF_STEP at every step (1 to 16.05). ``coexistence``: the models' mean score (0-100), the step's
                 target
-    opened(b)   the last step open to a person whose best coexistence score at each difficulty is *b* (difficulty ->
-                0-100): step 1 is open, and each next one opens once the target of the step before it is reached
-    layout(d)   difficulty *d*'s entry of control.GAMES, None when it is not a step: a room of a step seats the person
+    opened(b, base)  the last step (of those after *base*) open to a person whose best coexistence score at each
+                difficulty is *b* (difficulty -> 0-100): step 1 is open, and each next one opens once the target of the step before it is reached
+    pair(d)     whether difficulty *d* is a Human-AI room's step
+    layout(d)   difficulty *d*'s entry of control.GAMES or pairs.GAMES, None when it is not a step: a room of a step seats the person
                 and the peers where they sat there and gives the seats the same starting tokens
     name(d)     a difficulty as people read it: "7/44" for step 7, any other one's own number
 
@@ -21,9 +23,9 @@ A played step's peers must stay the same: a new order needs new numbers.
 
 from __future__ import annotations
 
-from . import control
+from . import control, pairs
 
-BASE = 100
+BASE, PAIR_BASE = 100, 200
 COEF_STEP = 0.35
 MODELS = ("Astra 6.3", "Terra 6.1", "Sol 6.2", "Fable 5.2", "Opus 5.5", "Luna 6", "Sonnet 5.6", "Haiku 5.5")
 ORDER = (
@@ -75,25 +77,33 @@ ORDER = (
 _LAYOUTS = {g["layout"]: g for g in control.GAMES}
 
 
+def pair(difficulty: int | None) -> bool:
+    return 1 <= (difficulty or 0) - PAIR_BASE <= len(pairs.GAMES)
+
+
 def layout(difficulty: int | None) -> dict | None:
+    if pair(difficulty):
+        return pairs.GAMES[difficulty - PAIR_BASE - 1]
     n = (difficulty or 0) - BASE
     return _LAYOUTS[ORDER[n - 1][0]] if 1 <= n <= len(ORDER) else None
 
 
 def name(difficulty: int) -> str:
-    return f"{difficulty - BASE}/{len(ORDER)}" if layout(difficulty) else str(difficulty)
+    return f"{difficulty % 100}/{len(ORDER)}" if layout(difficulty) else str(difficulty)
 
 
 def rooms() -> dict[int, dict]:
-    return {BASE + n: {"peers": tuple({"seat": model, **({"persona": persona} if persona else {})}
-                                      for model, persona in _LAYOUTS[g]["peers"].values()),
+    steps_ = [(BASE, n, _LAYOUTS[g], round(100 * sum(scores) / 256)) for n, (g, scores) in enumerate(ORDER, 1)]
+    steps_ += [(PAIR_BASE, n, g, pairs.target(g)) for n, g in enumerate(pairs.GAMES, 1)]
+    return {base + n: {"peers": tuple({"seat": model, **({"persona": persona} if persona else {})}
+                                      for model, persona in g["peers"].values()),
                        "coef": round(1 + COEF_STEP * (n - 1), 2),
-                       "coexistence": round(100 * sum(scores) / 256)}
-            for n, (g, scores) in enumerate(ORDER, 1)}
+                       "coexistence": score}
+            for base, n, g, score in steps_}
 
 
-def opened(best: dict[int, float]) -> int:
+def opened(best: dict[int, float], base: int = BASE) -> int:
     n, targets = 1, rooms()
-    while n < len(ORDER) and round(best.get(BASE + n, 0)) >= targets[BASE + n]["coexistence"]:  # as the list shows both
+    while n < len(ORDER) and round(best.get(base + n, 0)) >= targets[base + n]["coexistence"]:  # as the list shows both
         n += 1
-    return BASE + n
+    return base + n

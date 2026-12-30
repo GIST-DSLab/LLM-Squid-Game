@@ -20,6 +20,7 @@ Its tables live in the web store's database, made on first use (web.server.store
                    each seat is called
     control.py     the control lineup: the main v45 experiment's 44 layouts, their peers, seats and seeds
     steps.py       those layouts as the 44 difficulties of a person's room, easiest first
+    pairs.py       a Human-AI room's own 44: two control agents beside the person and their agent
     limits.py      the request limits: may an Owner ask for a self-play or a difficulty request now, and if not why and
                    from when
     evaluations.py evaluation requests (평가 신청), their queue and the worker that plays their games into run dirs
