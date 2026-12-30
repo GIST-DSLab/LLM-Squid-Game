@@ -35,6 +35,7 @@
     cancelled: ["취소", "cancelled"],
   };
   const LINEUPS = {
+    control: ["통제 에이전트 셋과", "With three control agents"],
     self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"], low: ["난이도 low", "Difficulty low"],
     medium: ["난이도 medium", "Difficulty medium"], high: ["난이도 high", "Difficulty high"],
   };

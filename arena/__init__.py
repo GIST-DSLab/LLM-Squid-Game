@@ -16,7 +16,7 @@ Its tables live in the web store's database, made on first use (web.server.store
     settings.py    the numbers and lineup kinds in one place: games played at once (WEB5_EVAL_CONCURRENCY, default 2),
                    games per request (10) and their seeds (the v33 experiment's 4101-4110), the registered models'
                    experiment folder, the difficulties' opponents, the request limits
-    lineups.py     the lineups a registered model is evaluated in (self-play, difficulty low / medium / high) and how
+    lineups.py     the lineups a registered model is evaluated in (self-play, control, difficulty low / medium / high) and how
                    each seat is called
     limits.py      the request limits: may an Owner ask for a self-play or a difficulty request now, and if not why and
                    from when

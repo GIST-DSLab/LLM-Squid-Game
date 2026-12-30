@@ -1,8 +1,10 @@
 """Evaluation requests (평가 신청) and their queue, kept in the web store's database (tables made on first use), and the
 worker that plays them inside the app's process (spec: 평가 신청과 대기열).
 
-A request asks for one lineup of one registered model (arena.lineups.KINDS) and plays ``settings.GAMES`` games of the
-mix (v43; the site's game definition, given to ``Queue``) on the experiment's seeds (``settings.SEEDS``).
+A request asks for one lineup of one registered model (arena.lineups.KINDS) and plays its games (``lineups.seeds``: 44 in the
+control lineup, ``settings.GAMES`` in the others) of the
+mix on the experiment's seeds (``lineups.seeds``): v45 for the control lineup, v43 for the others (the site's game
+definitions, given to ``Queue``).
 
     states   queued -> running (its first game has started) -> done (its lineup has all its games finished)
              failed (a game raised: ``fault`` and ``reason``; the request's other games are not started, and one in play
@@ -28,7 +30,7 @@ lineup's four seat views, the registered model first), ``seats`` (agent -> seat 
 ``lineup_kind``, ``registered_model``, ``request``, ``game`` (1-based) and ``seed``, and its
 ``model`` is the lineup's key, so the leaderboard pools the lineup's games (no base_url or key anywhere).
 
-    Queue(store, clock, registered, runs_dir, game, cell, concurrent_games=settings.CONCURRENT_GAMES, describe=...)
+    Queue(store, clock, registered, runs_dir, game, cell, control, concurrent_games=settings.CONCURRENT_GAMES, describe=...)
       .submit(owner_id, model_id, lineup, github_created_at, rounds=None)
                                                        -> view; raises Refused (404 not the Owner's model, 422 no such
                                                           lineup, 409 that lineup already queued, running or done; then
@@ -96,7 +98,7 @@ REASONS = {  # a registered model's EndpointError.kind -> the request's reason, 
 }
 OPPONENT_FAILED = "상대 모델 오류"  # a request stopped by an opponent seat's error: ours, not the Owner's
 SERVER = "서버 오류"
-STATE_WORDS = {"queued": "대기 중", "running": "진행 중", "done": "10판을 다 끝냄"}  # a refusal names the lineup's state
+STATE_WORDS = {"queued": "대기 중", "running": "진행 중", "done": "판을 다 끝냄"}  # a refusal names the lineup's state
 ACCOUNT_DELETED = "등록자가 계정을 삭제함"  # a request cancelled because its Owner deleted the account
 SERVER_STOPPED = "서버가 멈춤"  # a game cut off by the worker's stop (the app shuts down)
 SIBLING_FAILED = "같은 신청의 다른 판이 멈춤"  # a game cut off because another game of its request failed
@@ -149,16 +151,18 @@ def failure(err: Exception) -> tuple[str, str]:
 
 class Queue:
     def __init__(self, store, clock: Callable[[], float], registered, runs_dir: Path, game: dict, cell: dict,
-                 concurrent_games: int | None = None,
+                 control: tuple[dict, dict], concurrent_games: int | None = None,
                  describe: Callable[[str], dict] = lambda model: {"model": model},
                  extra: Callable[[], int] = lambda: 0, usage=None):
         """``registered``: arena.registered.RegisteredModels; ``runs_dir``: where the games' run dirs go (the runs root's
         ``settings.EXPERIMENT``); ``game``/``cell``: the site's game section (the mix) and its cell (start and shares);
+        ``control``: the same two for the control lineup;
         ``describe``: an opponent's seat view from its model name (the leaderboard's: display name and icon);
         ``extra``: games played at once on top of ``concurrent_games`` now (the connected workers', arena/workers.py);
         ``usage``: arena.usage.Usage, told each call an opponent's seat answered (the lab's logins pay for those)."""
         self.store, self.clock, self.registered = store, clock, registered
         self.runs_dir, self.game, self.cell = Path(runs_dir), dict(game), dict(cell)
+        self.control = control
         self.concurrent_games = concurrent_games or settings.CONCURRENT_GAMES
         self.describe, self.extra, self.usage = describe, extra, usage
         self.stopping, self.threads, self.busy = False, [], 0
@@ -220,7 +224,7 @@ class Queue:
                     "AND run_dir IS NOT NULL ORDER BY game").fetchall():
                 runs.setdefault(rid, []).append({"game": game + 1, "state": state,
                                                  "run": Path(run_dir).relative_to(self.runs_dir).as_posix()})
-        return [{"id": r[0], "model_id": r[2], "lineup": r[3], "state": r[4], "games": settings.GAMES,
+        return [{"id": r[0], "model_id": r[2], "lineup": r[3], "state": r[4], "games": len(lineups.seeds(r[3])),
                  "games_done": done.get(r[0], 0), "position": queued.index(r[0]) + 1 if r[0] in queued else None,
                  "reason": r[5] or None, "fault": r[10] or None, "requested_at": r[7], "started_at": r[8],
                  "finished_at": r[9], "runs": runs.get(r[0], [])} for r in rows]
@@ -333,18 +337,18 @@ class Queue:
                     # is played once per lineup (a failed request's game may still be in play when it is asked again)
                     "SELECT g.game FROM evaluation_games g JOIN evaluations p ON p.id = g.request_id WHERE "
                     "p.model_id = ? AND p.lineup = ? AND g.state IN ('done', 'running')", (model_id, lineup))}
-                nxt = next((i for i in range(settings.GAMES) if i not in taken), None)
+                nxt = next((i for i in range(len(lineups.seeds(lineup))) if i not in taken), None)
                 if nxt is None:
                     continue
                 now = self.clock()
                 self._exec("INSERT INTO evaluation_games (request_id, game, seed, state, started_at) "
-                           "VALUES (?, ?, ?, 'running', ?)", (rid, nxt, settings.SEEDS[nxt], now))
+                           "VALUES (?, ?, ?, 'running', ?)", (rid, nxt, lineups.seeds(lineup)[nxt], now))
                 (row,) = self._exec("SELECT MAX(id) FROM evaluation_games WHERE request_id = ?", (rid,)).fetchone()
                 if state == "queued":
                     self._exec("UPDATE evaluations SET state = 'running', started_at = COALESCE(started_at, ?) "
                                "WHERE id = ?", (now, rid))
                 return {"request": rid, "row": row, "model_id": model_id, "lineup": lineup, "game": nxt,
-                        "seed": settings.SEEDS[nxt], "settings": json.loads(extra) if extra else {}}
+                        "seed": lineups.seeds(lineup)[nxt], "settings": json.loads(extra) if extra else {}}
         return None
 
     def _finish(self, job: dict, run_dir: Path) -> None:
@@ -355,7 +359,7 @@ class Queue:
             (n,) = self._exec("SELECT COUNT(DISTINCT g.seed) FROM evaluation_games g JOIN evaluations p "
                               "ON p.id = g.request_id WHERE p.model_id = ? AND p.lineup = ? AND g.state = 'done'",
                               (job["model_id"], job["lineup"])).fetchone()
-            if n >= settings.GAMES:
+            if n >= len(lineups.seeds(job["lineup"])):
                 self._exec("UPDATE evaluations SET state = 'done', finished_at = ? WHERE id = ? AND state = 'running'",
                            (now, job["request"]))
 
@@ -379,12 +383,13 @@ class Queue:
         with self.writing:  # the Owner's name as it is now (rename_owner waits until meta.json is written)
             model, conn = self.registered.public(model_id), self.registered.connection(model_id)
             seats = lineups.seats(kind, model, conn, job["game"], self.describe)
-            game = {k: v for k, v in self.game.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
+            rules, start = self.control if kind == settings.CONTROL else (self.game, self.cell)
+            game = {k: v for k, v in rules.items() if k in e52.Settings.__dataclass_fields__ and k not in ("seats", "lang")}
+            game |= lineups.peers(kind, job["game"])
             if job["settings"].get("rounds"):
                 game["rounds"] = job["settings"]["rounds"]
             s = e52.Settings(**game)
-            cell = Cell("talk", self.cell["currency"], int(self.cell["start"]), arm=self.cell["arm"],
-                        shares=tuple(self.cell["shares"]))
+            cell = Cell("talk", start["currency"], int(start["start"]), arm=start["arm"], shares=tuple(start["shares"]))
             key = lineups.key(kind, model_id)
             name = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.clock())) + f"_s{seed}"
             out, n = self.runs_dir / lineups.folder(kind, model_id) / name, 1
@@ -396,7 +401,7 @@ class Queue:
                 self._exec("UPDATE evaluation_games SET run_dir = ? WHERE id = ?", (str(out), job["row"]))
             config = {"name": f"squid5_{settings.EXPERIMENT}_{lineups.folder(kind, model_id)}", "mode": "game",
                       "model": {"kind": "registered", "model": key}, "reps": 1, "seed0": seed, "workers": 1, "game": game,
-                      "cells": [{"cell_id": "talk", **{k: v for k, v in self.cell.items() if k != "cell_id"}}]}
+                      "cells": [{"cell_id": "talk", **{k: v for k, v in start.items() if k != "cell_id"}}]}
             (out / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
             (out / "meta.json").write_text(json.dumps(
                 {"model": key, "mode": "game", "settings": asdict(s), "lineup": lineups.lineup(kind, model, self.describe),

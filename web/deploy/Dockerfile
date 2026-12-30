@@ -27,6 +27,8 @@ COPY web/__init__.py /app/web/__init__.py
 COPY web/data/runs/e52_v33 /app/monitor/e52_v33
 COPY web/data/runs/e52_v33ab /app/monitor/e52_v33ab
 COPY web/data/runs/e52_v33so /app/monitor/e52_v33so
+# and the lineups beside the control peers that experiments played (squid/tools/monitor/compare.py CONTROL_PICK)
+COPY web/data/runs/e52_v45_control /app/monitor/e52_v45_control
 # newer runs keep events.jsonl as events.jsonl.xz in git (web/tools/runs_snapshot.py); the viewer seeks in the plain file
 COPY web/tools/runs_snapshot.py /app/web/tools/runs_snapshot.py
 RUN python /app/web/tools/runs_snapshot.py unpack /app/monitor

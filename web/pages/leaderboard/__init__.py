@@ -49,7 +49,7 @@ def mount(app: FastAPI, site: Site) -> None:
         """The model tab: the v33 default setup's lineups, one row each (four seats with a model name and an icon kind,
         games, C, Sen, total tokens and the paper's Table 1 columns) ranked by C in one list, and the simulated rule
         agents as lineups of four bots (squid/tools/monitor/compare.py ``v33_board``, ADR 0003). The registered models'
-        lineups (the runs root's ``arena.settings.EXPERIMENT``) join once they have their ten games."""
+        lineups (the runs root's ``arena.settings.EXPERIMENT``) join once they have all their games."""
         try:
             return owned(load_compare().v33_board(mon_root, registered))
         except Exception as err:  # noqa: BLE001

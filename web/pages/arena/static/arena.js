@@ -468,7 +468,7 @@
   let liveTimer = null;
   const viewer = (p) => (window.WEB5_LINK || ((x) => x))(p);
   const STAGE_KO = bi({ talk: ["대화", "talk"], solve: ["풀이", "solve"], stopped: ["멈추는 중", "stopping"], end: ["끝", "end"] });
-  const LINEUP_KO = bi({ self: ["자기 복제본", "self copies"], low: ["난이도 low", "difficulty low"], medium: ["난이도 medium", "difficulty medium"], high: ["난이도 high", "difficulty high"] });
+  const LINEUP_KO = bi({ control: ["통제 에이전트 셋과", "with three control agents"], self: ["자기 복제본", "self copies"], low: ["난이도 low", "difficulty low"], medium: ["난이도 medium", "difficulty medium"], high: ["난이도 high", "difficulty high"] });
   async function loadLive() {
     if ($("lobby-choice").classList.contains("hidden")) return clearInterval(liveTimer);
     let d;
@@ -633,8 +633,8 @@
     show("ai-extra", ai);
     segSync($("form-agent"));
     $("agent-err").textContent = "";
-    $("btn-agent").innerHTML = ai ? tx("평가 신청 (10판)", "Ask for its ten games") : tx("다음 — 방 만들기", "Next — make the room");
-    $("agent-note").textContent = ai ? tx("— 내 에이전트만 10판을 둡니다", "— your agent plays ten games alone") : tx("— 나와 같은 방에 앉을 에이전트", "— the agent that sits with you");
+    $("btn-agent").innerHTML = ai ? tx("평가 신청", "Ask for an evaluation") : tx("다음 — 방 만들기", "Next — make the room");
+    $("agent-note").textContent = ai ? tx("— 내 에이전트만 판을 둡니다", "— your agent plays alone") : tx("— 나와 같은 방에 앉을 에이전트", "— the agent that sits with you");
     if (!loggedIn()) {
       $("agent-list").innerHTML = `<p class="small muted">${tx("로그인해야 내 에이전트를 고를 수 있습니다. 위쪽 막대에서 로그인하세요.", "Log in (top bar) to pick an agent of yours.")}</p>`;
       $("btn-agent").disabled = true;

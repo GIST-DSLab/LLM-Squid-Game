@@ -1,6 +1,6 @@
 // Submit a model (submit.html): GET /api/mine for the logged-in Owner's models, requests and request limits,
 // POST /api/registered-models to register one, POST /api/crafted-agents to make one on the site from a base model and
-// instructions (GET /api/crafted-agents/seats lists the base models), and POST /api/evaluations to ask for a lineup's ten games (a refusal says why and from when: next_at). The requests are
+// instructions (GET /api/crafted-agents/seats lists the base models), and POST /api/evaluations to ask for a lineup's games (a refusal says why and from when: next_at). The requests are
 // followed on mine.html. ?model=<id> picks that model (my records' model table links here). The login token comes from
 // web/shared/login.js (window.web5Login.headers()).
 (function () {
@@ -10,6 +10,7 @@
   const when = (t) => new Date(t * 1000).toLocaleString(ko() ? "ko-KR" : "en-US");
   const word = (pair, key) => (pair ? pair[ko() ? 0 : 1] : key);
   const LINEUPS = {
+    control: ["통제 에이전트 셋과 (내 모델 ×1)", "With three control agents (my model ×1)"],
     self: ["자기 복제본 (내 모델 ×4)", "Self-play (my model ×4)"], low: ["레벨 1", "Level 1"],
     medium: ["레벨 2", "Level 2"], high: ["레벨 3", "Level 3"],
   };  // a level's opponents are the server's pick and are not shown here
@@ -52,7 +53,7 @@
   function paintLimits(limits) {
     const box = $("sub-limits");
     box.innerHTML = "";
-    [["self", ["자기 복제본", "Self-play"]], ["difficulty", ["레벨", "Level"]]].forEach(function (k) {
+    [["self", ["자기 복제본", "Self-play"]], ["difficulty", ["통제 에이전트 · 레벨", "Control agents or level"]]].forEach(function (k) {
       const l = limits[k[0]];
       if (!l) return;
       const li = document.createElement("li");

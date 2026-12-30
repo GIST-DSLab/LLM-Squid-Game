@@ -6,7 +6,8 @@ New rooms play v45 (squid/configs/e52v45_public_sol4.yaml): the mix, where each 
 engine, and each of those four as a game of its own (``v45_<game>``: that game's entry of the mix over the session's
 settings, so the numbers are in one file). In all of them there is no charge only when all of the agents called at SOLVE
 succeed. The secret mission is v42.
-The registered models' evaluations play EVAL_VERSION, the v43 mix, on its own seeds and starting tokens.
+The registered models' evaluations play EVAL_VERSION, the v43 mix, on its own seeds and starting tokens; those beside
+the control peers (arena/control.py) play VERSION.
 The versions v38 (minefield), v39 (maze), v41 (trade), v44 (signals) and v43 (their mix) ask for half of the agents: rooms
 made with them load, replay and count under their own version. The one-solver signal game (v33) and its joint variants
 (v36, v37) are at git tag e52-v33-final.

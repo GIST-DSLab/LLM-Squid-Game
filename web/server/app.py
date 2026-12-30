@@ -130,6 +130,7 @@ def make_app(store: Store | None = None, export_root: Path | None = None, runs_r
     site.leagues = Leagues(site.store, clock)
     site.evaluations = Queue(site.store, clock, site.registered, Path(runs) / arena_settings.EXPERIMENT,
                              site_game.GAMES[site_game.EVAL_VERSION], site_game.CELLS[site_game.EVAL_VERSION],
+                             control=(site_game.GAMES[site_game.VERSION], site_game.CELLS[site_game.VERSION]),
                              describe=load_compare().seat, extra=workers.POOL.extra_games,
                              usage=site.usage)
     app.state.store, app.state.site, app.state.rooms = site.store, site, {}

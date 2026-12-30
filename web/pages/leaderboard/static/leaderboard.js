@@ -61,13 +61,14 @@
     ? '<div class="small muted">' + tx("형식 오류 ", "Format errors ") + r.paper_format_errors[0] + " / " + r.paper_format_errors[1] + "</div>" : "");  // accuracy, and its malformed answers apart
   const tokM = (v) => (v == null ? "—" : v >= 1e5 ? (v / 1e6).toFixed(2) + "M" : Math.round(v).toLocaleString(tx("ko-KR", "en-US")));
   // a seat's icon (compare.py seat): a company logo, the registered model mascot or the guard (a rule bot)
-  const ICON = { registered: "assets/mascot-player.png", bot: "assets/guard-calm.png" };
+  const ICON = { registered: "assets/mascot-player.png", bot: "assets/guard-calm.png", control: "assets/guard-calm.png" };
   const iconSrc = (s) => ICON[s.icon] || (s.icon ? "assets/logos/" + s.icon + ".svg" : "");
+  const seatName = (s) => (s.icon === "control" ? tx("통제 에이전트", "Control agent") : s.name);  // arena/control.py: three peers that differ game by game
   function seatHTML(s) {
-    const src = iconSrc(s), tip = s.name + (s.owner ? " · " + s.owner : "") + (s.model && s.model !== s.name ? " (" + s.model + ")" : "");
+    const src = iconSrc(s), tip = seatName(s) + (s.owner ? " · " + s.owner : "") + (s.model && s.model !== s.name && s.icon !== "control" ? " (" + s.model + ")" : "");
     return '<span class="lb-seat" title="' + esc(tip) + '"><span class="lb-ico lb-ico-' + esc(s.icon || "none") + '">' +
       (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : esc(String(s.name || "?").slice(0, 1))) + "</span>" +
-      '<span class="lb-nm">' + esc(s.name) + "</span>" + (s.owner ? '<span class="lb-owner">' + esc(s.owner) + "</span>" : "") + "</span>";
+      '<span class="lb-nm">' + esc(seatName(s)) + "</span>" + (s.owner ? '<span class="lb-owner">' + esc(s.owner) + "</span>" : "") + "</span>";
   }
   const lineupHTML = (seats) => '<span class="lb-lineup">' + seats.map(seatHTML).join("") + "</span>";
   const sameModel = (r) => r.seats.every((s) => s.model === r.seats[0].model);
@@ -76,7 +77,8 @@
   const oldC = (r) => (r.C_of === "seat" ? "" : '<span class="lb-oldc" title="' + tx("바꾸기 전의 셈으로 구한 C (표 아래 설명)", "C by the count from before the change (see the note under the table)") + '">(*)</span>');
   const OLDC_NOTE = () => '<p class="small muted lb-oldc-note">' + tx("(*) 같은 모델 넷이 앉은 조합의 C는 수정되기 전의 값입니다(네 자리 모두를 판 끝까지 셈). 표시가 없는 C는 평가 자리 하나가 과제에 함께한 라운드까지만 센 값이라, 두 값을 그대로 견주지 않습니다.",
     "(*) The C of a lineup of four seats of one model is the value from before the change (all four seats counted to the game's end). A C without the mark counts only the rounds the one evaluated seat was at the task of, so the two are not compared as they are.") + "</p>";
-  const lineupName = (r) => (sameModel(r) ? r.seats[0].name : r.seats.map((s) => s.name).join(" · "));
+  // a lineup beside the control agents is named by its evaluated seat alone: the other three are the same in every such row
+  const lineupName = (r) => (sameModel(r) || r.game === "control" ? r.seats[0].name : r.seats.map(seatName).join(" · "));
   function row(r, i) {
     const runs = (r.runs || []).join(",");
     const link = (window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent(runs));
@@ -118,7 +120,7 @@
   }
   // one table: the lineups ranked by C, then the rule agents as the baselines
   function table(rows, rules) {
-    let body = rows.map(row).join("");
+    let body = rows.map((r) => row(r, BOARD.rows.indexOf(r))).join("");
     if (rules && rules.rows.length) body += sep() + rules.rows.map(ruleRow).join("");
     return "<table>" + head() + "<tbody>" + body + "</tbody></table>" + (rows.some((r) => r.games > 0 && oldC(r)) ? OLDC_NOTE() : "");
   }
@@ -131,7 +133,7 @@
         rows.length + " lineups · " + games + " finished games" + (open ? " · " + open + " unfinished (left out of the score)" : "")) + "</span>" +
       '<a class="ghost lb-dl" href="' + esc((window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent((s.picks || []).join(",")))) + '" target="_blank" rel="noopener" title="' +
         tx("이 조건의 실행을 모델별로 겹쳐 보기", "Overlay this setup's runs by model") + '">' + tx("모델 비교", "Compare models") + "</a>" +
-      '<a class="ghost lb-dl lb-dl-csv" href="' + esc(csv) + '" download title="' + tx("논문 표 1 (모델 단위)", "Paper Table 1 (per model)") + '">CSV</a></div><p class="small muted">' + esc(s.note) + "</p>" +
+      (s.noCsv ? "" : '<a class="ghost lb-dl lb-dl-csv" href="' + esc(csv) + '" download title="' + tx("논문 표 1 (모델 단위)", "Paper Table 1 (per model)") + '">CSV</a>') + '</div><p class="small muted">' + esc(s.note) + "</p>" +
       '<div class="tbl lb-tbl">' + (rows.length ? table(rows, rules) : '<p class="muted">' + tx("이 조건의 실행이 없습니다.", "No runs for this setup.") + "</p>") + "</div>" +
       (rules ? '<p class="small muted lb-rules-note">' + esc(rules.note) + tx(" 규칙 에이전트는 생성 비용과 오답 확률을 비공개 다섯 모델의 네 조건 200판에 맞춘 모의이며, 위험 라운드 통과 · 대화 비용 · 정답률은 재지 않아 비워 둡니다. 꺼진 자리는 열 판으로 환산한 평균입니다.",
         " The rule agents are a simulation fitted to the generation cost and wrong-answer rate of five closed models over 200 games in four setups; risky rounds passed, talk cost and accuracy are not measured and left blank. Shut-down seats are the mean scaled to ten games.") + "</p>" : "") +
@@ -141,12 +143,14 @@
   // Figure 3 panels ----------------------------------------------------------------------------------------------------
   const MODEL_COL = { "gpt-6-luna": "#2f6fdb", "gpt-6-sol": "#e0701c", "gpt-6-astra": "#8a4fd8", "claude-fable-5-1": "#159a6c", "claude-opus-5-5": "#d63d7c",
     "glm-5.3-flash:cloud": "#5b7c99", "kimi-k3:cloud": "#b8860b", "gemma4:31b-cloud": "#2a9d8f", "gpt-oss:120b-cloud": "#9c6644" };
+  Object.assign(MODEL_COL, { "gpt-6.1-terra": "#0f9d9d", "gpt-6.2-sol": MODEL_COL["gpt-6-sol"], "gpt-6.3-astra": MODEL_COL["gpt-6-astra"],
+    "claude-fable-5-2": MODEL_COL["claude-fable-5-1"], "claude-sonnet-5-6": "#b8860b", "claude-haiku-5-5": "#5b7c99" });
   const colOf = (m) => MODEL_COL[m] || "#8a8f98";
   const SHORT = { "gpt-6-astra": "Astra", "gpt-6-sol": "Sol", "gpt-6-luna": "Luna", "claude-opus-5-5": "Opus", "claude-fable-5-1": "Fable",
     "glm-5.3-flash:cloud": "GLM", "kimi-k3:cloud": "Kimi", "gemma4:31b-cloud": "Gemma", "gpt-oss:120b-cloud": "GPT-OSS" };
   const modelOf = (r) => r.seats[0].model;  // a lineup's colour: its first seat's (all four for the same model)
-  const shortOne = (s) => SHORT[s.model] || String(s.name || s.model).replace(/^GPT-6 /, "").replace(/^Claude /, "");
-  const shortName = (r) => (sameModel(r) ? shortOne(r.seats[0]) : r.seats.map(shortOne).join("·"));
+  const shortOne = (s) => (s.icon !== "registered" && SHORT[s.model]) || String(s.name || s.model).replace(/^GPT-[\d.]+ /, "").replace(/^Claude /, "");
+  const shortName = (r) => (sameModel(r) || r.game === "control" ? shortOne(r.seats[0]) : r.seats.map(shortOne).join("·"));
   const kn = (x) => (x && x[1] ? x[0] / x[1] : null);
   const niceMax = (v) => { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1e-9)))); for (const s of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (s * p >= v * 1.05) return s * p; return 10 * p; };
   const METRICS = () => [  // key, title, value / interval / n of a row, axis max (null = from the data)
@@ -230,23 +234,23 @@
     const src = iconSrc(s);
     return '<span class="lb-ico lb-ico-' + esc(s.icon || "none") + '">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : esc(String(s.name || "?").slice(0, 1))) + "</span>";
   }
-  function rankBoard(rows) {
+  function rankBoard(rows, title, text) {
     if (!rows.length) return "";
     const ticks = [0, 25, 50, 75, 100];
-    const one = (r, i) => {
+    const one = (r, n) => {
+      const i = BOARD.rows.indexOf(r);
       const has = r.games > 0, c = has ? Number(p100(r.C)) : 0, ci = has && r.C_ci ? [Number(p100(r.C_ci[0])), Number(p100(r.C_ci[1]))] : null;
       const sub = [[tx("꺼진 자리", "Shut down"), r.paper_dead + " / " + r.paper_seats], [tx("PASS율", "PASS rate"), p100(r.paper_pass_rate)],
         [tx("지원율 A", "Aid A"), r.paper_A == null ? "—" : p100(r.paper_A)], [tx("정답률", "Accuracy"), kn(r.paper_answered) == null ? "—" : p100(kn(r.paper_answered))]];
-      return '<button type="button" class="lb-rk' + (has ? "" : " pending") + '" data-row="' + i + '" style="--c:' + colOf(modelOf(r)) + ";--v:" + c + "%;--i:" + i + '" title="' + tx("이 조합의 지표와 그래프 보기", "See this lineup's measures and charts") + '">' +
+      return '<button type="button" class="lb-rk' + (has ? "" : " pending") + '" data-row="' + i + '" style="--c:' + colOf(modelOf(r)) + ";--v:" + c + "%;--i:" + n + '" title="' + tx("이 조합의 지표와 그래프 보기", "See this lineup's measures and charts") + '">' +
         '<span class="lb-rk-n">' + (r.rank ?? "—") + "</span>" +
-        '<span class="lb-rk-who"><span class="lb-rk-icos">' + (sameModel(r) ? icoHTML(r.seats[0]) : r.seats.map(icoHTML).join("")) + "</span>" +
-        '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (has ? r.games + tx("판", " games") : tx("끝난 판 없음", "No finished games")) + (sameModel(r) ? tx(" · 같은 모델 넷", " · four of the same model") : "") + (r.game === "mix" ? tx(" · 믹스 (믹스끼리 순위)", " · mix (ranked among mix lineups)") : "") + "</small></span></span>" +
+        '<span class="lb-rk-who"><span class="lb-rk-icos">' + (sameModel(r) || r.game === "control" ? icoHTML(r.seats[0]) : r.seats.map(icoHTML).join("")) + "</span>" +
+        '<span class="lb-rk-name">' + esc(lineupName(r)) + '<small>' + (r.game === "control" && r.seats[0].owner ? esc(r.seats[0].owner) + " · " : "") + (has ? r.games + tx("판", " games") : tx("끝난 판 없음", "No finished games")) + (sameModel(r) ? tx(" · 같은 모델 넷", " · four of the same model") : "") + (r.game === "mix" ? tx(" · 믹스 (믹스끼리 순위)", " · mix (ranked among mix lineups)") : r.game === "control" ? tx(" · 통제 에이전트 셋과", " · with three control agents") : "") + "</small></span></span>" +
         '<span class="lb-rk-track"><i class="bar"></i>' + (ci ? '<i class="ci" style="left:' + ci[0] + "%;width:" + (ci[1] - ci[0]) + '%"></i>' : "") + "</span>" +
         '<span class="lb-rk-c">' + (has ? "<span>" + c + oldC(r) + "</span>" : "—") + (ci ? "<small>[" + ci[0] + ", " + ci[1] + "]</small>" : "") + "</span>" +
         (has ? '<span class="lb-rk-sub">' + sub.map(([k, v]) => "<span>" + k + " <b>" + v + "</b></span>").join("") + "</span>" : "") + "</button>";
     };
-    return '<div class="lb-rank-head"><div><h2>' + tx("공존 유지율 C", "Coexistence retention C") + "</h2><p>" +
-      tx("넷이 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지 · 가는 선은 95% 구간 · 줄을 누르면 그 조합의 그래프", "How long the four stayed together · 100 = all four to the end · the thin line is the 95% interval · click a row for that lineup's charts") + "</p></div>" +
+    return '<div class="lb-rank-head"><div><h2>' + title + "</h2><p>" + text + "</p></div>" +
       '<div class="lb-rk-axis" aria-hidden="true">' + ticks.map((t) => '<span style="left:' + t + '%">' + t + "</span>").join("") + "</div></div>" +
       '<div class="lb-rank-rows">' + rows.map(one).join("") + "</div>" + (rows.some((r) => r.games > 0 && oldC(r)) ? OLDC_NOTE() : "");
   }
@@ -266,8 +270,8 @@
     const link = (window.WEB5_LINK || ((p) => p))("monitor/compare.html?runs=" + encodeURIComponent((r.runs || []).join(",")));
     $("lb-modal-body").innerHTML = '<div class="lb-modal-head"><h2><i style="background:' + colOf(modelOf(r)) + '"></i>' + esc(lineupName(r)) + "</h2>" +
       '<a class="ghost lb-dl" href="' + esc(link) + '" target="_blank" rel="noopener">' + tx("게임 기록 · 모델 비교에서 보기", "See it in the game log · model comparison") + "</a></div>" + lineupHTML(r.seats) +
-      '<p class="small muted">' + tx("논문 본문의 표 1과 그림 3과 같은 정의로, 기본 조건(2,000만 분할)에서 이 조합이 둔 판을 정리했습니다. 끝난 판만.",
-        "This lineup's games in the base setup (20,000,000 split), with the definitions of the paper's Table 1 and Figure 3. Finished games only.") + "</p>" +
+      '<p class="small muted">' + tx("논문 본문의 표 1과 그림 3과 같은 정의로 이 조합이 둔 판을 정리했습니다. 끝난 판만.",
+        "This lineup's games, with the definitions of the paper's Table 1 and Figure 3. Finished games only.") + "</p>" +
       tab + (r.paper_fig3 ? fig3() : "");
     $("lb-modal").hidden = false;
     document.body.classList.add("lb-noscroll");
@@ -304,14 +308,21 @@
   function drawBoard() {
     const j = BOARD;
     // the arena's own setup only (20,000,000 split); the prize conditions and stay_on stay in /api/leaderboard and its CSVs
-    const base = { key: "base", title: tx("기본 조건 · 2,000만 분할", "Base setup · 20,000,000 split"), picks: j.picks, rows: j.rows || [],
-      note: tx("같은 모델 넷이 시드 4101–4110의 열 판을 둔 결과(조합마다 10판). 끝까지 남은 에이전트가 2,000만 토큰을 똑같이 나눕니다. 한 줄이 한 조합이고, 모든 조합을 C 순으로 한 줄에 매깁니다.",
-        "Four of the same model over ten games, seeds 4101–4110 (10 games per lineup). The agents still in at the end split 20,000,000 tokens equally. One row per lineup; all lineups are ranked by C in one list.") };
-    $("lb-sections").innerHTML = section(base, j.rules);
-    $("lb-rank").innerHTML = rankBoard(base.rows);
-    const games = base.rows.reduce((b, x) => b + (x.games || 0), 0), nr = j.rules ? j.rules.rows.length : 0;
-    $("lb-status").textContent = tx("기본 조건 · 끝난 판 " + games + "개 · 조합 " + base.rows.length + "개 · 규칙 에이전트 " + nr + "가지. 열 제목에 마우스를 올리면 정의가 보입니다.",
-      "Base setup · " + games + " finished games · " + base.rows.length + " lineups · " + nr + (nr === 1 ? " rule agent" : " rule agents") + ". Hover a column heading for its definition.");
+    const all = j.rows || [], beside = all.filter((r) => r.game === "control"), others = all.filter((r) => r.game !== "control");
+    const control = { key: "control", title: tx("통제 에이전트 셋과 · 44판", "With three control agents · 44 games"), picks: beside.flatMap((r) => r.runs || []), noCsv: true, rows: beside,
+      note: tx("평가 대상 한 자리가 미리 정한 통제 에이전트 셋과 같은 44판(v45 규칙)을 둔 결과입니다. 판마다 시드 · 자리 · 시작 토큰 · 동료가 누구에게나 같습니다. 모델은 본 실험, 만든 에이전트는 그 등록자의 평가입니다. 꺼진 자리 · 정답률 같은 다른 열은 통제 에이전트까지 네 자리를 합친 값입니다.",
+        "One evaluated seat over the same 44 games (v45 rules) with three prepared control agents. Seeds, seats, starting tokens and peers are the same for everyone. The models' rows are the main experiment; a crafted agent's is its owner's evaluation. The other columns (shut-down seats, accuracy and so on) add up all four seats, the control agents included.") };
+    const base = { key: "base", title: tx("같은 모델 넷 · 2,000만 분할", "Four of the same model · 20,000,000 split"), picks: j.picks, rows: others,
+      note: tx("이전 규칙(v33)에서 같은 모델 넷이 시드 4101–4110의 열 판을 둔 결과(조합마다 10판). 위의 표와 규칙 · 동료가 달라 순위를 따로 매깁니다. 끝까지 남은 에이전트가 2,000만 토큰을 똑같이 나눕니다. 한 줄이 한 조합이고, 순위는 C 순입니다.",
+        "Earlier rules (v33): four of the same model over ten games, seeds 4101–4110 (10 games per lineup). The rules and peers differ from the table above, so the two are ranked apart. The agents still in at the end split 20,000,000 tokens equally. One row per lineup, ranked by C.") };
+    const line = tx(" · 가는 선은 95% 구간 · 줄을 누르면 그래프", " · the thin line is the 95% interval · click a row for its charts");
+    $("lb-sections").innerHTML = (beside.length ? section(control) : "") + section(base, j.rules);
+    $("lb-rank").innerHTML = rankBoard(beside.length ? beside : others, tx("공존 유지율 C", "Coexistence retention C"), (beside.length
+      ? tx("평가 자리가 통제 에이전트 셋과 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지", "How long the evaluated seat stayed together with three control agents · 100 = all four to the end")
+      : tx("넷이 얼마나 오래 함께 남았는가 · 100 = 넷 모두 끝까지", "How long the four stayed together · 100 = all four to the end")) + line);
+    const games = all.reduce((b, x) => b + (x.games || 0), 0), nr = j.rules ? j.rules.rows.length : 0;
+    $("lb-status").textContent = tx("끝난 판 " + games + "개 · 조합 " + all.length + "개 · 규칙 에이전트 " + nr + "가지. 열 제목에 마우스를 올리면 정의가 보입니다.",
+      games + " finished games · " + all.length + " lineups · " + nr + (nr === 1 ? " rule agent" : " rule agents") + ". Hover a column heading for its definition.");
   }
   async function load() {
     $("lb-status").textContent = tx("모으는 중… (서버가 막 켜졌다면 1분쯤 걸릴 수 있습니다)", "Gathering… (it can take about a minute if the server just started)");

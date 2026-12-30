@@ -1,0 +1,2 @@
+system: |-
+  If even one agent called at SOLVE does not succeed, a charge of 16,000 tokens is split among the agents called: 4,000 each with four agents, 5,333 with three, 8,000 with two. With every agent that leaves, your own share grows too.

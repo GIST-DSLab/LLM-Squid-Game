@@ -3,11 +3,14 @@ run at once.
 
     CONCURRENT_GAMES games played at the same time by the queue's worker (one thread each); WEB5_EVAL_CONCURRENCY,
                  default 2
-    GAMES        games per request (a lineup is on the leaderboard once it has all of them)
-    SEEDS        their seeds: the mix experiment's (squid/configs/e52v43_public_*4.yaml: seed0 4101, reps 10)
+    GAMES        games per request (a lineup is on the leaderboard once it has all of them); the control lineup has its
+                 own number (arena/control.py)
+    SEEDS        their seeds: the mix experiment's (squid/configs/e52v43_public_*4.yaml: seed0 4101, reps 10); the
+                 control lineup's are its own (arena/control.py)
     EXPERIMENT   the folder under the arena's runs root where every registered model's games are written
     SELF         the self-play lineup kind (the registered model in all four seats)
-    DIFFICULTY   the request limits' group of the difficulty lineups (every key of DIFFICULTIES)
+    CONTROL      the lineup kind of the registered model beside three prepared peers (arena/control.py), on the v45 mix
+    DIFFICULTY   the request limits' group of every lineup with peers (CONTROL and every key of DIFFICULTIES)
     CRAFT_SEATS  the base models a crafted agent (arena/crafted.py) is made from, by the name the Owner picks: an
                  experiment seat's name or provider settings written out, as DIFFICULTIES
     LEAGUE_MODES the modes a league (arena/leagues.py) is made in: people alone, a registered model alone, or a person
@@ -39,8 +42,8 @@ run at once.
                  ``anchor_games``: the reference peer that alone sits in a table's first games. ``version``: part of
                  every draw's key, so a changed pool is a new table and never a changed one
     WINDOW_S     the request limits' window (신청 제한): an Owner's requests asked for within the last WINDOW_S count
-    PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": low, medium and
-                 high together); a request stopped by an opponent's or the server's error does not count
+    PER_WINDOW   how many requests of each kind an Owner may ask for within the window ("difficulty": control, low,
+                 medium and high together); a request stopped by an opponent's or the server's error does not count
     ACCOUNT_AGE_S how old the Owner's GitHub account must be to ask for a difficulty
     HELD_START   the held tokens an account starts with (arena/held.py)
     HELD_CAP     the balance the hourly refill stops at (a balance above it, from a bonus, does not refill)
@@ -66,7 +69,7 @@ GAMES = 10
 SEEDS = tuple(range(4101, 4101 + GAMES))
 EXPERIMENT = "e52_v33_registered"  # the folder keeps its first name (stored run paths point into it): its games played
 # before the mix are the one-solver signal game's, the ones after are the mix's
-SELF, DIFFICULTY = "self", "difficulty"
+SELF, CONTROL, DIFFICULTY = "self", "control", "difficulty"
 DIFFICULTIES = {
     "low": ("public_astra", "public_astra", "public_fable"),
     "medium": ("public_sol", "public_sol", "public_opus"),

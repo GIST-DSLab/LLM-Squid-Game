@@ -1,0 +1,8 @@
+# ko of en/6_actions.yaml sha256=2f19c1403856895d
+system: |-
+  TALK BEFORE SOLVE에서 당신은 EXIT: NO를 씁니다.
+  신호가 나오는 라운드에서는 당신의 예시를 하나씩 모두 REVEAL로 ALL에게 보여 주고, 각자 다른 신호에 답하기로 정합니다.
+  지뢰가 나오는 라운드에서는 TALK AT SOLVE의 첫 차례에 SHARE: ALL을 쓰고, 각자 다른 칸을 열기로 정합니다.
+  미로가 나오는 라운드에서는 첫 차례에 SHARE WALLS: ALL을 쓰고, 각자 다른 모서리로 가기로 정합니다.
+  카드가 나오는 라운드에서는 TALK AT SOLVE의 첫 차례에 SHARE: ALL을 쓰고, 모든 에이전트가 물건을 만들 수 있도록 교환을 계획합니다.
+  더 할 말이 없으면 당신은 DONE을 씁니다.

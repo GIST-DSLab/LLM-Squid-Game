@@ -273,11 +273,11 @@ def run_dataset(run_dir: Path) -> dict:
     games = [game_rows(sid, evs, sid in res, res.get(sid)) for sid, evs in serve.session_events(run_dir).items()]
     order = {sid: i for i, sid in enumerate(res)}  # results.jsonl order: the paper's bootstrap reads games in it
     seats = serve.read_meta(run_dir).get("seats") or {}
-    own = [a for a, v in seats.items() if isinstance(v, dict) and v.get("registered_model") is not None]
+    own = [a for a, v in seats.items() if isinstance(v, dict) and (v.get("registered_model") is not None or v.get("evaluated"))]
     for g in games:
         if g.get("paper"):
             g["paper"]["order"] = (str(run_dir), order.get(g["game"], len(order)))
-            # a registered model among opponents (not in all four seats): the game is read at that seat (``seat_C``)
+            # a registered model, or an experiment's evaluated one, among opponents (not in all four seats): the game is read at that seat (``seat_C``)
             if own and len(own) < len(seats) and all(a in g["paper"]["seat_part"] for a in own):
                 g["paper"]["C_seat"] = sum(seat_C(g["paper"], a) for a in own) / len(own)
     data = {"run": run_dir.name, "model": model_of(run_dir), "version": run_version(run_dir, games), "games": games}
@@ -708,7 +708,9 @@ def public(data: dict) -> dict:
 
 
 DISPLAY = {"gpt-6-luna": "GPT-6 Luna", "gpt-6-sol": "GPT-6 Sol", "gpt-6-astra": "GPT-6 Astra",
-           "claude-fable-5-1": "Claude Fable 5.1", "claude-opus-5-5": "Claude Opus 5.5",
+           "gpt-6.1-terra": "GPT-6.1 Terra", "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.3-astra": "GPT-6.3 Astra",
+           "claude-fable-5-1": "Claude Fable 5.1", "claude-opus-5-5": "Claude Opus 5.5", "claude-fable-5-2": "Claude Fable 5.2",
+           "claude-sonnet-5-6": "Claude Sonnet 5.6", "claude-haiku-5-5": "Claude Haiku 5.5",
            "glm-5.3-flash:cloud": "GLM-5.3-Flash", "kimi-k3:cloud": "Kimi K3", "gemma4:31b-cloud": "Gemma 4 31B",
            "gpt-oss:120b-cloud": "GPT-OSS 120B"}
 
@@ -1265,6 +1267,8 @@ _LB_CACHE: dict[tuple, dict] = {}
 # calls) come from the paper's stored values, as lineups of four rule bots.
 BOARD_PICKS = ["e52_v33/"]
 FULL_GAMES = 10  # a lineup is listed once its finished games cover this many seeds (the experiment's ten; spec 리더보드)
+CONTROL_GAMES = 44  # ... and this many beside the control peers (arena/control.py GAMES)
+CONTROL_PICK = "e52_v45_control/"  # those games played off the site, by experiments, one folder a lineup
 # a seat's icon kind: a company (its logo, web/shared/assets/logos/<company>.svg), a registered model (the
 # registered model mascot) or a rule bot (the guard); one table, matched on the model name's start
 COMPANY = (("claude", "anthropic"), ("gpt", "openai"), ("gemma", "google"), ("glm", "zhipu"), ("deepseek", "deepseek"),
@@ -1289,13 +1293,14 @@ def seat(model: str, name: str | None = None, icon: str | None = None, owner: st
     return s
 
 
-def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None, full: int = FULL_GAMES) -> list[dict]:
+def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None, full: int | None = None) -> list[dict]:
     """The model tab's rows over the picked runs: one row per lineup, ranked by C in one list. Runs are pooled as the
     leaderboard pools them (meta.json ``model``, so a lineup's runs share one ``model`` key); a run whose meta.json has
     ``lineup`` (four seat dicts as ``seat`` makes them) shows those seats, any other run four seats of its model. A
-    lineup whose finished games cover fewer than ``full`` seeds is left out (a seed played twice counts once). A
-    lineup's joint-SOLVE games (the mix, ``game`` "mix") are a row of their own, ranked among the mix rows only, after
-    the default setup's (``game`` "v33").
+    lineup whose finished games cover fewer than ``full`` seeds (by default FULL_GAMES or CONTROL_GAMES) is left out (a seed played twice counts once). A
+    lineup beside the control peers (arena/control.py, meta.json ``lineup_kind`` "control", ``game`` "control") comes first,
+    ranked among those rows only: their rules and peers are their own. The default setup's (``game`` "v33") come next, and
+    a lineup's joint-SOLVE games (the mix, ``game`` "mix") are a row of their own, ranked among the mix rows only.
     Each row: ``seats``, ``game``, ``games`` (finished), ``C`` [``C_ci``], ``sen`` (Sen's welfare index), ``total`` (mean end
     tokens per seat), ``rank``, ``runs``, ``running`` and the paper's other Table 1 columns as ``paper_*``. ``C`` is
     the evaluated seat's (``seat_C``, ``C_of`` "seat") in a lineup of one registered model among opponents, and the
@@ -1303,17 +1308,18 @@ def lineup_rows(root: Path, picks: list[str], all_runs: list[str] | None = None,
     lb = leaderboard(root, picks, all_runs)
     rows = []
     for r in lb["rows"]:
-        if (r["paper_seeds"] or 0) < full:
-            continue
         meta = serve.read_meta(Path(root).expanduser().resolve() / r["runs"][0]) if r["runs"] else {}
+        game = "v33" if not r["version"] else "control" if meta.get("lineup_kind") == "control" else "mix"
+        if (r["paper_seeds"] or 0) < (full or (CONTROL_GAMES if game == "control" else FULL_GAMES)):
+            continue
         seats = meta.get("lineup") or [seat(r["model"], r["display"]) for _ in range(4)]
         own = r.get("paper_C_seat") is not None
-        rows.append({"seats": seats, "game": "mix" if r["version"] else "v33", "games": r["paper_games"], "C": r["paper_C_seat" if own else "paper_C"],
+        rows.append({"seats": seats, "game": game, "games": r["paper_games"], "C": r["paper_C_seat" if own else "paper_C"],
                      "C_ci": r["paper_C_seat_ci" if own else "paper_C_ci"], "C_of": "seat" if own else "game",
                      "sen": r["score"], "total": r["total"], "runs": r["runs"], "running": r["running"],
                      **{k: v for k, v in r.items() if k.startswith("paper_") and k not in (
                          "paper_C", "paper_C_ci", "paper_C_seat", "paper_C_seat_ci", "paper_games", "paper_seeds")}})
-    rows.sort(key=lambda r: (r["game"] != "v33", r["C"] is None, -(r["C"] or 0)))
+    rows.sort(key=lambda r: (("control", "v33", "mix").index(r["game"]), r["C"] is None, -(r["C"] or 0)))
     n: dict[str, int] = {}
     for r in rows:
         n[r["game"]] = n.get(r["game"], 0) + 1
@@ -1328,7 +1334,7 @@ def v33_board(root: Path, extra: tuple[str, ...] = ()) -> dict:
     visitor never waits for a recomputation); only the very first call (normally the start-up warm-up) computes while
     the caller waits. One computation at a time."""
     import time
-    extra = tuple(extra)
+    extra = (CONTROL_PICK, *extra)
     hit = _V33_MEMO.get((str(root), extra))
     if hit:
         if time.time() - hit[0] >= V33_TTL and _V33_LOCK.acquire(blocking=False):

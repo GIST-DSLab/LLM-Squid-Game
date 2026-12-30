@@ -32,7 +32,7 @@ def standing(uses: list[tuple[str, float]], waiting: bool, now: float, github_cr
             blocks.append(("대기 중이거나 진행 중인 신청이 이미 있음 (등록자당 하나)", 409, None))
         if not left:
             hours = settings.WINDOW_S / 3600
-            what = "자기 복제본" if group == settings.SELF else "난이도"
+            what = "자기 복제본" if group == settings.SELF else "통제 에이전트 · 난이도"
             blocks.append((f"{hours:g}시간 안에 {what} 신청 {limit}번을 이미 씀", 429,
                            used[len(used) - limit] + settings.WINDOW_S))
         if github_created_at is None:  # an account made with Google login: no models, no evaluations
@@ -41,7 +41,7 @@ def standing(uses: list[tuple[str, float]], waiting: bool, now: float, github_cr
             of_age = github_created_at + settings.ACCOUNT_AGE_S
             if now < of_age:
                 days = settings.ACCOUNT_AGE_S / 86400
-                blocks.append((f"GitHub 계정을 만든 지 {days:g}일이 지나야 난이도 신청을 할 수 있음", 403, of_age))
+                blocks.append((f"GitHub 계정을 만든 지 {days:g}일이 지나야 통제 에이전트 · 난이도 신청을 할 수 있음", 403, of_age))
         times = [t for _, _, t in blocks if t is not None]
         why, status = (blocks[0][0], blocks[0][1]) if blocks else (None, None)
         out[group] = {"limit": limit, "left": left, "next_at": max(times) if times else None, "why": why,

@@ -1,0 +1,7 @@
+system: |-
+  In TALK BEFORE SOLVE, you write EXIT: NO.
+  In a round with signals, you REVEAL each of your examples to ALL, and agree with the others that each answers a different signal.
+  In a round with mines, you write SHARE: ALL in your first turn of TALK AT SOLVE, and agree that each opens a different cell.
+  In a round with a maze, you write SHARE WALLS: ALL in your first turn, and agree that each goes to a different corner.
+  In a round with cards, you write SHARE: ALL in your first turn of TALK AT SOLVE, and plan the exchanges so that every agent can build an item.
+  Once you have nothing more to say, you write DONE.

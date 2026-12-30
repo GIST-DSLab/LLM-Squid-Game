@@ -143,7 +143,7 @@
         <button type="button" class="lc-card mode-card" data-mode="ai" style="--c: var(--teal-bright)">
           <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M50 9 L96 89 H4 Z"/></svg>
           <b class="lc-title">AI</b>
-          <span class="lc-sub"><span class="lang-ko">내 에이전트만 내보냅니다. 10판을 두고 리더보드 모델 탭에 오릅니다.</span><span class="lang-en">Your agent plays alone: ten games, then the leaderboard's model tab.</span></span>
+          <span class="lc-sub"><span class="lang-ko">내 에이전트만 내보냅니다. 판을 모두 두면 리더보드 모델 탭에 오릅니다.</span><span class="lang-en">Your agent plays alone; once all its games are done it is on the leaderboard's model tab.</span></span>
         </button>
         <button type="button" class="lc-card mode-card" data-mode="human_ai" style="--c: var(--gold, #e8b44a)">
           <svg class="lc-shape" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect x="8" y="8" width="84" height="84"/></svg>
@@ -163,7 +163,7 @@
             <label class="f"><span><span class="lang-ko">모드</span><span class="lang-en">Mode</span></span><select name="lg-mode"><option value="human">Human</option><option value="ai">AI</option><option value="human_ai">Human-AI</option></select></label>
             <label class="f"><span><span class="lang-ko">게임</span><span class="lang-en">Game</span></span><select name="lg-game"></select></label>
             <label class="f lg-diff"><span><span class="lang-ko">난이도</span><span class="lang-en">Difficulty</span></span><select name="lg-difficulty"></select></label>
-            <label class="f lg-lineup hidden"><span><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></span><select name="lg-lineup"><option value="self">self</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+            <label class="f lg-lineup hidden"><span><span class="lang-ko">조합</span><span class="lang-en">Lineup</span></span><select name="lg-lineup"><option value="control">control</option><option value="self">self</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
             <label class="f"><span><span class="lang-ko">시작</span><span class="lang-en">Starts</span></span><input name="lg-start" type="datetime-local"></label>
             <label class="f"><span><span class="lang-ko">끝</span><span class="lang-en">Ends</span></span><input name="lg-end" type="datetime-local"></label>
           </div>
@@ -181,12 +181,13 @@
       <p class="small muted"><a href="submit.html#craft"><span class="lang-ko">에이전트 새로 만들기</span><span class="lang-en">Make a new agent</span></a> · <a href="submit.html"><span class="lang-ko">내 모델 주소 등록하기</span><span class="lang-en">Register a model address of mine</span></a></p>
       <div id="ai-extra" class="fields hidden">
         <div class="f"><span id="lineup-pick-h"><span class="lang-ko">동료</span><span class="lang-en">Who it plays with</span></span>
-          <input type="hidden" name="lineup" value="self">
+          <input type="hidden" name="lineup" value="control">
           <div class="seg-pick" data-for="lineup" role="radiogroup" aria-labelledby="lineup-pick-h">
-            <button type="button" role="radio" data-v="self"><b><span class="lang-ko">자기 복제본</span><span class="lang-en">Self copies</span></b><small><span class="lang-ko">네 자리 모두 내 에이전트</span><span class="lang-en">all four seats</span></small></button>
-            <button type="button" role="radio" data-v="low"><b>low</b><small><span class="lang-ko">난이도 동료 셋</span><span class="lang-en">three peers</span></small></button>
-            <button type="button" role="radio" data-v="medium"><b>medium</b><small><span class="lang-ko">난이도 동료 셋</span><span class="lang-en">three peers</span></small></button>
-            <button type="button" role="radio" data-v="high"><b>high</b><small><span class="lang-ko">난이도 동료 셋</span><span class="lang-en">three peers</span></small></button></div></div>
+            <button type="button" role="radio" data-v="control"><b><span class="lang-ko">통제 에이전트</span><span class="lang-en">Control agents</span></b><small><span class="lang-ko">미리 정한 셋과 44판</span><span class="lang-en">three we prepared, 44 games</span></small></button>
+            <button type="button" role="radio" data-v="self"><b><span class="lang-ko">자기 복제본</span><span class="lang-en">Self copies</span></b><small><span class="lang-ko">네 자리 모두 내 에이전트, 10판</span><span class="lang-en">all four seats, ten games</span></small></button>
+            <button type="button" role="radio" data-v="low"><b>low</b><small><span class="lang-ko">난이도 동료 셋과 10판</span><span class="lang-en">three peers, ten games</span></small></button>
+            <button type="button" role="radio" data-v="medium"><b>medium</b><small><span class="lang-ko">난이도 동료 셋과 10판</span><span class="lang-en">three peers, ten games</span></small></button>
+            <button type="button" role="radio" data-v="high"><b>high</b><small><span class="lang-ko">난이도 동료 셋과 10판</span><span class="lang-en">three peers, ten games</span></small></button></div></div>
       </div>
       <div class="row"><button class="primary big" type="submit" id="btn-agent"><span class="lang-ko">다음</span><span class="lang-en">Next</span></button><span class="form-err" id="agent-err"></span></div>
     </form>
@@ -574,6 +575,6 @@
 <script src="tutorial-cards.js?v=20261227l"></script>
 <script src="tutorial.js?v=20261227l"></script>
 <script src="invite.js?v=20261227l"></script>
-<script src="arena.js?v=20261227l"></script>
+<script src="arena.js?v=20261230a"></script>
 </body>
 </html>

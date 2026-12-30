@@ -255,7 +255,7 @@ class FakeEndpoint:
 def endpoint(github, monkeypatch):
     """The fake endpoints (``FakeEndpoint``) in place of the network, the server's key secret set, and the difficulties
     pointed at fake opponents at ``OPPONENTS`` (a test setting: no CLI runs)."""
-    from arena import settings
+    from arena import control, settings
 
     f = FakeEndpoint(httpx.post)  # the GitHub fake's post: logging in still works
     monkeypatch.setattr(httpx, "post", f.post)
@@ -268,6 +268,7 @@ def endpoint(github, monkeypatch):
         "medium": (opponent("gpt-6-sol"), opponent("gpt-6-sol"), opponent("claude-opus-5-5")),
         "high": (opponent("gpt-6-luna"),) * 3,
     })
+    monkeypatch.setattr(control, "MODELS", {k: opponent(m["model"]) for k, m in control.MODELS.items()})
     return f
 
 
