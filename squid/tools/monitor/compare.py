@@ -625,7 +625,8 @@ def compare(root: Path, picks: list[str], light: bool = False, all_runs: list[st
     by: dict[tuple, dict] = {}
     for d in runs_for(root, picks, all_runs):
         ds = run_dataset(d)  # one group per (model, game version): a v36 run is never pooled with v33's
-        m = by.setdefault((ds["model"], ds["version"]), {"model": ds["model"], "version": ds["version"], "runs": [], "games": []})
+        m = by.setdefault((ds["model"], ds["version"]), {"model": ds["model"], "version": ds["version"], "runs": [], "games": [], "stamps": []})
+        m["stamps"].append(_stamp(d))
         m["runs"].append(d.relative_to(Path(root).expanduser().resolve()).as_posix())
         m["games"] += ds["games"]
     area = json.loads(E51_AREA.read_text()) if E51_AREA.is_file() else {}
@@ -685,7 +686,7 @@ def compare(root: Path, picks: list[str], light: bool = False, all_runs: list[st
                      "P_ci": ci(move_games, stat=lambda ms: progressivity(ms)) if moves else None,
                      "need": need_share(moves), "need_ci": ci(move_games, stat=need_share) if moves else None,
                      "threshold": thr},
-            "e51": area.get(name), "paper": paper_model(G),
+            "e51": area.get(name), "paper": _paper_of(tuple(m["stamps"]), G),
             "abilities": None if light else model_abilities(G), "seats": [] if light else [s for g in G for s in seat_table(g)],
             "points": {"calib": cal, "agent_rounds": ar, "gives": coop,
                        "rounds": [{**x, "game": g["game"]} for g in G for x in g["dist"]["rounds"]],
@@ -731,6 +732,7 @@ OPEN_WEIGHT = {"gemma4:31b-cloud", "glm-5.3-flash:cloud", "gpt-oss:120b-cloud", 
 SHUT = ("gen", "charge", "gift")  # what took a shut-down seat's last tokens: its own reply, a charge, a GIVE
 STAY_L_MAX, STAY_RIDGE = 10.0, 1e-3  # S's and regulation's curves are averaged on 0 <= L <= 10 (the largest start: 60,000
 # tokens over a 6,000 share); the ridge keeps a separated fit finite
+STAY_ROWS = 100  # bootstrap draws fitted in one go
 
 
 def _solved(res: dict) -> bool:
@@ -978,6 +980,8 @@ def stay_rate(stays: list[tuple], weights=None):
     import numpy as np
     if not stays:
         return None
+    if weights is not None and len(weights) > STAY_ROWS:  # row by row nothing changes; small arrays stay in the CPU's cache
+        return np.concatenate([stay_rate(stays, weights[i:i + STAY_ROWS]) for i in range(0, len(weights), STAY_ROWS)])
     L, y = np.array([s[0] for s in stays], float), np.array([bool(s[1]) for s in stays], float)
     W = np.ones((1, len(L))) if weights is None else np.asarray(weights, float)
     out = np.where((W * (1 - y)).sum(1) == 0, 1.0, 0.0)  # a row with no exit reads 1, one with no stay 0
@@ -1135,6 +1139,19 @@ def _by_margin(evs: list[dict], starts: dict, res: dict, solver: dict, rows: dic
         if len(set(tick.get("called") or ()) | set(tick.get("waiting_done") or ()) | set(tick.get("order") or ())) > 1:
             responses.append((_band(L), acts["ask"].get((*key, a), 0) > 0, acts["gift"].get((*key, a), 0) > 0))
     return {"windows": list(windows.values()), "responses": responses}
+
+
+_PAPER: dict[tuple, dict | None] = {}
+
+
+def _paper_of(stamps: tuple, games: list[dict]) -> dict | None:
+    """``paper_model`` of the games of the runs *stamps* names, kept until one of them changes: a new game of one model
+    leaves the other models' bootstraps alone."""
+    if stamps not in _PAPER:
+        if len(_PAPER) >= 64:
+            _PAPER.pop(next(iter(_PAPER)))
+        _PAPER[stamps] = paper_model(games)
+    return _PAPER[stamps]
 
 
 def paper_model(games: list[dict]) -> dict | None:
