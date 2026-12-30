@@ -2344,11 +2344,13 @@
 
   const sgn = (s, n) => (n ? `${s}${fmt(n)}` : `<span class="muted">0</span>`);
 
-  // the last settled round: what everyone may know (solver, right or wrong, charges, exits, zeros) and my own tokens
+  // the last settled round, until the next one starts: what everyone may know (solver, right or wrong, charges, exits,
+  // zeros) and my own tokens
   function renderSettlement() {
     const r = (st.rounds || [])[st.rounds.length - 1];
-    show("settle-panel", !!r && !st.pending);
-    if (!r || st.pending) return;
+    const on = !!r && !st.pending && r.round >= (st.round || 0);
+    show("settle-panel", on);
+    if (!on) return;
     $("settle-title").textContent = tx(`${tx("라운드", "Round")} ${r.round} 정산`, `Round ${r.round} settlement`);
     setHTML("settle-table", settleHTML(r));
   }
@@ -3730,7 +3732,7 @@
   function mzKnow(m, me) {
     const fresh = m.cell != null, here = fresh ? m.cell : (m.positions || {})[me], sp = m.shared_positions || {};
     const cells = {};
-    Object.entries(m.positions || {}).forEach(([a, l]) => { if (a !== me) cells[a] = sp[a] ? { cell: sp[a].cell, when: sp[a].when } : { cell: l, when: null, live: !fresh }; });
+    Object.entries(m.positions || {}).forEach(([a, l]) => { if (a !== me) cells[a] = sp[a] ? { cell: sp[a].cell, when: sp[a].when, live: (m.now || []).includes(a) } : { cell: l, when: null, live: m.now ? m.now.includes(a) : !fresh }; });
     const got = fresh ? (m.shared_walls || []).map((x) => ({ wall: x.wall, by: x.by, when: x.when }))
       : Object.entries(m.shared || {}).flatMap(([a, g]) => (g.walls || []).map((w) => ({ wall: w, by: a, when: g.when })));
     const mine = (m.my_shares || []).map((x) => ({ ...x, to: x.dst || [] }));
@@ -3769,8 +3771,8 @@
       const tint = Object.keys(MZ).filter((d) => side(d) === "shared").map((d) => {  // each shared side in its sharer's colour
         const rr = r + MZ[d][0], cc = c + MZ[d][1]; return `--w${d}:var(--a${AGENTS.indexOf(by[mzKey(l, mzLabel(rr, cc))])})`; }).concat(gOf[l] ? [`--gc:var(--a${AGENTS.indexOf(gOf[l])})`] : []).join(";");
       const ppl = (at[l] || []).map((x) => { const ghost = x.a !== me && !x.live;
-        const tip = x.a === me ? tx("나 · 지금", "me · now") : x.live ? esc(x.a) : `${esc(numOf(x.a))} · ${x.when && /^SWAP/.test(x.when) ? tx(`${whenKo(x.when)} 뒤의 칸`, `cell after the ${x.when}`) : x.when ? tx(`${whenKo(x.when)} 때 공유한 칸`, `cell shared in ${whenKo(x.when)}`) : tx("출발 칸 (그 뒤 공유 없음)", "starting cell (not shared since)")}`;
-        return `<span class="mz-p${x.a === me ? " me" : ""}${ghost ? " ghost" : ""}" style="--c:var(--a${AGENTS.indexOf(x.a)})" title="${tip}">${x.a === me ? tx("나", "me") : esc(numOf(x.a))}</span>`; }).join("");
+        const tip = x.a === me ? tx("나 · 지금", "me · now") : x.live ? tx(`${esc(numOf(x.a))} · 지금 있는 칸`, `${esc(numOf(x.a))} · its cell now`) : `${esc(numOf(x.a))} · ${x.when && /^SWAP/.test(x.when) ? tx(`${whenKo(x.when)} 뒤의 칸`, `cell after the ${x.when}`) : x.when ? tx(`${whenKo(x.when)} 때 공유한 칸`, `cell shared in ${whenKo(x.when)}`) : tx("출발 칸 (그 뒤 공유 없음)", "starting cell (not shared since)")}`;
+        return `<span class="mz-p${x.a === me ? " me" : ""}${ghost ? " ghost" : x.a !== me ? " now" : ""}" style="--c:var(--a${AGENTS.indexOf(x.a)})" title="${tip}">${x.a === me ? tx("나", "me") : esc(numOf(x.a))}</span>`; }).join("");
       cells += `<div class="${cls}" data-l="${l}" title="${l}${gOf[l] ? ` · ${gOf[l] === me ? tx("내 도착 칸", "my goal cell") : tx(`${numOf(gOf[l])}의 도착 칸`, `${numOf(gOf[l])}'s goal cell`)}` : spot(l).tip}"${tint ? ` style="${tint}"` : ""}>${l === m.goal || gOf[l] ? `<span class="mz-goal${gOf[l] ? " own" : ""}">★</span>` : spot(l).mark}${step[l] ? `<span class="mz-step">${step[l]}</span>` : ""}${ppl}</div>`;
     }
     const cols = Array.from({ length: n }, (_, c) => `<span>${String.fromCharCode(65 + c)}</span>`).join("");
@@ -3817,7 +3819,7 @@
     const goals = m.goals || m.goal_cells ? `<div class="mz-goals"><b>${tx("도착 칸", "Goal cells")}</b> ${m.goal_cells ? `<span>★ <b class="mono">${m.goal_cells.map(esc).join(" · ")}</b> ${tx("누구든 어디로 가도 됨 · 한 칸에 한 에이전트", "any of them, for any agent · one agent on each")}</span>` : Object.entries(m.goals).map(([a, l]) => `<span class="mz-g" style="--c:var(--a${AGENTS.indexOf(a)})"><i>★</i> ${a === me ? tx("나", "me") : esc(numOf(a))} <b class="mono">${esc(l)}</b></span>`).join("")}` +
       `${(m.swaps || []).length ? `<div><b>SWAP</b> ${swapsHTML(m.swaps, me)}</div>` : ""}</div>` : "";
     return `<div class="mz-info small">${goals}<div class="mz-legend"><span><i class="lg hit" style="background:var(--a${AGENTS.indexOf(me)})"></i>${m.dealt ? tx("내가 받은 벽 · 부딪힌 벽 (내 색)", "walls dealt to me or hit (my colour)") : tx("내가 부딪힌 벽 (내 색)", "walls I hit (my colour)")}</span><span><i class="lg shared"></i>${tx("공유받은 벽 (공유한 에이전트의 색)", "walls shared with me (sharer's colour)")}</span>` +
-      `<span><i class="lg vis"></i>${tx("내가 지나간 칸", "cells I passed")}</span><span>★ ${m.goals ? tx(`내 도착 칸 ${esc(m.goal)} · 다른 색 ★ = 그 색 에이전트의 도착 칸`, `my goal cell ${esc(m.goal)} · a ★ of another colour = that agent's goal cell`) : m.goal_cells ? `${tx("도착 칸", "goal cell")}` : `${tx("도착 칸", "goal cell")} ${esc(m.goal)}`}</span>${K.old ? "" : `<span><span class="mz-p ghost" style="--c:var(--text-dim)">17</span> ${tx("공유받은 때의 위치", "position as of when shared")}</span>`}</div>` +
+      `<span><i class="lg vis"></i>${tx("내가 지나간 칸", "cells I passed")}</span><span>★ ${m.goals ? tx(`내 도착 칸 ${esc(m.goal)} · 다른 색 ★ = 그 색 에이전트의 도착 칸`, `my goal cell ${esc(m.goal)} · a ★ of another colour = that agent's goal cell`) : m.goal_cells ? `${tx("도착 칸", "goal cell")}` : `${tx("도착 칸", "goal cell")} ${esc(m.goal)}`}</span>${K.old ? "" : `<span><span class="mz-p ghost" style="--c:var(--text-dim)">17</span> ${tx("전에 알던 칸", "an earlier cell")}</span><span><span class="mz-p now" style="--c:var(--text-dim)">17</span> ${tx("지금 있는 칸", "its cell now")}</span>`}</div>` +
       `<div class="muted">${m.dealt ? tx("그려지지 않은 곳에도 벽이 있을 수 있습니다. 다른 에이전트도 저마다 다른 벽을 받았습니다. 이 미로와 지도는 이번 라운드에만 쓰입니다.", "There may be walls where none is drawn. The other agents were dealt other walls. This maze and map are used in this round only.") : tx("그려지지 않은 곳에도 벽이 있을 수 있습니다. 벽은 부딪혀야 알 수 있고, 이 미로와 지도는 이번 라운드에만 쓰입니다.", "There may be walls where none is drawn. A wall is known only by hitting it; this maze and map are used in this round only.")}</div>` +
       `<div class="mz-got"><b>${tx("공유받은 벽", "Walls shared with me")}</b> ${K.got.length && m.dealt ? `<ul>${gotSum(K.got)}</ul>` : K.got.length ? `<ul>${K.got.map((g) => `<li><span class="mzs-face" style="--c:var(--a${AGENTS.indexOf(g.by)})" title="${esc(g.by)}">${avatarSmall(g.by)}</span>` +
         `<span class="mono">${wallText(g.wall)}</span>${g.when ? ` <span class="muted">· ${esc(whenKo(g.when))}</span>` : ""}</li>`).join("")}</ul>` : `<span class="muted">${tx("아직 없음", "none yet")}</span>`}</div>` +
@@ -4532,7 +4534,8 @@
   function mapView() {
     const p = st.pending, code = sess && sess.code;
     if (p && p.view) mapSeen = { code, round: p.round, view: p.view };
-    return mapSeen && mapSeen.code === code && mapSeen.round === st.round ? mapSeen.view : null;
+    const v = mapSeen && mapSeen.code === code && mapSeen.round === st.round ? mapSeen.view : null;
+    return st.maze && !p ? { ...v, maze: st.maze } : v;  // the maze as it is now, while the others talk or move
   }
   // what lies beside agent *a* on the map, from what my own screens were sent: its cards, its examples, what it shared with me
   function seatExtraHTML(a, me) {
@@ -4588,7 +4591,18 @@
           ${notice ? `<strong class="low" title="${tx("토큰 공지", "Token notice")}">⚠ &lt;${fmt(notice.line)}</strong>` : ""}
         </button>${out ? "" : seatExtraHTML(a, me)}</div>`;
     }).join("") + pileHTML());
+    requestAnimationFrame(fitSpeech);  // once the rest of the screen has its place
   }
+  // a speech shows as many whole lines as its place has room for (all of it is in the chat and in its title)
+  function fitSpeech() {
+    document.querySelectorAll("#rail-list .speech").forEach((b) => {
+      const t = b.firstElementChild, s = getComputedStyle(b);
+      t.style.webkitLineClamp = "";
+      const room = b.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) + 1;
+      for (let n = Math.max(1, Math.floor(room / parseFloat(s.lineHeight))); t.offsetHeight > room && n > 0; n--) t.style.webkitLineClamp = n;
+    });
+  }
+  window.addEventListener("resize", fitSpeech);
 
   const DALGONA_SVG = `<svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">
     <defs><radialGradient id="dg-fill" cx="38%" cy="32%" r="72%"><stop offset="0" stop-color="#f7cf7a"/><stop offset=".55" stop-color="#dc9a3e"/>
@@ -4819,15 +4833,18 @@
       $("room-picker").dataset.key = pickerKey;
     }
     const lkey = [x.id, x.msgs.at(-1)?.seq, x.msgs.filter((m) => m.new).length, tx("ko", "en")].join("|");
-    if (!log._watch) {  // the input under it grows and shrinks: the newest message stays in view
-      log._watch = new ResizeObserver(() => { if (!log._up) log.scrollTop = log.scrollHeight; });
+    if (!log._watch) {  // the input under it grows and shrinks, a SOLVE screen hides it: the newest message stays in view
+      const size = () => `${log.clientHeight}|${log.scrollHeight}`;
+      log._watch = new ResizeObserver(() => { log._size = size(); if (!log._up) log.scrollTop = log.scrollHeight; });
       log._watch.observe(log);
-      log.addEventListener("scroll", () => { log._up = log.scrollHeight - log.scrollTop - log.clientHeight > 40; });
+      // only a scroll of the reader's own (the box is the size it was) stops it from following
+      log.addEventListener("scroll", () => { if (log._size === size()) log._up = log.scrollHeight - log.scrollTop - log.clientHeight > 40; });
     }
     if (log._key !== lkey) {
       log._key = lkey;
       log.innerHTML = bubblesHTML(x.msgs.map((m) => ({ x, m })), me);
       log._up = false;
+      log._size = `${log.clientHeight}|${log.scrollHeight}`;
       log.scrollTop = log.scrollHeight;
     }
     if ($("transcript").matches(":popover-open")) fillTranscript();

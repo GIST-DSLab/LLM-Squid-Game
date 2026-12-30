@@ -80,6 +80,9 @@ def test_each_kind_of_room_lists_and_takes_its_own_steps(client, github, endpoin
         now = client.get("/api/models", headers=ann).json()
         assert [x["step"] for x in now["pair_difficulties"] if not x["locked"]] == [1, 2]
         assert [x["step"] for x in now["difficulties"] if not x["locked"]] == [1]
+    monkeypatch.setenv("WEB5_ADMINS", "11")  # an admin: every step from the start
+    assert not any(x["locked"] for x in client.get("/api/models", headers=ann).json()["pair_difficulties"])
+    assert human_ai_room(client, ann, mid, difficulty=244).status_code == 200
 
 
 def test_a_league_takes_the_steps_of_its_own_mode(client, github, monkeypatch):

@@ -242,3 +242,41 @@ def test_bots_never_write_of_ticks_and_the_room_ends(client):
     assert s["status"] == "finished", s["error"]
     said = [e["text"] for e in events(client, ps[0].code) if e["event"] == "room_msg"]
     assert said and not any("same tick" in x or "each tick" in x for x in said)
+
+
+# --- the maze between my screens ----------------------------------------------------------------------------------------------------
+
+def test_the_maze_follows_my_moves_and_the_cells_shared_with_me_while_another_agent_has_the_turn(client):
+    ps = make_room(client, 2, seed=5, rounds=1, game="maze")
+    start(client, ps)
+    moved, between, checked, end = {}, {}, set(), time.time() + 40
+    while len(checked) < 3 and time.time() < end:
+        for p, other in (ps, ps[::-1]):
+            s = p.state()
+            pend, m, turns = s["pending"], s.get("maze"), s["game"]["maze_round"]["turns_done"]
+            assert not (pend and m)  # a screen of mine carries its own
+            if m and s["phase"] == "move" and turns == 1 and p.agent in moved and s["live"]["stage"] == "talk":
+                assert len(m["trail"]) == 1  # my move of the turn that just ended
+                between[p.agent] = m["cell"]
+                shown = m["shared_positions"].get(other.agent)
+                if not shown:
+                    assert other.agent not in m["now"]  # it was told at the start, before the move turn
+                    checked.add("old")
+                elif "MOVE TURN 2" in shown["when"]:
+                    assert other.agent in m["now"] and shown["cell"] == m["positions"][other.agent]
+                    checked.add("shared")
+            if turns == 2 and m and m["shared_positions"].get(other.agent) and s["live"]["stage"] == "talk":
+                assert other.agent not in m["now"]  # a move turn has passed since
+                checked.add("passed")
+            if not pend:
+                continue
+            if pend["kind"] == "solve":
+                moved[p.agent] = True
+                p.submit({"kind": "solve", "round": pend["round"], "tick": pend["tick"], "phase": pend["phase"], "moves": ["E"] if p is ps[0] else ["S"]})
+            else:
+                share = pend["phase"] == "move" and pend["view"]["move_turn"] == 2 and pend["tick"] == 1
+                if share and p.agent in between:  # what I saw while waiting is what my own screen then shows
+                    assert between[p.agent] == pend["view"]["maze"]["cell"]
+                reply(p, pend, "SHARE POSITION: ALL\nDONE" if share else "DONE")
+        time.sleep(0.01)
+    assert checked == {"old", "shared", "passed"} and set(between.values()) - {"F6"}  # one of them walked off the middle

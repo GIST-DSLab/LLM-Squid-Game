@@ -30,7 +30,8 @@ python -m squid run <config.yaml> [--resume <run_dir>] [--reps N] [--dry-run]
 python -m squid report <run dirs> --out <dir>
 python -m squid probe <config.yaml>
 python squid/tools/prompts/sync.py check     # the English and Korean prompts agree
-PYTHONPATH=. python -m uvicorn web.server.app:app --port 8600   # the site at http://localhost:8600/arena.html
+WEB5_ADMINS=60834984,5946793,364853022 PYTHONPATH=. python -m uvicorn web.server.app:app --port 8600   # the site at http://localhost:8600/arena.html, with the live site's admins
+python web/tools/pull_admin_games.py         # the admins' games from the live site: the same level here
 ```
 
 A run's output goes to the main checkout's `data/<KST date>/<experiment>/runs/` (the config's `out_root`; `{kst_date}` is

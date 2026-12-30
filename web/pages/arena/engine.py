@@ -1165,6 +1165,18 @@ def outcome_of(res: dict, b: str) -> str | None:
         "passed" if b in res.get("passed", ()) else "clean" if m.get("opened", {}).get(b) and not m["hits"].get(b) else "wrong"
 
 
+def cells_now(ses, me: str) -> list[str]:
+    """The other agents whose cell, as *me* last knew it, is the cell they are on now by what *me* was told: it was shared
+    (or was the starting cell) after the last move turn, and no SWAP it did not see has moved that agent since."""
+    done = len(ses.turns)
+    now = {b: done == 0 for b in ses._starts() if b != me}
+    for x in ses.shares:
+        if x["src"] in now and "cell" in x and (me in x["dst"] or x["kind"] == "swap"):
+            turn = re.search(r"MOVE TURN (\d+)", x["when"])
+            now[x["src"]] = me in x["dst"] and int(turn[1] if turn else 1) > done
+    return [b for b, on in now.items() if on]
+
+
 def maze_of(ses, me: str) -> dict | None:
     """v39: *me*'s view of the round's maze as its prompt draws it (``maze.view``): its own cell, the others' last known
     cells (their starting cells, or the cell they last shared with *me*), the goal, the walls it hit, those dealt to it (``dealt``) and those shared with
@@ -1189,7 +1201,7 @@ def maze_of(ses, me: str) -> dict | None:
             "walls": sorted([list(w) for w in {tuple(w) for w in [*hit, *dealt, *got]}]), "hit": hit,
             "visited": sorted(M.label(x) for x in ses.visited[me]),
             "shared_walls": [{"wall": list(w), "by": b, "when": when} for w, (b, when) in got.items()],
-            "shared_positions": {b: {"cell": x, "when": w} for b, (x, w) in cells.items() if w},
+            "shared_positions": {b: {"cell": x, "when": w} for b, (x, w) in cells.items() if w}, "now": cells_now(ses, me),
             "my_shares": [{k: x[k] for k in ("kind", "cell", "wall", "walls", "dst", "when") if k in x} for x in mine],
             "trail": [ses.tr[me](x) for x in ses.trail[me]]}  # in the seat's language
 
@@ -2843,6 +2855,8 @@ class Room:
                         out["offers"] |= {"receipts": trade_of(ses, me)["receipts"], "seen": seat.seen_receipts(self.live["round"])}
                         if ses.td.pile:
                             out["pile"] = pile_of(ses, me)
+                    if ses.mz and ses.s.maze and seat.pending is None:
+                        out["maze"] = maze_of(ses, me)  # between my screens: my cell after the last move turn, what was shared since
                 except RuntimeError:
                     out["chats"] = None
                 p = seat.pending
