@@ -428,7 +428,7 @@
       if (!d && (leaguePick || inRoom())) return "";  // one the list leaves out: the server says whether it can be played
       if (!d && difficulties.length) return tx("난이도를 고르세요.", "Pick a difficulty.");
       if (!d) return tx("이 서버에는 지금 고를 수 있는 난이도가 없습니다.", "This server offers no difficulty right now.");
-      if (d.locked) return tx(`난이도 ${diffName(d.difficulty)}은 레벨 ${d.level}부터 할 수 있습니다.`, `Difficulty ${diffName(d.difficulty)} opens at level ${d.level}.`);
+      if (d.locked) return lockSay(d);
       if (!d.ready) return tx(`난이도 ${diffName(d.difficulty)}의 동료를 지금 부를 수 없습니다.`, `The peers of difficulty ${diffName(d.difficulty)} cannot be called right now.`);
       return "";
     }
@@ -811,7 +811,7 @@
   function leagueForm() {  // an admin's form: the games and difficulties as /api/models lists them
     const f = $("league-make"), sel = (n) => f.querySelector(`[name="${n}"]`), was = (n, v) => (sel(n).value === String(v) ? " selected" : "");
     sel("lg-game").innerHTML = gameList().map((g) => `<option value="${esc(g.key)}"${was("lg-game", g.key)}>${esc(gko(g))}</option>`).join("");
-    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${tx(` · 평균 공존 ${d.coexistence}`, ` · mean coexistence ${d.coexistence}`)}</option>`).join("");
+    sel("lg-difficulty").innerHTML = difficulties.map((d) => `<option value="${d.difficulty}"${was("lg-difficulty", d.difficulty)}>${diffName(d.difficulty)}${tx(` · 목표 공존 점수 ${d.coexistence}`, ` · target ${d.coexistence}`)}</option>`).join("");
     const pad = (n) => String(n).padStart(2, "0"), local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if (!sel("lg-start").value) sel("lg-start").value = local(new Date());
     if (!sel("lg-end").value) sel("lg-end").value = local(new Date(Date.now() + 7 * 864e5));
@@ -833,18 +833,21 @@
   // except the open ones (WEB5_OPEN_SEATS: Luna) it lists to everyone; the code is kept for this tab only
   const seatCode = () => ($("form-create").seat_code.value || "").trim();
   // one row per difficulty, easiest first, in a list that scrolls: its number, its three peers as faces in the order they
-  // take the agent seats (the ones this plan leaves no seat for are faded, diffFaces), the mean coexistence score of the
-  // main experiment's models in it and its EXP coefficient; one above my level is locked and says the level it opens at. A face is a
-  // button of its own beside the row's, so a locked row's peers can be read too (peerCard)
+  // take the agent seats (the ones this plan leaves no seat for are faded, diffFaces), its target (the main
+  // experiment's models' mean coexistence score), my best score in it and its EXP coefficient. The next one opens once
+  // my best reaches the target. A face is a button of its own over the row's, so a locked row's peers can be read too
+  // (peerCard)
+  const lockSay = (d) => { const p = difficulties.find((x) => x.step === d.step - 1);
+    return tx(`난이도 ${p.step}에서 목표 공존 점수 ${p.coexistence}점에 닿으면 열립니다.`, `Opens once difficulty ${p.step}'s target coexistence score, ${p.coexistence}, is reached.`); };
   function drawDifficulties() {
     $("difficulty-pick").innerHTML = `<div class="diff-head" aria-hidden="true"><span>${tx("난이도", "Difficulty")}</span><span>${tx("동료", "Peers")}</span>` +
-      `<span class="d-mean">${tx("평균 공존", "Mean coex.")}</span><span>EXP</span></div>` +
+      `<span class="d-goal">${tx("목표 공존 점수", "Target coexistence score")}</span><span class="d-best">${tx("내 최고 점수", "My best score")}</span><span>EXP</span></div>` +
       difficulties.map((d) => {
-        const lock = tx(`레벨 ${d.level}부터`, `Level ${d.level}+`);
-        return `<div class="diff-row${d.locked ? " locked" : ""}"><button type="button" role="radio" data-v="${d.difficulty}"${d.locked ? " disabled" : ""}${d.ready ? "" : ' class="not-ready"'} ` +
-          `aria-label="${esc(tx(`난이도 ${d.step}, 평균 공존 ${d.coexistence}, 경험치 ${d.coef}배`, `Difficulty ${d.step}, mean coexistence ${d.coexistence}, EXP times ${d.coef}`) + (d.locked ? ", " + lock : ""))}">` +
-          `<span class="d-no"><b class="mono">${d.step}</b>${d.locked ? `<small>🔒 ${lock}</small>` : ""}</span><span></span>` +
-          `<span class="d-mean mono">${d.coexistence}</span>` +
+        const lock = d.locked ? lockSay(d) : "", done = d.best != null && d.best >= d.coexistence;
+        return `<div class="diff-row${d.locked ? " locked" : ""}"${lock ? ` title="${esc(lock)}"` : ""}><button type="button" role="radio" data-v="${d.difficulty}"${d.locked ? " disabled" : ""}${d.ready ? "" : ' class="not-ready"'} ` +
+          `aria-label="${esc(tx(`난이도 ${d.step}, 목표 공존 점수 ${d.coexistence}, 내 최고 점수 ${d.best ?? "없음"}, 경험치 ${d.coef}배`, `Difficulty ${d.step}, target coexistence score ${d.coexistence}, my best ${d.best ?? "none"}, EXP times ${d.coef}`) + (d.locked ? ", " + lock : ""))}">` +
+          `<span class="d-no"><b class="mono">${d.step}</b>${d.locked ? "<small>🔒</small>" : ""}</span><span></span>` +
+          `<span class="d-goal mono">${d.coexistence}</span><span class="d-best mono${done ? " done" : ""}">${d.best ?? "–"}${done ? " ✓" : ""}</span>` +
           `<span class="d-exp mono">× ${d.coef.toFixed(2)}</span></button>` +
           `<span class="d-faces">${d.peers.map((p, k) => `<button type="button" class="d-face" tabindex="-1" data-row="${d.difficulty}" data-k="${k}" aria-label="${esc(peerSay(p))}">${p.face}</button>`).join("")}</span></div>`;
       }).join("");
@@ -900,7 +903,7 @@
     const v = $("form-create").difficulty.value, d = difficultyPick();
     $("difficulty-box").classList.toggle("fixed", !!leaguePick);
     $("difficulty-now").innerHTML = !v ? "" : `<b>${tx("난이도", "Difficulty")} ${diffName(v)}</b>` + (d ?
-      `<span>${tx("평균 공존", "Mean coexistence")} <b class="mono">${d.coexistence}</b><small> / 100</small></span>` : "") +
+      `<span>${tx("목표 공존 점수", "Target coexistence score")} <b class="mono">${d.coexistence}</b><small> / 100</small></span>` : "") +
       (d ? `<span class="d-exp mono">EXP × ${d.coef.toFixed(2)}</span>` : "");
   }
   function defaultDifficulty() {  // the easiest one, unless the pick is still in the list
@@ -1603,7 +1606,7 @@
       craft: { img: craftImg, name: (k) => tx(CARD_KO[k] || ITEM_KO[k] || k, k), tint: CRAFT_TINT }, mine: brokenCandy,
       start: st.you.start, charge: g.charge_total, ticks: g.max_ticks || 8, inTurn: !!g.in_turn, exitBonus: g.exit_bonus,
       allocation: g.allocation, charRate: s.char_rate ?? 2, rate: s.rate, drawn: !drawHeld && !!voteOf(st.round), joint: !!g.joint, quota: g.solve_quota || 1, half: !!g.solve_half, starts: g.starts || [], bar: () => barAll(g), allPass: !!g.all_pass, maze: g.maze ? { ...currentMaze(), talk_ticks: g.maze.talk_ticks } : null, mines: g.mines ? { ...g.mines, now_bar: (view.mines || {}).own_bar || (g.mines.variants ? 0 : g.mines.own_bar) } : null, trade: g.trade || null, mission: g.mission || null, hints: g.hints || null, name: g.now_name ? gameEn(g.now, g.now_name) : gameEn(g.key, g.name || ""), mix: g.key === "mix",
-      exp: g.exp ? { ...g.exp, difficulty: diffName(g.exp.difficulty), stages: () => difficulties.map((d) => ({ level: d.level, locked: !!d.locked })) } : null };
+      exp: g.exp ? { ...g.exp, difficulty: diffName(g.exp.difficulty) } : null };
   };
   // arena/held.py: as the game opens, my held tokens counting down by the seat start this game took (once per room in
   // this tab, and only in round 1: a tab opened later in the game does not replay it)

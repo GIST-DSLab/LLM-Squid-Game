@@ -29,7 +29,7 @@ run at once.
                  level for TALK replies). Any peer may also carry "voice" (squid/core/voice.py: how its chat
                  messages read, lines added to its SYSTEM prompt at TALK), in place of the one ROOM_VOICES would
                  draw for it. ``level``: the person's level (LEVEL_EXP) a room with it needs, an
-                 admin's aside. ``check`` (a short name): the difficulty began as a check preset
+                 admin's aside (a step has none: arena/steps.py ``opened``). ``check`` (a short name): the difficulty began as a check preset
                  A difficulty with ``pool`` in place of ``peers`` draws its three peers from POOL (arena/pool.py).
                  Numbers 101-144 are the 44 steps a person picks from (arena/steps.py: the control lineup's layouts by
                  how hard they are); the others are in no list and stay for the records and leagues made with them

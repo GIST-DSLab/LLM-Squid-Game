@@ -93,6 +93,18 @@ def level_now(site, acct: dict | None, compare, counted: tuple, rounds) -> int:
     return level_of(account_exp(site.runs_root, compare, acct["id"], counted, rounds, site.accounts.merged()))
 
 
+def best_scores(site, acct: dict | None, compare, counted: tuple, rounds) -> dict[int, float]:
+    """Difficulty -> the best coexistence score (0-100) of the logged-in account *acct* over its counted games at it."""
+    if acct is None or site.runs_root is None:
+        return {}
+    best: dict[int, float] = {}
+    for g in merge_seats(all_games(site.runs_root, compare, counted, rounds), site.accounts.merged()):
+        for s in g["seats"]:
+            if s["kind"] == "human" and s["account"] == acct["id"] and g["version"] in counted:
+                best[g["difficulty"]] = max(best.get(g["difficulty"], 0.0), 100 * s["score"])
+    return best
+
+
 def exp_view(start: dict | None, presence: float, version: str | None, difficulty: int = 1) -> dict:
     """The arena's end-of-game EXP window for one seat: the seat's coexistence score, difficulty, coefficient and EXP, and
     for a person who played logged in (*start*: the seat's ``progression`` from the game's start) the EXP and level
@@ -397,7 +409,8 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
     seats, league = meta.get("seats") or {}, meta.get("league")
     room = _version(run_dir)
     # a blind room's model seats carry its difficulty; a room without one (no peers, or models picked) counts as 1
-    coef = settings.difficulty_coef(next((v["difficulty"] for v in seats.values() if v.get("difficulty") is not None), 1))
+    difficulty = next((v["difficulty"] for v in seats.values() if v.get("difficulty") is not None), 1)
+    coef = settings.difficulty_coef(difficulty)
     legacy = {a: LEGACY[(run_dir.name, a)] for a, v in seats.items()
               if v.get("kind") == "human" and v.get("account") is None and (run_dir.name, a) in LEGACY}
 
@@ -442,7 +455,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
             # the row's score: its best person's (a room with one person: that person's); C: the game's own measure
             # over every seat and the padded rounds (the models tab's, paper["C"] when the game played them all)
             presence = max(r["score"] for r in people)
-            games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name),
+            games.append({"game": run_dir.name, "version": version, "date": _date(run_dir.name), "difficulty": difficulty,
                           "C": sum(n for n in here if n > 1) / (len(agents) * full), "exp": game_exp(presence, version, coef=coef), "coef": coef,
                           "presence": presence, "at_task": here,
                           "rounds": full, "played": n, "dead": paper["dead"],
@@ -452,7 +465,7 @@ def run_games(run_dir: Path, cmp, versions, full_rounds: dict | None = None) -> 
         for evs in evs_by.values() if at is not None else ():  # a room stopped once its people's seats had ended
             g = stopped_game(evs, at, room, coef, (full_rounds or {}).get(room), who)
             if g is not None:
-                games.append({"game": run_dir.name, "date": _date(run_dir.name), **g,
+                games.append({"game": run_dir.name, "date": _date(run_dir.name), "difficulty": difficulty, **g,
                               **({"league": league} if league is not None else {})})
     with _LOCK:
         _CACHE[run_dir] = (key, games)

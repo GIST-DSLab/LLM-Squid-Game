@@ -1850,8 +1850,8 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 @media (prefers-reduced-motion: reduce) { .web5 .sr-switch::before, .sr-state.wait i { transition: none; animation: none; } }
 
 /* difficulty: full width above language and password. The picked one in a line, then a list that scrolls: a row per
-   difficulty (its number and the level a locked one opens at, its peers as faces, faded where this plan leaves no agent
-   seat, the models' mean score, its EXP coefficient). The faces are buttons laid over the row's own button. A league's
+   difficulty (its number, its peers as faces, faded where this plan leaves no agent seat, its target score, my best
+   one, its EXP coefficient). The faces are buttons laid over the row's own button. A league's
    difficulty and the one of a room I joined show as the line alone */
 .web5 .diff-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin: 0; font-size: 13px; color: var(--text); }
 .diff-now > b { font-size: 16px; }
@@ -1859,26 +1859,32 @@ main.arena:has(#view-run.log-open) #btn-log { box-shadow: var(--neon-teal); }
 .web5 .create-common > #difficulty-box { grid-column: 1 / -1; order: -1; }
 @media (min-width: 901px) { .web5 .create-common:has(#seat-code-box.hidden):has(#difficulty-box:not(.hidden)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .web5 .create-common > div.f > .seg-pick.diff-list { flex: none; }
-.seg-pick.diff-list { --cols: 76px minmax(92px, 1fr) 76px 62px; display: block; position: relative; max-height: min(420px, 42vh); padding-top: 0; overflow-y: auto; overscroll-behavior: contain; }
+.seg-pick.diff-list { --cols: 52px 100px minmax(0, 1fr) minmax(0, 1fr) 70px; display: block; position: relative; max-height: min(420px, 42vh); padding-top: 0; overflow-y: auto; overscroll-behavior: contain; }
 .diff-head, .seg-pick.diff-list button[data-v] { display: grid; grid-template-columns: var(--cols); align-items: center; justify-items: start; gap: 0 8px; padding: 4px 8px; text-align: left; }
 .diff-head { position: sticky; top: 0; z-index: 2; padding: 6px 9px; background: var(--panel-alt); border-bottom: 1px solid var(--border); font-size: 11px; line-height: 1.25; color: var(--text-dim); }
 .diff-row { display: grid; }
 .diff-row > *, .seg-pick.diff-list .diff-row > button[data-v] { grid-area: 1 / 1; }
-.seg-pick.diff-list button[data-v] { width: 100%; min-height: 42px; }
-.seg-pick.diff-list button[data-v] .d-no b { display: block; font-size: 15px; line-height: 1.2; }
-.seg-pick.diff-list .d-no small { white-space: nowrap; font-weight: 700; opacity: 1; }
+.seg-pick.diff-list button[data-v] { width: 100%; min-height: 36px; padding-block: 2px; }
+.seg-pick.diff-list button[data-v] .d-no { white-space: nowrap; }
+.seg-pick.diff-list button[data-v] .d-no b { font-size: 15px; line-height: 1.2; }
+.seg-pick.diff-list .d-no small { margin-left: 5px; }
 .seg-pick.diff-list .diff-row.locked button[data-v] { cursor: not-allowed; opacity: 1; }
 .diff-row.locked button[data-v]:hover { background: none; color: var(--text-dim); }
-.diff-row.locked .d-mean, .diff-row.locked .d-exp { opacity: .6; }
-.d-mean { justify-self: end; }
-.diff-row .d-mean { font-size: 15px; font-weight: 700; color: var(--text); }
+.diff-row.locked .d-goal, .diff-row.locked .d-exp { opacity: .6; }
+.d-goal, .d-best { justify-self: center; text-align: center; }
+.diff-row .d-goal, .diff-row .d-best { font-size: 15px; font-weight: 700; color: var(--text); }
+.diff-row .d-best { color: var(--text-dim); }
+.diff-row .d-best.done { color: var(--teal-bright); }
 .d-exp { justify-self: end; font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--gold, #e3b23c); }
 .diff-head > :last-child { justify-self: end; }
-.d-faces { display: flex; gap: 2px; align-self: center; justify-self: start; margin-left: 91px; }
+.d-faces { display: flex; gap: 2px; align-self: center; justify-self: start; margin-left: 67px;
+  position: relative; z-index: 1; }  /* over the row's button, whose hover filter would lift it above the faces */
 .seg-pick.diff-list .d-face { display: block; flex: none; width: 30px; padding: 4px 0; border-radius: 8px; font-size: 21px; line-height: 1.05; color: var(--text); cursor: help; transition: opacity .2s, filter .2s; }
 .seg-pick.diff-list .d-face:hover { background: rgba(255, 255, 255, .12); }
 .d-face.off { opacity: .28; filter: grayscale(1); }
-@media (max-width: 600px) { .seg-pick.diff-list { --cols: 76px minmax(92px, 1fr) 50px 58px; } }
+@media (max-width: 600px) { .seg-pick.diff-list { --cols: 44px 94px minmax(0, 1fr) minmax(0, 1fr) 54px; }
+  .diff-head, .seg-pick.diff-list button[data-v] { column-gap: 4px; }
+  .d-faces { margin-left: 55px; } }
 /* a peer's card at its face: what it is told, a pentagon of what it did, and the counts behind it */
 .peer-card { position: fixed; z-index: 400; box-sizing: border-box; width: 284px; max-width: calc(100vw - 16px); padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
   background: var(--panel); color: var(--text); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font-size: 12px; line-height: 1.45; pointer-events: none; }

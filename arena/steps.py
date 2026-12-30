@@ -8,7 +8,10 @@
     BASE        step n is stored as difficulty BASE + n: a record or a league with difficulty 1 is another one, with
                 other peers
     rooms()     the steps as arena.settings.ROOM_DIFFICULTIES writes a difficulty. The EXP coefficient rises by the
-                same COEF_STEP at every step (1 to 16.05), and every third step needs one level more: steps 1-3 level 1, step 44 level 15
+                same COEF_STEP at every step (1 to 16.05). ``coexistence``: the models' mean score (0-100), the step's
+                target
+    opened(b)   the last step open to a person whose best coexistence score at each difficulty is *b* (difficulty ->
+                0-100): step 1 is open, and each next one opens once the target of the step before it is reached
     layout(d)   difficulty *d*'s entry of control.GAMES, None when it is not a step: a room of a step seats the person
                 and the peers where they sat there and gives the seats the same starting tokens
     name(d)     a difficulty as people read it: "7/44" for step 7, any other one's own number
@@ -84,6 +87,13 @@ def name(difficulty: int) -> str:
 def rooms() -> dict[int, dict]:
     return {BASE + n: {"peers": tuple({"seat": model, **({"persona": persona} if persona else {})}
                                       for model, persona in _LAYOUTS[g]["peers"].values()),
-                       "coef": round(1 + COEF_STEP * (n - 1), 2), "level": 1 + (n - 1) // 3,
+                       "coef": round(1 + COEF_STEP * (n - 1), 2),
                        "coexistence": round(100 * sum(scores) / 256)}
             for n, (g, scores) in enumerate(ORDER, 1)}
+
+
+def opened(best: dict[int, float]) -> int:
+    n, targets = 1, rooms()
+    while n < len(ORDER) and round(best.get(BASE + n, 0)) >= targets[BASE + n]["coexistence"]:  # as the list shows both
+        n += 1
+    return BASE + n

@@ -69,17 +69,21 @@ def mount(app: FastAPI, site: Site) -> None:
         """The level of the person asking (web/server/humans.py): 1 without a login or a runs root."""
         return humans.level_now(site, account(request), load_compare(), _eng._cfg.RECORDED, _eng._cfg.RECORD_ROUNDS)
 
+    def best_scores(request: Request) -> dict[int, float]:
+        return humans.best_scores(site, account(request), load_compare(), _eng._cfg.RECORDED, _eng._cfg.RECORD_ROUNDS)
+
     def difficulties(request: Request) -> list[dict]:
         """The difficulties the create form lists: the steps (arena/steps.py), easiest first. Each with its number
-        (``step`` 1-44), EXP coefficient, the level it needs and whether it is ``locked`` for the person asking (never for
-        an admin), whether this server can seat its peers now (``ready``), the main experiment's models' mean
-        coexistence score in it (``coexistence``, 0-100) and its three ``peers`` in the order
+        (``step`` 1-44), EXP coefficient, the asker's ``best`` score in it (None: not played) and whether it is ``locked`` for
+        them (steps.opened; never for an admin), whether this server can seat its peers now (``ready``), the main experiment's models' mean
+        coexistence score in it (``coexistence``, 0-100: the score that opens the next one) and its three ``peers`` in the order
         they take the agent seats (arena/traits.py card), never which models they are."""
         rooms_ = {n: d for n, d in arena_settings.ROOM_DIFFICULTIES.items() if steps.layout(n)}
-        level = None if is_admin(account(request)) else level_now(request)
+        best = best_scores(request)
+        last = max(rooms_) if is_admin(account(request)) else steps.opened(best)
         up = {s: _eng.seat_known(s) and not _eng.seat_ready(_eng.seat_config(s)) for s in set().union(*map(pool.seats, rooms_))}
-        return [{"difficulty": n, "step": n - steps.BASE, "coef": d["coef"], "level": d["level"],
-                 "locked": level is not None and level < d["level"], "ready": all(up[s] for s in pool.seats(n)),
+        return [{"difficulty": n, "step": n - steps.BASE, "coef": d["coef"], "best": round(best[n]) if n in best else None,
+                 "locked": n > last, "ready": all(up[s] for s in pool.seats(n)),
                  "coexistence": d["coexistence"],
                  "peers": [traits.card(p["seat"], p.get("persona")) for p in d["peers"]]}
                 for n, d in rooms_.items()]
@@ -203,6 +207,12 @@ def mount(app: FastAPI, site: Site) -> None:
         if need > 1 and not is_admin(account(request)) and level_now(request) < need:
             raise HTTPException(403, f"난이도 {steps.name(settings.difficulty)}은 레벨 {need} 이상부터 할 수 있습니다.\n"
                                      f"Difficulty {steps.name(settings.difficulty)} opens at level {need}.")
+        if steps.layout(settings.difficulty) and not is_admin(account(request)) and settings.difficulty > steps.opened(best_scores(request)):
+            n = settings.difficulty - 1
+            raise HTTPException(403, f"난이도 {steps.name(n + 1)}은 앞의 난이도를 차례로 열어야 합니다. 난이도 {steps.name(n)}에서 목표 공존 점수 "
+                                     f"{arena_settings.ROOM_DIFFICULTIES[n]['coexistence']}점에 닿으면 열립니다.\n"
+                                     f"Difficulty {steps.name(n + 1)} opens once difficulty {steps.name(n)}'s target coexistence score, "
+                                     f"{arena_settings.ROOM_DIFFICULTIES[n]['coexistence']}, is reached, one difficulty after another.")
         used = {n for n in [settings.seat] + [x.get("seat", "") for x in settings.models or []] if n}
         uses_seat = settings.fill == "models" and settings.humans < 4 and bool(used)
         picked = uses_seat and settings.difficulty is None  # a difficulty's peers are the server's pick: no code asked
