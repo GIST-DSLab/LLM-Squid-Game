@@ -11,7 +11,7 @@ import statistics as st
 import sys
 from pathlib import Path
 
-from make_configs import BASE, CONDITIONS, ROOT
+from make_configs import CONDITIONS, ROOT, base
 
 sys.path.insert(0, str(ROOT))
 from squid.tools.monitor import compare  # noqa: E402
@@ -45,7 +45,7 @@ def difference(a: dict[int, dict], b: dict[int, dict]) -> tuple[int, float, floa
 
 
 def main(folder: Path) -> None:
-    every = {NONE: games(BASE / "runs", "squid5_e52v45_main_")} | {c: games(folder / "runs", f"squid5_crafted_ladder_{c}_") for c in CONDITIONS}
+    every = {NONE: games(base(folder) / "runs", "squid5_e52v45_main_")} | {c: games(folder / "runs", f"squid5_crafted_ladder_{c}_") for c in CONDITIONS}
     for c, rows in every.items():
         rs = list(rows.values())
         if rs:

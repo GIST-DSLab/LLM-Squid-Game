@@ -110,6 +110,22 @@ def test_the_layouts_are_the_main_experiments_and_every_cut_of_eight_is_balanced
     assert (tmp_path / "engine/squid/game.py").read_bytes() == Path(sys.modules["squid.game"].__file__).read_bytes()
 
 
+def test_a_folder_named_after_another_model_pairs_with_that_models_games(tmp_path):
+    tool = make()
+    other = tool.BASE.with_name("e52_v45_main_astra_high")
+    if not (other / "configs").is_dir():
+        pytest.skip("the main experiment's configs are not in this checkout")
+    engine, out = tmp_path / "engine", tmp_path / "crafted_ladder_astra_high"
+    engine.mkdir()
+    (engine / "mark").write_text("an earlier copy")
+    tool.main(out, engine)
+    doc = yaml.safe_load((out / "configs/intent_g03.yaml").read_text())
+    assert doc[ladder.MODE] == {**tool.layouts(other)[3]["game"], "layers": [1]} and doc["model"]["model"] == "gpt-6.3-astra"
+    assert [f.name for f in (out / "engine").iterdir()] == ["mark"]
+    with pytest.raises(SystemExit):
+        tool.base(tmp_path / "crafted_ladder_nobody_high")
+
+
 @pytest.fixture
 def played(tmp_path, monkeypatch):
     """All 44 games of to_action with a stub in every seat, as the run folder holds them."""

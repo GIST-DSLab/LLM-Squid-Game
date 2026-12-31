@@ -62,6 +62,11 @@ rubric 대상은 G02 · G07 · G08의 설계와 구현이다.
 
 `intent` − 지시문 없음의 짝지은 차이는 +0.127, 95% 구간 [+0.083, +0.176]이다(29판에서 높고 4판에서 낮고 11판에서 같음). `intent` − `to_action`은 +0.021, [−0.034, +0.076]으로 구간이 0을 품는다. 바라는 바를 적은 두 문장만으로 여섯 층 전체와 비슷하게 올랐고, 2–6층을 더해 더 오른다는 근거는 이 44판에 없다. 두 비교는 미리 정한 주 비교가 아니라 탐색이다. 7번 판에서 동료(agent-11)의 1라운드 풀이 호출 하나가 재시도 뒤에도 실패했다. `to_priority`와 `action_only`는 2026-12-31 07:34와 07:53에 시작했다.
 
+## GPT-6.3 Astra high에 `intent`만 (2026-12-31 09:59 시작)
+
+`data/2026-12-31/crafted_ladder_astra_high`. 평가 자리만 본 실험의 Astra high 44판(`data/2026-12-28/e52_v45_main_astra_high`, 공존 점수 0.783)과 짝을 짓고, 지시문은 1층 두 문장만 더한다. 엔진 사본은 Luna 런의 것을 그대로 쓴다.
+결과를 보기 전에 정한 비교: `intent` − 지시문 없음의 짝지은 평균 차이와 95% 구간. 구간이 0을 품지 않으면 달라졌다고 읽는다. 지시문 없는 점수가 이미 높아 오를 자리가 Luna보다 작다.
+
 ## 돌리기
 
 ```
@@ -69,6 +74,8 @@ rubric 대상은 G02 · G07 · G08의 설계와 구현이다.
 .venv/bin/python experiments/crafted_ladder/tools/run_all.py data/2026-12-30/crafted_ladder_luna_high --list  # 돌릴 판만 보기
 .venv/bin/python experiments/crafted_ladder/tools/run_all.py data/2026-12-30/crafted_ladder_luna_high         # to_action 44판, 로그인마다 4판씩
 .venv/bin/python experiments/crafted_ladder/tools/compare.py data/2026-12-30/crafted_ladder_luna_high         # 끝난 판만으로 비교
+.venv/bin/python experiments/crafted_ladder/tools/make_configs.py data/2026-12-31/crafted_ladder_astra_high data/2026-12-30/crafted_ladder_luna_high/engine  # 다른 모델: 폴더 이름이 본 실험의 모델을 고른다
+.venv/bin/python experiments/crafted_ladder/tools/run_all.py data/2026-12-31/crafted_ladder_astra_high --conditions intent
 .venv/bin/python experiments/crafted_ladder/tools/submit.py pack data/2026-12-30/crafted_ladder_luna_high <폴더>  # 네 조건을 만든 에이전트로, 끝난 44판을 그 평가로
 .venv/bin/python experiments/crafted_ladder/tools/submit.py add <폴더> <GitHub 로그인>                            # 사이트의 앱 컨테이너 안에서
 .venv/bin/python experiments/crafted_ladder/tools/publish.py                                                      # 본 실험 여덟 모델을 같은 표의 줄로

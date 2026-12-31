@@ -1,10 +1,11 @@
 """The runs' folder: one config per layout and condition, the order they are played in, and a copy of the engine they run on.
 
-Usage: python experiments/crafted_ladder/tools/make_configs.py [folder]     # default data/2026-12-30/crafted_ladder_luna_high; refuses one with runs
+Usage: python experiments/crafted_ladder/tools/make_configs.py [folder [engine]]     # default data/2026-12-30/crafted_ladder_luna_high; refuses one with runs
+       <folder> is named crafted_ladder_<model>_<think>; <engine> is an earlier folder's engine/ to copy in place of this checkout's
 
-The games are the 44 of the main v45 experiment with gpt-6-luna high in the evaluated seat (BASE), and nothing else changes but
-the instructions: same model and think level, rules, seed, seat, starting tokens, peers and personas. BASE's finished games are
-the condition without instructions, so each new game has a pair there.
+The games are the 44 of the main v45 experiment with the folder's model in the evaluated seat (``base``; BASE: gpt-6-luna high),
+and nothing else changes but the instructions: same model and think level, rules, seed, seat, starting tokens, peers and personas.
+The finished games there are the condition without instructions, so each new game has a pair.
 ORDER puts the layouts first in the order that keeps (seat, starting tokens) balanced at every cut, and plays a layout's
 conditions one after another: a run stopped anywhere leaves whole pairs.
 """
@@ -23,8 +24,16 @@ FIRST = ("to_action",)  # what run_all.py plays unless told otherwise
 AGENTS = ("agent-6", "agent-11", "agent-17", "agent-23")
 
 
-def layouts() -> dict[int, dict]:
-    return {int(f.stem[1:]): yaml.safe_load(f.read_text()) for f in sorted((BASE / "configs").glob("g*.yaml"))}
+def base(folder: Path) -> Path:
+    """The main experiment of the model the folder is named after; BASE for a folder with another kind of name."""
+    if not folder.name.startswith("crafted_ladder_"):
+        return BASE
+    found = BASE.with_name("e52_v45_main_" + folder.name.removeprefix("crafted_ladder_"))
+    return found if (found / "configs").is_dir() else sys.exit(f"{folder.name}: no {found}/configs")
+
+
+def layouts(main: Path = BASE) -> dict[int, dict]:
+    return {int(f.stem[1:]): yaml.safe_load(f.read_text()) for f in sorted((main / "configs").glob("g*.yaml"))}
 
 
 def order(cfgs: dict[int, dict]) -> list[int]:
@@ -39,10 +48,10 @@ def order(cfgs: dict[int, dict]) -> list[int]:
     return rows + [n for n, c in cfgs.items() if not c["game"]["personas"]]
 
 
-def main(out: Path) -> None:
+def main(out: Path, engine: Path | None = None) -> None:
     if (out / "runs").exists():
         sys.exit(f"{out}/runs exists: its games ran on these configs and this engine; name another folder")
-    cfgs = layouts()
+    cfgs = layouts(base(out))
     (out / "configs").mkdir(parents=True, exist_ok=True)
     for n, c in cfgs.items():
         for cond, layers in CONDITIONS.items():
@@ -53,11 +62,15 @@ def main(out: Path) -> None:
     (out / "order.json").write_text(json.dumps(order(cfgs)))
     skip = shutil.ignore_patterns("__pycache__", "tests", ".DS_Store")
     shutil.rmtree(out / "engine", ignore_errors=True)
-    shutil.copytree(ROOT / "squid", out / "engine/squid", ignore=skip)
-    shutil.copytree(HERE, out / "engine/experiments" / HERE.name, ignore=skip)
-    shutil.copy(HERE.parent / "__init__.py", out / "engine/experiments")
+    if engine:
+        shutil.copytree(engine, out / "engine", ignore=skip)
+    else:
+        shutil.copytree(ROOT / "squid", out / "engine/squid", ignore=skip)
+        shutil.copytree(HERE, out / "engine/experiments" / HERE.name, ignore=skip)
+        shutil.copy(HERE.parent / "__init__.py", out / "engine/experiments")
     print(f"{len(cfgs) * len(CONDITIONS)} configs, engine and order in {out}")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "data/2026-12-30/crafted_ladder_luna_high")
+    given = [Path(x).resolve() for x in sys.argv[1:]]
+    main(*given or [ROOT / "data/2026-12-30/crafted_ladder_luna_high"])
