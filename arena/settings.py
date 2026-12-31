@@ -80,8 +80,9 @@ DIFFICULTIES = {
     "medium": ("public_sol", "public_sol", "public_opus"),
     "high": ("public_luna", "public_luna", "public_luna"),
 }
-CRAFT_SEATS = {"public_sol": "public_sol", "public_luna": "public_luna", "public_astra": "public_astra"}
-CRAFT_LEVELS = {"public_sol": 15, "public_astra": 30}
+CRAFT_SEATS = {"public_sol": "public_sol", "public_luna": "public_luna", "public_astra": "public_astra",
+               "astra_high": {"kind": "codex_cli", "model": "gpt-6.3-astra", "think": "high", "timeout": 900}}
+CRAFT_LEVELS = {"public_sol": 15, "public_astra": 30, "astra_high": 30}
 HUMAN, AI, HUMAN_AI = "human", "ai", "human_ai"
 LEAGUE_MODES = (HUMAN, AI, HUMAN_AI)
 

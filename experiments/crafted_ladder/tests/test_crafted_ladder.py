@@ -135,14 +135,14 @@ def played(tmp_path, monkeypatch):
     for g in control.GAMES:
         seats = {a: control.MODELS[m] for a, (m, _) in g["peers"].items()} | {g["seat"]: {**SEAT, "model": "gpt-6-luna"}}
         cfg = config(tmp_path, layers, evaluated_seat=g["seat"], personas={a: p for a, (_, p) in g["peers"].items() if p}, seats=seats)
-        events, d = [], tmp_path / "ladder/runs" / f"squid5_crafted_ladder_to_action_{g['layout']}" / "20261230_0700_gpt-6-luna"
+        events, d = [], tmp_path / "crafted_ladder_luna_high/runs" / f"squid5_crafted_ladder_to_action_{g['layout']}" / "20261230_0700_gpt-6-luna"
         res = ladder.run_unit(cfg, {**next(iter(ladder.units(cfg))), "seed": g["seed"]}, None, events.append)
         d.mkdir(parents=True)
         (d / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
         (d / "results.jsonl").write_text(json.dumps({"key": ["talk", g["seed"]], **res}) + "\n")
         (d / "meta.json").write_text(json.dumps({"model": "gpt-6-luna", "mode": ladder.MODE, "settings": {"rounds": 8, "layers": layers}}))
         (d / "config.yaml").write_text(yaml.safe_dump({"name": "x", "mode": ladder.MODE, "out_root": str(tmp_path), "cells": [], ladder.MODE: {"rounds": 8, "layers": layers}}))
-    return tmp_path / "ladder"
+    return tmp_path / "crafted_ladder_luna_high"
 
 
 def test_a_models_44_games_are_one_row_of_the_leaderboard(played, tmp_path):

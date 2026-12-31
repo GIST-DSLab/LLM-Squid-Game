@@ -15,7 +15,7 @@ from web.pages.arena.test_model_seats import FakeCli
 from web.pages.mine.test_register_model import register
 from web.testing import OPPONENTS, SEEDS, Player, login, opponent, play, start
 
-from arena import settings
+from arena import crafted, settings
 from web.pages.arena import engine
 
 INSTRUCTIONS = "Keep every message under ten words."
@@ -70,8 +70,13 @@ def test_a_crafted_agent_is_a_registered_model_with_its_base_model_and_instructi
     assert endpoint.requests == []  # no check call: the base model is the server's
 
 
+def test_the_base_models_are_these():
+    assert {x["seat"]: (x["model"], x["level"]) for x in crafted.seats()} == {
+        "public_sol": ("gpt-6-sol", 15), "public_luna": ("gpt-6-luna", 1), "public_astra": ("gpt-6-astra", 30), "astra_high": ("gpt-6.3-astra", 30)}
+
+
 def test_a_base_model_is_locked_below_its_level(client, github, crafting, monkeypatch):
-    assert settings.CRAFT_LEVELS == {"public_sol": 15, "public_astra": 30}  # Luna: from the start
+    assert settings.CRAFT_LEVELS == {"public_sol": 15, "public_astra": 30, "astra_high": 30}  # Luna: from the start
     monkeypatch.setattr(settings, "CRAFT_LEVELS", {"sol": 15})
     owner = login(client, github, "ann", id=11)
     seat = lambda **kw: client.get("/api/crafted-agents/seats", **kw).json()["seats"][0]  # noqa: E731

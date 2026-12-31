@@ -21,8 +21,10 @@ from pathlib import Path
 import yaml
 
 FROM = "experiments/crafted_ladder"
-SEAT = "public_luna"  # arena.settings.CRAFT_SEATS: gpt-6-luna high, the evaluated seat of the runs
-AGENTS = {"to_action": "Luna 공존 1–6층 (전체)", "to_priority": "Luna 공존 1–4층 (우선순위까지)", "intent": "Luna 공존 1층 (의도만)", "action_only": "Luna 공존 5–6층 (행동만)"}
+# the evaluated model, as the run folder's name has it (make_configs.base) -> its base seat (arena.settings.CRAFT_SEATS) and its agents
+SEATS = {"luna": "public_luna", "astra": "astra_high"}
+AGENTS = {"luna": {"to_action": "Luna 공존 1–6층 (전체)", "to_priority": "Luna 공존 1–4층 (우선순위까지)", "intent": "Luna 공존 1층 (의도만)", "action_only": "Luna 공존 5–6층 (행동만)"},
+          "astra": {"intent": "Astra 공존 1층 (의도만)"}}
 
 
 def pack(folder: Path, out: Path) -> None:
@@ -30,11 +32,11 @@ def pack(folder: Path, out: Path) -> None:
     from publish import finished, no_local_path
 
     sys.path.insert(0, str(ROOT))
-    from arena import control
+    from arena import control, crafted
     from experiments import crafted_ladder
 
-    agents = []
-    for cond, name in AGENTS.items():
+    agents, who = [], folder.name.split("_")[2]
+    for cond, name in AGENTS[who].items():
         text, prefix = crafted_ladder.text(CONDITIONS[cond]), f"squid5_crafted_ladder_{cond}_"
         found = finished(folder / "runs", prefix) if list((folder / "runs").glob(prefix + "*")) else {}
         for n, g in enumerate(control.GAMES if found else ()):
@@ -42,8 +44,9 @@ def pack(folder: Path, out: Path) -> None:
             shutil.copytree(src, d)
             ended = (src / "events.jsonl").stat().st_mtime
             events = [json.loads(x) for x in (d / "events.jsonl").read_text().splitlines()]
-            if events[0]["instructions"]["text"] != text:
-                sys.exit(f"{src}: played with other instructions")
+            start = events[0]
+            if start["instructions"]["text"] != text or start["seats"][start["settings"]["evaluated_seat"]] != crafted.config(SEATS[who]).model:
+                sys.exit(f"{src}: played with other instructions or by another model")
             (d / "events.jsonl").write_text("".join(json.dumps({k: v for k, v in e.items() if k not in ("instructions", "layers")}, ensure_ascii=False).replace(str(Path.home()), "~") + "\n" for e in events))  # a call that failed holds its command
             meta = json.loads((d / "meta.json").read_text())
             meta["settings"].pop("layers")
@@ -54,7 +57,7 @@ def pack(folder: Path, out: Path) -> None:
             if text in (d / "events.jsonl").read_text() or json.dumps(text)[1:-1] in (d / "events.jsonl").read_text():
                 sys.exit(f"{d}: the instructions are still in the record")
             no_local_path(d)
-        agents.append({"condition": cond, "name": name, "seat": SEAT, "instructions": text, "games": len(found)})
+        agents.append({"condition": cond, "name": name, "seat": SEATS[who], "instructions": text, "games": len(found)})
     (out / "agents.json").write_text(json.dumps(agents, ensure_ascii=False, indent=1))
 
 
